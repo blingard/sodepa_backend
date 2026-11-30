@@ -12,6 +12,7 @@ import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.user.UserAdap
 import com.sodepa.erp.share.*;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.user.application.inputs.*;
+import com.sodepa.erp.user.application.outputs.AnnuaireUtilisateurOutput;
 import com.sodepa.erp.user.application.outputs.UserOutput;
 import com.sodepa.erp.user.application.outputs.UserRecordSmartOutput;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
@@ -23,14 +24,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
 
+import java.text.Normalizer;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * Adaptateur pour la gestion des utilisateurs, implémentant l'interface commune de récupération d'utilisateur.
@@ -55,6 +58,30 @@ public class UserAdapter implements UserAdapterInterface {
     private static final int MAX_PAGE_SIZE = 100;
     private static final String PROFILE_PICTURES_PATH = "/user/profile_pictures";
 
+    /**
+     * Lettres accentuées que l'annuaire ignore, et leur équivalent, position
+     * par position (contrat de {@code translate}). Les majuscules sont
+     * ramenées en minuscules avant : seules les minuscules figurent ici.
+     */
+    private static final String ACCENTS = "àáâãäåçèéêëìíîïñòóôõöùúûüýÿ";
+    private static final String SANS_ACCENTS = "aaaaaaceeeeiiiinooooouuuuyy";
+    private static final Sort TRI_ANNUAIRE = Sort.by("nom", "prenom");
+
+    /**
+     * Habilitations qui ouvrent la lecture des fiches complètes des comptes.
+     *
+     * <p>
+     * Ce sont celles qui ouvrent l'écran des utilisateurs côté front : un
+     * contrôleur qui valide une création doit pouvoir relire la liste. Les
+     * autres écrans, qui ne font que désigner une personne, passent par
+     * l'annuaire.
+     * </p>
+     */
+    private void exigerLectureDesComptes() {
+        utilsService.hasAnyPermission(Permissions.GET_FULL_USER_INFO, Permissions.INIT_CREATE_USER,
+                Permissions.INIT_UPDATE_USER, Permissions.VALIDATE_OR_REJECT_USER);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public UserRecordSmartOutput getUserById(UUID id) {
@@ -69,6 +96,10 @@ public class UserAdapter implements UserAdapterInterface {
 
     @Transactional
     public UserOutput getUserOutputById(UUID id) {
+        // Sa propre fiche reste lisible sans habilitation, comme /profile.
+        if (!id.toString().equals(utilsService.getCurrentUserData().userId())) {
+            exigerLectureDesComptes();
+        }
         java.util.Optional<UtilisateurEntity> opt = userRepository.findById(id);
         java.util.Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(USER_WORKFLOW_ENTITY_NAMES, id);
 
@@ -96,6 +127,7 @@ public class UserAdapter implements UserAdapterInterface {
 
     @Transactional
     public PageRecord<UserOutput> getPage(Pageable pageable) {
+        exigerLectureDesComptes();
         if (pageable.getPageSize() > MAX_PAGE_SIZE) {
             pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
         }
@@ -175,18 +207,52 @@ public class UserAdapter implements UserAdapterInterface {
         );
     }
 
+    /**
+     * Annuaire léger des comptes actifs, pour désigner une personne.
+     *
+     * <p>
+     * Ouvert à tout compte connecté : il ne rend que l'identifiant et le nom,
+     * ce que tout écran qui désigne un responsable doit pouvoir afficher. La
+     * saisie est cherchée dans les deux ordres du nom, sans casse ni accent,
+     * et dans l'identifiant de connexion ; le tri par nom est imposé pour que
+     * l'autocomplétion reste stable d'une frappe à l'autre.
+     * </p>
+     */
     @Transactional(readOnly = true)
-    public PageRecord<UserOutput> search(SearchUsersInput input) {
-        Pageable pageable = input.pageable();
-        if (pageable.getPageSize() > MAX_PAGE_SIZE) {
-            pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
+    public PageRecord<AnnuaireUtilisateurOutput> rechercherAnnuaire(RechercheAnnuaireInput input) {
+        Pageable demandee = input.pageable();
+        Pageable pageable = PageRequest.of(demandee.getPageNumber(),
+                Math.min(demandee.getPageSize(), MAX_PAGE_SIZE), TRI_ANNUAIRE);
+        Page<AnnuaireUtilisateurOutput> page = userRepository
+                .rechercherAnnuaire(motifAnnuaire(input.q()), ACCENTS, SANS_ACCENTS, pageable)
+                .map(u -> new AnnuaireUtilisateurOutput(u.getId(),
+                        (u.getPrenom() + " " + u.getNom()).strip(), u.isActif()));
+        return versPageRecord(page);
+    }
+
+    /**
+     * Motif {@code LIKE} de l'annuaire : minuscules, sans accent, espaces
+     * réduits à un seul, comme la concaténation « prénom nom » côté base.
+     * Les jokers {@code %} et {@code _} tapés par l'utilisateur sont retirés :
+     * ils élargiraient la recherche à son insu.
+     */
+    private static String motifAnnuaire(String q) {
+        if (q == null || q.isBlank()) {
+            return "%";
         }
-        Page<UtilisateurEntity> page = userRepository.searchUsers(
-                input.nom(), input.prenom(), input.email(), input.telephone(), pageable
-        );
+        String normalise = Normalizer.normalize(q, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[%_]", "")
+                .replaceAll("\\s+", " ")
+                .strip();
+        return "%" + normalise + "%";
+    }
+
+    private static <T> PageRecord<T> versPageRecord(Page<T> page) {
         boolean paged = page.getPageable().isPaged();
         return new PageRecord<>(
-                page.getContent().stream().map(this::toOutput).collect(Collectors.toList()),
+                page.getContent(),
                 page.isEmpty(),
                 page.isFirst(),
                 page.isLast(),
@@ -205,6 +271,19 @@ public class UserAdapter implements UserAdapterInterface {
                 page.getTotalElements(),
                 page.getTotalPages()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public PageRecord<UserOutput> search(SearchUsersInput input) {
+        exigerLectureDesComptes();
+        Pageable pageable = input.pageable();
+        if (pageable.getPageSize() > MAX_PAGE_SIZE) {
+            pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
+        }
+        Page<UtilisateurEntity> page = userRepository.searchUsers(
+                input.nom(), input.prenom(), input.email(), input.telephone(), pageable
+        );
+        return versPageRecord(page.map(this::toOutput));
     }
 
     @Transactional
