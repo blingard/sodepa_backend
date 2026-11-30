@@ -10,8 +10,8 @@ package com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities;
  * </p>
  *
  * <p>
- * US-BUD-104 ne gère que les programmes et les actions ; US-BUD-105 ouvrira
- * les activités et les tâches (voir {@link #gereDepuis104()}).
+ * Les quatre niveaux se saisissent depuis US-BUD-105 : l'activité et la tâche
+ * sont là où la procédure chiffre les crédits, avec leurs indicateurs.
  * </p>
  */
 public enum NiveauProgrammatique {
@@ -28,15 +28,6 @@ public enum NiveauProgrammatique {
      */
     public NiveauProgrammatique niveauParent() {
         return ordinal() == 0 ? null : values()[ordinal() - 1];
-    }
-
-    /**
-     * Niveaux saisissables aujourd'hui. Les activités et les tâches attendent
-     * leurs indicateurs et leurs cibles (US-BUD-105) : les créer sans eux
-     * donnerait des éléments incomplets à reprendre.
-     */
-    public boolean gereDepuis104() {
-        return this == PROGRAMME || this == ACTION;
     }
 
     /** Libellé lisible, pour les messages d'erreur adressés à l'utilisateur. */

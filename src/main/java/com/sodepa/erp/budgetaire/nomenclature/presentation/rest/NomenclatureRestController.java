@@ -18,6 +18,7 @@ import com.sodepa.erp.budgetaire.nomenclature.application.usecase.ListerDemandes
 import com.sodepa.erp.budgetaire.nomenclature.application.usecase.ModifierElementUseCase;
 import com.sodepa.erp.budgetaire.nomenclature.application.usecase.ReactiverElementUseCase;
 import com.sodepa.erp.budgetaire.nomenclature.presentation.requests.CreerElementRequest;
+import com.sodepa.erp.budgetaire.nomenclature.presentation.requests.IndicateurRequest;
 import com.sodepa.erp.budgetaire.nomenclature.presentation.requests.ModifierElementRequest;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.utils.PageRecord;
@@ -72,7 +73,7 @@ public class NomenclatureRestController {
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerElementRequest request) {
         return ResponseEntity.accepted().body(creerElementUseCase.execute(new CreerElementInput(
                 request.niveau(), request.code(), request.libelle(), request.description(),
-                request.parentId(), request.responsableId())));
+                request.parentId(), request.responsableId(), IndicateurRequest.versCibles(request.indicateurs()))));
     }
 
     /** Demande la modification du libellé, de la description ou du responsable. */
@@ -81,7 +82,8 @@ public class NomenclatureRestController {
     public ResponseEntity<SubmissionOutput> initModifier(@PathVariable UUID id,
                                                          @Valid @RequestBody ModifierElementRequest request) {
         return ResponseEntity.accepted().body(modifierElementUseCase.execute(new ModifierElementInput(
-                id, request.libelle(), request.description(), request.responsableId())));
+                id, request.libelle(), request.description(), request.responsableId(),
+                IndicateurRequest.versCibles(request.indicateurs()))));
     }
 
     /** Demande la désactivation d'un élément ; le motif est obligatoire. */

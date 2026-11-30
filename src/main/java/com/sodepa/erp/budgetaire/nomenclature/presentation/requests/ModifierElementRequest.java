@@ -3,6 +3,7 @@ package com.sodepa.erp.budgetaire.nomenclature.presentation.requests;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -14,6 +15,7 @@ import java.util.UUID;
  * @param libelle       nouveau libellé
  * @param description   nouvelle description, absente pour l'effacer
  * @param responsableId nouveau responsable ; obligatoire pour un programme
+ * @param indicateurs   indicateurs et cibles voulus ; absents ou vides, ils sont tous retirés
  */
 public record ModifierElementRequest(
         @NotBlank(message = "Indiquez le libellé de l'élément.")
@@ -21,6 +23,7 @@ public record ModifierElementRequest(
         String libelle,
         @Size(max = 1000, message = "La description ne doit pas dépasser 1 000 caractères.")
         String description,
-        UUID responsableId
+        UUID responsableId,
+        List<IndicateurRequest> indicateurs
 ) {
 }

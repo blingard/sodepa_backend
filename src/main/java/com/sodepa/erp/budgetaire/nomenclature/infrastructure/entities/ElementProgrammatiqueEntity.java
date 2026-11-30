@@ -1,6 +1,10 @@
 package com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -14,6 +18,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.UUID;
 
 /**
@@ -74,6 +80,16 @@ public class ElementProgrammatiqueEntity {
     /** Utilisateur responsable : obligatoire pour un programme, facultatif en dessous. */
     @Column(name = "responsable_id")
     private UUID responsableId;
+
+    /**
+     * Indicateurs et cibles (US-BUD-105), dans l'ordre de saisie. Lus avec la
+     * fiche seulement : l'arbre n'en a pas besoin.
+     */
+    @ElementCollection
+    @CollectionTable(name = "budget_element_indicateur", joinColumns = @JoinColumn(name = "element_id"))
+    @OrderColumn(name = "ordre")
+    @Builder.Default
+    private List<IndicateurElement> indicateurs = new ArrayList<>();
 
     /**
      * Un élément désactivé reste dans l'arbre, pour les exercices qui le

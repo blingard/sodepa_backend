@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -14,12 +15,13 @@ import java.util.UUID;
  * <p>La forme du code et les règles de rattachement sont contrôlées par
  * l'adaptateur, qui rend un code d'erreur stable pour chaque refus.</p>
  *
- * @param niveau        {@code PROGRAMME} ou {@code ACTION}
+ * @param niveau        {@code PROGRAMME}, {@code ACTION}, {@code ACTIVITE} ou {@code TACHE}
  * @param code          code du plan de codification, mis en majuscules par le serveur
  * @param libelle       libellé
  * @param description   description facultative
- * @param parentId      programme de rattachement d'une action ; absent pour un programme
+ * @param parentId      élément du niveau juste au-dessus ; absent pour un programme
  * @param responsableId utilisateur responsable ; obligatoire pour un programme
+ * @param indicateurs   indicateurs et cibles, facultatifs
  */
 public record CreerElementRequest(
         @Schema(example = "PROGRAMME")
@@ -36,6 +38,7 @@ public record CreerElementRequest(
         @Size(max = 1000, message = "La description ne doit pas dépasser 1 000 caractères.")
         String description,
         UUID parentId,
-        UUID responsableId
+        UUID responsableId,
+        List<IndicateurRequest> indicateurs
 ) {
 }

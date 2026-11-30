@@ -39,6 +39,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Sort;
 
+import com.sodepa.erp.budgetaire.nomenclature.application.IndicateurCible;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.IndicateurElement;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -59,6 +62,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -301,16 +305,6 @@ class NomenclatureAdapterTest {
         }
 
         @Test
-        @DisplayName("Activités et tâches : pas avant US-BUD-105")
-        void refuseLesNiveauxNonGeres() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.ACTIVITE, "P01-A01-01", "x", null, UUID.randomUUID(), null)));
-
-            assertCode("NIVEAU_NON_GERE", e);
-            verifyNoInteractions(elementRepository, workflowService);
-        }
-
-        @Test
         @DisplayName("Un code avec espace ou accent est refusé")
         void refuseUnCodeMalForme() {
             RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
@@ -332,6 +326,157 @@ class NomenclatureAdapterTest {
                     new CreerElementInput(NiveauProgrammatique.PROGRAMME, "P01", "x", null, null, RESPONSABLE)));
 
             verifyNoInteractions(elementRepository, workflowService, utilisateurRepository);
+        }
+    }
+
+    // ─── Activités, tâches et indicateurs (US-BUD-105) ──────────────────────
+
+    @Nested
+    @DisplayName("Activités, tâches et indicateurs")
+    class ActivitesEtTaches {
+
+        private final IndicateurCible vaccination =
+                new IndicateurCible(" Part du cheptel vacciné ", "%", new BigDecimal("95.00"));
+
+        @Test
+        @DisplayName("Activité sous une action, avec l'indicateur « part du cheptel vacciné », cible 95 %")
+        void soumetUneActiviteAvecIndicateur() {
+            ElementProgrammatiqueEntity a01 = element("P01-A01", NiveauProgrammatique.ACTION,
+                    NomenclatureAdapter.identifiantPour("P01"), true);
+            UUID elementId = NomenclatureAdapter.identifiantPour("P01-A01-01");
+            when(elementRepository.findById(a01.getId())).thenReturn(Optional.of(a01));
+            when(elementRepository.existsByCode("P01-A01-01")).thenReturn(false);
+            aucuneDemandeEnAttente(elementId);
+            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+
+            adapter.initCreer(new CreerElementInput(NiveauProgrammatique.ACTIVITE, "P01-A01-01",
+                    "Campagne de vaccination", null, a01.getId(), null, List.of(vaccination)));
+
+            verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_NOMENCLATURE, elementId.toString(),
+                    Map.of("operation", "CREER", "niveau", "ACTIVITE", "code", "P01-A01-01",
+                            "libelle", "Campagne de vaccination", "parentId", a01.getId().toString(),
+                            "indicateurs", List.of(Map.of("libelle", "Part du cheptel vacciné", "unite", "%",
+                                    "cible", "95"))),
+                    MakerCheckerOperationType.CREATE);
+        }
+
+        @Test
+        @DisplayName("Tâche sous une activité : la demande part")
+        void soumetUneTacheSousUneActivite() {
+            ElementProgrammatiqueEntity activite = element("P01-A01-01", NiveauProgrammatique.ACTIVITE,
+                    NomenclatureAdapter.identifiantPour("P01-A01"), true);
+            when(elementRepository.findById(activite.getId())).thenReturn(Optional.of(activite));
+            when(elementRepository.existsByCode("P01-A01-01-T01")).thenReturn(false);
+            aucuneDemandeEnAttente(NomenclatureAdapter.identifiantPour("P01-A01-01-T01"));
+            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+
+            adapter.initCreer(new CreerElementInput(NiveauProgrammatique.TACHE, "P01-A01-01-T01",
+                    "Achat des vaccins", null, activite.getId(), null));
+
+            verify(workflowService).submitChange(any(), anyString(), any(), eq(MakerCheckerOperationType.CREATE));
+        }
+
+        @Test
+        @DisplayName("Tâche rattachée directement à un programme : refusée, une tâche se rattache à une activité")
+        void refuseUneTacheSousUnProgramme() {
+            ElementProgrammatiqueEntity p01 = programme("P01", true);
+            when(elementRepository.findById(p01.getId())).thenReturn(Optional.of(p01));
+
+            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
+                    new CreerElementInput(NiveauProgrammatique.TACHE, "P01-T01", "Achat des vaccins", null,
+                            p01.getId(), null)));
+
+            assertCode("PARENT_INVALIDE", e);
+            assertEquals("Une tâche se rattache à une activité, pas à un programme (P01).", e.getMessage());
+            verifyNoInteractions(workflowService);
+        }
+
+        @Test
+        @DisplayName("Indicateurs refusés : sans unité, cible négative, en double, plus de dix")
+        void refuseDesIndicateursInvalides() {
+            ElementProgrammatiqueEntity p01 = programme("P01", true);
+            lenient().when(elementRepository.findById(p01.getId())).thenReturn(Optional.of(p01));
+            List<List<IndicateurCible>> mauvais = List.of(
+                    List.of(new IndicateurCible("Taux", " ", BigDecimal.ONE)),
+                    List.of(new IndicateurCible("Taux", "%", new BigDecimal("-1"))),
+                    List.of(vaccination, new IndicateurCible("part du cheptel VACCINÉ", "%", BigDecimal.TEN)),
+                    java.util.Collections.nCopies(11, vaccination));
+            for (List<IndicateurCible> indicateurs : mauvais) {
+                RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
+                        new CreerElementInput(NiveauProgrammatique.ACTION, "P01-A09", "x", null, p01.getId(), null,
+                                indicateurs)));
+                assertCode("INDICATEUR_INVALIDE", e);
+            }
+            verifyNoInteractions(workflowService);
+        }
+
+        @Test
+        @DisplayName("Validation : l'activité est créée avec ses indicateurs")
+        void valideUneActiviteAvecSesIndicateurs() {
+            ElementProgrammatiqueEntity a01 = element("P01-A01", NiveauProgrammatique.ACTION,
+                    NomenclatureAdapter.identifiantPour("P01"), true);
+            UUID elementId = NomenclatureAdapter.identifiantPour("P01-A01-01");
+            MakerCheckerRequestEntity demande = demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, elementId,
+                    DemandeNomenclatureEvent.creation(NiveauProgrammatique.ACTIVITE, "P01-A01-01",
+                            "Campagne de vaccination", null, a01.getId(), null,
+                            List.of(new IndicateurCible("Part du cheptel vacciné", "%", new BigDecimal("95")))));
+            when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
+            connecte(VALIDATEUR);
+            when(elementRepository.existsByCode("P01-A01-01")).thenReturn(false);
+            when(elementRepository.findById(a01.getId())).thenReturn(Optional.of(a01));
+
+            adapter.decider(new DeciderDemandeNomenclatureInput(demande.getId(), MakerCheckerStatus.ACCEPTED, null));
+
+            ArgumentCaptor<ElementProgrammatiqueEntity> cree = ArgumentCaptor.forClass(ElementProgrammatiqueEntity.class);
+            verify(elementRepository).saveAndFlush(cree.capture());
+            assertEquals(NiveauProgrammatique.ACTIVITE, cree.getValue().getNiveau());
+            assertEquals(List.of(new IndicateurElement("Part du cheptel vacciné", "%", new BigDecimal("95"))),
+                    cree.getValue().getIndicateurs());
+        }
+
+        @Test
+        @DisplayName("L'arbre affiche les quatre niveaux programme → action → activité → tâche")
+        void afficheLesQuatreNiveaux() {
+            ElementProgrammatiqueEntity p01 = programme("P01", true);
+            ElementProgrammatiqueEntity a01 = element("P01-A01", NiveauProgrammatique.ACTION, p01.getId(), true);
+            ElementProgrammatiqueEntity activite = element("P01-A01-01", NiveauProgrammatique.ACTIVITE, a01.getId(), true);
+            ElementProgrammatiqueEntity tache = element("P01-A01-01-T01", NiveauProgrammatique.TACHE, activite.getId(), true);
+            when(elementRepository.findAll(any(org.springframework.data.domain.Sort.class)))
+                    .thenReturn(List.of(p01, a01, activite, tache));
+            when(utilisateurRepository.findAllById(any())).thenReturn(List.of());
+
+            var arbre = adapter.arbre(false);
+
+            assertEquals(1, arbre.size());
+            var niveau = arbre.get(0);
+            List<NiveauProgrammatique> niveaux = new java.util.ArrayList<>();
+            while (niveau != null) {
+                niveaux.add(niveau.niveau());
+                niveau = niveau.enfants().isEmpty() ? null : niveau.enfants().get(0);
+            }
+            assertEquals(List.of(NiveauProgrammatique.PROGRAMME, NiveauProgrammatique.ACTION,
+                    NiveauProgrammatique.ACTIVITE, NiveauProgrammatique.TACHE), niveaux);
+        }
+
+        @Test
+        @DisplayName("Modifier seulement les indicateurs est une modification ; les renvoyer tels quels n'en est pas une")
+        void modifieLesIndicateurs() {
+            ElementProgrammatiqueEntity activite = element("P01-A01-01", NiveauProgrammatique.ACTIVITE,
+                    NomenclatureAdapter.identifiantPour("P01-A01"), true);
+            activite.setIndicateurs(new java.util.ArrayList<>(List.of(
+                    new IndicateurElement("Part du cheptel vacciné", "%", new BigDecimal("95.0000")))));
+            when(elementRepository.findById(activite.getId())).thenReturn(Optional.of(activite));
+            aucuneDemandeEnAttente(activite.getId());
+            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+
+            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initModifier(
+                    new ModifierElementInput(activite.getId(), activite.getLibelle(), null, null,
+                            List.of(new IndicateurCible("Part du cheptel vacciné", "%", new BigDecimal("95"))))));
+            assertCode("AUCUNE_MODIFICATION", e);
+
+            adapter.initModifier(new ModifierElementInput(activite.getId(), activite.getLibelle(), null, null,
+                    List.of(new IndicateurCible("Part du cheptel vacciné", "%", new BigDecimal("98")))));
+            verify(workflowService).submitChange(any(), anyString(), any(), eq(MakerCheckerOperationType.UPDATE));
         }
     }
 
