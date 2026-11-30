@@ -160,6 +160,18 @@ app:
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
       # ── User Management ──
+      # Annuaire : l'autocomplétion appelle à chaque frappe (avec un délai côté
+      # front). Avant sodepa-user-read, dont le motif /** l'engloberait : la
+      # première règle qui correspond l'emporte.
+      - name: sodepa-user-annuaire
+        path-patterns:
+          - /api/v1/users/annuaire
+        methods:
+          - GET
+        limit: 120
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       - name: sodepa-user-read
         path-patterns:
           - /api/v1/users

@@ -5,6 +5,7 @@ import com.sodepa.erp.share.MakerCheckerSmartOutput;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.user.application.inputs.*;
+import com.sodepa.erp.user.application.outputs.AnnuaireUtilisateurOutput;
 import com.sodepa.erp.user.application.outputs.UserOutput;
 import com.sodepa.erp.user.application.usecase.*;
 import com.sodepa.erp.user.presentation.requests.*;
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -49,6 +51,7 @@ public class UserRestController {
     private final GetPageUsersUseCase getPageUsersUseCase;
     private final SearchUsersUseCase searchUsersUseCase;
     private final GetPendingUserRequestsUseCase getPendingUserRequestsUseCase;
+    private final RechercherAnnuaireUseCase rechercherAnnuaireUseCase;
 
     /**
      * Initie une demande de creation de compte utilisateur dans le circuit a 4 yeux (Maker-Checker).
@@ -196,7 +199,31 @@ public class UserRestController {
     }
 
     /**
+     * Annuaire léger des comptes actifs, pour désigner une personne (responsable
+     * d'un programme, etc.).
+     * <p>
+     * Ouvert à tout compte connecté : il ne rend que l'identifiant et le nom,
+     * jamais l'e-mail, le téléphone ni les habilitations. Les fiches complètes
+     * restent réservées à la gestion des comptes.
+     *
+     * @param q        saisie libre, cherchée dans « prénom nom », « nom prénom » et
+     *                 l'identifiant de connexion, sans casse ni accent ; absente, toute la liste
+     * @param pageable page demandée, 20 entrées par défaut ; le tri par nom est imposé
+     * @return la page des comptes actifs correspondants
+     */
+    @GetMapping("/annuaire")
+    @Operation(summary = "Annuaire des comptes actifs : identifiant et nom seulement")
+    public ResponseEntity<PageRecord<AnnuaireUtilisateurOutput>> annuaire(
+            @RequestParam(required = false) String q,
+            @PageableDefault(size = 20) Pageable pageable
+    ) {
+        return ResponseEntity.ok(rechercherAnnuaireUseCase.execute(new RechercheAnnuaireInput(q, pageable)));
+    }
+
+    /**
      * Consulte la fiche detaillee d'un utilisateur a partir de son identifiant technique.
+     * <p>
+     * Réservée à la gestion des comptes, sauf pour sa propre fiche.
      *
      * @param id identifiant unique du compte
      * @return les donnees d'identite, permissions et statut du compte
