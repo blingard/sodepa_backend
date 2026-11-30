@@ -37,9 +37,6 @@ public final class GlobalConstants {
 
 
     public static final String ACHATS_TAUX_TVA  = "achats.taux_tva";
-    public static final String ACHATS_SEUIL_ACHAT_DIRECT  = "achats.seuil_achat_direct";
-    public static final String ACHATS_SEUIL_BON_COMMAND  = "achats.seuil_bon_commande";
-    public static final String ACHATS_SEUIL_LETTRE_COMMAND  = "achats.seuil_lettre_commande";
 
 
 

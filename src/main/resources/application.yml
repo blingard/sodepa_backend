@@ -306,6 +306,27 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # Seuils et paramètres (US-BUD-112) : écriture rare, lecture par les écrans
+      # du budget et des achats.
+      - name: sodepa-budget-parametres-write
+        path-patterns:
+          - /api/budget/parametres/**
+        methods:
+          - POST
+        limit: 20
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-parametres-read
+        path-patterns:
+          - /api/budget/parametres
+          - /api/budget/parametres/**
+        methods:
+          - GET
+        limit: 120
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       # ── Comptabilité générale (write: écritures, rapprochement, clôture) ──
       - name: sodepa-compta-generale-write
         path-patterns:

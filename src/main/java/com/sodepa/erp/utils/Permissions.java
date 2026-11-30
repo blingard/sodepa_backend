@@ -223,6 +223,12 @@ public enum Permissions {
     INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
     /** Valider ou rejeter une demande portant sur une source de financement. */
     VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
+    /** Lire les seuils et paramètres datés et leur historique. */
+    GET_BUDGET_PARAMETRE_INFO,
+    /** Demander une nouvelle valeur datée d'un seuil ou paramètre, ou l'annulation d'une valeur programmée. */
+    INIT_UPDATE_BUDGET_PARAMETRE,
+    /** Valider ou rejeter une demande portant sur un seuil ou paramètre. */
+    VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
 
     // Workflow Universel
     WORKFLOW_READ,

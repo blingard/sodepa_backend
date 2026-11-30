@@ -33,7 +33,8 @@ import java.util.function.Function;
 
 /**
  * Circuit maker-checker commun aux objets du module budgétaire (exercices,
- * nomenclature, structures, natures, sources de financement).
+ * nomenclature, structures, natures, sources de financement, seuils et
+ * paramètres).
  *
  * <p>
  * Chaque adaptateur garde ses règles métier et ses droits ; ce composant porte

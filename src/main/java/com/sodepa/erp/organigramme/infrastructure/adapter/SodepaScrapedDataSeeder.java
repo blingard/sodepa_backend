@@ -312,12 +312,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 // --- ACHATS & MARCHÉS PUBLICS ---
                 createParam("achats.taux_tva", "19.25", "DECIMAL", "ACHATS",
                         "Taux légal de la TVA Cameroun (19.25%)", "DAF"),
-                createParam("achats.seuil_achat_direct", "500000", "DECIMAL", "ACHATS",
-                        "Seuil maximum Achat Direct / Caisse sans proforma formel (FCFA)", "DAF,DG"),
-                createParam("achats.seuil_bon_commande", "15000000", "DECIMAL", "ACHATS",
-                        "Seuil maximum Bon de Commande sur 3 factures proforma (FCFA)", "DAF,DG"),
-                createParam("achats.seuil_lettre_commande", "50000000", "DECIMAL", "ACHATS",
-                        "Seuil maximum Lettre-Commande (FCFA), au-delà Marché Public CIPM", "DAF,DG"),
+                // Les seuils d'achat vivent dans la table datée du budget (US-BUD-112).
 
                 // --- CHEPTEL & RANCHES PASTORAUX ---
                 createParam("pastoral.matricule_masque", "SDP-%s-%d-%04d", "STRING", "CHEPTEL",

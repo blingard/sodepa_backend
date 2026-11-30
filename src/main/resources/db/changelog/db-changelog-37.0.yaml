@@ -1,0 +1,286 @@
+# Changelog 37.0 — seuils et paramètres datés (US-BUD-112, ticket #53).
+#
+# Une table unique de valeurs datées, partagée par le budget, les achats, la
+# trésorerie et les missions (F-BUD-028, RG-BUD-034). Le catalogue des
+# paramètres est fixé par le code (enum CodeParametre) : seules les valeurs
+# vivent ici. Une valeur ne se modifie jamais ; une nouvelle valeur prend
+# effet à sa date, et la valeur appliquée à une opération est la dernière
+# dont la date d'effet ne dépasse pas celle de l'opération.
+#
+# La table ref_seuils_gestion (changelog 20.0, module fiscalité) n'est pas
+# touchée : ses valeurs diffèrent de la spécification et rien ne la lit pour
+# décider d'une procédure. Sa fusion avec celle-ci reste à décider.
+databaseChangeLog:
+  - changeSet:
+      id: 37.0-01-budget-parametre-valeur
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_parametre_valeur
+      changes:
+        - createTable:
+            tableName: budget_parametre_valeur
+            remarks: Valeur datée d'un seuil ou paramètre ; jamais modifiée, annulable avant sa date d'effet
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_budget_parametre_valeur, nullable: false } }
+              # Code de l'enum CodeParametre ; pas de contrainte CHECK (voir le changelog 26.0).
+              - column: { name: code, type: varchar(60), constraints: { nullable: false } }
+              # Assez de décimales pour un taux ; un montant en FCFA reste entier (contrôlé par l'application).
+              - column: { name: valeur, type: "numeric(18,4)", constraints: { nullable: false } }
+              - column: { name: date_effet, type: date, constraints: { nullable: false } }
+              - column: { name: acte_reference, type: varchar(500), constraints: { nullable: false } }
+              - column: { name: annulee, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: motif_annulation, type: varchar(1000) }
+              - column: { name: demande_id, type: uuid }
+              - column: { name: cree_par, type: varchar(100), constraints: { nullable: false } }
+              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
+              - column: { name: valide_par, type: varchar(100), constraints: { nullable: false } }
+              - column: { name: valide_le, type: timestamp with time zone, constraints: { nullable: false } }
+              - column: { name: annulee_par, type: varchar(100) }
+              - column: { name: annulee_le, type: timestamp with time zone }
+              - column: { name: version, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
+        # Une seule valeur non annulée par paramètre et par date : deux valeurs le
+        # même jour rendraient la résolution arbitraire. Une valeur annulée ne
+        # bloque pas la date.
+        - sql:
+            sql: >-
+              CREATE UNIQUE INDEX uk_budget_parametre_valeur_code_date
+              ON budget_parametre_valeur (code, date_effet) WHERE annulee = false
+      rollback:
+        - dropTable:
+            tableName: budget_parametre_valeur
+
+  # Valeurs initiales de la spécification § 8, en vigueur au 01/01/2026 :
+  # la date d'effet réelle des procédures n'est pas connue, et l'exercice en
+  # cours doit trouver une valeur dès son premier jour. Les délais du
+  # chronogramme (H-05) ne sont pas chiffrés par la procédure : ils
+  # viendront avec le lot B5.
+  - changeSet:
+      id: 37.0-02-budget-parametre-valeurs-initiales
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 0
+            sql: SELECT COUNT(*) FROM budget_parametre_valeur
+      changes:
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 6afc103b-cc90-5b34-adea-6ba419ef22a0 }
+              - column: { name: code, value: ACHAT_TROIS_PRO_FORMA }
+              - column: { name: valeur, valueNumeric: 100000 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PM]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 7276336d-e1c5-523c-9a64-e5cce16c81c2 }
+              - column: { name: code, value: ACHAT_BON_COMMANDE }
+              - column: { name: valeur, valueNumeric: 500000 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PM 1.2]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 6d048e5c-900f-58c4-bb35-2c65adad005c }
+              - column: { name: code, value: ACHAT_LETTRE_COMMANDE }
+              - column: { name: valeur, valueNumeric: 15000000 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PM 1.2]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: dc3f0cbd-768d-5e5f-8f68-1597e5bf718f }
+              - column: { name: code, value: ACHAT_MARCHE }
+              - column: { name: valeur, valueNumeric: 50000000 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PM 1.2]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 21d6c579-3dd6-5600-98b2-8427c254ce02 }
+              - column: { name: code, value: BON_COMMANDE_DELAI_EXECUTION }
+              - column: { name: valeur, valueNumeric: 3 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PM]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: f3b33998-e29c-5c03-870e-599691714eb4 }
+              - column: { name: code, value: BON_COMMANDE_DELAI_MISE_EN_DEMEURE }
+              - column: { name: valeur, valueNumeric: 15 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PM]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 2ad7d4e3-8fbc-5ed8-8412-25fb5958b0f8 }
+              - column: { name: code, value: CAISSE_B_PLAFOND_APPROVISIONNEMENT }
+              - column: { name: valeur, valueNumeric: 7500000 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PF]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: a24ccce9-3bbc-5447-a634-8c2471803198 }
+              - column: { name: code, value: AVANCE_MISSION_TAUX }
+              - column: { name: valeur, valueNumeric: 65 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PSP]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: b92f336f-8570-5190-bd48-d2af45387555 }
+              - column: { name: code, value: REALLOCATION_SEUIL_SIMPLE }
+              - column: { name: valeur, valueNumeric: 5 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 3 g], H-23" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 602770f1-25b0-599b-9bf1-8fc5842e0543 }
+              - column: { name: code, value: ALERTE_CONSOMMATION_PREMIERE }
+              - column: { name: valeur, valueNumeric: 80 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [JP] (proposition)" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 3ed447a6-e336-5e0c-abf0-580dd93758ac }
+              - column: { name: code, value: ALERTE_CONSOMMATION_SECONDE }
+              - column: { name: valeur, valueNumeric: 100 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [JP] (proposition)" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 74f0e5c3-8ecc-5498-b5fc-3594c60f1eaa }
+              - column: { name: code, value: RAPPORT_MENSUEL_UNITES_JOUR }
+              - column: { name: valeur, valueNumeric: 5 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 2]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 166b1a43-7c04-5ff7-9e3d-af147cc9ba73 }
+              - column: { name: code, value: RAPPORT_MENSUEL_SODEPA_JOUR }
+              - column: { name: valeur, valueNumeric: 10 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 2]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 0db006b2-2896-5272-a323-05835160ba95 }
+              - column: { name: code, value: ARCHIVAGE_SUPPORTS_COMMANDE }
+              - column: { name: valeur, valueNumeric: 10 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PM 1.2]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-11-30T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+      rollback:
+        - delete:
+            tableName: budget_parametre_valeur
+            where: cree_par = 'SYSTEME'
+
+  # Les seuils d'achat de app_parametres_systeme (changelog 17.0) ne sont plus
+  # lus : la procédure se détermine sur la table ci-dessus. Les garder les
+  # laisserait modifiables sans effet.
+  - changeSet:
+      id: 37.0-03-retirer-anciens-seuils-achat
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: app_parametres_systeme
+      changes:
+        - delete:
+            tableName: app_parametres_systeme
+            where: cle IN ('achats.seuil_achat_direct', 'achats.seuil_bon_commande', 'achats.seuil_lettre_commande')
+      rollback:
+        - sql:
+            sql: "SELECT 1 -- valeurs non restaurées : elles ne sont plus lues"
