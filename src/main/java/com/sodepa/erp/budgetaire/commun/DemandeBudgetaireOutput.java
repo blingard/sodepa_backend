@@ -30,7 +30,8 @@ import java.util.UUID;
  * @param entityPk             identifiant de l'objet visé (connu dès la demande, même pour une création)
  * @param status               toujours {@code PENDING} ici
  * @param checkerOperationType type maker-checker de la demande
- * @param operation            opération demandée : créer, modifier, désactiver ou réactiver
+ * @param operation            opération demandée : créer, modifier, désactiver ou réactiver ;
+ *                             programmer ou annuler une valeur de paramètre
  * @param makerId              identifiant de l'auteur
  * @param auteurNom            prénom et nom de l'auteur, s'il est retrouvé
  * @param createdAt            date de soumission

@@ -6,6 +6,7 @@ import com.sodepa.erp.achats.infrastructure.entities.*;
 import com.sodepa.erp.achats.infrastructure.repo.*;
 import com.sodepa.erp.achats.presentation.requests.*;
 import com.sodepa.erp.achats.presentation.responses.*;
+import com.sodepa.erp.budgetaire.parametre.application.ParametresEnVigueur;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
 import com.sodepa.erp.ged.infrastructure.entities.DocumentGedEntity;
@@ -41,6 +42,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -70,6 +72,8 @@ public class AchatsService {
     private final EmployeRepository employeRepository;
     private final UniteOrganisationnelleRepository uniteOrganisationnelleRepository;
     private final ParametreConfigurationService configService;
+    private final ParametresEnVigueur parametresEnVigueur;
+    private final Clock horloge;
     private final MinioService minioService;
     private final DocumentGedRepository documentGedRepository;
     private final WorkflowService workflowService;
@@ -1603,20 +1607,25 @@ public class AchatsService {
     // ROUTING DES PROCÉDURES SELON SEUILS
     // ==========================================
 
+    /**
+     * Procédure qu'impose un montant TTC, d'après les seuils en vigueur ce
+     * jour dans la table unique des seuils (US-BUD-112, RG-BUD-034).
+     *
+     * <p>
+     * Les cinq tranches de la SODEPA ([PM], [PF]) correspondent une à une aux
+     * cinq procédures. Aucune valeur par défaut n'est gardée ici : la table
+     * budgétaire est semée dès sa création, et un seuil codé en dur la
+     * contredirait dès sa première révision.
+     * </p>
+     */
     public TypeProcedureAchat determinerProcedure(BigDecimal montantTtc) {
-        BigDecimal seuilDirect = configService.getDecimal(GlobalConstants.ACHATS_SEUIL_ACHAT_DIRECT, BigDecimal.valueOf(500_000));
-        BigDecimal seuilBc = configService.getDecimal(GlobalConstants.ACHATS_SEUIL_BON_COMMAND, BigDecimal.valueOf(15_000_000));
-        BigDecimal seuilLc = configService.getDecimal(GlobalConstants.ACHATS_SEUIL_LETTRE_COMMAND, BigDecimal.valueOf(50_000_000));
-
-        if (montantTtc == null || montantTtc.compareTo(seuilDirect) < 0) {
-            return TypeProcedureAchat.ACHAT_DIRECT;
-        } else if (montantTtc.compareTo(seuilBc) < 0) {
-            return TypeProcedureAchat.BON_COMMANDE;
-        } else if (montantTtc.compareTo(seuilLc) < 0) {
-            return TypeProcedureAchat.LETTRE_COMMANDE;
-        } else {
-            return TypeProcedureAchat.MARCHE_PUBLIC_CIPM;
-        }
+        return switch (parametresEnVigueur.trancheAchat(montantTtc, LocalDate.now(horloge))) {
+            case SANS_COMMANDE -> TypeProcedureAchat.ACHAT_DIRECT;
+            case TROIS_PRO_FORMA -> TypeProcedureAchat.DEMANDE_COTATION;
+            case BON_COMMANDE -> TypeProcedureAchat.BON_COMMANDE;
+            case LETTRE_COMMANDE -> TypeProcedureAchat.LETTRE_COMMANDE;
+            case MARCHE -> TypeProcedureAchat.MARCHE_PUBLIC_CIPM;
+        };
     }
 
     private String calculateSha256(byte[] data) {
