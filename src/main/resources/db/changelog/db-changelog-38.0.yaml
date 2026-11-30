@@ -1,0 +1,34 @@
+# Changelog 38.0 — indicateurs des éléments de la nomenclature (US-BUD-105, ticket #46).
+#
+# Les activités et les tâches se saisissent désormais, et chaque élément de la
+# nomenclature, quel que soit son niveau, peut porter des indicateurs avec
+# leur cible (F-BUD-002). Ils n'ont pas d'identité propre : ils se remplacent
+# d'un bloc avec le libellé et le responsable, d'où une table de valeurs
+# ordonnées (@ElementCollection) plutôt qu'une entité.
+databaseChangeLog:
+  - changeSet:
+      id: 38.0-01-budget-element-indicateur
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_element_indicateur
+      changes:
+        - createTable:
+            tableName: budget_element_indicateur
+            remarks: Indicateur et cible d'un élément de la nomenclature budgétaire, dans l'ordre de saisie
+            columns:
+              - column: { name: element_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_budget_element_indicateur_element, references: budget_element_programmatique(id) } }
+              - column: { name: ordre, type: int, constraints: { nullable: false } }
+              - column: { name: libelle, type: varchar(255), constraints: { nullable: false } }
+              # Texte court : « % », « têtes », « doses »… La procédure ne fixe pas les unités.
+              - column: { name: unite, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: cible, type: "numeric(18,4)", constraints: { nullable: false } }
+        - addPrimaryKey:
+            tableName: budget_element_indicateur
+            columnNames: element_id, ordre
+            constraintName: pk_budget_element_indicateur
+      rollback:
+        - dropTable:
+            tableName: budget_element_indicateur

@@ -5,6 +5,8 @@ import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProg
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
+import com.sodepa.erp.budgetaire.nomenclature.application.IndicateurCible;
 
 /**
  * Fiche d'un élément de la nomenclature.
@@ -26,6 +28,7 @@ import java.util.UUID;
  * @param valideLe           date de validation de la création
  * @param modifiePar         auteur de la dernière modification validée
  * @param modifieLe          date de validation de la dernière modification
+ * @param indicateurs        indicateurs et cibles, dans l'ordre de saisie
  */
 public record ElementProgrammatiqueOutput(
         UUID id,
@@ -44,7 +47,8 @@ public record ElementProgrammatiqueOutput(
         String validePar,
         Instant valideLe,
         String modifiePar,
-        Instant modifieLe
+        Instant modifieLe,
+        List<IndicateurCible> indicateurs
 ) {
 
     public static ElementProgrammatiqueOutput depuis(ElementProgrammatiqueEntity e, String parentCode,
@@ -53,6 +57,15 @@ public record ElementProgrammatiqueOutput(
                 e.getId(), e.getCode(), e.getLibelle(), e.getDescription(), e.getNiveau(), e.getParentId(),
                 parentCode, e.getResponsableId(), responsableNom, e.isActif(), e.getMotifDesactivation(),
                 e.getCreePar(), e.getCreeLe(), e.getValidePar(), e.getValideLe(), e.getModifiePar(),
-                e.getModifieLe());
+                e.getModifieLe(),
+                e.getIndicateurs().stream()
+                        .map(i -> new IndicateurCible(i.getLibelle(), i.getUnite(), sansZeros(i.getCible())))
+                        .toList());
+    }
+
+    /** 95,0000 relu de la base s'affiche 95 ; sans notation scientifique (1E+2). */
+    private static java.math.BigDecimal sansZeros(java.math.BigDecimal valeur) {
+        java.math.BigDecimal v = valeur.stripTrailingZeros();
+        return v.scale() < 0 ? v.setScale(0) : v;
     }
 }

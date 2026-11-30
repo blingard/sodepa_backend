@@ -6,6 +6,7 @@ import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
 import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
+import com.sodepa.erp.budgetaire.nomenclature.application.IndicateurCible;
 import com.sodepa.erp.budgetaire.nomenclature.application.inputs.ChangerEtatElementInput;
 import com.sodepa.erp.budgetaire.nomenclature.application.inputs.CreerElementInput;
 import com.sodepa.erp.budgetaire.nomenclature.application.inputs.DeciderDemandeNomenclatureInput;
@@ -13,6 +14,7 @@ import com.sodepa.erp.budgetaire.nomenclature.application.inputs.ModifierElement
 import com.sodepa.erp.budgetaire.nomenclature.application.outputs.ElementProgrammatiqueOutput;
 import com.sodepa.erp.budgetaire.nomenclature.application.outputs.NoeudNomenclatureOutput;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.IndicateurElement;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.event.DemandeNomenclatureEvent;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.repo.ElementProgrammatiqueRepository;
@@ -37,20 +39,31 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Règles de la nomenclature budgétaire : programmes et actions (US-BUD-104).
+ * Règles de la nomenclature budgétaire : programmes et actions (US-BUD-104),
+ * activités et tâches avec leurs indicateurs (US-BUD-105).
+ *
+ * <p>
+ * Les quatre niveaux suivent les mêmes règles : chacun se rattache à un
+ * élément actif du niveau juste au-dessus, et seul le programme exige un
+ * responsable. Les indicateurs et leurs cibles accompagnent le libellé : ils
+ * se saisissent à la création et se remplacent d'un bloc à la modification.
+ * </p>
  *
  * <p>
  * Toute écriture passe par le maker-checker : création, modification,
@@ -77,6 +90,9 @@ public class NomenclatureAdapter {
     private final UsageReferentiels usageReferentiels;
     private final Clock horloge;
 
+    /** Au-delà, l'élément est sans doute à découper : le PPA en suit quelques-uns par élément. */
+    static final int INDICATEURS_MAX = 10;
+
     /**
      * Identifiant d'un élément, déduit de son code normalisé.
      *
@@ -89,7 +105,7 @@ public class NomenclatureAdapter {
 
     // ─── Demandes ───────────────────────────────────────────────────────────
 
-    /** Soumet la création d'un programme ou d'une action. */
+    /** Soumet la création d'un élément, de n'importe quel niveau. */
     @Transactional
     public SubmissionOutput initCreer(CreerElementInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_NOMENCLATURE);
@@ -100,6 +116,7 @@ public class NomenclatureAdapter {
         String description = facultatif(input.description());
         controlerParent(niveau, input.parentId());
         controlerResponsable(niveau, input.responsableId());
+        List<IndicateurCible> indicateurs = indicateursValides(input.indicateurs());
         if (elementRepository.existsByCode(code)) {
             throw codeExistant(code);
         }
@@ -107,11 +124,11 @@ public class NomenclatureAdapter {
         UUID elementId = identifiantPour(code);
         refuserSiDemandeEnAttente(elementId, code);
         DemandeNomenclatureEvent demande = DemandeNomenclatureEvent.creation(
-                niveau, code, libelle, description, input.parentId(), input.responsableId());
+                niveau, code, libelle, description, input.parentId(), input.responsableId(), indicateurs);
         return soumettre(elementId, demande, code);
     }
 
-    /** Soumet la modification du libellé, de la description ou du responsable. */
+    /** Soumet la modification du libellé, de la description, du responsable ou des indicateurs. */
     @Transactional
     public SubmissionOutput initModifier(ModifierElementInput input) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_BUDGET_NOMENCLATURE);
@@ -121,16 +138,18 @@ public class NomenclatureAdapter {
         String libelle = libelleValide(input.libelle());
         String description = facultatif(input.description());
         controlerResponsable(element.getNiveau(), input.responsableId());
+        List<IndicateurCible> indicateurs = indicateursValides(input.indicateurs());
         if (libelle.equals(element.getLibelle())
                 && Objects.equals(description, element.getDescription())
-                && Objects.equals(input.responsableId(), element.getResponsableId())) {
+                && Objects.equals(input.responsableId(), element.getResponsableId())
+                && memesIndicateurs(indicateurs, element.getIndicateurs())) {
             throw new RequeteInvalideException("AUCUNE_MODIFICATION",
                     "La demande ne change rien à l'élément " + element.getCode() + ".");
         }
 
         refuserSiDemandeEnAttente(element.getId(), element.getCode());
         return soumettre(element.getId(),
-                DemandeNomenclatureEvent.modification(libelle, description, input.responsableId()),
+                DemandeNomenclatureEvent.modification(libelle, description, input.responsableId(), indicateurs),
                 element.getCode());
     }
 
@@ -296,6 +315,7 @@ public class NomenclatureAdapter {
             case MODIFIER -> {
                 exigerActif(element);
                 controlerResponsable(element.getNiveau(), charge.responsableId());
+                indicateursValides(charge.indicateurs());
             }
             case DESACTIVER -> {
                 if (!element.isActif()) {
@@ -333,6 +353,7 @@ public class NomenclatureAdapter {
         }
         controlerParent(charge.niveau(), charge.parentId());
         controlerResponsable(charge.niveau(), charge.responsableId());
+        indicateursValides(charge.indicateurs());
 
         ElementProgrammatiqueEntity element = nouvelElement(demande, charge, elementId);
         element.setValidePar(validateur);
@@ -358,6 +379,7 @@ public class NomenclatureAdapter {
                 .niveau(charge.niveau())
                 .parentId(charge.parentId())
                 .responsableId(charge.responsableId())
+                .indicateurs(versStockage(charge.indicateurs()))
                 .actif(true)
                 .demandeCreationId(demande.getId())
                 .creePar(demande.getMakerId())
@@ -376,6 +398,7 @@ public class NomenclatureAdapter {
                 element.setLibelle(charge.libelle());
                 element.setDescription(charge.description());
                 element.setResponsableId(charge.responsableId());
+                element.setIndicateurs(versStockage(charge.indicateurs()));
             }
             case DESACTIVER -> {
                 element.setActif(false);
@@ -394,11 +417,7 @@ public class NomenclatureAdapter {
     private NiveauProgrammatique niveauGere(NiveauProgrammatique niveau) {
         if (niveau == null) {
             throw new RequeteInvalideException("NIVEAU_OBLIGATOIRE",
-                    "Indiquez le niveau de l'élément : programme ou action.");
-        }
-        if (!niveau.gereDepuis104()) {
-            throw new RequeteInvalideException("NIVEAU_NON_GERE",
-                    "Les activités et les tâches ne se saisissent pas encore : seuls les programmes et les actions sont gérés.");
+                    "Indiquez le niveau de l'élément : programme, action, activité ou tâche.");
         }
         return niveau;
     }
@@ -443,6 +462,79 @@ public class NomenclatureAdapter {
             throw new ConflitMetierException("PARENT_INACTIF",
                     "L'élément " + parent.getCode() + " est désactivé : il ne reçoit plus de nouvel élément.");
         }
+    }
+
+    /**
+     * Indicateurs nettoyés et contrôlés : libellé et unité obligatoires, cible
+     * positive ou nulle avec quatre décimales au plus, pas deux fois le même
+     * libellé, {@value #INDICATEURS_MAX} au plus. Le message cite le rang de
+     * l'indicateur fautif, pour que l'écran le désigne.
+     */
+    private static List<IndicateurCible> indicateursValides(List<IndicateurCible> indicateurs) {
+        if (indicateurs == null || indicateurs.isEmpty()) {
+            return List.of();
+        }
+        if (indicateurs.size() > INDICATEURS_MAX) {
+            throw new RequeteInvalideException("INDICATEUR_INVALIDE",
+                    "Un élément porte au plus " + INDICATEURS_MAX + " indicateurs.");
+        }
+        List<IndicateurCible> valides = new ArrayList<>();
+        Set<String> libelles = new HashSet<>();
+        for (int i = 0; i < indicateurs.size(); i++) {
+            IndicateurCible indicateur = indicateurs.get(i);
+            String rang = "Indicateur n° " + (i + 1) + " : ";
+            String libelle = facultatif(indicateur.libelle());
+            if (libelle == null || libelle.length() > 255) {
+                throw new RequeteInvalideException("INDICATEUR_INVALIDE",
+                        rang + "indiquez ce que l'on mesure, en 255 caractères au plus.");
+            }
+            String unite = facultatif(indicateur.unite());
+            if (unite == null || unite.length() > 30) {
+                throw new RequeteInvalideException("INDICATEUR_INVALIDE",
+                        rang + "indiquez l'unité de la cible (%, têtes, doses…), en 30 caractères au plus.");
+            }
+            BigDecimal cible = indicateur.cible();
+            if (cible == null || cible.signum() < 0 || cible.stripTrailingZeros().scale() > 4
+                    || cible.precision() - cible.scale() > 14) {
+                throw new RequeteInvalideException("INDICATEUR_INVALIDE",
+                        rang + "la cible doit être un nombre positif ou nul, avec quatre décimales au plus.");
+            }
+            if (!libelles.add(libelle.toLowerCase(java.util.Locale.ROOT))) {
+                throw new RequeteInvalideException("INDICATEUR_INVALIDE",
+                        rang + "« " + libelle + " » est déjà suivi par cet élément.");
+            }
+            valides.add(new IndicateurCible(libelle, unite, sansZeros(cible)));
+        }
+        return valides;
+    }
+
+    private static List<IndicateurElement> versStockage(List<IndicateurCible> indicateurs) {
+        List<IndicateurElement> stockes = new ArrayList<>();
+        if (indicateurs != null) {
+            indicateurs.forEach(i -> stockes.add(new IndicateurElement(i.libelle(), i.unite(), i.cible())));
+        }
+        return stockes;
+    }
+
+    /** Mêmes indicateurs, dans le même ordre, cibles comparées en valeur (95 = 95,0000). */
+    private static boolean memesIndicateurs(List<IndicateurCible> voulus, List<IndicateurElement> actuels) {
+        if (voulus.size() != actuels.size()) {
+            return false;
+        }
+        for (int i = 0; i < voulus.size(); i++) {
+            IndicateurCible v = voulus.get(i);
+            IndicateurElement a = actuels.get(i);
+            if (!v.libelle().equals(a.getLibelle()) || !v.unite().equals(a.getUnite())
+                    || v.cible().compareTo(a.getCible()) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static BigDecimal sansZeros(BigDecimal valeur) {
+        BigDecimal v = valeur.stripTrailingZeros();
+        return v.scale() < 0 ? v.setScale(0) : v;
     }
 
     /** Réactiver un enfant sous un parent désactivé recréerait une branche morte. */
