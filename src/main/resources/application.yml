@@ -327,6 +327,27 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # Lignes budgétaires (US-BUD-109) : saisie en préparation, lecture par les
+      # écrans du budget.
+      - name: sodepa-budget-lignes-write
+        path-patterns:
+          - /api/budget/lignes/**
+        methods:
+          - POST
+        limit: 60
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-lignes-read
+        path-patterns:
+          - /api/budget/lignes
+          - /api/budget/lignes/**
+        methods:
+          - GET
+        limit: 120
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       # ── Comptabilité générale (write: écritures, rapprochement, clôture) ──
       - name: sodepa-compta-generale-write
         path-patterns:

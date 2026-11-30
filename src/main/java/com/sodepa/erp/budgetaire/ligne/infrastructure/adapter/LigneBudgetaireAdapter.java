@@ -1,0 +1,599 @@
+package com.sodepa.erp.budgetaire.ligne.infrastructure.adapter;
+
+import com.sodepa.erp.budgetaire.commun.ChangerEtatInput;
+import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
+import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
+import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
+import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
+import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
+import com.sodepa.erp.budgetaire.ligne.application.SituationLigne;
+import com.sodepa.erp.budgetaire.ligne.application.inputs.CreerLigneInput;
+import com.sodepa.erp.budgetaire.ligne.application.inputs.ListerLignesInput;
+import com.sodepa.erp.budgetaire.ligne.application.inputs.ModifierLigneInput;
+import com.sodepa.erp.budgetaire.ligne.application.outputs.LigneBudgetaireOutput;
+import com.sodepa.erp.budgetaire.ligne.application.outputs.TotalSectionOutput;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.event.DemandeLigneEvent;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.NatureBudgetaireEntity;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
+import com.sodepa.erp.budgetaire.nature.infrastructure.repo.NatureBudgetaireRepository;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.repo.ElementProgrammatiqueRepository;
+import com.sodepa.erp.budgetaire.source.infrastructure.entities.SourceFinancementEntity;
+import com.sodepa.erp.budgetaire.source.infrastructure.repo.SourceFinancementRepository;
+import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
+import com.sodepa.erp.budgetaire.structure.infrastructure.repo.StructureBudgetaireRepository;
+import com.sodepa.erp.comptabilite.generale.infrastructure.entities.CompteEntity;
+import com.sodepa.erp.comptabilite.generale.infrastructure.repo.CompteRepository;
+import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
+import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
+import com.sodepa.erp.share.MakerCheckerRequestEntity;
+import com.sodepa.erp.share.SubmissionOutput;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
+import com.sodepa.erp.utils.MakerCheckerEntityName;
+import com.sodepa.erp.utils.PageRecord;
+import com.sodepa.erp.utils.Permissions;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Règles des lignes budgétaires (US-BUD-109, F-BUD-026).
+ *
+ * <p>
+ * Une ligne croise exercice × structure × élément × nature, combinaison
+ * unique ; elle porte une source de financement et un crédit initial. Elle se
+ * crée, se modifie et se supprime sous maker-checker, et seulement tant que
+ * l'exercice est en préparation : une fois le budget approuvé par le CA, ses
+ * lignes sont figées, et un crédit exécutoire ne change que par une
+ * réallocation (lot B3).
+ * </p>
+ *
+ * <p>
+ * Le crédit se porte au niveau le plus fin de la nomenclature : sur un
+ * élément sans enfant actif, et jamais à la fois, pour une même structure et
+ * un même exercice, sur un élément et sur l'un de ses ascendants ou
+ * descendants. Sinon, les totaux par programme (US-BUD-110) compteraient deux
+ * fois le même crédit.
+ * </p>
+ *
+ * <p>
+ * Toutes les règles sont rejouées à la validation : un référentiel a pu être
+ * désactivé, ou l'exercice approuvé, entre la demande et la décision.
+ * </p>
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class LigneBudgetaireAdapter {
+
+    private static final MakerCheckerEntityName TYPE = MakerCheckerEntityName.BUDGET_LIGNE;
+
+    /** Mille milliards de FCFA : au-delà, la saisie est une erreur de frappe. */
+    public static final long CREDIT_MAX = 1_000_000_000_000L;
+
+    private final LigneBudgetaireRepository ligneRepository;
+    private final ExerciceBudgetaireRepository exerciceRepository;
+    private final StructureBudgetaireRepository structureRepository;
+    private final UniteOrganisationnelleRepository uniteRepository;
+    private final ElementProgrammatiqueRepository elementRepository;
+    private final NatureBudgetaireRepository natureRepository;
+    private final CompteRepository compteRepository;
+    private final SourceFinancementRepository sourceRepository;
+    private final BrancheNomenclature branche;
+    private final CircuitReferentielBudgetaire circuit;
+    private final UtilsService utilsService;
+    private final Clock horloge;
+
+    /**
+     * Identifiant d'une ligne, déduit de sa combinaison : deux demandes de
+     * création de la même ligne visent le même objet, et la seconde est refusée
+     * tant que la première attend.
+     */
+    public static UUID identifiantPour(UUID exerciceId, UUID structureId, UUID elementId, UUID natureId) {
+        String cle = "sodepa-budget-ligne-" + exerciceId + "/" + structureId + "/" + elementId + "/" + natureId;
+        return UUID.nameUUIDFromBytes(cle.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Les quatre dimensions d'une ligne, contrôlées, et sa source. */
+    private record Dimensions(ExerciceBudgetaireEntity exercice, StructureBudgetaireEntity structure,
+                              UniteOrganisationnelleEntity unite, ElementProgrammatiqueEntity element,
+                              NatureBudgetaireEntity nature, SourceFinancementEntity source) {
+
+        /** « Ranch de Ndokayo × P01-A01-01-T01 × 6043 » : ce que l'utilisateur reconnaît. */
+        String libelle() {
+            return LigneBudgetaireAdapter.libelle(unite, element, nature);
+        }
+    }
+
+    // ─── Demandes ───────────────────────────────────────────────────────────
+
+    /** Soumet la création d'une ligne. */
+    @Transactional
+    public SubmissionOutput initCreer(CreerLigneInput input) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_LIGNE);
+
+        long credit = creditValide(input.creditInitial());
+        Dimensions d = controlerCreation(input.exerciceId(), input.structureId(), input.elementId(), input.natureId(),
+                input.sourceId());
+        UUID ligneId = identifiantPour(d.exercice().getId(), d.structure().getId(), d.element().getId(),
+                d.nature().getId());
+        refuserSiDemandeEnAttente(ligneId, d.libelle());
+        return soumettre(ligneId, d.libelle(), DemandeLigneEvent.creation(d.exercice().getId(), d.structure().getId(),
+                d.element().getId(), d.nature().getId(), d.source() == null ? null : d.source().getId(), credit));
+    }
+
+    /** Soumet le changement de source ou de crédit. */
+    @Transactional
+    public SubmissionOutput initModifier(ModifierLigneInput input) {
+        utilsService.hasPermission(Permissions.INIT_UPDATE_BUDGET_LIGNE);
+
+        LigneBudgetaireEntity ligne = trouver(input.id());
+        exigerEnPreparation(exerciceDe(ligne));
+        long credit = creditValide(input.creditInitial());
+        NatureBudgetaireEntity nature = natureDe(ligne);
+        sourceValide(nature, input.sourceId(), ligne.getSourceId());
+        String libelle = libelle(ligne);
+        if (credit == ligne.getCreditInitial() && Objects.equals(input.sourceId(), ligne.getSourceId())) {
+            throw new RequeteInvalideException("AUCUNE_MODIFICATION", "La demande ne change rien à la ligne " + libelle + ".");
+        }
+        refuserSiDemandeEnAttente(ligne.getId(), libelle);
+        return soumettre(ligne.getId(), libelle, DemandeLigneEvent.modification(input.sourceId(), credit));
+    }
+
+    /** Soumet la suppression d'une ligne ; le motif est facultatif. */
+    @Transactional
+    public SubmissionOutput initSupprimer(ChangerEtatInput input) {
+        utilsService.hasPermission(Permissions.INIT_UPDATE_BUDGET_LIGNE);
+
+        LigneBudgetaireEntity ligne = trouver(input.id());
+        exigerEnPreparation(exerciceDe(ligne));
+        String libelle = libelle(ligne);
+        refuserSiDemandeEnAttente(ligne.getId(), libelle);
+        return soumettre(ligne.getId(), libelle, DemandeLigneEvent.suppression(facultatif(input.motif())));
+    }
+
+    /** Tranche une demande portant sur une ligne. */
+    @Transactional
+    public void decider(DeciderDemandeInput input) {
+        utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE);
+
+        CircuitReferentielBudgetaire.DecisionOuverte decision = circuit.ouvrirDecision(
+                TYPE, input.requestId(), input.decision(), input.notes(),
+                "Aucune demande sur une ligne budgétaire ne porte cet identifiant.");
+        if (decision.acceptee()) {
+            appliquer(decision.demande(), decision.validateur());
+        }
+        circuit.cloturer(decision, input.notes());
+    }
+
+    // ─── Lectures ───────────────────────────────────────────────────────────
+
+    /** Lignes d'un exercice, triées par élément, structure puis nature. */
+    @Transactional(readOnly = true)
+    public PageRecord<LigneBudgetaireOutput> lister(ListerLignesInput input) {
+        utilsService.hasPermission(Permissions.GET_BUDGET_LIGNE_INFO);
+
+        if (input.exerciceId() == null) {
+            throw new RequeteInvalideException("EXERCICE_OBLIGATOIRE", "Indiquez l'exercice dont vous voulez les lignes.");
+        }
+        Page<LigneBudgetaireEntity> lignes = ligneRepository.rechercher(input.exerciceId(), input.structureId(),
+                input.elementId(), input.natureId(), input.sourceId(), input.section(),
+                CircuitReferentielBudgetaire.page(input.pageable(), Sort.unsorted()));
+        List<LigneBudgetaireOutput> sorties = sorties(lignes.getContent());
+        Map<UUID, LigneBudgetaireOutput> parId = sorties.stream()
+                .collect(Collectors.toMap(LigneBudgetaireOutput::id, Function.identity()));
+        return CircuitReferentielBudgetaire.versPageRecord(lignes.map(l -> parId.get(l.getId())));
+    }
+
+    /**
+     * Nombre de lignes et crédit initial cumulé par section, avec les filtres
+     * de la liste ; les sections sans ligne sont absentes. Triés dans l'ordre
+     * des sections : fonctionnement, investissement, produits.
+     */
+    @Transactional(readOnly = true)
+    public List<TotalSectionOutput> totaliser(ListerLignesInput input) {
+        utilsService.hasPermission(Permissions.GET_BUDGET_LIGNE_INFO);
+
+        if (input.exerciceId() == null) {
+            throw new RequeteInvalideException("EXERCICE_OBLIGATOIRE", "Indiquez l'exercice dont vous voulez les lignes.");
+        }
+        return ligneRepository.totauxParSection(input.exerciceId(), input.structureId(), input.elementId(),
+                        input.natureId(), input.sourceId(), input.section()).stream()
+                .map(r -> new TotalSectionOutput((SectionBudgetaire) r[0], ((Number) r[1]).longValue(),
+                        ((Number) r[2]).longValue()))
+                .sorted(Comparator.comparing(TotalSectionOutput::section))
+                .toList();
+    }
+
+    /** Fiche d'une ligne, avec ses montants. */
+    @Transactional(readOnly = true)
+    public LigneBudgetaireOutput consulter(UUID id) {
+        utilsService.hasPermission(Permissions.GET_BUDGET_LIGNE_INFO);
+        return sortie(trouver(id));
+    }
+
+    /** Demandes en attente que l'appelant peut trancher (les siennes exclues), avec leur contenu. */
+    @Transactional(readOnly = true)
+    public PageRecord<DemandeBudgetaireOutput<LigneBudgetaireOutput>> demandesEnAttente(Pageable pageable) {
+        utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE);
+        return circuit.demandesEnAttente(TYPE, pageable, this::projeter);
+    }
+
+    /**
+     * La ligne telle que la demande la laisserait, et telle qu'elle est. Une
+     * suppression n'a pas de fiche proposée. Aucune règle n'est rejouée : elles
+     * le seront à la validation.
+     */
+    private ProjectionDemande<LigneBudgetaireOutput> projeter(MakerCheckerRequestEntity demande) {
+        DemandeLigneEvent charge = DemandeLigneEvent.depuisCharge(demande.getPayload());
+        UUID ligneId = UUID.fromString(demande.getEntityPk());
+        if (charge.operation() == OperationReferentiel.CREER) {
+            return ProjectionDemande.creation(sortie(nouvelleLigne(demande, charge, ligneId)));
+        }
+        LigneBudgetaireEntity ligne = trouver(ligneId);
+        if (charge.operation() == OperationReferentiel.SUPPRIMER) {
+            return new ProjectionDemande<>(charge.operation(), charge.motif(), null, sortie(ligne));
+        }
+        LigneBudgetaireEntity projetee = ligne.toBuilder().build();
+        reporter(projetee, charge);
+        return new ProjectionDemande<>(charge.operation(), null, sortie(projetee), sortie(ligne));
+    }
+
+    // ─── Application d'une demande validée ──────────────────────────────────
+
+    private void appliquer(MakerCheckerRequestEntity demande, String validateur) {
+        DemandeLigneEvent charge = DemandeLigneEvent.depuisCharge(demande.getPayload());
+        UUID ligneId = UUID.fromString(demande.getEntityPk());
+        switch (charge.operation()) {
+            case CREER -> creer(demande, charge, ligneId, validateur);
+            case MODIFIER -> modifier(demande, charge, ligneId);
+            case SUPPRIMER -> supprimer(demande, ligneId);
+            default -> throw new IllegalStateException("Opération sans objet pour une ligne : " + charge.operation());
+        }
+    }
+
+    private void creer(MakerCheckerRequestEntity demande, DemandeLigneEvent charge, UUID ligneId, String validateur) {
+        creditValide(charge.creditInitial());
+        Dimensions d = controlerCreation(charge.exerciceId(), charge.structureId(), charge.elementId(),
+                charge.natureId(), charge.sourceId());
+        LigneBudgetaireEntity ligne = nouvelleLigne(demande, charge, ligneId);
+        ligne.setValidePar(validateur);
+        ligne.setValideLe(horloge.instant());
+        try {
+            ligneRepository.saveAndFlush(ligne);
+        } catch (DataIntegrityViolationException e) {
+            throw ligneExistante(d);
+        }
+        log.info("Lignes budgétaires : {} créée en {} (demande {}).", d.libelle(), d.exercice().getAnnee(),
+                demande.getId());
+    }
+
+    private void modifier(MakerCheckerRequestEntity demande, DemandeLigneEvent charge, UUID ligneId) {
+        LigneBudgetaireEntity ligne = trouver(ligneId);
+        exigerEnPreparation(exerciceDe(ligne));
+        creditValide(charge.creditInitial());
+        sourceValide(natureDe(ligne), charge.sourceId(), ligne.getSourceId());
+        reporter(ligne, charge);
+        ligne.setModifiePar(demande.getMakerId());
+        ligne.setModifieLe(horloge.instant());
+        try {
+            ligneRepository.saveAndFlush(ligne);
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new ConflitMetierException("LIGNE_MODIFIEE_ENTRE_TEMPS",
+                    "La ligne " + libelle(ligne) + " vient d'être modifiée : rechargez-la avant de décider.");
+        }
+        log.info("Lignes budgétaires : {} modifiée (demande {}).", libelle(ligne), demande.getId());
+    }
+
+    private void supprimer(MakerCheckerRequestEntity demande, UUID ligneId) {
+        LigneBudgetaireEntity ligne = trouver(ligneId);
+        exigerEnPreparation(exerciceDe(ligne));
+        String libelle = libelle(ligne);
+        ligneRepository.delete(ligne);
+        ligneRepository.flush();
+        log.info("Lignes budgétaires : {} supprimée (demande {}).", libelle, demande.getId());
+    }
+
+    /** La ligne que crée la demande, avant validation ; sert aussi à l'aperçu du valideur. */
+    private static LigneBudgetaireEntity nouvelleLigne(MakerCheckerRequestEntity demande, DemandeLigneEvent charge,
+                                                       UUID ligneId) {
+        return LigneBudgetaireEntity.builder()
+                .id(ligneId)
+                .exerciceId(charge.exerciceId())
+                .structureId(charge.structureId())
+                .elementId(charge.elementId())
+                .natureId(charge.natureId())
+                .sourceId(charge.sourceId())
+                .creditInitial(charge.creditInitial())
+                .demandeCreationId(demande.getId())
+                .creePar(demande.getMakerId())
+                .creeLe(demande.getCreatedAt())
+                .build();
+    }
+
+    /** Reporte une modification ; partagé par l'application et l'aperçu. */
+    private static void reporter(LigneBudgetaireEntity ligne, DemandeLigneEvent charge) {
+        ligne.setSourceId(charge.sourceId());
+        ligne.setCreditInitial(charge.creditInitial());
+    }
+
+    // ─── Règles ─────────────────────────────────────────────────────────────
+
+    /**
+     * Contrôle une création : exercice en préparation, dimensions existantes et
+     * actives, élément au niveau le plus fin, source cohérente avec la nature,
+     * combinaison libre.
+     */
+    private Dimensions controlerCreation(UUID exerciceId, UUID structureId, UUID elementId, UUID natureId,
+                                         UUID sourceId) {
+        ExerciceBudgetaireEntity exercice = exerciceRepository.findById(obligatoire(exerciceId, "EXERCICE_OBLIGATOIRE",
+                        "Indiquez l'exercice de la ligne."))
+                .orElseThrow(() -> new RequeteInvalideException("EXERCICE_INTROUVABLE",
+                        "L'exercice désigné n'existe pas."));
+        exigerEnPreparation(exercice);
+
+        StructureBudgetaireEntity structure = structureRepository.findById(obligatoire(structureId,
+                        "STRUCTURE_OBLIGATOIRE", "Indiquez la structure de la ligne."))
+                .orElseThrow(() -> new RequeteInvalideException("STRUCTURE_INTROUVABLE",
+                        "La structure désignée n'est pas une structure budgétaire."));
+        UniteOrganisationnelleEntity unite = uniteRepository.findById(structure.getUniteId()).orElse(null);
+        if (!structure.isActif()) {
+            throw new ConflitMetierException("STRUCTURE_INACTIVE",
+                    "La structure " + intitule(unite) + " est désactivée : elle ne reçoit plus de ligne.");
+        }
+
+        ElementProgrammatiqueEntity element = elementRepository.findById(obligatoire(elementId, "ELEMENT_OBLIGATOIRE",
+                        "Indiquez l'élément de la nomenclature."))
+                .orElseThrow(() -> new RequeteInvalideException("ELEMENT_INTROUVABLE",
+                        "L'élément désigné n'existe pas dans la nomenclature."));
+        if (!element.isActif()) {
+            throw new ConflitMetierException("ELEMENT_INACTIF",
+                    "L'élément " + element.getCode() + " est désactivé : il ne reçoit plus de ligne.");
+        }
+        if (elementRepository.existsByParentIdAndActifTrue(element.getId())) {
+            throw new ConflitMetierException("ELEMENT_NON_TERMINAL",
+                    "L'élément " + element.getCode() + " se détaille en éléments plus fins : "
+                            + "rattachez la ligne à l'un d'eux.");
+        }
+
+        NatureBudgetaireEntity nature = natureRepository.findById(obligatoire(natureId, "NATURE_OBLIGATOIRE",
+                        "Indiquez la nature de la ligne."))
+                .orElseThrow(() -> new RequeteInvalideException("NATURE_INTROUVABLE", "La nature désignée n'existe pas."));
+        if (!nature.isActif()) {
+            throw new ConflitMetierException("NATURE_INACTIVE",
+                    "La nature " + nature.getCode() + " est désactivée : elle ne reçoit plus de ligne.");
+        }
+        SourceFinancementEntity source = sourceValide(nature, sourceId, null);
+
+        Dimensions d = new Dimensions(exercice, structure, unite, element, nature, source);
+        if (ligneRepository.existsByExerciceIdAndStructureIdAndElementIdAndNatureId(exercice.getId(),
+                structure.getId(), element.getId(), nature.getId())) {
+            throw ligneExistante(d);
+        }
+        controlerBranche(d);
+        return d;
+    }
+
+    /**
+     * Pour une structure et un exercice, un crédit se porte sur un élément ou
+     * sur ses subdivisions, pas sur les deux. Le cas se présente quand un
+     * élément déjà budgété est détaillé ensuite, ou l'inverse.
+     */
+    private void controlerBranche(Dimensions d) {
+        Set<UUID> branche = new HashSet<>(this.branche.ascendants(d.element()));
+        branche.addAll(this.branche.descendants(d.element().getId()));
+        if (!branche.isEmpty() && ligneRepository.existsByExerciceIdAndStructureIdAndElementIdIn(
+                d.exercice().getId(), d.structure().getId(), branche)) {
+            throw new ConflitMetierException("BRANCHE_DEJA_BUDGETEE",
+                    "La structure " + intitule(d.unite()) + " a déjà une ligne " + d.exercice().getAnnee()
+                            + " sur un élément au-dessus ou au-dessous de " + d.element().getCode()
+                            + " : un crédit se porte sur un élément ou sur ses subdivisions, pas sur les deux.");
+        }
+    }
+
+    /**
+     * Une ligne ne change que pendant la préparation. Approuvé par le CA, le
+     * budget est figé ; exécutoire, il ne bouge que par réallocation.
+     */
+    private static void exigerEnPreparation(ExerciceBudgetaireEntity exercice) {
+        Integer annee = exercice.getAnnee();
+        String message = switch (exercice.getEtat()) {
+            case EN_PREPARATION -> null;
+            case APPROUVE_CA -> "Le budget " + annee
+                    + " est approuvé par le Conseil d'Administration : ses lignes ne changent plus.";
+            case EXECUTOIRE -> "Le budget " + annee
+                    + " est exécutoire : seule une réallocation modifie un crédit exécutoire.";
+            case CLOS -> "L'exercice " + annee + " est clos : ses lignes ne changent plus.";
+        };
+        if (message != null) {
+            throw new ConflitMetierException("BUDGET_VERROUILLE", message);
+        }
+    }
+
+    /**
+     * Une dépense dit d'où viennent ses fonds (H-30) ; une recette n'est pas
+     * financée, sa source est facultative. Une source nouvelle doit être
+     * active ; celle déjà portée par la ligne reste acceptée.
+     */
+    private SourceFinancementEntity sourceValide(NatureBudgetaireEntity nature, UUID sourceId, UUID sourceActuelle) {
+        if (sourceId == null) {
+            if (nature.getSens() == SensBudgetaire.DEPENSE) {
+                throw new RequeteInvalideException("SOURCE_OBLIGATOIRE",
+                        "Indiquez la source de financement : la nature " + nature.getCode() + " est une dépense.");
+            }
+            return null;
+        }
+        SourceFinancementEntity source = sourceRepository.findById(sourceId)
+                .orElseThrow(() -> new RequeteInvalideException("SOURCE_INTROUVABLE",
+                        "La source de financement désignée n'existe pas."));
+        if (!source.isActif() && !sourceId.equals(sourceActuelle)) {
+            throw new ConflitMetierException("SOURCE_INACTIVE",
+                    "La source " + source.getCode() + " est désactivée : elle ne finance plus de nouvelle ligne.");
+        }
+        return source;
+    }
+
+    /** Les crédits sont des entiers positifs ou nuls, en FCFA. */
+    private static long creditValide(Long credit) {
+        if (credit == null) {
+            throw new RequeteInvalideException("CREDIT_OBLIGATOIRE", "Indiquez le crédit de la ligne.");
+        }
+        if (credit < 0 || credit > CREDIT_MAX) {
+            throw new RequeteInvalideException("CREDIT_INVALIDE",
+                    "Le crédit est un montant en FCFA, positif ou nul, inférieur à mille milliards.");
+        }
+        return credit;
+    }
+
+    private void refuserSiDemandeEnAttente(UUID ligneId, String libelle) {
+        circuit.refuserSiDemandeEnAttente(TYPE, ligneId, "LIGNE_DEMANDE_EN_ATTENTE",
+                "Une demande sur la ligne " + libelle + " attend déjà sa validation.");
+    }
+
+    private SubmissionOutput soumettre(UUID ligneId, String libelle, DemandeLigneEvent demande) {
+        UUID demandeId = circuit.soumettre(TYPE, ligneId, demande.versCharge(), demande.operation().typeMakerChecker());
+        log.info("Lignes budgétaires : {} de {} soumise (demande {}).", demande.operation(), libelle, demandeId);
+        return new SubmissionOutput(demandeId, ligneId);
+    }
+
+    // ─── Lecture des dimensions ─────────────────────────────────────────────
+
+    private LigneBudgetaireEntity trouver(UUID id) {
+        return ligneRepository.findById(id)
+                .orElseThrow(() -> new RessourceIntrouvableException("Aucune ligne budgétaire ne porte cet identifiant."));
+    }
+
+    private ExerciceBudgetaireEntity exerciceDe(LigneBudgetaireEntity ligne) {
+        return exerciceRepository.findById(ligne.getExerciceId())
+                .orElseThrow(() -> new IllegalStateException("Ligne " + ligne.getId() + " sans exercice"));
+    }
+
+    private NatureBudgetaireEntity natureDe(LigneBudgetaireEntity ligne) {
+        return natureRepository.findById(ligne.getNatureId())
+                .orElseThrow(() -> new IllegalStateException("Ligne " + ligne.getId() + " sans nature"));
+    }
+
+    /** Libellé d'une ligne existante, pour les messages. */
+    private String libelle(LigneBudgetaireEntity ligne) {
+        UniteOrganisationnelleEntity unite = structureRepository.findById(ligne.getStructureId())
+                .flatMap(s -> uniteRepository.findById(s.getUniteId())).orElse(null);
+        return libelle(unite, elementRepository.findById(ligne.getElementId()).orElse(null),
+                natureRepository.findById(ligne.getNatureId()).orElse(null));
+    }
+
+    private static String libelle(UniteOrganisationnelleEntity unite, ElementProgrammatiqueEntity element,
+                                  NatureBudgetaireEntity nature) {
+        return intitule(unite) + " × " + (element == null ? "?" : element.getCode())
+                + " × " + (nature == null ? "?" : nature.getCode());
+    }
+
+    private static String intitule(UniteOrganisationnelleEntity unite) {
+        return unite == null ? "?" : unite.getIntitule();
+    }
+
+    // ─── Sorties ────────────────────────────────────────────────────────────
+
+    private LigneBudgetaireOutput sortie(LigneBudgetaireEntity ligne) {
+        return sorties(List.of(ligne)).getFirst();
+    }
+
+    /** Sorties d'une page de lignes : chaque référentiel est lu une fois pour toute la page. */
+    private List<LigneBudgetaireOutput> sorties(List<LigneBudgetaireEntity> lignes) {
+        if (lignes.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, ExerciceBudgetaireEntity> exercices = parId(exerciceRepository.findAllById(
+                ids(lignes, LigneBudgetaireEntity::getExerciceId)), ExerciceBudgetaireEntity::getId);
+        Map<UUID, StructureBudgetaireEntity> structures = parId(structureRepository.findAllById(
+                ids(lignes, LigneBudgetaireEntity::getStructureId)), StructureBudgetaireEntity::getId);
+        Map<UUID, UniteOrganisationnelleEntity> unites = parId(uniteRepository.findAllById(
+                ids(structures.values(), StructureBudgetaireEntity::getUniteId)), UniteOrganisationnelleEntity::getId);
+        Map<UUID, ElementProgrammatiqueEntity> elements = parId(elementRepository.findAllById(
+                ids(lignes, LigneBudgetaireEntity::getElementId)), ElementProgrammatiqueEntity::getId);
+        Map<UUID, NatureBudgetaireEntity> natures = parId(natureRepository.findAllById(
+                ids(lignes, LigneBudgetaireEntity::getNatureId)), NatureBudgetaireEntity::getId);
+        Map<UUID, CompteEntity> comptes = parId(compteRepository.findAllById(
+                ids(natures.values(), NatureBudgetaireEntity::getCompteId)), CompteEntity::getId);
+        Map<UUID, SourceFinancementEntity> sources = parId(sourceRepository.findAllById(
+                ids(lignes, LigneBudgetaireEntity::getSourceId)), SourceFinancementEntity::getId);
+
+        return lignes.stream().map(l -> {
+            ExerciceBudgetaireEntity x = exercices.get(l.getExerciceId());
+            StructureBudgetaireEntity s = structures.get(l.getStructureId());
+            UniteOrganisationnelleEntity u = s == null ? null : unites.get(s.getUniteId());
+            ElementProgrammatiqueEntity e = elements.get(l.getElementId());
+            NatureBudgetaireEntity n = natures.get(l.getNatureId());
+            CompteEntity c = n == null ? null : comptes.get(n.getCompteId());
+            SourceFinancementEntity src = l.getSourceId() == null ? null : sources.get(l.getSourceId());
+            EtatExercice etat = x == null ? null : x.getEtat();
+            SituationLigne m = SituationLigne.sansMouvement(l.getCreditInitial(), etat);
+            return new LigneBudgetaireOutput(
+                    l.getId(),
+                    l.getExerciceId(), x == null ? null : x.getAnnee(), etat, etat == EtatExercice.EN_PREPARATION,
+                    l.getStructureId(), u == null ? null : u.getCode(), u == null ? null : u.getIntitule(),
+                    l.getElementId(), e == null ? null : e.getCode(), e == null ? null : e.getLibelle(),
+                    e == null ? null : e.getNiveau(),
+                    l.getNatureId(), n == null ? null : n.getCode(), n == null ? null : n.getLibelle(),
+                    n == null ? null : n.getSection(), n == null ? null : n.getSens(),
+                    n == null ? null : n.getCompteId(), c == null ? null : c.getCode(), c == null ? null : c.getIntitule(),
+                    l.getSourceId(), src == null ? null : src.getCode(), src == null ? null : src.getLibelle(),
+                    m.creditInitial(), m.creditOuvert(), m.misDeCote(), m.engage(), m.liquide(), m.paye(), m.disponible(),
+                    l.getCreePar(), l.getCreeLe(), l.getValidePar(), l.getValideLe(), l.getModifiePar(), l.getModifieLe());
+        }).toList();
+    }
+
+    private static <T> Set<UUID> ids(Collection<T> objets, Function<T, UUID> id) {
+        return objets.stream().map(id).filter(Objects::nonNull).collect(Collectors.toSet());
+    }
+
+    private static <T> Map<UUID, T> parId(Iterable<T> objets, Function<T, UUID> id) {
+        Map<UUID, T> map = new HashMap<>();
+        objets.forEach(o -> map.put(id.apply(o), o));
+        return map;
+    }
+
+    private static UUID obligatoire(UUID id, String code, String message) {
+        if (id == null) {
+            throw new RequeteInvalideException(code, message);
+        }
+        return id;
+    }
+
+    private static String facultatif(String texte) {
+        return texte == null || texte.isBlank() ? null : texte.strip();
+    }
+
+    private static ConflitMetierException ligneExistante(Dimensions d) {
+        return new ConflitMetierException("LIGNE_EXISTANTE",
+                "La ligne " + d.libelle() + " existe déjà en " + d.exercice().getAnnee() + ".");
+    }
+}

@@ -229,6 +229,14 @@ public enum Permissions {
     INIT_UPDATE_BUDGET_PARAMETRE,
     /** Valider ou rejeter une demande portant sur un seuil ou paramètre. */
     VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
+    /** Lire les lignes budgétaires d'un exercice et leurs montants. */
+    GET_BUDGET_LIGNE_INFO,
+    /** Demander la création d'une ligne budgétaire (chef du Service du Budget). */
+    INIT_CREATE_BUDGET_LIGNE,
+    /** Demander la modification ou la suppression d'une ligne d'un exercice en préparation. */
+    INIT_UPDATE_BUDGET_LIGNE,
+    /** Valider ou rejeter une demande portant sur une ligne budgétaire. */
+    VALIDATE_OR_REJECT_BUDGET_LIGNE,
 
     // Workflow Universel
     WORKFLOW_READ,

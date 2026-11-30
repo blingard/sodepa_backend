@@ -14,10 +14,8 @@ import java.util.UUID;
  *
  * <p>
  * Une seule interface pour les quatre, parce qu'une seule requête sur les
- * lignes y répond. Les lignes arrivent avec US-BUD-109 (#50), qui fournira
- * l'implémentation réelle ; d'ici là, {@code UsageReferentielsProvisoire}
- * répond « non utilisé ». Les référentiels ne dépendent ainsi pas du module
- * des lignes, qui dépend d'eux.
+ * lignes y répond : {@code UsageReferentielsLignes} (US-BUD-109). Les
+ * référentiels ne dépendent ainsi pas du module des lignes, qui dépend d'eux.
  * </p>
  */
 public interface UsageReferentiels {

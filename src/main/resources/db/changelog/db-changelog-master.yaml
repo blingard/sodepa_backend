@@ -75,3 +75,5 @@ databaseChangeLog:
       file: db/changelog/db-changelog-37.0.yaml
   - include:
       file: db/changelog/db-changelog-38.0.yaml
+  - include:
+      file: db/changelog/db-changelog-39.0.yaml
