@@ -16,7 +16,11 @@ public enum OperationReferentiel {
     CREER(MakerCheckerOperationType.CREATE),
     MODIFIER(MakerCheckerOperationType.UPDATE),
     DESACTIVER(MakerCheckerOperationType.DELETE),
-    REACTIVER(MakerCheckerOperationType.UPDATE);
+    REACTIVER(MakerCheckerOperationType.UPDATE),
+    /** Nouvelle valeur datée d'un seuil ou paramètre (US-BUD-112). */
+    PROGRAMMER(MakerCheckerOperationType.UPDATE),
+    /** Annulation d'une valeur de paramètre pas encore en vigueur (US-BUD-112). */
+    ANNULER(MakerCheckerOperationType.DELETE);
 
     private final MakerCheckerOperationType typeMakerChecker;
 
