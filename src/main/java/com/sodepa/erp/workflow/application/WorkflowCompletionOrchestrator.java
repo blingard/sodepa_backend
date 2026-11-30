@@ -5,6 +5,7 @@ import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.exercice.application.inputs.DeciderDemandeExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.application.inputs.DeciderDemandeNomenclatureInput;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.NatureBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
 import com.sodepa.erp.budgetaire.source.infrastructure.adapter.SourceFinancementAdapter;
@@ -61,6 +62,7 @@ public class WorkflowCompletionOrchestrator {
     @Autowired @Lazy private NatureBudgetaireAdapter natureBudgetaireAdapter;
     @Autowired @Lazy private SourceFinancementAdapter sourceFinancementAdapter;
     @Autowired @Lazy private ParametreBudgetaireAdapter parametreBudgetaireAdapter;
+    @Autowired @Lazy private LigneBudgetaireAdapter ligneBudgetaireAdapter;
     @Autowired @Lazy private BankAdapter bankAdapter;
     @Autowired @Lazy private CompteAdapter compteAdapter;
     @Autowired @Lazy private ImmobilisationAdapter immobilisationAdapter;
@@ -231,6 +233,8 @@ public class WorkflowCompletionOrchestrator {
                     case BUDGET_SOURCE_FINANCEMENT -> sourceFinancementAdapter.decider(
                             new DeciderDemandeInput(req.getId(), decision, notes));
                     case BUDGET_PARAMETRE -> parametreBudgetaireAdapter.decider(
+                            new DeciderDemandeInput(req.getId(), decision, notes));
+                    case BUDGET_LIGNE -> ligneBudgetaireAdapter.decider(
                             new DeciderDemandeInput(req.getId(), decision, notes));
                     case UNITE_ORGANISATIONNELLE -> organigrammeAdapter.validateOrRejectUnite(input);
                     case POSTE -> organigrammeAdapter.validateOrRejectPoste(input);

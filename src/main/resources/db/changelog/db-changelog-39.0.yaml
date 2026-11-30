@@ -1,0 +1,65 @@
+# Changelog 39.0 — lignes budgétaires (US-BUD-109, ticket #50).
+#
+# Une ligne croise exercice × structure × élément de la nomenclature × nature,
+# combinaison unique, et porte une source de financement et un crédit initial
+# en FCFA. Le compte SYSCOHADA est celui de la nature : il n'est pas recopié.
+# Les montants d'exécution viendront du journal des mouvements (US-BUD-113).
+databaseChangeLog:
+  - changeSet:
+      id: 39.0-01-budget-ligne
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_ligne
+      changes:
+        - createTable:
+            tableName: budget_ligne
+            remarks: Ligne budgétaire d'un exercice (structure × élément × nature), avec sa source et son crédit initial
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_budget_ligne, nullable: false } }
+              - column: { name: exercice_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_budget_ligne_exercice, references: budget_exercice(id) } }
+              - column: { name: structure_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_budget_ligne_structure, references: budget_structure(id) } }
+              - column: { name: element_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_budget_ligne_element, references: budget_element_programmatique(id) } }
+              - column: { name: nature_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_budget_ligne_nature, references: budget_nature(id) } }
+              # Obligatoire pour une dépense ; une recette peut s'en passer (contrôlé par l'application).
+              - column: { name: source_id, type: uuid, constraints: { foreignKeyName: fk_budget_ligne_source, references: budget_source_financement(id) } }
+              # FCFA, sans décimale.
+              - column: { name: credit_initial, type: bigint, constraints: { nullable: false } }
+              - column: { name: demande_creation_id, type: uuid }
+              - column: { name: cree_par, type: varchar(100), constraints: { nullable: false } }
+              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
+              - column: { name: valide_par, type: varchar(100), constraints: { nullable: false } }
+              - column: { name: valide_le, type: timestamp with time zone, constraints: { nullable: false } }
+              - column: { name: modifie_par, type: varchar(100) }
+              - column: { name: modifie_le, type: timestamp with time zone }
+              - column: { name: version, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
+        # Une combinaison par exercice : dernier rempart si deux validations se croisent.
+        - addUniqueConstraint:
+            tableName: budget_ligne
+            columnNames: exercice_id, structure_id, element_id, nature_id
+            constraintName: uk_budget_ligne_combinaison
+        - sql:
+            sql: ALTER TABLE budget_ligne ADD CONSTRAINT ck_budget_ligne_credit CHECK (credit_initial >= 0)
+        # Recherche des lignes qui citent un référentiel (refus de désactivation).
+        - createIndex:
+            tableName: budget_ligne
+            indexName: ix_budget_ligne_element
+            columns:
+              - column: { name: element_id }
+        - createIndex:
+            tableName: budget_ligne
+            indexName: ix_budget_ligne_structure
+            columns:
+              - column: { name: structure_id }
+        - createIndex:
+            tableName: budget_ligne
+            indexName: ix_budget_ligne_nature
+            columns:
+              - column: { name: nature_id }
+        - createIndex:
+            tableName: budget_ligne
+            indexName: ix_budget_ligne_source
+            columns:
+              - column: { name: source_id }
