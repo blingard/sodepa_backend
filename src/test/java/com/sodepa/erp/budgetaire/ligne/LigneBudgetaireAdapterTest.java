@@ -9,8 +9,10 @@ import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudget
 import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
 import com.sodepa.erp.budgetaire.ligne.application.SituationLigne;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.CreerLigneInput;
+import com.sodepa.erp.budgetaire.ligne.application.inputs.ListerLignesInput;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.ModifierLigneInput;
 import com.sodepa.erp.budgetaire.ligne.application.outputs.LigneBudgetaireOutput;
+import com.sodepa.erp.budgetaire.ligne.application.outputs.TotalSectionOutput;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.BrancheNomenclature;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.UsageReferentielsLignes;
@@ -387,6 +389,21 @@ class LigneBudgetaireAdapterTest {
             SituationLigne s = SituationLigne.de(DIX_MILLIONS, DIX_MILLIONS, 400_000L, 2_300_000L, 1_000_000L, 500_000L);
 
             assertEquals(7_300_000L, s.disponible());
+        }
+
+        @Test
+        @DisplayName("Les totaux par section suivent l'ordre des sections, charges avant produits")
+        void totaliseParSection() {
+            when(ligneRepository.totauxParSection(EXERCICE, null, null, null, null, null)).thenReturn(List.of(
+                    new Object[]{SectionBudgetaire.PRODUITS, 1L, 45_000_000L},
+                    new Object[]{SectionBudgetaire.FONCTIONNEMENT, 2L, 22_000_000L}));
+
+            List<TotalSectionOutput> totaux = adapter.totaliser(
+                    new ListerLignesInput(null, EXERCICE, null, null, null, null, null));
+
+            assertEquals(List.of(new TotalSectionOutput(SectionBudgetaire.FONCTIONNEMENT, 2L, 22_000_000L),
+                    new TotalSectionOutput(SectionBudgetaire.PRODUITS, 1L, 45_000_000L)), totaux);
+            verify(utilsService).hasPermission(Permissions.GET_BUDGET_LIGNE_INFO);
         }
 
         @Test

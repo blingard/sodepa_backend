@@ -9,6 +9,7 @@ import com.sodepa.erp.budgetaire.ligne.application.inputs.CreerLigneInput;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.ListerLignesInput;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.ModifierLigneInput;
 import com.sodepa.erp.budgetaire.ligne.application.outputs.LigneBudgetaireOutput;
+import com.sodepa.erp.budgetaire.ligne.application.outputs.TotalSectionOutput;
 import com.sodepa.erp.budgetaire.ligne.application.usecase.ConsulterLigneUseCase;
 import com.sodepa.erp.budgetaire.ligne.application.usecase.CreerLigneUseCase;
 import com.sodepa.erp.budgetaire.ligne.application.usecase.DeciderDemandeLigneUseCase;
@@ -16,6 +17,7 @@ import com.sodepa.erp.budgetaire.ligne.application.usecase.ListerDemandesLigneEn
 import com.sodepa.erp.budgetaire.ligne.application.usecase.ListerLignesUseCase;
 import com.sodepa.erp.budgetaire.ligne.application.usecase.ModifierLigneUseCase;
 import com.sodepa.erp.budgetaire.ligne.application.usecase.SupprimerLigneUseCase;
+import com.sodepa.erp.budgetaire.ligne.application.usecase.TotaliserLignesUseCase;
 import com.sodepa.erp.budgetaire.ligne.presentation.requests.CreerLigneRequest;
 import com.sodepa.erp.budgetaire.ligne.presentation.requests.ModifierLigneRequest;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
@@ -38,6 +40,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -60,6 +63,7 @@ public class LigneBudgetaireRestController {
     private final ListerLignesUseCase listerLignesUseCase;
     private final ConsulterLigneUseCase consulterLigneUseCase;
     private final ListerDemandesLigneEnAttenteUseCase listerDemandesLigneEnAttenteUseCase;
+    private final TotaliserLignesUseCase totaliserLignesUseCase;
 
     /** Demande la création d'une ligne dans un exercice en préparation. */
     @Operation(summary = "Soumettre la création d'une ligne budgétaire")
@@ -121,6 +125,20 @@ public class LigneBudgetaireRestController {
                                                     @RequestParam(required = false) UUID sourceId,
                                                     @RequestParam(required = false) SectionBudgetaire section) {
         return listerLignesUseCase.execute(new ListerLignesInput(pageable, exerciceId, structureId, elementId, natureId,
+                sourceId, section));
+    }
+
+    /** Nombre de lignes et crédit initial cumulé par section, avec les filtres de la liste. */
+    @Operation(summary = "Totaliser les lignes budgétaires d'un exercice par section")
+    @GetMapping("/totaux")
+    @ResponseStatus(HttpStatus.OK)
+    public List<TotalSectionOutput> totaliser(@RequestParam UUID exerciceId,
+                                              @RequestParam(required = false) UUID structureId,
+                                              @RequestParam(required = false) UUID elementId,
+                                              @RequestParam(required = false) UUID natureId,
+                                              @RequestParam(required = false) UUID sourceId,
+                                              @RequestParam(required = false) SectionBudgetaire section) {
+        return totaliserLignesUseCase.execute(new ListerLignesInput(null, exerciceId, structureId, elementId, natureId,
                 sourceId, section));
     }
 

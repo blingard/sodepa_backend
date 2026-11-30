@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 /** Accès aux lignes budgétaires. */
@@ -54,6 +55,27 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
                                            @Param("sourceId") UUID sourceId,
                                            @Param("section") SectionBudgetaire section,
                                            Pageable pageable);
+
+    /**
+     * Nombre de lignes et crédit initial cumulé par section, avec les mêmes
+     * filtres que {@link #rechercher} : chaque rang est
+     * {@code [SectionBudgetaire, Long nombre, Long credit]}.
+     */
+    @Query("select n.section, count(l), coalesce(sum(l.creditInitial), 0) from LigneBudgetaireEntity l"
+            + " join NatureBudgetaireEntity n on n.id = l.natureId"
+            + " where l.exerciceId = :exerciceId"
+            + " and (:structureId is null or l.structureId = :structureId)"
+            + " and (:elementId is null or l.elementId = :elementId)"
+            + " and (:natureId is null or l.natureId = :natureId)"
+            + " and (:sourceId is null or l.sourceId = :sourceId)"
+            + " and (:section is null or n.section = :section)"
+            + " group by n.section")
+    List<Object[]> totauxParSection(@Param("exerciceId") UUID exerciceId,
+                                    @Param("structureId") UUID structureId,
+                                    @Param("elementId") UUID elementId,
+                                    @Param("natureId") UUID natureId,
+                                    @Param("sourceId") UUID sourceId,
+                                    @Param("section") SectionBudgetaire section);
 
     // ─── Usage des référentiels ─────────────────────────────────────────────
 

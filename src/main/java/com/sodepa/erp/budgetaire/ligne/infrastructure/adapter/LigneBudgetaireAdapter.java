@@ -14,10 +14,12 @@ import com.sodepa.erp.budgetaire.ligne.application.inputs.CreerLigneInput;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.ListerLignesInput;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.ModifierLigneInput;
 import com.sodepa.erp.budgetaire.ligne.application.outputs.LigneBudgetaireOutput;
+import com.sodepa.erp.budgetaire.ligne.application.outputs.TotalSectionOutput;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.event.DemandeLigneEvent;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.NatureBudgetaireEntity;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
 import com.sodepa.erp.budgetaire.nature.infrastructure.repo.NatureBudgetaireRepository;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
@@ -52,6 +54,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -209,6 +212,26 @@ public class LigneBudgetaireAdapter {
         Map<UUID, LigneBudgetaireOutput> parId = sorties.stream()
                 .collect(Collectors.toMap(LigneBudgetaireOutput::id, Function.identity()));
         return CircuitReferentielBudgetaire.versPageRecord(lignes.map(l -> parId.get(l.getId())));
+    }
+
+    /**
+     * Nombre de lignes et crédit initial cumulé par section, avec les filtres
+     * de la liste ; les sections sans ligne sont absentes. Triés dans l'ordre
+     * des sections : fonctionnement, investissement, produits.
+     */
+    @Transactional(readOnly = true)
+    public List<TotalSectionOutput> totaliser(ListerLignesInput input) {
+        utilsService.hasPermission(Permissions.GET_BUDGET_LIGNE_INFO);
+
+        if (input.exerciceId() == null) {
+            throw new RequeteInvalideException("EXERCICE_OBLIGATOIRE", "Indiquez l'exercice dont vous voulez les lignes.");
+        }
+        return ligneRepository.totauxParSection(input.exerciceId(), input.structureId(), input.elementId(),
+                        input.natureId(), input.sourceId(), input.section()).stream()
+                .map(r -> new TotalSectionOutput((SectionBudgetaire) r[0], ((Number) r[1]).longValue(),
+                        ((Number) r[2]).longValue()))
+                .sorted(Comparator.comparing(TotalSectionOutput::section))
+                .toList();
     }
 
     /** Fiche d'une ligne, avec ses montants. */
