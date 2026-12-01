@@ -37,8 +37,9 @@
         <!-- Répertoire où les tests déposent les résultats bruts consommés par
              le rapport Allure, le serveur Allure partagé et allurectl (TestOps). -->
         <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
-        <!-- Tags JUnit exclus par défaut. La CI lance `-DexcludedGroups=integration`
-             pour ne garder que les tests ne nécessitant aucune infrastructure. -->
+        <!-- Tags JUnit exclus. Aucun par défaut : la CI lance tous les tests,
+             intégration comprise (Docker du runner). Sur un poste sans Docker :
+             `-DexcludedGroups=integration`. -->
         <excludedGroups></excludedGroups>
         <!-- ═══════════════════════════════════════════════════════════════════════════ -->
     </properties>
@@ -279,6 +280,28 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- ═══════════════ Tests d'intégration : PostgreSQL réel ═══════════════ -->
+        <!-- Testcontainers démarre un PostgreSQL jetable (Docker requis) ;
+             @ServiceConnection y branche la source de données. Versions
+             gérées par spring-boot-dependencies. Les tests concernés portent
+             @Tag("integration") : `-DexcludedGroups=integration` les écarte
+             sur un poste sans Docker. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- ═══════════════ Allure : instrumentation des tests ═══════════════ -->
         <!-- JUnit 5 complet (inclut junit-jupiter-params pour les @ParameterizedTest). -->
         <dependency>
@@ -382,14 +405,21 @@
                  Surefire charge l'agent AspectJ : sans lui, les annotations
                  @Step / @Attachment ne remontent pas dans le rapport.
                  `excludedGroups` permet d'écarter les tests d'intégration
-                 (base de données, Kafka, Keycloak…) : `mvn test -DexcludedGroups=integration`.
+                 (PostgreSQL par Testcontainers, Docker requis) :
+                 `mvn test -DexcludedGroups=integration`.
             -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <!-- org.aspectj.dump.directory : l'agent écrit un ajcore.*.txt
+                         chaque fois qu'il ne peut tisser une classe (ex. les
+                         variantes Oracle et C3P0 de DataSourceBuilder, chargées
+                         par les tests d'intégration). Sans ce réglage, ils
+                         s'entassent à la racine du dépôt ; ils vont dans target. -->
                     <argLine>
                         -javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar"
+                        -Dorg.aspectj.dump.directory="${project.build.directory}"
                     </argLine>
                     <excludedGroups>${excludedGroups}</excludedGroups>
                     <systemPropertyVariables>
