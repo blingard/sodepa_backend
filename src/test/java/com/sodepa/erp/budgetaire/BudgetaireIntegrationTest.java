@@ -1,0 +1,139 @@
+package com.sodepa.erp.budgetaire;
+
+import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.BrancheNomenclature;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.UsageReferentielsLignes;
+import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudgetaireAdapter;
+import com.sodepa.erp.share.MakerCheckerRequestEntity;
+import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
+import com.sodepa.erp.share.UserData;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.support.PostgresIntegrationTest;
+import com.sodepa.erp.utils.MakerCheckerEntityName;
+import com.sodepa.erp.utils.MakerCheckerOperationType;
+import com.sodepa.erp.utils.MakerCheckerStatus;
+import com.sodepa.erp.workflow.application.WorkflowService;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
+
+/**
+ * Socle des tests d'intégration du module budgétaire : les adaptateurs réels,
+ * sur PostgreSQL, avec le circuit maker-checker réel.
+ *
+ * <p>
+ * Deux composants sont doublés, parce qu'ils sortent de la base :
+ * </p>
+ * <ul>
+ *   <li>{@link WorkflowService}, le moteur générique (ClickHouse, MinIO,
+ *       notifications). Le double reproduit les trois méthodes qu'appelle
+ *       {@link CircuitReferentielBudgetaire} : la soumission écrit une vraie
+ *       ligne dans {@code maker_checker_requests}, la décision la met à jour.
+ *       Le contrôle d'expiration n'est pas rejoué ;</li>
+ *   <li>{@link UtilsService}, qui lit l'utilisateur dans le jeton :
+ *       {@link #connecte(String)} choisit qui agit. Les habilitations sont
+ *       accordées : leur refus est couvert par les tests unitaires.</li>
+ * </ul>
+ *
+ * <p>
+ * Toutes les classes de test du module héritent de cette configuration sans
+ * l'étendre : Spring met alors un seul contexte en cache pour toutes.
+ * </p>
+ */
+@Import({
+        BudgetaireIntegrationTest.HorlogeDeTest.class,
+        CircuitReferentielBudgetaire.class,
+        ExerciceBudgetaireAdapter.class,
+        BrancheNomenclature.class,
+        LigneBudgetaireAdapter.class,
+        UsageReferentielsLignes.class,
+        ParametreBudgetaireAdapter.class,
+})
+public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest {
+
+    /** « Aujourd'hui » des tests : le 30/11/2026 à 10 h, heure de Douala. */
+    public static final Instant MAINTENANT = Instant.parse("2026-11-30T09:00:00Z");
+
+    protected static final String CHEF_BUDGET = "11111111-1111-1111-1111-111111111111";
+    protected static final String VALIDATEUR = "22222222-2222-2222-2222-222222222222";
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class HorlogeDeTest {
+        @Bean
+        Clock horlogeDeTest() {
+            return Clock.fixed(MAINTENANT, ZoneId.of("Africa/Douala"));
+        }
+    }
+
+    @MockitoBean
+    protected WorkflowService workflowService;
+
+    @MockitoBean
+    protected UtilsService utilsService;
+
+    @Autowired
+    protected MakerCheckerRequestJpaRepo demandeRepository;
+
+    private String utilisateurCourant;
+
+    @BeforeEach
+    void brancherLeMoteurDeWorkflow() {
+        connecte(CHEF_BUDGET);
+        when(utilsService.getCurrentUserData()).thenAnswer(i -> utilisateur(utilisateurCourant));
+
+        when(workflowService.submitChange(any(MakerCheckerEntityName.class), anyString(), anyMap(),
+                any(MakerCheckerOperationType.class))).thenAnswer(i -> {
+            MakerCheckerRequestEntity demande = MakerCheckerRequestEntity.builder()
+                    .id(UUID.randomUUID())
+                    .entityName(i.getArgument(0))
+                    .entityPk(i.getArgument(1))
+                    .payload(i.<Map<String, Object>>getArgument(2))
+                    .checkerOperationType(i.getArgument(3))
+                    .makerId(utilisateurCourant)
+                    .status(MakerCheckerStatus.PENDING)
+                    .createdAt(MAINTENANT)
+                    .expiredAt(MAINTENANT.plus(30, ChronoUnit.DAYS))
+                    .build();
+            return demandeRepository.save(demande).getId();
+        });
+
+        doAnswer(i -> {
+            MakerCheckerRequestEntity demande = demandeRepository.findById(i.getArgument(0)).orElseThrow();
+            demande.setStatus(i.getArgument(1));
+            demande.setNotes(i.getArgument(2));
+            demande.setCheckerId(i.getArgument(3));
+            demande.setDecidedAt(MAINTENANT);
+            demandeRepository.save(demande);
+            return null;
+        }).when(workflowService).update(any(UUID.class), any(MakerCheckerStatus.class), any(), anyString());
+    }
+
+    /** Les appels suivants sont faits au nom de cet utilisateur. */
+    protected void connecte(String userId) {
+        utilisateurCourant = userId;
+    }
+
+    private static UserData utilisateur(String userId) {
+        return new UserData("u-" + userId.substring(0, 4), "Utilisateur de test", userId, Set.of(), "test@sodepa.cm",
+                Set.of(), "session", "jwt", "iam", Set.of(), false, false, false);
+    }
+}

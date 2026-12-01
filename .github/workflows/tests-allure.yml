@@ -41,12 +41,13 @@ jobs:
           java-version: '21'
           cache: maven
 
-      # Les tests marqués @Tag("integration") exigent PostgreSQL, Kafka, Redis,
-      # Keycloak et MinIO : ils sont exclus de la CI publique.
+      # Tests unitaires et tests d'intégration (@Tag("integration")) : ces
+      # derniers démarrent un PostgreSQL jetable par Testcontainers, sur le
+      # Docker du runner. Aucun autre service n'est requis.
       - name: Exécuter les tests
         id: tests
         continue-on-error: true
-        run: ./mvnw -B --no-transfer-progress test -DexcludedGroups=integration
+        run: ./mvnw -B --no-transfer-progress test
 
       - name: Conserver les résultats bruts
         if: always()

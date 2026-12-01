@@ -58,4 +58,4 @@ jobs:
       # `allurectl watch` crée le lancement dans TestOps, suit l'exécution en
       # direct et téléverse les résultats au fur et à mesure.
       - name: Exécuter les tests sous allurectl
-        run: allurectl watch -- ./mvnw -B --no-transfer-progress test -DexcludedGroups=integration
+        run: allurectl watch -- ./mvnw -B --no-transfer-progress test

@@ -1,0 +1,235 @@
+package com.sodepa.erp.budgetaire.ligne;
+
+import com.sodepa.erp.budgetaire.BudgetaireIntegrationTest;
+import com.sodepa.erp.budgetaire.JeuBudgetaire;
+import com.sodepa.erp.budgetaire.commun.ChangerEtatInput;
+import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
+import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
+import com.sodepa.erp.budgetaire.ligne.application.inputs.CreerLigneInput;
+import com.sodepa.erp.budgetaire.ligne.application.inputs.ListerLignesInput;
+import com.sodepa.erp.budgetaire.ligne.application.inputs.ModifierLigneInput;
+import com.sodepa.erp.budgetaire.ligne.application.outputs.LigneBudgetaireOutput;
+import com.sodepa.erp.budgetaire.ligne.application.outputs.TotalSectionOutput;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.UsageReferentielsLignes;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
+import com.sodepa.erp.share.MakerCheckerRequestEntity;
+import com.sodepa.erp.share.erreurs.ApiException;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.utils.MakerCheckerStatus;
+import jakarta.persistence.PersistenceException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.data.domain.PageRequest;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * US-BUD-109 sur une base réelle : le circuit d'une ligne, de la demande à la
+ * ligne en vigueur, les contraintes du changelog 39.0 et les requêtes JPQL
+ * du dépôt (recherche, totaux, branche, usage des référentiels).
+ */
+@DisplayName("US-BUD-109 — lignes budgétaires sur PostgreSQL")
+class LigneBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
+
+    private static final long DIX_MILLIONS = 10_000_000L;
+
+    @Autowired private TestEntityManager em;
+    @Autowired private LigneBudgetaireAdapter adapter;
+    @Autowired private LigneBudgetaireRepository ligneRepository;
+    @Autowired private UsageReferentielsLignes usage;
+
+    private JeuBudgetaire jeu;
+
+    @BeforeEach
+    void preparer() {
+        jeu = JeuBudgetaire.enBase(em);
+    }
+
+    /** Le chef du budget demande, le valideur accepte : rend l'identifiant de la ligne. */
+    private UUID ligneValidee(UUID element, UUID nature, UUID source, long credit) {
+        connecte(CHEF_BUDGET);
+        var soumission = adapter.initCreer(new CreerLigneInput(jeu.exercice2027, jeu.structureNdokayo, element, nature,
+                source, credit));
+        connecte(VALIDATEUR);
+        adapter.decider(new DeciderDemandeInput(soumission.requestId(), MakerCheckerStatus.ACCEPTED, null));
+        em.flush();
+        em.clear();
+        return soumission.entityId();
+    }
+
+    private UUID vaccinsValides() {
+        return ligneValidee(jeu.achatVaccins, jeu.produitsVeterinaires, jeu.ressourcesPropres, DIX_MILLIONS);
+    }
+
+    private ListerLignesInput lignes2027(SectionBudgetaire section) {
+        return new ListerLignesInput(PageRequest.of(0, 20), jeu.exercice2027, null, null, null, null, section);
+    }
+
+    private static void assertCode(Throwable e, String code) {
+        assertThat(e).isInstanceOf(ApiException.class).hasFieldOrPropertyWithValue("code", code);
+    }
+
+    @Test
+    @DisplayName("Création : demande en base, vue du seul valideur, puis ligne en vigueur après validation")
+    void circuitComplet() {
+        connecte(CHEF_BUDGET);
+        var soumission = adapter.initCreer(new CreerLigneInput(jeu.exercice2027, jeu.structureNdokayo,
+                jeu.achatVaccins, jeu.produitsVeterinaires, jeu.ressourcesPropres, DIX_MILLIONS));
+
+        MakerCheckerRequestEntity demande = demandeRepository.findById(soumission.requestId()).orElseThrow();
+        assertThat(demande.getStatus()).isEqualTo(MakerCheckerStatus.PENDING);
+        assertThat(demande.getMakerId()).isEqualTo(CHEF_BUDGET);
+        assertThat(ligneRepository.findById(soumission.entityId())).isEmpty();
+
+        assertThat(adapter.demandesEnAttente(PageRequest.of(0, 20)).content())
+                .as("l'auteur ne voit pas sa propre demande").isEmpty();
+        connecte(VALIDATEUR);
+        List<DemandeBudgetaireOutput<LigneBudgetaireOutput>> aTrancher =
+                adapter.demandesEnAttente(PageRequest.of(0, 20)).content();
+        assertThat(aTrancher).singleElement().satisfies(d -> {
+            assertThat(d.proposition().creditInitial()).isEqualTo(DIX_MILLIONS);
+            assertThat(d.proposition().compteCode()).isEqualTo("IT6043");
+        });
+
+        adapter.decider(new DeciderDemandeInput(soumission.requestId(), MakerCheckerStatus.ACCEPTED, null));
+        em.flush();
+        em.clear();
+
+        LigneBudgetaireEntity ligne = ligneRepository.findById(soumission.entityId()).orElseThrow();
+        assertThat(ligne.getCreditInitial()).isEqualTo(DIX_MILLIONS);
+        assertThat(ligne.getCreePar()).isEqualTo(CHEF_BUDGET);
+        assertThat(ligne.getValidePar()).isEqualTo(VALIDATEUR);
+        assertThat(demandeRepository.findById(soumission.requestId()).orElseThrow().getStatus())
+                .isEqualTo(MakerCheckerStatus.ACCEPTED);
+
+        LigneBudgetaireOutput fiche = adapter.consulter(ligne.getId());
+        assertThat(fiche.structureIntitule()).isEqualTo("Ranch de Ndokayo");
+        assertThat(fiche.elementCode()).isEqualTo("IT-P01-A01-01-T01");
+        assertThat(fiche.sourceCode()).isEqualTo("IT-RP");
+        assertThat(fiche.modifiable()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Liste filtrée par section et totaux par section, calculés par PostgreSQL")
+    void rechercheEtTotaux() {
+        vaccinsValides();
+        ligneValidee(jeu.suiviSanitaire, jeu.produitsVeterinaires, jeu.ressourcesPropres, 2_500_000L);
+        ligneValidee(jeu.achatVaccins, jeu.ventesBovins, null, 40_000_000L);
+        connecte(CHEF_BUDGET);
+
+        assertThat(adapter.lister(lignes2027(null)).content()).hasSize(3);
+        assertThat(adapter.lister(lignes2027(SectionBudgetaire.PRODUITS)).content())
+                .extracting(LigneBudgetaireOutput::natureCode).containsExactly("IT-7011");
+
+        assertThat(adapter.totaliser(lignes2027(null))).containsExactly(
+                new TotalSectionOutput(SectionBudgetaire.FONCTIONNEMENT, 2, 12_500_000L),
+                new TotalSectionOutput(SectionBudgetaire.PRODUITS, 1, 40_000_000L));
+    }
+
+    @Test
+    @DisplayName("Ligne en double : refusée par l'application avec LIGNE_EXISTANTE")
+    void doublonRefuse() {
+        vaccinsValides();
+        connecte(CHEF_BUDGET);
+
+        assertThatThrownBy(() -> adapter.initCreer(new CreerLigneInput(jeu.exercice2027, jeu.structureNdokayo,
+                jeu.achatVaccins, jeu.produitsVeterinaires, jeu.ressourcesPropres, 5_000_000L)))
+                .satisfies(e -> assertCode(e, "LIGNE_EXISTANTE"));
+    }
+
+    @Test
+    @DisplayName("Ligne en double écrite sans passer par l'application : refusée par uk_budget_ligne_combinaison")
+    void doublonRefuseParLaBase() {
+        UUID id = vaccinsValides();
+        LigneBudgetaireEntity existante = ligneRepository.findById(id).orElseThrow();
+
+        assertThatThrownBy(() -> em.persistAndFlush(LigneBudgetaireEntity.builder().id(UUID.randomUUID())
+                .exerciceId(existante.getExerciceId()).structureId(existante.getStructureId())
+                .elementId(existante.getElementId()).natureId(existante.getNatureId())
+                .creditInitial(1L).creePar(CHEF_BUDGET).creeLe(MAINTENANT).validePar(VALIDATEUR).valideLe(MAINTENANT)
+                .build()))
+                .isInstanceOf(PersistenceException.class)
+                .hasStackTraceContaining("uk_budget_ligne_combinaison");
+    }
+
+    @Test
+    @DisplayName("Crédit négatif écrit sans passer par l'application : refusé par ck_budget_ligne_credit")
+    void creditNegatifRefuseParLaBase() {
+        assertThatThrownBy(() -> em.persistAndFlush(LigneBudgetaireEntity.builder().id(UUID.randomUUID())
+                .exerciceId(jeu.exercice2027).structureId(jeu.structureNdokayo).elementId(jeu.achatVaccins)
+                .natureId(jeu.produitsVeterinaires).sourceId(jeu.ressourcesPropres).creditInitial(-1L)
+                .creePar(CHEF_BUDGET).creeLe(MAINTENANT).validePar(VALIDATEUR).valideLe(MAINTENANT).build()))
+                .isInstanceOf(PersistenceException.class)
+                .hasStackTraceContaining("ck_budget_ligne_credit");
+    }
+
+    @Test
+    @DisplayName("Un élément qui a un enfant actif ne porte pas de ligne")
+    void elementNonTerminal() {
+        connecte(CHEF_BUDGET);
+
+        assertThatThrownBy(() -> adapter.initCreer(new CreerLigneInput(jeu.exercice2027, jeu.structureNdokayo,
+                jeu.campagneVaccination, jeu.produitsVeterinaires, jeu.ressourcesPropres, DIX_MILLIONS)))
+                .satisfies(e -> assertCode(e, "ELEMENT_NON_TERMINAL"));
+    }
+
+    @Test
+    @DisplayName("Tâche créée sous une activité déjà budgétée : sa ligne est refusée (BRANCHE_DEJA_BUDGETEE)")
+    void brancheDejaBudgetee() {
+        ligneValidee(jeu.suiviSanitaire, jeu.produitsVeterinaires, jeu.ressourcesPropres, 2_500_000L);
+        UUID tache = jeu.ajouterElement("IT-P01-A01-02-T01", NiveauProgrammatique.TACHE, jeu.suiviSanitaire);
+        connecte(CHEF_BUDGET);
+
+        assertThatThrownBy(() -> adapter.initCreer(new CreerLigneInput(jeu.exercice2027, jeu.structureNdokayo,
+                tache, jeu.produitsVeterinaires, jeu.ressourcesPropres, DIX_MILLIONS)))
+                .satisfies(e -> assertCode(e, "BRANCHE_DEJA_BUDGETEE"));
+    }
+
+    @Test
+    @DisplayName("Exercice exécutoire : crédit ouvert = crédit initial, et la modification directe est refusée")
+    void ligneVerrouilleeSurUnExerciceExecutoire() {
+        UUID id = vaccinsValides();
+        jeu.exerciceA(EtatExercice.EXECUTOIRE);
+        connecte(CHEF_BUDGET);
+
+        LigneBudgetaireOutput fiche = adapter.consulter(id);
+        assertThat(fiche.modifiable()).isFalse();
+        assertThat(fiche.creditOuvert()).isEqualTo(DIX_MILLIONS);
+        assertThat(fiche.disponible()).isEqualTo(DIX_MILLIONS);
+
+        assertThatThrownBy(() -> adapter.initModifier(new ModifierLigneInput(id, jeu.ressourcesPropres, 12_000_000L)))
+                .isInstanceOf(ConflitMetierException.class)
+                .satisfies(e -> assertCode(e, "BUDGET_VERROUILLE"));
+        assertThatThrownBy(() -> adapter.initSupprimer(new ChangerEtatInput(id, null)))
+                .satisfies(e -> assertCode(e, "BUDGET_VERROUILLE"));
+    }
+
+    @Test
+    @DisplayName("Usage des référentiels : bloquant sur un exercice exécutoire, pas en préparation")
+    void usageDesReferentiels() {
+        vaccinsValides();
+        assertThat(usage.natureUtilisee(jeu.produitsVeterinaires)).isFalse();
+        assertThat(usage.elementUtilise(jeu.programme)).isFalse();
+
+        jeu.exerciceA(EtatExercice.EXECUTOIRE);
+
+        assertThat(usage.natureUtilisee(jeu.produitsVeterinaires)).isTrue();
+        assertThat(usage.structureUtilisee(jeu.structureNdokayo)).isTrue();
+        assertThat(usage.sourceUtilisee(jeu.ressourcesPropres)).isTrue();
+        assertThat(usage.elementUtilise(jeu.programme)).as("un ascendant de la tâche budgétée").isTrue();
+        assertThat(usage.elementUtilise(jeu.suiviSanitaire)).as("une autre branche").isFalse();
+        assertThat(usage.natureUtilisee(jeu.ventesBovins)).isFalse();
+    }
+}
