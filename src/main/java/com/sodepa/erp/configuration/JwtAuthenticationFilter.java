@@ -27,47 +27,51 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         try {
-            String requestPath = request.getRequestURI();
-            log.debug("Processing JWT authentication for request path: {}", requestPath);
-            boolean isPublicActuator = requestPath.equals("/actuator/health")
-                    || requestPath.startsWith("/actuator/health/")
-                    || requestPath.equals("/actuator/info");
-            boolean isProtectedActuator = requestPath.startsWith("/actuator") && !isPublicActuator;
-            if(requestPath.startsWith("/public") ||
-                    requestPath.startsWith("/swagger-ui") ||
-                    requestPath.startsWith("/v3/api-docs") ||
-                    requestPath.startsWith("/api-docs") ||
-                    isPublicActuator ||
-                    requestPath.equals("/api/auth/login") ||
-                    requestPath.equals("/api/auth/refresh") ||
-                    requestPath.equals("/api/auth/logout")) {
-                log.debug("Skipping JWT authentication for public or actuator endpoint: {}", requestPath);
-                filterChain.doFilter(request, response);
+            try {
+                String requestPath = request.getRequestURI();
+                log.debug("Processing JWT authentication for request path: {}", requestPath);
+                boolean isPublicActuator = requestPath.equals("/actuator/health")
+                        || requestPath.startsWith("/actuator/health/")
+                        || requestPath.equals("/actuator/info");
+                boolean isProtectedActuator = requestPath.startsWith("/actuator") && !isPublicActuator;
+                if(requestPath.startsWith("/public") ||
+                        requestPath.startsWith("/swagger-ui") ||
+                        requestPath.startsWith("/v3/api-docs") ||
+                        requestPath.startsWith("/api-docs") ||
+                        isPublicActuator ||
+                        requestPath.equals("/api/auth/login") ||
+                        requestPath.equals("/api/auth/refresh") ||
+                        requestPath.equals("/api/auth/logout")) {
+                    log.debug("Skipping JWT authentication for public or actuator endpoint: {}", requestPath);
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+                String correlationId = request.getHeader(CORRELATION_ID_HEADER);
+                if (!isProtectedActuator && (correlationId == null || correlationId.isBlank())) {
+                    sendErrorResponse(response, HttpServletResponse.SC_BAD_REQUEST, "Correlation Id header not provided");
+                    return;
+                }
+                String jwt = extractJwtFromRequest(request);
+                if (jwt != null) {
+                    filterBaseMethod.authenticateWithJwt(jwt);
+                    log.debug("JWT authentication successful for request: {}", request.getRequestURI());
+                } else {
+                    log.debug("No JWT token found in request: {}", request.getRequestURI());
+                }
+            } catch (JwtException e) {
+                log.error("JWT validation failed: {}", e.getMessage());
+                sendErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired token");
+                return;
+            } catch (Exception e) {
+                log.error("Error processing JWT: {}", e.getMessage(), e);
+                sendErrorResponse(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Internal server error");
                 return;
             }
-            String correlationId = request.getHeader(CORRELATION_ID_HEADER);
-            if (!isProtectedActuator && (correlationId == null || correlationId.isBlank())) {
-                sendErrorResponse(response, HttpServletResponse.SC_BAD_REQUEST, "Correlation Id header not provided");
-                return;
-            }
-            String jwt = extractJwtFromRequest(request);
-            if (jwt != null) {
-                filterBaseMethod.authenticateWithJwt(jwt);
-                log.debug("JWT authentication successful for request: {}", request.getRequestURI());
-            } else {
-                log.debug("No JWT token found in request: {}", request.getRequestURI());
-            }
-        } catch (JwtException e) {
-            log.error("JWT validation failed: {}", e.getMessage());
-            sendErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired token");
-            return;
-        } catch (Exception e) {
-            log.error("Error processing JWT: {}", e.getMessage(), e);
-            sendErrorResponse(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Internal server error");
-            return;
-        }
 
-        filterChain.doFilter(request, response);
+            filterChain.doFilter(request, response);
+        } finally {
+            org.slf4j.MDC.clear();
+        }
     }
 
     private void sendErrorResponse(HttpServletResponse response, int status, String message) throws IOException {

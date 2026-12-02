@@ -22,15 +22,6 @@ public class DuckDbAuditManager {
 
     private static final String CONNECTION_URL = "jdbc:duckdb:sodepa_audit.db";
 
-    @Value("${clickhouse.url-http:http://localhost:8123}")
-    private String clickhouseHttpUrl;
-
-    @Value("${clickhouse.username:default}")
-    private String clickhouseUser;
-
-    @Value("${clickhouse.password:}")
-    private String clickhousePass;
-
     @PostConstruct
     public void init() {
         try {
@@ -59,51 +50,21 @@ public class DuckDbAuditManager {
                         "timestamp TIMESTAMP, " +
                         "ip_address VARCHAR)");
 
-                // Installer et charger l'extension httpfs pour la fédération avec ClickHouse (non bloquant hors-ligne)
-                try {
-                    stmt.execute("INSTALL httpfs");
-                    stmt.execute("LOAD httpfs");
+                // SEC-01 : purger les anciennes vues fédérées HTTP ClickHouse afin qu'aucun identifiant
+                // ne demeure persisté dans le catalogue local DuckDB (les requêtes ClickHouse passent par ClickHouseManager).
+                stmt.execute("DROP VIEW IF EXISTS ch_transactions");
+                stmt.execute("DROP VIEW IF EXISTS ch_activities");
+                stmt.execute("DROP VIEW IF EXISTS ch_maker_checker");
 
-                    // Créer les vues fédérées vers les tables ClickHouse via l'API HTTP
-                    createClickHouseView(stmt, "ch_transactions",
-                            "SELECT * FROM clickhouse_transactions");
-                    createClickHouseView(stmt, "ch_activities",
-                            "SELECT * FROM clickhouse_activities");
-                    createClickHouseView(stmt, "ch_maker_checker",
-                            "SELECT * FROM clickhouse_maker_checker");
-                } catch (Exception httpfsEx) {
-                    System.err.println("Avertissement : Extension DuckDB httpfs indisponible hors-ligne : " + httpfsEx.getMessage());
+                // SEC-03 : désactiver l'accès aux fichiers/URLs externes côté DuckDB.
+                try {
+                    stmt.execute("SET enable_external_access = false");
+                } catch (SQLException ignored) {
+                    // Option déjà verrouillée sur la session courante
                 }
             }
         } catch (Exception e) {
             System.err.println("Avertissement : Initialisation DuckDB en mode dégradé : " + e.getMessage());
-        }
-    }
-
-    /**
-     * Crée ou remplace une vue DuckDB fédérée qui lit une table ClickHouse
-     * via l'API HTTP de ClickHouse au format CSVWithNames.
-     *
-     * @param stmt      le statement JDBC DuckDB
-     * @param viewName  le nom de la vue locale DuckDB
-     * @param chQuery   la requête SELECT ClickHouse
-     */
-    private void createClickHouseView(Statement stmt, String viewName, String chQuery) {
-        try {
-            String encodedQuery = java.net.URLEncoder.encode(chQuery + " FORMAT CSVWithNames", "UTF-8");
-            String authParam = "";
-            if (clickhouseUser != null && !clickhouseUser.isEmpty()) {
-                authParam = "&user=" + java.net.URLEncoder.encode(clickhouseUser, "UTF-8");
-                if (clickhousePass != null && !clickhousePass.isEmpty()) {
-                    authParam += "&password=" + java.net.URLEncoder.encode(clickhousePass, "UTF-8");
-                }
-            }
-            String fullUrl = clickhouseHttpUrl + "/?query=" + encodedQuery + authParam;
-            stmt.execute("CREATE OR REPLACE VIEW " + viewName +
-                    " AS SELECT * FROM read_csv_auto('" + fullUrl + "')");
-        } catch (Exception e) {
-            System.err.println("Avertissement : Impossible de créer la vue fédérée '" + viewName +
-                    "' vers ClickHouse (le conteneur est peut-être arrêté) : " + e.getMessage());
         }
     }
 
@@ -318,31 +279,11 @@ public class DuckDbAuditManager {
     }
 
     /**
-     * Exécute une requête SQL libre sur DuckDB, incluant les vues fédérées ClickHouse.
-     * Utile pour des rapports analytiques ad-hoc combinant données locales et ClickHouse.
-     *
-     * @param query la requête SQL DuckDB
-     * @return la liste des résultats sous forme de dictionnaires
+     * SEC-03 : l'exécution de requêtes SQL libres DuckDB est désactivée pour prévenir
+     * toute injection multi-instructions ou lecture de fichiers locaux.
      */
     public List<Map<String, Object>> executeAnalyticalQuery(String query) {
-        if (query == null || !query.trim().toUpperCase().startsWith("SELECT")) {
-            throw new IllegalArgumentException("Seules les requêtes analytiques en lecture seule (SELECT) sont autorisées.");
-        }
-        List<Map<String, Object>> list = new ArrayList<>();
-        try (Connection conn = getConnection(); Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(query)) {
-            ResultSetMetaData meta = rs.getMetaData();
-            int colCount = meta.getColumnCount();
-            while (rs.next()) {
-                Map<String, Object> row = new HashMap<>();
-                for (int i = 1; i <= colCount; i++) {
-                    row.put(meta.getColumnName(i), rs.getObject(i));
-                }
-                list.add(row);
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException("Erreur d'exécution de la requête analytique DuckDB : " + e.getMessage(), e);
-        }
-        return list;
+        throw new UnsupportedOperationException(
+                "Les requêtes SQL libres sur DuckDB sont désactivées pour des raisons de sécurité. Utilisez les méthodes paramétrées de ClickHouseManager.");
     }
 }

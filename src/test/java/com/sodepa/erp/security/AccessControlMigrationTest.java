@@ -490,4 +490,40 @@ class AccessControlMigrationTest {
         }
         assertTrue(violations.isEmpty(), "Violations de garde-fou sécurité:\n" + String.join("\n", violations));
     }
+
+    @Test
+    @DisplayName("SEC-02/03/05 : DuckDB SQL libre bloqué, traversée de clé MinIO rejetée et MDC nettoyé après filtre JWT")
+    void securityAuditHardeningFixesShouldHold() throws Exception {
+        // SEC-03 : requêtes SQL libres DuckDB désactivées
+        DuckDbAuditManager duckDb = new DuckDbAuditManager();
+        assertThrows(UnsupportedOperationException.class, () -> duckDb.executeAnalyticalQuery("SELECT 1"));
+
+        // SEC-02 : traversée de clé MinIO rejetée
+        MinioServiceImpl minio = new MinioServiceImpl(mock(io.minio.MinioClient.class), new com.sodepa.erp.configuration.MinioProperties());
+        assertThrows(IllegalArgumentException.class, () -> minio.downloadFile("../secret.pdf"));
+        assertThrows(IllegalArgumentException.class, () -> minio.deleteFile("/leading/slash.pdf"));
+        assertThrows(IllegalArgumentException.class, () -> minio.getFileUrl("a\\b.pdf", java.time.Duration.ofMinutes(5)));
+
+        // SEC-05 : MDC nettoyé en fin de requête dans JwtAuthenticationFilter
+        FilterBaseMethod mockFilterBase = mock(FilterBaseMethod.class);
+        doAnswer(inv -> {
+            org.slf4j.MDC.put("userId", "u-123");
+            org.slf4j.MDC.put("username", "denis.koulagna");
+            return null;
+        }).when(mockFilterBase).authenticateWithJwt("valid-jwt");
+
+        com.sodepa.erp.configuration.JwtAuthenticationFilter filter =
+                new com.sodepa.erp.configuration.JwtAuthenticationFilter(mockFilterBase);
+        org.springframework.mock.web.MockHttpServletRequest req =
+                new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/permissions");
+        req.addHeader("X-Correlation-Id", "corr-1");
+        req.addHeader("Authorization", "Bearer valid-jwt");
+        org.springframework.mock.web.MockHttpServletResponse res =
+                new org.springframework.mock.web.MockHttpServletResponse();
+        jakarta.servlet.FilterChain chain = mock(jakarta.servlet.FilterChain.class);
+
+        filter.doFilter(req, res, chain);
+        assertNull(org.slf4j.MDC.get("userId"), "MDC userId doit être purgé en fin de requête");
+        assertNull(org.slf4j.MDC.get("username"), "MDC username doit être purgé en fin de requête");
+    }
 }
