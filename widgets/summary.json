@@ -1,1 +1,1 @@
-{"reportName":"SODEPA ERP — Tests","testRuns":[],"statistic":{"failed":0,"broken":0,"skipped":0,"passed":204,"unknown":0,"total":204},"time":{"start":1796147820792,"stop":1796147869695,"duration":48903,"minDuration":0,"maxDuration":14023,"sumDuration":21349}}
+{"reportName":"SODEPA ERP — Tests","testRuns":[],"statistic":{"failed":0,"broken":0,"skipped":0,"passed":215,"unknown":0,"total":215},"time":{"start":1796208847742,"stop":1796208914437,"duration":66695,"minDuration":0,"maxDuration":23232,"sumDuration":34108}}
