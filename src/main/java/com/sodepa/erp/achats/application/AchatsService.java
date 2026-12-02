@@ -1243,7 +1243,10 @@ public class AchatsService {
             try {
                 byte[] bytes = file.getBytes();
                 String hashSha256 = calculateSha256(bytes);
-                cle = "achats/dossiers/" + dossierId + "/proformas_" + System.currentTimeMillis() + "_" + file.getOriginalFilename();
+                String rawFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "proforma.pdf";
+                String safeFilename = java.nio.file.Paths.get(rawFilename.replace("\\", "/")).getFileName().toString()
+                        .replaceAll("[^a-zA-Z0-9._-]", "_");
+                cle = "achats/dossiers/" + dossierId + "/proformas_" + System.currentTimeMillis() + "_" + safeFilename;
                 String bucket = "sodepa-ged";
 
                 try {
@@ -1254,7 +1257,7 @@ public class AchatsService {
 
                 DocumentGedEntity docGed = DocumentGedEntity.builder()
                         .id(UUID.randomUUID())
-                        .nomFichier(file.getOriginalFilename())
+                        .nomFichier(safeFilename)
                         .tailleOctets(file.getSize())
                         .contentType(file.getContentType() != null ? file.getContentType() : "application/pdf")
                         .hashSha256(hashSha256)

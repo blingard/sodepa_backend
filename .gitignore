@@ -47,6 +47,8 @@ application-prod.yml
 
 # Local database files & JVM crash logs
 *.db
+*.db.wal
+sodepa_audit.db*
 hs_err_pid*.log
 *.log
 

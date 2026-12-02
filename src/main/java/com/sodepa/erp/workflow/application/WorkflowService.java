@@ -915,8 +915,14 @@ public class WorkflowService {
 
         if (request.getFile() != null && !request.getFile().isEmpty() && fileAllowed) {
             try {
-                String subFolder = "workflows/" + instance.getId() + "/etapes/" + tache.getEtapeDefinition().getCodeEtape();
-                String fileName = "justif_" + System.currentTimeMillis() + "_" + request.getFile().getOriginalFilename();
+                String safeEtapeCode = (tache.getEtapeDefinition().getCodeEtape() != null
+                        ? tache.getEtapeDefinition().getCodeEtape() : "ETAPE").replaceAll("[^a-zA-Z0-9._-]", "_");
+                String rawJustifName = request.getFile().getOriginalFilename() != null
+                        ? request.getFile().getOriginalFilename() : "justificatif.pdf";
+                String safeJustifName = java.nio.file.Paths.get(rawJustifName.replace("\\", "/")).getFileName().toString()
+                        .replaceAll("[^a-zA-Z0-9._-]", "_");
+                String subFolder = "workflows/" + instance.getId() + "/etapes/" + safeEtapeCode;
+                String fileName = "justif_" + System.currentTimeMillis() + "_" + safeJustifName;
                 uploadedFileUrl = minioService.uploadFile(request.getFile(), subFolder + "/" + fileName);
                 ensureCurrentData(tache).put("fileUrl", uploadedFileUrl);
             } catch (Exception e) {

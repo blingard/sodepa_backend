@@ -127,6 +127,10 @@ public class GedService {
             String uploadPar) {
         exiger(Permissions.ARCHIVE_DOCUMENT_GED);
 
+        if (typeEntite == null || !typeEntite.matches("^[A-Za-z0-9_]{2,50}$")) {
+            throw new IllegalArgumentException("Type d'entité GED invalide.");
+        }
+
         try {
             byte[] bytes = file != null ? file.getBytes() : new byte[0];
             String originalName = sanitizeFilename(file != null ? file.getOriginalFilename() : null);
