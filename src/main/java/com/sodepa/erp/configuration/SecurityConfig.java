@@ -85,7 +85,7 @@ public class SecurityConfig {
                 if (swaggerUiEnabled) {
                     authorize.requestMatchers(SWAGGER_ENDPOINTS).permitAll();
                 }
-                authorize.requestMatchers("/actuator/**").hasAnyRole("ADMIN", "SUPER_ADMIN");
+                authorize.requestMatchers("/actuator/**").hasAuthority(com.sodepa.erp.utils.Permissions.SYSTEM_MONITORING.name());
                 authorize.anyRequest().authenticated();
             })
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {

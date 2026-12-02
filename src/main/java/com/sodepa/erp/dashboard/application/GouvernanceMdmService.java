@@ -75,8 +75,6 @@ public class GouvernanceMdmService {
             try {
                 var ud = utilsService.getCurrentUserData();
                 if (ud != null) {
-                    if (ud.isDg()) return "DG";
-                    if (ud.isDaf()) return "DAF";
                     if (ud.posteData() != null) {
                         for (var pd : ud.posteData()) {
                             if (pd != null && pd.codePoste() != null && pd.codePoste().toUpperCase(Locale.ROOT).contains("INFO")) {

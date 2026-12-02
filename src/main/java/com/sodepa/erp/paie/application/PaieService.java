@@ -649,9 +649,6 @@ public class PaieService {
     private boolean hasPaiePrivileges() {
         try {
             com.sodepa.erp.share.UserData actor = utilsService.getCurrentUserData();
-            if (actor.isAdmin() || actor.isDaf() || actor.isDg()) {
-                return true;
-            }
             Set<Permissions> perms = actor.permissions() != null ? actor.permissions() : Set.of();
             return perms.contains(Permissions.CALCULATE_PAIE)
                     || perms.contains(Permissions.VALIDATE_PERIODE_PAIE)

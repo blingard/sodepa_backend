@@ -36,7 +36,7 @@ public class ParametresSystemeRestController {
     }
 
     @PutMapping("/{cle}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DAF', 'DRH')")
+    @PreAuthorize("hasAuthority('SYSTEM_CONFIG')")
     @Operation(summary = "Mettre à jour un paramètre système à chaud (prise d'effet immédiate)")
     public ResponseEntity<ParametreSystemeEntity> modifierParametre(
             @PathVariable String cle,
@@ -45,7 +45,7 @@ public class ParametresSystemeRestController {
     }
 
     @PostMapping("/cache/purge")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('SYSTEM_CONFIG')")
     @Operation(summary = "Purger le cache local des paramètres pour forcer la synchronisation BDD")
     public ResponseEntity<Void> purgerCache() {
         configurationService.viderCache();

@@ -27,15 +27,13 @@ public record UserData(
      */
     String iamId,
     Set<PosteData> posteData,
-    boolean isAdmin,
-    boolean isDaf,
-    boolean isDg
+    boolean isAdmin
 ) {
     public UserData(String username, String name, String userId, Set<String> phoneNumbers, String email, Set<Permissions> permissions, String sessionId, String jwtToken, String iamId, Set<PosteData> posteData) {
-        this(username, name, userId, phoneNumbers, email, permissions, sessionId, jwtToken, iamId, posteData, false, false, false);
+        this(username, name, userId, phoneNumbers, email, permissions, sessionId, jwtToken, iamId, posteData, false);
     }
 
-    public UserData(String username, String name, String userId, Set<String> phoneNumbers, String email, Set<Permissions> permissions, String sessionId, String jwtToken, String iamId, Set<PosteData> posteData, boolean isAdmin, boolean isDaf, boolean isDg) {
+    public UserData(String username, String name, String userId, Set<String> phoneNumbers, String email, Set<Permissions> permissions, String sessionId, String jwtToken, String iamId, Set<PosteData> posteData, boolean isAdmin) {
         this.username = username;
         this.name = name;
         this.userId = userId;
@@ -47,7 +45,5 @@ public record UserData(
         this.iamId = iamId;
         this.posteData = posteData;
         this.isAdmin = isAdmin;
-        this.isDaf = isDaf;
-        this.isDg = isDg;
     }
 }

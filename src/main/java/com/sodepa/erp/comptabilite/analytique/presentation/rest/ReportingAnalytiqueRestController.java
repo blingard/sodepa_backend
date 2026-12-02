@@ -17,7 +17,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/comptabilite/analytique/reporting")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN', 'DAF', 'DG') or hasAnyAuthority('VIEW_ECRITURE', 'VIEW_BUDGET', 'INIT_CREATE_ECRITURE', 'GET_FULL_ECRITURE_INFO', 'CREATE_BUDGET_PLAN')")
+@PreAuthorize("hasAnyAuthority('VIEW_ECRITURE', 'VIEW_BUDGET', 'INIT_CREATE_ECRITURE', 'GET_FULL_ECRITURE_INFO', 'CREATE_BUDGET_PLAN')")
 public class ReportingAnalytiqueRestController {
 
     /**

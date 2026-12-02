@@ -93,16 +93,11 @@ public class AuditRestController {
     }
 
     private void verifierHabilitationAuditClickHouse() {
-        UserData userData = utilsService.getCurrentUserData();
-        java.util.Set<Permissions> perms = userData.permissions() != null
-                ? userData.permissions()
-                : java.util.Collections.emptySet();
-        boolean autorise = "admin_maker".equalsIgnoreCase(userData.username())
-                || perms.contains(Permissions.WORKFLOW_SUPERVISION)
-                || perms.contains(Permissions.WORKFLOW_CONFIG)
-                || perms.contains(Permissions.GET_FULL_USER_INFO);
-        if (!autorise) {
-            throw new AccesRefuseException("Accès refusé aux journaux globaux d'audit ClickHouse.");
-        }
+        utilsService.hasAnyPermission(
+                Permissions.AUDIT_GLOBAL_READ,
+                Permissions.WORKFLOW_SUPERVISION,
+                Permissions.WORKFLOW_CONFIG,
+                Permissions.GET_FULL_USER_INFO
+        );
     }
 }

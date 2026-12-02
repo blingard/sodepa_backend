@@ -242,5 +242,13 @@ public enum Permissions {
     WORKFLOW_READ,
     WORKFLOW_CONFIG,
     WORKFLOW_SUPERVISION,
-    WORKFLOW_DECISION
+    WORKFLOW_DECISION,
+
+    // Administration système, supervision & audit global
+    /** Modifier les paramètres système et purger le cache applicatif. */
+    SYSTEM_CONFIG,
+    /** Accéder aux sondes et métriques techniques (/actuator/**). */
+    SYSTEM_MONITORING,
+    /** Consulter les journaux globaux d'audit ClickHouse (transactions et activités). */
+    AUDIT_GLOBAL_READ
 }

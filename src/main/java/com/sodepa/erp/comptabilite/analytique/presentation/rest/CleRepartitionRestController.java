@@ -32,7 +32,7 @@ public class CleRepartitionRestController {
      * @return la réponse HTTP avec la clé créée ou un message d'erreur
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'DAF', 'DG') or hasAnyAuthority('INIT_CREATE_ECRITURE', 'INIT_UPDATE_ECRITURE', 'CREATE_BUDGET', 'UPDATE_BUDGET', 'CREATE_BUDGET_PLAN')")
+    @PreAuthorize("hasAnyAuthority('INIT_CREATE_ECRITURE', 'INIT_UPDATE_ECRITURE', 'CREATE_BUDGET', 'UPDATE_BUDGET', 'CREATE_BUDGET_PLAN')")
     public ResponseEntity<?> creerCle(@Valid @RequestBody CleRepartitionUseCase.CleRequest request) {
         try {
             CleRepartitionEntity cle = cleRepartitionUseCase.creerCle(request);
@@ -48,7 +48,7 @@ public class CleRepartitionRestController {
      * @return la liste des clés de répartition
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'DAF', 'DG') or hasAnyAuthority('VIEW_ECRITURE', 'VIEW_BUDGET', 'INIT_CREATE_ECRITURE', 'CREATE_BUDGET')")
+    @PreAuthorize("hasAnyAuthority('VIEW_ECRITURE', 'VIEW_BUDGET', 'INIT_CREATE_ECRITURE', 'CREATE_BUDGET')")
     public ResponseEntity<List<CleRepartitionEntity>> listerCles() {
         return ResponseEntity.ok(cleRepartitionUseCase.listerCles());
     }
@@ -61,7 +61,7 @@ public class CleRepartitionRestController {
      * @return la ligne d'écriture ventilée ou un message d'erreur
      */
     @PostMapping("/lignes/{ligneId}/appliquer/{cleId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DAF', 'DG') or hasAnyAuthority('INIT_CREATE_ECRITURE', 'INIT_UPDATE_ECRITURE', 'CREATE_BUDGET', 'UPDATE_BUDGET')")
+    @PreAuthorize("hasAnyAuthority('INIT_CREATE_ECRITURE', 'INIT_UPDATE_ECRITURE', 'CREATE_BUDGET', 'UPDATE_BUDGET')")
     public ResponseEntity<?> appliquerCle(@PathVariable UUID ligneId, @PathVariable UUID cleId) {
         try {
             LigneEcritureEntity ligne = cleRepartitionUseCase.appliquerCle(ligneId, cleId);
