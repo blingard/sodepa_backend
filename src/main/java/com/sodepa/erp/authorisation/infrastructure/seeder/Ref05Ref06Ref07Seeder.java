@@ -1,9 +1,13 @@
 package com.sodepa.erp.authorisation.infrastructure.seeder;
 
+import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
+import com.sodepa.erp.authorisation.infrastructure.repo.AffectationProfilUtilisateurRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
+import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
+import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,12 +17,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
- * Seeder initialisant les 13 Profils Fonctionnels SODEPA (F-REF-025 / RG-REF-018)
- * et la Matrice de Séparation des Tâches (SoD — F-REF-027 / RG-REF-020 à 027).
+ * Seeder initialisant les Profils Fonctionnels SODEPA (F-REF-025 / RG-REF-018),
+ * la Matrice de Séparation des Tâches (SoD — F-REF-027 / RG-REF-020 à 027) et les
+ * affectations de profils de gouvernance (DG, DAF, DRH, Administrateur technique).
  */
 @Component
 @Order(6)
@@ -28,6 +36,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
 
     private final ProfilFonctionnelRepository profilRepository;
     private final RegleSodRepository regleSodRepository;
+    private final UserRepository userRepository;
+    private final AffectationProfilUtilisateurRepository affectationProfilRepository;
 
     @Override
     @Transactional
@@ -35,6 +45,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
         seedMatriceSod();
         seedProfilsFonctionnelsSodepa();
         seedProfilsBudgetaires();
+        seedAffectationsProfilsDirection();
     }
 
     private void seedMatriceSod() {
@@ -94,59 +105,173 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
     }
 
     private void seedProfilsFonctionnelsSodepa() {
-        if (profilRepository.count() == 0) {
-            profilRepository.saveAll(List.of(
-                    ProfilFonctionnelEntity.builder().code("PROFIL_DG").libelle("Directeur Général (Ordonnateur Principal)")
-                            .description("Validation stratégique, approbation finale des marchés, budgets et décisions")
-                            .plafondEngagementFcfa(null).mfaRequis(true)
-                            .permissions(Set.of(Permissions.VALIDATE_BUDGET, Permissions.VALIDATE_FOLDER, Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME))
-                            .actif(true).build(),
-                    ProfilFonctionnelEntity.builder().code("PROFIL_DAF_VALIDATION").libelle("Directeur Administratif et Financier (DAF)")
-                            .description("Supervision comptable, financière, fiscale et validation des référentiels financiers")
-                            .plafondEngagementFcfa(new BigDecimal("50000000")).mfaRequis(true)
-                            .permissions(Set.of(Permissions.VALIDATE_OR_REJECT_COMPTE, Permissions.VALIDATE_OR_REJECT_TIERS,
-                                    Permissions.VALIDATE_OR_REJECT_ECRITURE, Permissions.VALIDATE_LIQUIDATION))
-                            .actif(true).build(),
-                    ProfilFonctionnelEntity.builder().code("PROFIL_COMPTABLE_SAISIE").libelle("Comptable (Saisie & Préparation)")
-                            .description("Préparation des comptes, tiers et écritures comptables (soumis à validation)")
-                            .plafondEngagementFcfa(new BigDecimal("5000000")).mfaRequis(false)
-                            .permissions(Set.of(Permissions.INIT_CREATE_COMPTE, Permissions.INIT_CREATE_TIERS,
-                                    Permissions.INIT_CREATE_ECRITURE, Permissions.VIEW_ECRITURE))
-                            .actif(true).build(),
-                    ProfilFonctionnelEntity.builder().code("PROFIL_CSFR").libelle("Chef Service Financier / Régisseur de Caisse")
-                            .description("Gestion des caisses d'unité, menues dépenses et demandées d'approvisionnement")
-                            .plafondEngagementFcfa(new BigDecimal("10000000")).mfaRequis(true)
-                            .permissions(Set.of(Permissions.GET_FULL_BANK_INFO, Permissions.LIST_ALL_BANKS))
-                            .actif(true).build(),
-                    ProfilFonctionnelEntity.builder().code("PROFIL_GESTIONNAIRE_ACHATS").libelle("Gestionnaire des Achats & Marchés (Saisie)")
-                            .description("Saisie des fournisseurs, expressions de besoins et dossiers de commande")
-                            .plafondEngagementFcfa(new BigDecimal("15000000")).mfaRequis(false)
-                            .permissions(Set.of(Permissions.CREATE_PROVIDER, Permissions.LIST_PROVIDERS,
-                                    Permissions.CREATE_EXPRESSION, Permissions.CREATE_FOLDER))
-                            .actif(true).build(),
-                    ProfilFonctionnelEntity.builder().code("PROFIL_VALIDATEUR_ACHATS").libelle("Validateur des Achats & Fournisseurs")
-                            .description("Validation contradictoire des fournisseurs, réceptions et dossiers d'achat")
-                            .plafondEngagementFcfa(new BigDecimal("50000000")).mfaRequis(true)
-                            .permissions(Set.of(Permissions.VALIDATE_PROVIDER, Permissions.VALIDATE_EXPRESSION,
-                                    Permissions.VALIDATE_FOLDER, Permissions.VALIDATE_RECEPTION))
-                            .actif(true).build(),
-                    ProfilFonctionnelEntity.builder().code("PROFIL_GESTIONNAIRE_STOCK").libelle("Gestionnaire de Stock / Magasinier d'Unité")
-                            .description("Entrées, sorties et suivi des stocks d'intrants et produits dans son magasin")
-                            .plafondEngagementFcfa(new BigDecimal("1000000")).mfaRequis(false)
-                            .permissions(Set.of(Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION))
-                            .actif(true).build(),
-                    ProfilFonctionnelEntity.builder().code("PROFIL_CONTROLEUR_INVENTAIRE").libelle("Contrôleur de Gestion / Validateur d'Inventaire")
-                            .description("Contrôle budgétaire, analytique et validation indépendante des écarts d'inventaire")
-                            .plafondEngagementFcfa(new BigDecimal("25000000")).mfaRequis(true)
-                            .permissions(Set.of(Permissions.VIEW_BUDGET, Permissions.VALIDATE_RECEPTION))
-                            .actif(true).build(),
-                    ProfilFonctionnelEntity.builder().code("PROFIL_ADMIN_TECHNIQUE_CI").libelle("Administrateur Technique — Cellule Informatique")
-                            .description("Administration technique des comptes et paramètres sans droit de validation métier (RG-REF-027)")
-                            .plafondEngagementFcfa(BigDecimal.ZERO).mfaRequis(true)
-                            .permissions(Set.of(Permissions.INIT_CREATE_USER, Permissions.INIT_UPDATE_USER, Permissions.GET_FULL_USER_INFO))
-                            .actif(true).build()
-            ));
-            log.info("Profils fonctionnels SODEPA initialisés (CA-REF-025-03 / RG-REF-018).");
+        List<ProfilFonctionnelEntity> profils = List.of(
+                ProfilFonctionnelEntity.builder().code("PROFIL_DG").libelle("Directeur Général (Ordonnateur Principal)")
+                        .description("Validation stratégique, approbation finale des marchés, budgets, RH et supervision globale")
+                        .plafondEngagementFcfa(null).mfaRequis(true)
+                        .permissions(new HashSet<>(Set.of(
+                                Permissions.VIEW_BUDGET, Permissions.VALIDATE_BUDGET,
+                                Permissions.VALIDATE_FOLDER, Permissions.VALIDATE_EXPRESSION,
+                                Permissions.VALIDATE_PROVIDER, Permissions.VALIDATE_RECEPTION,
+                                Permissions.VALIDATE_LIQUIDATION,
+                                Permissions.GET_ORGANIGRAMME_INFO, Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME,
+                                Permissions.VALIDATE_UNITE, Permissions.VALIDATE_POSTE,
+                                Permissions.VALIDATE_AFFECTATION, Permissions.VALIDATE_DELEGATION,
+                                Permissions.LIST_EMPLOYE, Permissions.VIEW_EMPLOYE,
+                                Permissions.VALIDATE_EMPLOYE, Permissions.VALIDATE_DEROGATION,
+                                Permissions.VALIDATE_APPROVISIONNEMENT, Permissions.VALIDATE_DEPENSE_REGIE,
+                                Permissions.VALIDATE_BOVIN, Permissions.VALIDATE_MOUVEMENT_CHEPTEL,
+                                Permissions.VALIDATE_SORTIE_CHEPTEL, Permissions.VALIDATE_HERD_COMPOSITION,
+                                Permissions.VALIDATE_PERIODE_PAIE, Permissions.VALIDATE_VARIABLE_PAIE,
+                                Permissions.CLOSE_PERIODE_PAIE,
+                                Permissions.VALIDATE_OR_REJECT_BANK_INFO, Permissions.VALIDATE_OR_REJECT_COMPTE,
+                                Permissions.VALIDATE_OR_REJECT_JOURNAL, Permissions.VALIDATE_OR_REJECT_IMMOBILISATION,
+                                Permissions.VALIDATE_OR_REJECT_ECRITURE, Permissions.VALIDATE_OR_REJECT_TIERS,
+                                Permissions.GET_BUDGET_EXERCICE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_EXERCICE,
+                                Permissions.GET_BUDGET_NOMENCLATURE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE,
+                                Permissions.GET_BUDGET_STRUCTURE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_STRUCTURE,
+                                Permissions.GET_BUDGET_NATURE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_NATURE,
+                                Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
+                                Permissions.GET_BUDGET_PARAMETRE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
+                                Permissions.GET_BUDGET_LIGNE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE,
+                                Permissions.WORKFLOW_READ, Permissions.WORKFLOW_SUPERVISION,
+                                Permissions.WORKFLOW_DECISION, Permissions.AUDIT_GLOBAL_READ)))
+                        .actif(true).build(),
+                ProfilFonctionnelEntity.builder().code("PROFIL_DAF_VALIDATION").libelle("Directeur Administratif et Financier (DAF)")
+                        .description("Supervision comptable, financière, budgétaire, fiscale et validation des référentiels financiers")
+                        .plafondEngagementFcfa(new BigDecimal("50000000")).mfaRequis(true)
+                        .permissions(new HashSet<>(Set.of(
+                                Permissions.GET_FULL_BANK_INFO, Permissions.LIST_ALL_BANKS, Permissions.VALIDATE_OR_REJECT_BANK_INFO,
+                                Permissions.GET_FULL_COMPTE_INFO, Permissions.LIST_ALL_COMPTE, Permissions.VALIDATE_OR_REJECT_COMPTE,
+                                Permissions.GET_FULL_JOURNAL_INFO, Permissions.LIST_ALL_JOURNAL, Permissions.VALIDATE_OR_REJECT_JOURNAL,
+                                Permissions.GET_FULL_IMMOBILISATION_INFO, Permissions.VIEW_IMMOBILISATION, Permissions.VALIDATE_OR_REJECT_IMMOBILISATION,
+                                Permissions.GET_FULL_TIERS_INFO, Permissions.VALIDATE_OR_REJECT_TIERS,
+                                Permissions.GET_FULL_ECRITURE_INFO, Permissions.VIEW_ECRITURE, Permissions.VALIDATE_OR_REJECT_ECRITURE,
+                                Permissions.LIST_RELEVE_BANCAIRE, Permissions.VALIDATE_OR_REJECT_RELEVE_BANCAIRE,
+                                Permissions.VALIDATE_LIQUIDATION, Permissions.VIEW_BUDGET, Permissions.VALIDATE_BUDGET,
+                                Permissions.VALIDATE_APPROVISIONNEMENT, Permissions.VALIDATE_DEPENSE_REGIE,
+                                Permissions.VALIDATE_PERIODE_PAIE, Permissions.CLOSE_PERIODE_PAIE, Permissions.VALIDATE_VARIABLE_PAIE,
+                                Permissions.GET_BUDGET_EXERCICE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_EXERCICE,
+                                Permissions.GET_BUDGET_NOMENCLATURE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE,
+                                Permissions.GET_BUDGET_STRUCTURE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_STRUCTURE,
+                                Permissions.GET_BUDGET_NATURE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_NATURE,
+                                Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
+                                Permissions.GET_BUDGET_PARAMETRE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
+                                Permissions.GET_BUDGET_LIGNE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE,
+                                Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION)))
+                        .actif(true).build(),
+                ProfilFonctionnelEntity.builder().code("PROFIL_DRH").libelle("Sous-Directeur des Ressources Humaines (SDRH / DRH)")
+                        .description("Pilotage des dossiers du personnel, paie, formation, organigramme et paramétrage RH")
+                        .plafondEngagementFcfa(new BigDecimal("10000000")).mfaRequis(true)
+                        .permissions(new HashSet<>(Set.of(
+                                Permissions.LIST_EMPLOYE, Permissions.VIEW_EMPLOYE,
+                                Permissions.CREATE_EMPLOYE, Permissions.UPDATE_EMPLOYE, Permissions.VALIDATE_EMPLOYE,
+                                Permissions.CREATE_DEROGATION, Permissions.UPDATE_DEROGATION, Permissions.VALIDATE_DEROGATION,
+                                Permissions.CREATE_PERIODE_PAIE, Permissions.CALCULATE_PAIE,
+                                Permissions.VALIDATE_PERIODE_PAIE, Permissions.CLOSE_PERIODE_PAIE,
+                                Permissions.CREATE_VARIABLE_PAIE, Permissions.VALIDATE_VARIABLE_PAIE,
+                                Permissions.GET_ORGANIGRAMME_INFO, Permissions.INIT_CREATE_ORGANIGRAMME, Permissions.INIT_UPDATE_ORGANIGRAMME,
+                                Permissions.CREATE_POSTE, Permissions.UPDATE_POSTE,
+                                Permissions.CREATE_AFFECTATION, Permissions.UPDATE_AFFECTATION,
+                                Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION)))
+                        .actif(true).build(),
+                ProfilFonctionnelEntity.builder().code("PROFIL_COMPTABLE_SAISIE").libelle("Comptable (Saisie & Préparation)")
+                        .description("Préparation des comptes, tiers et écritures comptables (soumis à validation)")
+                        .plafondEngagementFcfa(new BigDecimal("5000000")).mfaRequis(false)
+                        .permissions(new HashSet<>(Set.of(Permissions.INIT_CREATE_COMPTE, Permissions.INIT_CREATE_TIERS,
+                                Permissions.INIT_CREATE_ECRITURE, Permissions.VIEW_ECRITURE)))
+                        .actif(true).build(),
+                ProfilFonctionnelEntity.builder().code("PROFIL_CSFR").libelle("Chef Service Financier / Régisseur de Caisse")
+                        .description("Gestion des caisses d'unité, menues dépenses et demandées d'approvisionnement")
+                        .plafondEngagementFcfa(new BigDecimal("10000000")).mfaRequis(true)
+                        .permissions(new HashSet<>(Set.of(Permissions.GET_FULL_BANK_INFO, Permissions.LIST_ALL_BANKS)))
+                        .actif(true).build(),
+                ProfilFonctionnelEntity.builder().code("PROFIL_GESTIONNAIRE_ACHATS").libelle("Gestionnaire des Achats & Marchés (Saisie)")
+                        .description("Saisie des fournisseurs, expressions de besoins et dossiers de commande")
+                        .plafondEngagementFcfa(new BigDecimal("15000000")).mfaRequis(false)
+                        .permissions(new HashSet<>(Set.of(Permissions.CREATE_PROVIDER, Permissions.LIST_PROVIDERS,
+                                Permissions.CREATE_EXPRESSION, Permissions.CREATE_FOLDER)))
+                        .actif(true).build(),
+                ProfilFonctionnelEntity.builder().code("PROFIL_VALIDATEUR_ACHATS").libelle("Validateur des Achats & Fournisseurs")
+                        .description("Validation contradictoire des fournisseurs, réceptions et dossiers d'achat")
+                        .plafondEngagementFcfa(new BigDecimal("50000000")).mfaRequis(true)
+                        .permissions(new HashSet<>(Set.of(Permissions.VALIDATE_PROVIDER, Permissions.VALIDATE_EXPRESSION,
+                                Permissions.VALIDATE_FOLDER, Permissions.VALIDATE_RECEPTION)))
+                        .actif(true).build(),
+                ProfilFonctionnelEntity.builder().code("PROFIL_GESTIONNAIRE_STOCK").libelle("Gestionnaire de Stock / Magasinier d'Unité")
+                        .description("Entrées, sorties et suivi des stocks d'intrants et produits dans son magasin")
+                        .plafondEngagementFcfa(new BigDecimal("1000000")).mfaRequis(false)
+                        .permissions(new HashSet<>(Set.of(Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION)))
+                        .actif(true).build(),
+                ProfilFonctionnelEntity.builder().code("PROFIL_CONTROLEUR_INVENTAIRE").libelle("Contrôleur de Gestion / Validateur d'Inventaire")
+                        .description("Contrôle budgétaire, analytique et validation indépendante des écarts d'inventaire")
+                        .plafondEngagementFcfa(new BigDecimal("25000000")).mfaRequis(true)
+                        .permissions(new HashSet<>(Set.of(Permissions.VIEW_BUDGET, Permissions.VALIDATE_RECEPTION)))
+                        .actif(true).build(),
+                ProfilFonctionnelEntity.builder().code("PROFIL_ADMIN_TECHNIQUE_CI").libelle("Administrateur Technique — Cellule Informatique")
+                        .description("Administration technique des comptes, paramètres, workflows et supervision sans droit de validation métier (RG-REF-027)")
+                        .plafondEngagementFcfa(BigDecimal.ZERO).mfaRequis(true)
+                        .permissions(new HashSet<>(Set.of(
+                                Permissions.INIT_CREATE_USER, Permissions.INIT_UPDATE_USER,
+                                Permissions.GET_FULL_USER_INFO, Permissions.VALIDATE_OR_REJECT_USER,
+                                Permissions.CHANGE_PASSWORD,
+                                Permissions.WORKFLOW_READ, Permissions.WORKFLOW_CONFIG, Permissions.WORKFLOW_SUPERVISION,
+                                Permissions.VALIDATE_NOTIFICATION,
+                                Permissions.SYSTEM_CONFIG, Permissions.SYSTEM_MONITORING, Permissions.AUDIT_GLOBAL_READ)))
+                        .actif(true).build()
+        );
+        int ajoutes = 0;
+        int enrichis = 0;
+        for (ProfilFonctionnelEntity profil : profils) {
+            Optional<ProfilFonctionnelEntity> existantOpt = profilRepository.findByCodeIgnoreCase(profil.getCode());
+            if (existantOpt.isEmpty()) {
+                profilRepository.save(profil);
+                ajoutes++;
+            } else {
+                ProfilFonctionnelEntity existant = existantOpt.get();
+                if (existant.getPermissions() == null) {
+                    existant.setPermissions(new HashSet<>());
+                }
+                if (existant.getPermissions().addAll(profil.getPermissions())) {
+                    profilRepository.save(existant);
+                    enrichis++;
+                }
+            }
+        }
+        if (ajoutes > 0 || enrichis > 0) {
+            log.info("Profils fonctionnels SODEPA synchronisés ({} créé(s), {} enrichi(s)).", ajoutes, enrichis);
+        }
+    }
+
+    private void seedAffectationsProfilsDirection() {
+        attribuerProfilSiAbsent("denis.koulagna", "PROFIL_DG");
+        attribuerProfilSiAbsent("denis.koulagna", "PROFIL_DG_BUDGET");
+        attribuerProfilSiAbsent("desire.wetjeng", "PROFIL_DAF_VALIDATION");
+        attribuerProfilSiAbsent("desire.wetjeng", "PROFIL_DAF_BUDGET");
+        attribuerProfilSiAbsent("gustave.dooh", "PROFIL_DRH");
+        attribuerProfilSiAbsent("admin_maker", "PROFIL_ADMIN_TECHNIQUE_CI");
+        attribuerProfilSiAbsent("admin_checker", "PROFIL_ADMIN_TECHNIQUE_CI");
+    }
+
+    private void attribuerProfilSiAbsent(String username, String codeProfil) {
+        Optional<UtilisateurEntity> userOpt = userRepository.findByUsername(username);
+        Optional<ProfilFonctionnelEntity> profilOpt = profilRepository.findByCodeIgnoreCase(codeProfil);
+        if (userOpt.isEmpty() || profilOpt.isEmpty()) {
+            return;
+        }
+        UtilisateurEntity user = userOpt.get();
+        ProfilFonctionnelEntity profil = profilOpt.get();
+        boolean dejaAffecte = affectationProfilRepository.findByUtilisateurIdAndActifTrue(user.getId()).stream()
+                .anyMatch(a -> a.getProfil() != null && profil.getCode().equalsIgnoreCase(a.getProfil().getCode()));
+        if (!dejaAffecte) {
+            affectationProfilRepository.save(AffectationProfilUtilisateurEntity.builder()
+                    .utilisateurId(user.getId())
+                    .profil(profil)
+                    .uniteOrganisationnelleId(user.getUniteOrganisationnelleId())
+                    .plafondSpecifiqueFcfa(profil.getPlafondEngagementFcfa())
+                    .dateDebut(LocalDate.now())
+                    .actif(true)
+                    .build());
         }
     }
 

@@ -130,7 +130,7 @@ class NatureBudgetaireAdapterTest {
     private void connecte(String userId) {
         when(utilsService.getCurrentUserData()).thenReturn(new UserData(
                 "u", "Utilisateur", userId, Set.of(), "u@sodepa.cm", Set.of(), "s", "jwt", "iam",
-                Set.of(), false, false, false));
+                Set.of(), false));
     }
 
     private static MakerCheckerRequestEntity demande(UUID natureId, DemandeNatureEvent charge) {

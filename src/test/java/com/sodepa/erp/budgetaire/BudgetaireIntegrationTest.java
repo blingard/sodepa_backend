@@ -134,6 +134,6 @@ public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest 
 
     private static UserData utilisateur(String userId) {
         return new UserData("u-" + userId.substring(0, 4), "Utilisateur de test", userId, Set.of(), "test@sodepa.cm",
-                Set.of(), "session", "jwt", "iam", Set.of(), false, false, false);
+                Set.of(), "session", "jwt", "iam", Set.of(), false);
     }
 }

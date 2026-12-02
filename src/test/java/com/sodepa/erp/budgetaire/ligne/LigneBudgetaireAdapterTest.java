@@ -195,7 +195,7 @@ class LigneBudgetaireAdapterTest {
     private void connecte(String userId) {
         when(utilsService.getCurrentUserData()).thenReturn(new UserData(
                 "u", "Utilisateur", userId, Set.of(), "u@sodepa.cm", Set.of(), "s", "jwt", "iam",
-                Set.of(), false, false, false));
+                Set.of(), false));
     }
 
     private MakerCheckerRequestEntity demandeEnAttente(UUID ligneId, DemandeLigneEvent charge) {

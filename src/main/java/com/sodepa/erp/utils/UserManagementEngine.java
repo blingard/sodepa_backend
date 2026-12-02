@@ -181,18 +181,14 @@ public class UserManagementEngine implements UserManagementEnginePort {
     }
 
     /**
-     * Résout dynamiquement les permissions d'un utilisateur SODEPA :
-     * 1. Exceptions racines : admin_maker et admin_checker possèdent des permissions directes et ne sont pas des employés.
-     * 2. Collaborateurs opérationnels :
-     *    - Permissions du poste budgété actif (AffectationPosteEntity).
-     *    - Permissions des délégations actives (DelegationPouvoirEntity).
-     *    - Permissions dérogées exceptionnelles actives accordées par la DG (DerogationPermissionEntity).
+     * Résout dynamiquement les permissions effectives d'un utilisateur SODEPA depuis les 5 canaux en base :
+     * - Permissions directes (utilisateur_permissions)
+     * - Permissions des postes budgétés actifs (AffectationPosteEntity)
+     * - Permissions des délégations actives (DelegationPouvoirEntity)
+     * - Permissions dérogées exceptionnelles actives (DerogationPermissionEntity)
+     * - Permissions des profils fonctionnels actifs (AffectationProfilUtilisateurEntity)
      */
     private Set<Permissions> resolveEffectivePermissions(UtilisateurEntity entity) {
-        if ("admin_maker".equalsIgnoreCase(entity.getUsername()) || "admin_checker".equalsIgnoreCase(entity.getUsername())) {
-            return entity.getPermissions() != null ? entity.getPermissions() : Collections.emptySet();
-        }
-
         Set<Permissions> permissions = entity.getPermissions() != null
                 ? new HashSet<>(entity.getPermissions())
                 : new HashSet<>();

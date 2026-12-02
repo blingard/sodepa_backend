@@ -1,0 +1,180 @@
+package com.sodepa.erp.authorisation.application;
+
+import com.sodepa.erp.utils.Permissions;
+import org.springframework.stereotype.Service;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * Catalogue officiel des permissions de l'ERP SODEPA (RFC contrôle d'accès § 5.3).
+ * <p>
+ * Source de vérité unique exposée via {@code GET /api/permissions} afin que le frontend
+ * et les écrans d'administration des profils affichent des libellés, domaines et descriptions
+ * lisibles sans recopier manuellement l'énumération.
+ */
+@Service
+public class PermissionCatalogService {
+
+    public record PermissionDescriptor(
+            String code,
+            String domaine,
+            String domaineLibelle,
+            String libelle,
+            String description
+    ) {}
+
+    public record PermissionDomainGroup(
+            String domaine,
+            String libelle,
+            List<PermissionDescriptor> permissions
+    ) {}
+
+    private static final Map<String, String> DOMAIN_LABELS = Map.ofEntries(
+            Map.entry("UTILISATEURS", "Utilisateurs & IAM"),
+            Map.entry("BANQUES", "Banques & Relevés bancaires"),
+            Map.entry("TIERS", "Tiers (Fournisseurs & Clients)"),
+            Map.entry("COMPTES", "Plan comptable SYSCOHADA"),
+            Map.entry("JOURNAUX", "Journaux comptables"),
+            Map.entry("IMMOBILISATIONS", "Immobilisations"),
+            Map.entry("ECRITURES", "Écritures comptables"),
+            Map.entry("CLOTURE", "Clôture d'exercice"),
+            Map.entry("ACHATS", "Achats & Marchés"),
+            Map.entry("BUDGET", "Gestion budgétaire"),
+            Map.entry("RH", "Ressources humaines"),
+            Map.entry("PAIE", "Paie"),
+            Map.entry("ORGANIGRAMME", "Organigramme & Délégations"),
+            Map.entry("TRESORERIE", "Trésorerie & Régies"),
+            Map.entry("PASTORAL", "Pastoral & Cheptel"),
+            Map.entry("WORKFLOW", "Workflow universel"),
+            Map.entry("SYSTEME", "Système, Monitoring & Audit")
+    );
+
+    private static final Map<Permissions, String> CUSTOM_DESCRIPTIONS = Map.ofEntries(
+            Map.entry(Permissions.SYSTEM_CONFIG, "Modifier les paramètres système globaux et purger le cache applicatif."),
+            Map.entry(Permissions.SYSTEM_MONITORING, "Consulter les sondes de santé et métriques techniques (/actuator/**)."),
+            Map.entry(Permissions.AUDIT_GLOBAL_READ, "Consulter les journaux globaux d'audit et d'activités ClickHouse."),
+            Map.entry(Permissions.WORKFLOW_READ, "Consulter les définitions, instances et historiques de workflow."),
+            Map.entry(Permissions.WORKFLOW_CONFIG, "Créer, modifier et publier les circuits de workflow."),
+            Map.entry(Permissions.WORKFLOW_SUPERVISION, "Superviser toutes les instances, réassigner les tâches et suivre les SLA."),
+            Map.entry(Permissions.WORKFLOW_DECISION, "Approuver, rejeter ou demander un complément sur une étape de workflow."),
+            Map.entry(Permissions.BUDGET_VISA_SB, "Apposer le visa budgétaire technique du Service du Budget."),
+            Map.entry(Permissions.BUDGET_REALLOCATE_URGENCE, "Décider d'une réallocation budgétaire d'urgence (mesure conservatoire DG)."),
+            Map.entry(Permissions.BUDGET_CLOTURE_EXERCICE, "Clôturer un exercice budgétaire.")
+    );
+
+    private final List<PermissionDescriptor> catalog;
+
+    public PermissionCatalogService() {
+        this.catalog = Arrays.stream(Permissions.values())
+                .map(this::toDescriptor)
+                .toList();
+    }
+
+    public List<PermissionDescriptor> listAll(String domaineFilter) {
+        if (domaineFilter == null || domaineFilter.isBlank()) {
+            return catalog;
+        }
+        String normalized = domaineFilter.trim().toUpperCase(Locale.ROOT);
+        return catalog.stream()
+                .filter(item -> item.domaine().equalsIgnoreCase(normalized))
+                .toList();
+    }
+
+    public List<PermissionDomainGroup> listGroupedByDomain() {
+        Map<String, List<PermissionDescriptor>> grouped = catalog.stream()
+                .collect(Collectors.groupingBy(
+                        PermissionDescriptor::domaine,
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
+
+        return grouped.entrySet().stream()
+                .map(e -> new PermissionDomainGroup(
+                        e.getKey(),
+                        DOMAIN_LABELS.getOrDefault(e.getKey(), e.getKey()),
+                        e.getValue()
+                ))
+                .toList();
+    }
+
+    private PermissionDescriptor toDescriptor(Permissions p) {
+        String code = p.name();
+        String domaine = resolveDomain(code);
+        String domaineLibelle = DOMAIN_LABELS.getOrDefault(domaine, domaine);
+        String libelle = buildHumanLabel(code);
+        String description = CUSTOM_DESCRIPTIONS.getOrDefault(p, libelle + " (" + domaineLibelle + ").");
+        return new PermissionDescriptor(code, domaine, domaineLibelle, libelle, description);
+    }
+
+    private String resolveDomain(String code) {
+        if (code.startsWith("SYSTEM_") || code.startsWith("AUDIT_")) return "SYSTEME";
+        if (code.startsWith("WORKFLOW_")) return "WORKFLOW";
+        if (code.contains("BUDGET")) return "BUDGET";
+        if (code.contains("PAIE")) return "PAIE";
+        if (code.contains("EMPLOYE") || code.contains("DEROGATION")) return "RH";
+        if (code.contains("ORGANIGRAMME") || code.contains("UNITE") || code.contains("POSTE")
+                || code.contains("AFFECTATION") || code.contains("DELEGATION")) return "ORGANIGRAMME";
+        if (code.contains("APPROVISIONNEMENT") || code.contains("DEPENSE_REGIE")) return "TRESORERIE";
+        if (code.contains("BOVIN") || code.contains("CHEPTEL") || code.contains("HERD")) return "PASTORAL";
+        if (code.contains("BANK") || code.contains("RELEVE_BANCAIRE")) return "BANQUES";
+        if (code.contains("TIERS")) return "TIERS";
+        if (code.contains("COMPTE")) return "COMPTES";
+        if (code.contains("JOURNAL")) return "JOURNAUX";
+        if (code.contains("IMMOBILISATION")) return "IMMOBILISATIONS";
+        if (code.contains("ECRITURE")) return "ECRITURES";
+        if (code.contains("FISCAL_YEAR_CLOSING")) return "CLOTURE";
+        if (code.contains("USER") || code.equals("CHANGE_PASSWORD")) return "UTILISATEURS";
+        return "ACHATS";
+    }
+
+    private String buildHumanLabel(String code) {
+        String prefix = "";
+        String target = code;
+        if (code.startsWith("INIT_CREATE_")) {
+            prefix = "Initier la création : ";
+            target = code.substring("INIT_CREATE_".length());
+        } else if (code.startsWith("INIT_UPDATE_")) {
+            prefix = "Initier la modification : ";
+            target = code.substring("INIT_UPDATE_".length());
+        } else if (code.startsWith("VALIDATE_OR_REJECT_")) {
+            prefix = "Valider ou rejeter : ";
+            target = code.substring("VALIDATE_OR_REJECT_".length());
+        } else if (code.startsWith("GET_FULL_") && code.endsWith("_INFO")) {
+            prefix = "Consulter en détail : ";
+            target = code.substring("GET_FULL_".length(), code.length() - "_INFO".length());
+        } else if (code.startsWith("GET_") && code.endsWith("_INFO")) {
+            prefix = "Consulter : ";
+            target = code.substring("GET_".length(), code.length() - "_INFO".length());
+        } else if (code.startsWith("LIST_ALL_")) {
+            prefix = "Lister : ";
+            target = code.substring("LIST_ALL_".length());
+        } else if (code.startsWith("LIST_")) {
+            prefix = "Lister : ";
+            target = code.substring("LIST_".length());
+        } else if (code.startsWith("VIEW_")) {
+            prefix = "Consulter : ";
+            target = code.substring("VIEW_".length());
+        } else if (code.startsWith("CREATE_")) {
+            prefix = "Créer : ";
+            target = code.substring("CREATE_".length());
+        } else if (code.startsWith("UPDATE_")) {
+            prefix = "Modifier : ";
+            target = code.substring("UPDATE_".length());
+        } else if (code.startsWith("DELETE_")) {
+            prefix = "Supprimer : ";
+            target = code.substring("DELETE_".length());
+        } else if (code.startsWith("VALIDATE_")) {
+            prefix = "Valider : ";
+            target = code.substring("VALIDATE_".length());
+        }
+
+        String humanTarget = Arrays.stream(target.toLowerCase(Locale.ROOT).split("_"))
+                .filter(s -> !s.isBlank())
+                .collect(Collectors.joining(" "));
+        if (prefix.isEmpty() && !humanTarget.isEmpty()) {
+            return Character.toUpperCase(humanTarget.charAt(0)) + humanTarget.substring(1);
+        }
+        return prefix + humanTarget;
+    }
+}

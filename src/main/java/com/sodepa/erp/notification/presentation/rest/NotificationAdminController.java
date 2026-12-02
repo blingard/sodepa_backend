@@ -35,7 +35,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping({"/api/admin/notifications", "/api/v1/admin/notifications"})
-@PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('WORKFLOW_CONFIG', 'WORKFLOW_SUPERVISION', 'VALIDATE_NOTIFICATION')")
+@PreAuthorize("hasAnyAuthority('WORKFLOW_CONFIG', 'WORKFLOW_SUPERVISION', 'VALIDATE_NOTIFICATION')")
 @RequiredArgsConstructor
 @Tag(name = "Administration Notifications", description = "Gestion des règles événement × canal, modèles HTML sécurisés et supervision Outbox/DLQ")
 public class NotificationAdminController {

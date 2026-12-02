@@ -59,10 +59,6 @@ public class FormationService {
         if (utilsService == null || SecurityContextHolder.getContext().getAuthentication() == null) {
             return;
         }
-        UserData actor = utilsService.getCurrentUserData();
-        if (actor.isAdmin() || (allowDaf && actor.isDaf()) || (allowDg && actor.isDg())) {
-            return;
-        }
         if (required != null && required.length > 0) {
             utilsService.hasAnyPermission(required);
         }

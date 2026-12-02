@@ -23,15 +23,19 @@ import com.sodepa.erp.share.CurrentUserAuthenticationToken;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.UserData;
+import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.tresorerie.regies.application.RegiesTresorerieService;
 import com.sodepa.erp.user.infrastructure.adapter.UserAdapter;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.utils.UserManagementEnginePort;
+import com.sodepa.erp.utils.UserOutput;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.EventListener;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -49,11 +53,12 @@ import java.util.*;
 @Slf4j
 public class WorkflowCompletionOrchestrator {
 
-    private static final UUID ORCHESTRATOR_FALLBACK_CHECKER_ID =
-            UUID.fromString("00000000-0000-0000-0000-000000000099");
-
     @Autowired
     private MakerCheckerRequestJpaRepo makerCheckerRepo;
+
+    @Autowired(required = false)
+    @Lazy
+    private UserManagementEnginePort userManagementEnginePort;
 
     @Autowired @Lazy private AchatsService achatsService;
     @Autowired @Lazy private ExerciceBudgetaireAdapter exerciceBudgetaireAdapter;
@@ -181,9 +186,9 @@ public class WorkflowCompletionOrchestrator {
     }
 
     /**
-     * Exécute la décision finale sur une requête MakerChecker en positionnant un contexte
-     * de sécurité habilité et garantissant la séparation technique Maker != Checker lors
-     * de l'exécution de l'adaptateur métier.
+     * Exécute la décision finale sur une requête MakerChecker sous l'identité réelle
+     * du valideur (avec ses permissions effectives en base) et en appliquant strictement
+     * la règle Maker != Checker.
      */
     @Transactional
     public void executeMakerCheckerDecision(
@@ -192,9 +197,13 @@ public class WorkflowCompletionOrchestrator {
             String notes,
             UUID decideParId) {
 
-        UUID effectiveCheckerId = decideParId;
-        if (effectiveCheckerId == null || effectiveCheckerId.toString().equals(req.getMakerId())) {
-            effectiveCheckerId = ORCHESTRATOR_FALLBACK_CHECKER_ID;
+        if (decideParId == null) {
+            throw new AccesRefuseException(
+                    "Impossible de finaliser la décision métier sans valideur identifié.");
+        }
+        if (req.getMakerId() != null && decideParId.toString().equals(req.getMakerId())) {
+            throw new AccesRefuseException(
+                    "Séparation des tâches (Maker-Checker) : l'auteur de la demande ne peut pas la valider.");
         }
 
         ValidateOrRejectSubmissionInput input = new ValidateOrRejectSubmissionInput(
@@ -204,8 +213,7 @@ public class WorkflowCompletionOrchestrator {
                 req.getCheckerOperationType()
         );
 
-        final UUID checkerToUse = effectiveCheckerId;
-        runWithElevatedSecurityContext(checkerToUse, () -> {
+        runAsValidator(decideParId, () -> {
             try {
                 switch (req.getEntityName()) {
                     case BANQUE -> bankAdapter.validateOrReject(input);
@@ -261,11 +269,13 @@ public class WorkflowCompletionOrchestrator {
                     default -> {
                         req.setStatus(decision);
                         req.setNotes(notes);
-                        req.setCheckerId(checkerToUse.toString());
+                        req.setCheckerId(decideParId.toString());
                         req.setDecidedAt(java.time.Instant.now());
                         makerCheckerRepo.save(req);
                     }
                 }
+            } catch (AccesRefuseException | AccessDeniedException e) {
+                throw e;
             } catch (Exception e) {
                 log.warn("Orchestrateur Workflow : erreur lors de la finalisation de {} ({}): {}",
                         req.getEntityName(), req.getEntityPk(), e.getMessage());
@@ -289,12 +299,10 @@ public class WorkflowCompletionOrchestrator {
             return false;
         }
 
-        UUID effectiveCheckerId = decideParId != null ? decideParId : ORCHESTRATOR_FALLBACK_CHECKER_ID;
-
         return switch (entityName) {
             case "FORMATION_PLAN" -> {
                 if (approved) {
-                    runWithElevatedSecurityContext(effectiveCheckerId, () -> {
+                    runAsValidator(decideParId, () -> {
                         formationService.viserSdrh(id);
                         formationService.viserDaf(id);
                         formationService.approuverDg(id);
@@ -303,14 +311,14 @@ public class WorkflowCompletionOrchestrator {
                 yield true;
             }
             case "STAGE_RALLONGE" -> {
-                runWithElevatedSecurityContext(effectiveCheckerId, () ->
+                runAsValidator(decideParId, () ->
                         formationService.validerRallonge(id, approved, null)
                 );
                 yield true;
             }
             case "FORMATION_RECLASSEMENT" -> {
                 if (approved) {
-                    runWithElevatedSecurityContext(effectiveCheckerId, () ->
+                    runAsValidator(decideParId, () ->
                             formationService.validerReclassementDg(id)
                     );
                 }
@@ -320,13 +328,15 @@ public class WorkflowCompletionOrchestrator {
                 if (resolveMakerCheckerRequest(null, entityName, entityId).isPresent()) {
                     yield false;
                 }
-                runWithElevatedSecurityContext(effectiveCheckerId, () -> {
+                runAsValidator(decideParId, () -> {
                     try {
                         if (approved) {
                             ecritureAdapter.validerEcriture(id);
                         } else {
                             ecritureAdapter.rejeterEcriture(id);
                         }
+                    } catch (AccesRefuseException | AccessDeniedException e) {
+                        throw e;
                     } catch (Exception e) {
                         log.warn("Orchestrateur Workflow : finalisation écriture {} ignorée ({})", id, e.getMessage());
                     }
@@ -337,27 +347,82 @@ public class WorkflowCompletionOrchestrator {
         };
     }
 
-    private void runWithElevatedSecurityContext(UUID checkerUserId, Runnable action) {
-        Authentication previousAuth = SecurityContextHolder.getContext().getAuthentication();
-        try {
-            Set<Permissions> allPermissions = EnumSet.allOf(Permissions.class);
-            UserData elevatedUserData = UserData.builder()
-                    .userId(checkerUserId.toString())
-                    .username("workflow-orchestrator")
-                    .name("Orchestrateur Workflow SODEPA")
-                    .email("workflow@sodepa.cm")
-                    .permissions(allPermissions)
-                    .phoneNumbers(Collections.emptySet())
-                    .posteData(Collections.emptySet())
-                    .build();
+    /**
+     * Exécute la finalisation métier sous l'identité réelle du valideur et ses permissions
+     * effectives en base (aucune élévation de privilèges, aucun ROLE_ADMIN).
+     */
+    private void runAsValidator(UUID validatorUserId, Runnable action) {
+        if (validatorUserId == null) {
+            throw new AccesRefuseException(
+                    "Aucun valideur identifié pour appliquer la décision de workflow.");
+        }
 
-            CurrentUserAuthenticationToken elevatedToken = new CurrentUserAuthenticationToken(
-                    "workflow-orchestrator",
-                    "N/A",
-                    List.of(new SimpleGrantedAuthority("ROLE_ADMIN")),
-                    elevatedUserData
-            );
-            SecurityContextHolder.getContext().setAuthentication(elevatedToken);
+        Authentication previousAuth = SecurityContextHolder.getContext().getAuthentication();
+        if (previousAuth instanceof CurrentUserAuthenticationToken currentToken) {
+            boolean sameUser = currentToken.getUserData()
+                    .map(UserData::userId)
+                    .filter(uid -> validatorUserId.toString().equals(uid))
+                    .isPresent();
+            if (sameUser) {
+                action.run();
+                return;
+            }
+        }
+
+        if (userManagementEnginePort == null) {
+            throw new AccesRefuseException(
+                    "Impossible de résoudre les habilitations réelles du valideur " + validatorUserId + ".");
+        }
+
+        UserManagementEnginePort.AuthContext authContext = userManagementEnginePort.resolveAuthContext(validatorUserId);
+        if (authContext == null || authContext.user() == null) {
+            throw new AccesRefuseException(
+                    "Compte valideur introuvable ou inactif : " + validatorUserId);
+        }
+
+        UserOutput user = authContext.user();
+        if (!user.actif()) {
+            throw new AccesRefuseException(
+                    "Compte valideur inactif : " + validatorUserId);
+        }
+        Set<Permissions> effectivePermissions = user.permissions() != null
+                ? user.permissions()
+                : Collections.emptySet();
+        String fullName = ((user.prenom() != null ? user.prenom() : "")
+                + " " + (user.nom() != null ? user.nom() : "")).trim();
+        if (fullName.isBlank()) {
+            fullName = user.username();
+        }
+        Set<com.sodepa.erp.share.PosteData> posteData = authContext.activePostes() != null
+                ? authContext.activePostes().stream()
+                        .map(com.sodepa.erp.share.PosteData::fromDto)
+                        .collect(java.util.stream.Collectors.toSet())
+                : Collections.emptySet();
+
+        UserData validatorUserData = UserData.builder()
+                .userId(user.id() != null ? user.id().toString() : validatorUserId.toString())
+                .username(user.username())
+                .name(fullName)
+                .email(user.email())
+                .permissions(effectivePermissions)
+                .phoneNumbers(user.telephones() != null ? user.telephones() : Collections.emptySet())
+                .posteData(posteData)
+                .isAdmin(false)
+                .build();
+
+        List<SimpleGrantedAuthority> authorities = effectivePermissions.stream()
+                .map(p -> new SimpleGrantedAuthority(p.name()))
+                .toList();
+
+        CurrentUserAuthenticationToken validatorToken = new CurrentUserAuthenticationToken(
+                user.username(),
+                "N/A",
+                authorities,
+                validatorUserData
+        );
+
+        try {
+            SecurityContextHolder.getContext().setAuthentication(validatorToken);
             action.run();
         } finally {
             SecurityContextHolder.getContext().setAuthentication(previousAuth);

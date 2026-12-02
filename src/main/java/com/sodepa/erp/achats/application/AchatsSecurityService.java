@@ -93,19 +93,11 @@ public class AchatsSecurityService {
     @Transactional(readOnly = true)
     public boolean isGlobalScope() {
         UserData user = getCurrentUserData();
-        if ("admin_maker".equalsIgnoreCase(user.username()) || "admin_checker".equalsIgnoreCase(user.username())) {
+        if (user.permissions() != null && user.permissions().contains(com.sodepa.erp.utils.Permissions.WORKFLOW_SUPERVISION)) {
             return true;
         }
 
         Optional<AffectationPosteEntity> aff = getActiveAffectation();
-        org.springframework.security.core.Authentication auth =
-                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getAuthorities() != null && auth.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority())
-                        || "ROLE_SUPER_ADMIN".equalsIgnoreCase(a.getAuthority())
-                        || "ROLE_WORKFLOW_ORCHESTRATOR".equalsIgnoreCase(a.getAuthority()))) {
-            return true;
-        }
 
         if (aff.isEmpty()) {
             return false;

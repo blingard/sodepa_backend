@@ -245,11 +245,6 @@ public class RegiesTresorerieService {
     @Transactional
     public TresorerieRegieApprovisionnementResponse signerDgEtDebloquer(UUID approvId, String referenceVirement) {
         utilsService.hasPermission(Permissions.VALIDATE_APPROVISIONNEMENT);
-        var currentUser = utilsService.getCurrentUserData();
-        if (currentUser != null && !currentUser.isAdmin() && !currentUser.isDg()) {
-            throw new com.sodepa.erp.share.erreurs.AccesRefuseException(
-                    "L'approbation finale de déblocage des fonds de régie est strictement réservée à la Direction Générale.");
-        }
         TresorerieRegieApprovisionnementEntity entity = approvRepository.findById(approvId)
                 .orElseThrow(() -> new IllegalArgumentException("Demande d'approvisionnement introuvable: " + approvId));
 

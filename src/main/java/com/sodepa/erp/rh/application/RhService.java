@@ -174,8 +174,7 @@ public class RhService {
         if (utilsService == null || org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() == null) {
             return true;
         }
-        return utilsService.hasAnyRoleOrPermission(
-                java.util.List.of("ADMIN", "DRH", "DAF", "DG"),
+        return utilsService.detientUnePermission(
                 Permissions.LIST_EMPLOYE,
                 Permissions.VIEW_EMPLOYE,
                 Permissions.CREATE_EMPLOYE,
@@ -1023,8 +1022,7 @@ public class RhService {
     @Transactional
     public void finaliserApprobationRecrutementDg(UUID employeId, String commentaire, UUID dgUserId, Map<String, Object> finalData) {
         if (utilsService != null && org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() != null) {
-            boolean allowed = utilsService.hasAnyRoleOrPermission(
-                    java.util.List.of("ADMIN", "DG", "DRH"),
+            boolean allowed = utilsService.detientUnePermission(
                     Permissions.VALIDATE_EMPLOYE,
                     Permissions.WORKFLOW_DECISION
             );
