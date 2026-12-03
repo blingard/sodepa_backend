@@ -526,4 +526,42 @@ class AccessControlMigrationTest {
         assertNull(org.slf4j.MDC.get("userId"), "MDC userId doit être purgé en fin de requête");
         assertNull(org.slf4j.MDC.get("username"), "MDC username doit être purgé en fin de requête");
     }
+
+    @Test
+    @DisplayName("SEC-04 : FileUploadSecurityValidator valide les magic bytes, bloque les faux PDF/EXE/SVG et calcule SHA-256 en streaming")
+    void fileUploadSecurityValidatorShouldEnforceMagicBytesAndSize() throws Exception {
+        var validPdf = new org.springframework.mock.web.MockMultipartFile(
+                "file", "facture.pdf", "text/html", "%PDF-1.7\n%demo".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("application/pdf", FileUploadSecurityValidator.validateAndDetectContentType(validPdf, "pdf"));
+
+        var validPng = new org.springframework.mock.web.MockMultipartFile(
+                "file", "logo.png", "application/octet-stream",
+                new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00});
+        assertEquals("image/png", FileUploadSecurityValidator.validateAndDetectContentType(validPng, "png"));
+
+        // Exécutable PE (MZ) renommé en .pdf -> rejeté
+        var fakeExeAsPdf = new org.springframework.mock.web.MockMultipartFile(
+                "file", "facture.pdf", "application/pdf", new byte[]{0x4D, 0x5A, (byte) 0x90, 0x00});
+        assertThrows(IllegalArgumentException.class,
+                () -> FileUploadSecurityValidator.validateAndDetectContentType(fakeExeAsPdf, "pdf"));
+
+        // SVG/HTML actif renommé en .txt ou .png -> rejeté
+        var svgAsTxt = new org.springframework.mock.web.MockMultipartFile(
+                "file", "note.txt", "text/plain", "<svg onload=alert(1)>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThrows(IllegalArgumentException.class,
+                () -> FileUploadSecurityValidator.validateAndDetectContentType(svgAsTxt, "txt"));
+
+        // PNG renommé en .pdf -> incohérence magic bytes/extension rejetée
+        assertThrows(IllegalArgumentException.class,
+                () -> FileUploadSecurityValidator.validateAndDetectContentType(validPng, "pdf"));
+
+        // Streaming SHA-256 + contrôle de plafond
+        var hashRes = FileUploadSecurityValidator.computeSha256Streaming(
+                new java.io.ByteArrayInputStream("sodepa".getBytes(java.nio.charset.StandardCharsets.UTF_8)), 1024);
+        assertEquals(6L, hashRes.sizeBytes());
+        assertEquals(64, hashRes.sha256Hex().length());
+        assertThrows(IllegalArgumentException.class, () ->
+                FileUploadSecurityValidator.computeSha256Streaming(
+                        new java.io.ByteArrayInputStream("sodepa".getBytes(java.nio.charset.StandardCharsets.UTF_8)), 3));
+    }
 }

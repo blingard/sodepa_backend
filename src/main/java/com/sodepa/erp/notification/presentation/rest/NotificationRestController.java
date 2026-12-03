@@ -202,9 +202,7 @@ public class NotificationRestController {
             return false;
         }
         Set<Permissions> perms = userData.permissions() != null ? userData.permissions() : Collections.emptySet();
-        return userData.isAdmin()
-                || "admin_maker".equalsIgnoreCase(userData.username())
-                || perms.contains(Permissions.GET_FULL_USER_INFO)
+        return perms.contains(Permissions.GET_FULL_USER_INFO)
                 || perms.contains(Permissions.WORKFLOW_SUPERVISION)
                 || perms.contains(Permissions.WORKFLOW_CONFIG)
                 || perms.contains(Permissions.VALIDATE_NOTIFICATION);

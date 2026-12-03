@@ -83,11 +83,8 @@ public class MinioServiceImpl implements MinioService {
             throw new IllegalArgumentException("File type not allowed: " + extension);
         }
 
-        // Validate MIME type
-        String contentType = file.getContentType();
-        if (contentType == null || contentType.isBlank()) {
-            contentType = "application/octet-stream";
-        }
+        // SEC-04 : vérification taille max + magic bytes + Content-Type canonique côté serveur
+        String contentType = FileUploadSecurityValidator.validateAndDetectContentType(file, extension);
 
         log.info("Uploading file to MinIO: {} (size: {} bytes, type: {})",objectName, file.getSize(), contentType);
 
@@ -253,9 +250,7 @@ public class MinioServiceImpl implements MinioService {
         if (data == null || data.length == 0) {
             throw new IllegalArgumentException("Data cannot be null or empty");
         }
-        if (objectName == null || objectName.isBlank()) {
-            throw new IllegalArgumentException("Object name cannot be null or empty");
-        }
+        objectName = validateObjectName(objectName);
         if (contentType == null || contentType.isBlank()) {
             contentType = "application/octet-stream";
         }

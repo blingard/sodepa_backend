@@ -118,13 +118,28 @@ public class GedService {
         }
 
         try {
-            byte[] bytes = file != null ? file.getBytes() : new byte[0];
             String originalName = sanitizeFilename(file != null ? file.getOriginalFilename() : null);
             String actorName = resolveActorOrFallback(uploadPar);
-            String contentType = (file != null && file.getContentType() != null)
-                    ? file.getContentType()
-                    : "application/pdf";
-            String sha256 = calculerSha256(bytes);
+            String contentType = "application/pdf";
+            String sha256;
+            long tailleOctets;
+
+            if (file != null && !file.isEmpty()) {
+                String ext = originalName.contains(".")
+                        ? originalName.substring(originalName.lastIndexOf('.') + 1)
+                        : "pdf";
+                contentType = com.sodepa.erp.share.FileUploadSecurityValidator
+                        .validateAndDetectContentType(file, ext);
+                try (java.io.InputStream in = file.getInputStream()) {
+                    var hashResult = com.sodepa.erp.share.FileUploadSecurityValidator
+                            .computeSha256Streaming(in, com.sodepa.erp.share.FileUploadSecurityValidator.MAX_UPLOAD_BYTES);
+                    sha256 = hashResult.sha256Hex();
+                    tailleOctets = hashResult.sizeBytes();
+                }
+            } else {
+                sha256 = calculerSha256(new byte[0]);
+                tailleOctets = 0L;
+            }
 
             // Versioning automatique (CA-REF-031-02) : recherche de la dernière version existante
             List<DocumentGedEntity> existants = documentGedRepository
@@ -154,7 +169,7 @@ public class GedService {
 
             DocumentGedEntity doc = DocumentGedEntity.builder()
                     .nomFichier(originalName)
-                    .tailleOctets((long) bytes.length)
+                    .tailleOctets(tailleOctets)
                     .contentType(contentType)
                     .hashSha256(sha256)
                     .s3Cle(s3Key)
