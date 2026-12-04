@@ -9,11 +9,13 @@ import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEnt
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
 import com.sodepa.erp.authorisation.infrastructure.repo.AffectationProfilUtilisateurRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
+import com.sodepa.erp.authorisation.infrastructure.repo.ProfilPosteRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
 import com.sodepa.erp.authorisation.infrastructure.seeder.Ref05Ref06Ref07Seeder;
 import com.sodepa.erp.configuration.FilterBaseMethod;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.repo.AffectationPosteRepository;
+import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.DerogationPermissionRepository;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
@@ -237,15 +239,17 @@ class AccessControlMigrationTest {
             seededProfiles.add(p);
             return p;
         });
-        when(userRepo.findByUsername(any())).thenReturn(Optional.empty());
+        PosteRepository posteRepo = mock(PosteRepository.class);
+        when(posteRepo.findByCodePoste(any())).thenReturn(Optional.empty());
 
-        Ref05Ref06Ref07Seeder seeder = new Ref05Ref06Ref07Seeder(profilRepo, regleRepo, userRepo, affRepo);
+        IamGouvernanceService iam = new IamGouvernanceService(profilRepo, affRepo, regleRepo, userRepo, null, null,
+                mock(ProfilPosteRepository.class), posteRepo, mock(AffectationPosteRepository.class));
+        Ref05Ref06Ref07Seeder seeder = new Ref05Ref06Ref07Seeder(profilRepo, regleRepo, posteRepo, iam);
         seeder.run();
 
         Set<String> codes = seededProfiles.stream().map(ProfilFonctionnelEntity::getCode).collect(Collectors.toSet());
         assertTrue(codes.containsAll(Set.of("PROFIL_DG", "PROFIL_DAF_VALIDATION", "PROFIL_DRH", "PROFIL_ADMIN_TECHNIQUE_CI")));
 
-        IamGouvernanceService iam = new IamGouvernanceService(profilRepo, affRepo, regleRepo, userRepo, null, null);
         for (ProfilFonctionnelEntity p : seededProfiles) {
             Set<String> perms = p.getPermissions().stream().map(Enum::name).collect(Collectors.toSet());
             assertDoesNotThrow(

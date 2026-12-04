@@ -1,32 +1,40 @@
 package com.sodepa.erp.authorisation.infrastructure.seeder;
 
-import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
+import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
-import com.sodepa.erp.authorisation.infrastructure.repo.AffectationProfilUtilisateurRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
-import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
-import com.sodepa.erp.user.infrastructure.repo.UserRepository;
+import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
+import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
+import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * Seeder initialisant les Profils Fonctionnels SODEPA (F-REF-025 / RG-REF-018),
- * la Matrice de Séparation des Tâches (SoD — F-REF-027 / RG-REF-020 à 027) et les
- * affectations de profils de gouvernance (DG, DAF, DRH, Administrateur technique).
+ * la Matrice de Séparation des Tâches (SoD — F-REF-027 / RG-REF-020 à 027) et le
+ * rattachement des profils de gouvernance aux postes de direction (DG, DAF, SDRH).
+ * <p>
+ * Une fois créés, les profils appartiennent à l'administrateur de la SODEPA :
+ * le seeder ne crée que les profils absents et ne touche jamais aux permissions
+ * d'un profil existant. Il en allait autrement avant : chaque démarrage
+ * rajoutait les permissions du code, et une permission retirée par
+ * l'administrateur revenait au redémarrage suivant. Une permission nouvelle
+ * destinée à un profil existant passe désormais par un changeSet Liquibase,
+ * joué une seule fois, ou par l'écran IAM.
+ * </p>
  */
 @Component
 @Order(6)
@@ -34,18 +42,33 @@ import java.util.Set;
 @Slf4j
 public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
 
+    /**
+     * Profils de gouvernance rattachés d'office aux postes de direction semés
+     * par l'organigramme (codes de poste de {@code SodepaScrapedDataSeeder}).
+     */
+    private static final Map<String, List<String>> PROFILS_DES_POSTES_DE_DIRECTION = Map.of(
+            "POSTE_DG", List.of("PROFIL_DG", "PROFIL_DG_BUDGET"),
+            "POSTE_DIRECTEUR_DAF", List.of("PROFIL_DAF_VALIDATION", "PROFIL_DAF_BUDGET"),
+            "POSTE_SD_RH", List.of("PROFIL_DRH"));
+
     private final ProfilFonctionnelRepository profilRepository;
     private final RegleSodRepository regleSodRepository;
-    private final UserRepository userRepository;
-    private final AffectationProfilUtilisateurRepository affectationProfilRepository;
+    private final PosteRepository posteRepository;
+    private final IamGouvernanceService iamGouvernanceService;
 
+    /**
+     * Sans transaction englobante, à dessein : chaque écriture a la sienne. Un
+     * rattachement refusé par l'IAM annule sa seule transaction ; dans une
+     * transaction commune, il la marquerait à annuler et ferait perdre au
+     * démarrage tous les profils créés.
+     */
     @Override
-    @Transactional
     public void run(String... args) {
         seedMatriceSod();
-        seedProfilsFonctionnelsSodepa();
-        seedProfilsBudgetaires();
-        seedAffectationsProfilsDirection();
+        Set<String> crees = new HashSet<>();
+        crees.addAll(creerProfilsAbsents(profilsFonctionnelsSodepa(), "fonctionnel(s)"));
+        crees.addAll(creerProfilsAbsents(profilsBudgetaires(), "budgétaire(s)"));
+        rattacherProfilsAuxPostesDeDirection(crees);
     }
 
     private void seedMatriceSod() {
@@ -128,8 +151,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
         }
     }
 
-    private void seedProfilsFonctionnelsSodepa() {
-        List<ProfilFonctionnelEntity> profils = List.of(
+    private List<ProfilFonctionnelEntity> profilsFonctionnelsSodepa() {
+        return List.of(
                 ProfilFonctionnelEntity.builder().code("PROFIL_DG").libelle("Directeur Général (Ordonnateur Principal)")
                         .description("Validation stratégique, approbation finale des marchés, budgets, RH et supervision globale")
                         .plafondEngagementFcfa(null).mfaRequis(true)
@@ -246,59 +269,55 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.SYSTEM_CONFIG, Permissions.SYSTEM_MONITORING, Permissions.AUDIT_GLOBAL_READ)))
                         .actif(true).build()
         );
-        int ajoutes = 0;
-        int enrichis = 0;
+    }
+
+    /**
+     * Crée les profils absents, sans toucher aux profils existants.
+     *
+     * @return les codes des profils créés par cet appel
+     */
+    private Set<String> creerProfilsAbsents(List<ProfilFonctionnelEntity> profils, String famille) {
+        Set<String> crees = new HashSet<>();
         for (ProfilFonctionnelEntity profil : profils) {
-            Optional<ProfilFonctionnelEntity> existantOpt = profilRepository.findByCodeIgnoreCase(profil.getCode());
-            if (existantOpt.isEmpty()) {
+            if (profilRepository.findByCodeIgnoreCase(profil.getCode()).isEmpty()) {
                 profilRepository.save(profil);
-                ajoutes++;
-            } else {
-                ProfilFonctionnelEntity existant = existantOpt.get();
-                if (existant.getPermissions() == null) {
-                    existant.setPermissions(new HashSet<>());
-                }
-                if (existant.getPermissions().addAll(profil.getPermissions())) {
-                    profilRepository.save(existant);
-                    enrichis++;
-                }
+                crees.add(profil.getCode());
             }
         }
-        if (ajoutes > 0 || enrichis > 0) {
-            log.info("Profils fonctionnels SODEPA synchronisés ({} créé(s), {} enrichi(s)).", ajoutes, enrichis);
+        if (!crees.isEmpty()) {
+            log.info("{} profil(s) {} SODEPA créé(s).", crees.size(), famille);
         }
+        return crees;
     }
 
-    private void seedAffectationsProfilsDirection() {
-        attribuerProfilSiAbsent("denis.koulagna", "PROFIL_DG");
-        attribuerProfilSiAbsent("denis.koulagna", "PROFIL_DG_BUDGET");
-        attribuerProfilSiAbsent("desire.wetjeng", "PROFIL_DAF_VALIDATION");
-        attribuerProfilSiAbsent("desire.wetjeng", "PROFIL_DAF_BUDGET");
-        attribuerProfilSiAbsent("gustave.dooh", "PROFIL_DRH");
-        attribuerProfilSiAbsent("admin_maker", "PROFIL_ADMIN_TECHNIQUE_CI");
-        attribuerProfilSiAbsent("admin_checker", "PROFIL_ADMIN_TECHNIQUE_CI");
-    }
-
-    private void attribuerProfilSiAbsent(String username, String codeProfil) {
-        Optional<UtilisateurEntity> userOpt = userRepository.findByUsername(username);
-        Optional<ProfilFonctionnelEntity> profilOpt = profilRepository.findByCodeIgnoreCase(codeProfil);
-        if (userOpt.isEmpty() || profilOpt.isEmpty()) {
-            return;
-        }
-        UtilisateurEntity user = userOpt.get();
-        ProfilFonctionnelEntity profil = profilOpt.get();
-        boolean dejaAffecte = affectationProfilRepository.findByUtilisateurIdAndActifTrue(user.getId()).stream()
-                .anyMatch(a -> a.getProfil() != null && profil.getCode().equalsIgnoreCase(a.getProfil().getCode()));
-        if (!dejaAffecte) {
-            affectationProfilRepository.save(AffectationProfilUtilisateurEntity.builder()
-                    .utilisateurId(user.getId())
-                    .profil(profil)
-                    .uniteOrganisationnelleId(user.getUniteOrganisationnelleId())
-                    .plafondSpecifiqueFcfa(profil.getPlafondEngagementFcfa())
-                    .dateDebut(LocalDate.now())
-                    .actif(true)
-                    .build());
-        }
+    /**
+     * Rattache les profils de gouvernance aux postes de direction, par l'IAM
+     * (donc sous contrôle de la matrice de séparation des tâches).
+     * <p>
+     * Seuls les profils créés par ce démarrage sont rattachés : sur une base
+     * existante, un rattachement retiré par l'administrateur ne revient pas.
+     * Les bases antérieures ont reçu leurs rattachements par le changelog 41.0.
+     * Un poste absent (organigramme non semé) est ignoré ; un refus de l'IAM est
+     * journalisé sans bloquer le démarrage.
+     * </p>
+     */
+    private void rattacherProfilsAuxPostesDeDirection(Set<String> profilsCrees) {
+        PROFILS_DES_POSTES_DE_DIRECTION.forEach((codePoste, codesProfils) -> {
+            Optional<PosteEntity> poste = posteRepository.findByCodePoste(codePoste);
+            if (poste.isEmpty()) {
+                return;
+            }
+            for (String codeProfil : codesProfils) {
+                if (!profilsCrees.contains(codeProfil)) {
+                    continue;
+                }
+                try {
+                    iamGouvernanceService.rattacherProfilAuPoste(poste.get().getId(), codeProfil);
+                } catch (ApiException | IllegalStateException refus) {
+                    log.warn("Profil {} non rattaché au poste {} : {}", codeProfil, codePoste, refus.getMessage());
+                }
+            }
+        });
     }
 
     /**
@@ -307,8 +326,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
      * La séparation des tâches est respectée : celui qui établit le bon d'engagement (CSB / CSAFC)
      * n'est pas celui qui le signe (DUO / DG).
      */
-    private void seedProfilsBudgetaires() {
-        List<ProfilFonctionnelEntity> profils = List.of(
+    private List<ProfilFonctionnelEntity> profilsBudgetaires() {
+        return List.of(
                 ProfilFonctionnelEntity.builder().code("PROFIL_DG_BUDGET").libelle("DG — Ordonnateur budgétaire")
                         .description("Signature des bons d'engagement, arbitrage des réallocations, mesures conservatoires d'urgence et clôture")
                         .plafondEngagementFcfa(null).mfaRequis(true)
@@ -348,15 +367,5 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                         .permissions(Set.of(Permissions.VIEW_BUDGET))
                         .actif(true).build()
         );
-        int ajoutes = 0;
-        for (ProfilFonctionnelEntity profil : profils) {
-            if (profilRepository.findByCodeIgnoreCase(profil.getCode()).isEmpty()) {
-                profilRepository.save(profil);
-                ajoutes++;
-            }
-        }
-        if (ajoutes > 0) {
-            log.info("{} profil(s) budgétaire(s) SODEPA initialisé(s) (Module 02 BUD).", ajoutes);
-        }
     }
 }

@@ -1,0 +1,85 @@
+# Changelog 41.0 — profils fonctionnels rattachés aux postes.
+#
+# Les profils de gouvernance étaient attribués par le seeder à des comptes
+# nommés (denis.koulagna, desire.wetjeng, gustave.dooh) : le successeur d'un
+# titulaire n'héritait de rien, et l'ancien titulaire gardait ses droits.
+# Un profil se rattache désormais à un poste, et tout titulaire actif du poste
+# en reçoit les permissions.
+#
+# Les deux derniers changeSets ne servent qu'aux bases existantes : sur une
+# base vide, ni poste ni profil n'existe encore, ils n'écrivent rien, et le
+# seeder fait les rattachements à la création des profils.
+databaseChangeLog:
+  - changeSet:
+      id: 41.0-01-iam-profils-postes
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: iam_profils_postes
+      changes:
+        - createTable:
+            tableName: iam_profils_postes
+            remarks: Profils fonctionnels rattachés à un poste budgété
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: poste_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_iam_profil_poste_poste, references: postes(id), deleteCascade: true } }
+              - column: { name: profil_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_iam_profil_poste_profil, references: iam_profils_fonctionnels(id), deleteCascade: true } }
+              - column: { name: date_rattachement, type: timestamp with time zone, constraints: { nullable: false } }
+              - column: { name: rattache_par, type: uuid, remarks: "Utilisateur qui a rattaché le profil ; vide pour un rattachement fait au démarrage" }
+        - addUniqueConstraint:
+            tableName: iam_profils_postes
+            columnNames: poste_id, profil_id
+            constraintName: uk_iam_profil_poste
+        - createIndex:
+            tableName: iam_profils_postes
+            indexName: idx_iam_profil_poste_poste
+            columns:
+              - column: { name: poste_id }
+
+  # Bases existantes : rattache aux postes de direction les profils que le
+  # seeder attribuait aux comptes nommés.
+  - changeSet:
+      id: 41.0-02-rattacher-profils-direction
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              INSERT INTO iam_profils_postes (id, poste_id, profil_id, date_rattachement)
+              SELECT gen_random_uuid(), po.id, pr.id, now()
+              FROM (VALUES ('POSTE_DG', 'PROFIL_DG'),
+                           ('POSTE_DG', 'PROFIL_DG_BUDGET'),
+                           ('POSTE_DIRECTEUR_DAF', 'PROFIL_DAF_VALIDATION'),
+                           ('POSTE_DIRECTEUR_DAF', 'PROFIL_DAF_BUDGET'),
+                           ('POSTE_SD_RH', 'PROFIL_DRH')) AS r(code_poste, code_profil)
+              JOIN postes po ON po.code_poste = r.code_poste
+              JOIN iam_profils_fonctionnels pr ON upper(pr.code) = r.code_profil
+              WHERE NOT EXISTS (SELECT 1 FROM iam_profils_postes pp
+                                WHERE pp.poste_id = po.id AND pp.profil_id = pr.id)
+
+  # Bases existantes : clôt l'attribution nominative quand la personne reçoit
+  # déjà le profil par le poste qu'elle occupe. Une attribution nominative
+  # faite par l'administrateur à quelqu'un d'autre n'est pas touchée.
+  - changeSet:
+      id: 41.0-03-clore-attributions-nominatives-direction
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              UPDATE iam_affectations_profils a
+              SET actif = false, date_fin = CURRENT_DATE
+              FROM utilisateurs u, iam_profils_fonctionnels pr
+              WHERE a.utilisateur_id = u.id
+                AND a.profil_id = pr.id
+                AND a.actif = true
+                AND (u.username, upper(pr.code)) IN (('denis.koulagna', 'PROFIL_DG'),
+                                                     ('denis.koulagna', 'PROFIL_DG_BUDGET'),
+                                                     ('desire.wetjeng', 'PROFIL_DAF_VALIDATION'),
+                                                     ('desire.wetjeng', 'PROFIL_DAF_BUDGET'),
+                                                     ('gustave.dooh', 'PROFIL_DRH'))
+                AND EXISTS (SELECT 1 FROM iam_profils_postes pp
+                            JOIN affectations_postes ap ON ap.poste_id = pp.poste_id
+                            WHERE pp.profil_id = pr.id
+                              AND ap.utilisateur_id = u.id
+                              AND ap.statut = 'ACTIF')
