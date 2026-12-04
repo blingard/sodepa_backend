@@ -16,6 +16,11 @@ public enum Permissions {
     INIT_UPDATE_TIERS,
     GET_FULL_TIERS_INFO,
     VALIDATE_OR_REJECT_TIERS,
+    /**
+     * Lister les tiers actifs, sous leur forme résumée, pour les choisir
+     * (saisie d'une écriture). La fiche complète reste sous GET_FULL_TIERS_INFO.
+     */
+    LIST_ALL_TIERS,
 
     // Comptes
     INIT_CREATE_COMPTE,
@@ -29,6 +34,12 @@ public enum Permissions {
     INIT_UPDATE_JOURNAL,
     GET_FULL_JOURNAL_INFO,
     VALIDATE_OR_REJECT_JOURNAL,
+    /**
+     * Lister les journaux actifs, sous leur forme résumée, pour les choisir
+     * (saisie d'une écriture). Ne pas confondre avec LIST_ALL_JOURNAL,
+     * supprimée par le changelog 43.0 faute de route.
+     */
+    LIST_ALL_JOURNAUX,
 
     // Immobilisations
     INIT_CREATE_IMMOBILISATION,
@@ -37,11 +48,24 @@ public enum Permissions {
     VALIDATE_OR_REJECT_IMMOBILISATION,
 
     // Écritures
+    /** Saisir une écriture, simuler sa TVA et la soumettre à validation. */
     INIT_CREATE_ECRITURE,
-    INIT_UPDATE_ECRITURE,
-    GET_FULL_ECRITURE_INFO,
     VALIDATE_OR_REJECT_ECRITURE,
+    /**
+     * Consulter les écritures, les exercices comptables, leurs périodes et
+     * les schémas d'écriture.
+     */
     VIEW_ECRITURE,
+    /** Créer un schéma d'écriture (modèle de saisie). */
+    MANAGE_SCHEMA_ECRITURE,
+
+    // États financiers
+    /**
+     * Produire les états et déclarations tirés des écritures : livre-journal,
+     * grand livre, balance, bilan, compte de résultat, TFT, déclaration de
+     * TVA et fichier des écritures comptables (FEC).
+     */
+    VIEW_ETATS_FINANCIERS,
 
     // Comptabilité analytique (axes, sections, clés de répartition, reporting)
     /**
@@ -64,8 +88,9 @@ public enum Permissions {
 
     // Relevés Bancaires
     LIST_RELEVE_BANCAIRE,
+    /** Faire entrer un relevé : saisie manuelle ou synchronisation avec la banque. */
     INIT_CREATE_RELEVE_BANCAIRE,
-    VALIDATE_OR_REJECT_RELEVE_BANCAIRE,
+    /** Rapprocher un relevé des écritures (lettrage), ce qui le marque validé. */
     INIT_UPDATE_RELEVE_BANCAIRE,
 
     // Organigramme
@@ -74,7 +99,10 @@ public enum Permissions {
     INIT_UPDATE_ORGANIGRAMME,
     VALIDATE_OR_REJECT_ORGANIGRAMME,
 
-    // Clôture Exercice
+    // Exercices comptables et clôture
+    /** Ouvrir un exercice comptable (et ses douze périodes), ouvrir ou fermer une période. */
+    MANAGE_EXERCICE_COMPTABLE,
+    /** Clôturer un exercice comptable et réévaluer les soldes en devises. */
     INIT_CREATE_FISCAL_YEAR_CLOSING,
 
     // Achats - Fournisseurs

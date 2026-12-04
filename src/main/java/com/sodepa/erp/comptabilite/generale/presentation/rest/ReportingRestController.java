@@ -21,7 +21,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/comptabilite/reporting")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyAuthority('VIEW_ECRITURE', 'INIT_CREATE_ECRITURE', 'INIT_UPDATE_ECRITURE', 'GET_FULL_ECRITURE_INFO', 'VALIDATE_OR_REJECT_ECRITURE')")
+@PreAuthorize("hasAuthority('VIEW_ETATS_FINANCIERS')")
 public class ReportingRestController {
 
     private final GetLivreJournalUseCase getLivreJournalUseCase;

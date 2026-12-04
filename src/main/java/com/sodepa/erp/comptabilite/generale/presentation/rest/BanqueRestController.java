@@ -22,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * Contrôleur REST exposant les API de gestion des banques partenaires.
@@ -40,6 +41,7 @@ public class BanqueRestController {
     private final BankValidateOrRejectUseCase bankValidateOrRejectUseCase;
 
 
+    @PreAuthorize("hasAuthority('INIT_CREATE_BANK')")
     @PostMapping(value = "init_create", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public com.sodepa.erp.share.SubmissionOutput createBank(
             @Valid @RequestPart("request") CreateBankRequest request,
@@ -48,32 +50,38 @@ public class BanqueRestController {
         return createBankUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('INIT_CREATE_BANK')")
     @PostMapping(value = "init_create", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     public com.sodepa.erp.share.SubmissionOutput createBankJson(@Valid @RequestBody CreateBankRequest request) {
         CreateBankInput input = new CreateBankInput(request.code(), request.name(), request.accountAccountingCode(), null);
         return createBankUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('LIST_ALL_BANKS')")
     @GetMapping("active_by_id/{id}")
     public BankSmartOutput getActiveBankSmart(@Valid @PathVariable UUID id) {
         return getActiveBankByIdUseCase.execute(id);
     }
 
+    @PreAuthorize("hasAuthority('GET_FULL_BANK_INFO')")
     @GetMapping("{id}")
     public BankOutput getBankSmart(@Valid @PathVariable UUID id) {
         return getBankByIdUseCase.execute(id);
     }
 
+    @PreAuthorize("hasAuthority('GET_FULL_BANK_INFO')")
     @GetMapping
     public PageRecord<BankSmartOutput> getBankPage(@Valid @PageableDefault Pageable pageable) {
         return getPageBankInfosUseCase.execute(pageable);
     }
 
+    @PreAuthorize("hasAuthority('LIST_ALL_BANKS')")
     @GetMapping("list")
     public Set<BankSmartOutput> getBankPage() {
         return listBankSmartInfosUseCase.execute(null);
     }
 
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BANK_INFO')")
     @PutMapping("init_update/{id}")
     public void update(@Valid @RequestBody UpdateBankRequest request, @Valid @PathVariable UUID id) {
         UpdateBankInput input = new UpdateBankInput(id, request.code(), request.name(), request.accountingCode(),
@@ -81,12 +89,14 @@ public class BanqueRestController {
         updateBankUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BANK_INFO')")
     @PutMapping("init_update_image/{id}")
     public void updateLogo(@NotNull @RequestPart(name = "file") MultipartFile logo, @Valid @PathVariable UUID id) {
         UpdateBankImageInput input = new UpdateBankImageInput(id, logo);
         updateBankImageUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BANK_INFO')")
     @PutMapping("validate_or_reject/{id}")
     public void validateOrRejectUpdate(@NotNull @PathVariable UUID id, @Valid @RequestBody RejectOrValidateBankSubmitRequest request) {
         ValidateOrRejectSubmissionInput input = new ValidateOrRejectSubmissionInput(id,

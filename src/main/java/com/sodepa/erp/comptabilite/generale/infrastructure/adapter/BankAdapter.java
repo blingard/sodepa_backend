@@ -32,6 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
+import com.sodepa.erp.utils.Permissions;
 
 /**
  * Service métier gérant le référentiel des banques partenaires.
@@ -156,6 +157,7 @@ public class BankAdapter {
      */
     @Transactional(readOnly = true)
     public BankSmartOutput getActiveBankById(UUID id) {
+        utilsService.hasPermission(Permissions.LIST_ALL_BANKS);
         BanqueEntity banqueEntity = banqueRepository.findByIdAndStatusIsTrue(id)
                 .orElseThrow(() -> new IllegalArgumentException("Banque introuvable avec l'ID: " + id));
 
@@ -225,6 +227,7 @@ public class BankAdapter {
      */
     @Transactional(readOnly = true)
     public Set<BankSmartOutput> listAllActiveBank() {
+        utilsService.hasPermission(Permissions.LIST_ALL_BANKS);
         return banqueRepository.findAllByStatusIsTrueOrderByNomAsc().stream().map(this::map).collect(Collectors.toSet());
     }
 

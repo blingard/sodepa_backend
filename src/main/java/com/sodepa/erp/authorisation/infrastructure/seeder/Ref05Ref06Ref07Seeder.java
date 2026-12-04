@@ -185,7 +185,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.VIEW_REGIE, Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VALIDATE_SITE_EXPLOITATION,
                                 Permissions.CREATE_REFERENTIEL_TECHNIQUE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.SIGN_DOCUMENT_GED,
-                                Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.APPROUVER_PLAN_FORMATION_DG)))
+                                Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.APPROUVER_PLAN_FORMATION_DG,
+                                Permissions.VIEW_ETATS_FINANCIERS)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_DAF_VALIDATION").libelle("Directeur Administratif et Financier (DAF)")
                         .description("Supervision comptable, financière, budgétaire, fiscale et validation des référentiels financiers")
@@ -196,8 +197,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.GET_FULL_JOURNAL_INFO, Permissions.VALIDATE_OR_REJECT_JOURNAL,
                                 Permissions.GET_FULL_IMMOBILISATION_INFO, Permissions.VALIDATE_OR_REJECT_IMMOBILISATION,
                                 Permissions.GET_FULL_TIERS_INFO, Permissions.VALIDATE_OR_REJECT_TIERS,
-                                Permissions.GET_FULL_ECRITURE_INFO, Permissions.VIEW_ECRITURE, Permissions.VALIDATE_OR_REJECT_ECRITURE,
-                                Permissions.LIST_RELEVE_BANCAIRE, Permissions.VALIDATE_OR_REJECT_RELEVE_BANCAIRE,
+                                Permissions.VIEW_ECRITURE, Permissions.VALIDATE_OR_REJECT_ECRITURE, Permissions.VIEW_ETATS_FINANCIERS,
+                                Permissions.LIST_RELEVE_BANCAIRE,
                                 Permissions.VALIDATE_LIQUIDATION,
                                 Permissions.VALIDATE_APPROVISIONNEMENT, Permissions.VALIDATE_DEPENSE_REGIE,
                                 Permissions.SIGNER_DAF_APPROVISIONNEMENT,
@@ -237,7 +238,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                         .description("Préparation des comptes, tiers et écritures comptables (soumis à validation)")
                         .plafondEngagementFcfa(new BigDecimal("5000000")).mfaRequis(false)
                         .permissions(new HashSet<>(Set.of(Permissions.INIT_CREATE_COMPTE, Permissions.INIT_CREATE_TIERS,
-                                Permissions.INIT_CREATE_ECRITURE, Permissions.VIEW_ECRITURE,
+                                Permissions.INIT_CREATE_ECRITURE, Permissions.VIEW_ECRITURE, Permissions.VIEW_ETATS_FINANCIERS,
+                                Permissions.LIST_ALL_COMPTE, Permissions.LIST_ALL_JOURNAUX, Permissions.LIST_ALL_TIERS,
                                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.VIEW_ANALYTIQUE, Permissions.MANAGE_ANALYTIQUE)))
                         .actif(true).build(),

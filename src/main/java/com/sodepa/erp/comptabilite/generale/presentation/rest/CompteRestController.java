@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * Contrôleur REST exposant les API de gestion des comptes.
@@ -36,6 +37,7 @@ public class CompteRestController {
     private final DeleteCompteUseCase deleteCompteUseCase;
     private final CompteValidateOrRejectUseCase compteValidateOrRejectUseCase;
 
+    @PreAuthorize("hasAuthority('INIT_CREATE_COMPTE')")
     @PostMapping("/init_create")
     public void createCompte(@Valid @RequestBody CreateCompteRequest request) {
         CreateCompteInput input = CreateCompteInput.builder()
@@ -50,26 +52,31 @@ public class CompteRestController {
         createCompteUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('LIST_ALL_COMPTE')")
     @GetMapping("/active_by_id/{id}")
     public CompteSmartOutput getActiveCompteSmart(@Valid @PathVariable UUID id) {
         return getActiveCompteByIdUseCase.execute(id);
     }
 
+    @PreAuthorize("hasAuthority('GET_FULL_COMPTE_INFO')")
     @GetMapping("/{id}")
     public CompteOutput getCompte(@Valid @PathVariable UUID id) {
         return getCompteByIdUseCase.execute(id);
     }
 
+    @PreAuthorize("hasAuthority('GET_FULL_COMPTE_INFO')")
     @GetMapping
     public PageRecord<CompteSmartOutput> getComptePage(@Valid @PageableDefault Pageable pageable) {
         return getPageComptesUseCase.execute(pageable);
     }
 
+    @PreAuthorize("hasAuthority('LIST_ALL_COMPTE')")
     @GetMapping("/list")
     public List<CompteSmartOutput> getCompteList() {
         return listComptesUseCase.execute(null);
     }
 
+    @PreAuthorize("hasAuthority('INIT_UPDATE_COMPTE')")
     @PutMapping("/init_update/{id}")
     public void updateCompte(@Valid @RequestBody UpdateCompteRequest request, @Valid @PathVariable UUID id) {
         UpdateCompteInput input = UpdateCompteInput.builder()
@@ -85,11 +92,13 @@ public class CompteRestController {
         updateCompteUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('INIT_UPDATE_COMPTE')")
     @DeleteMapping("/{id}")
     public void deleteCompte(@Valid @PathVariable UUID id) {
         deleteCompteUseCase.execute(id);
     }
 
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_COMPTE')")
     @PutMapping("/validate_or_reject/{id}")
     public void validateOrRejectUpdate(@NotNull @PathVariable UUID id, @Valid @RequestBody RejectOrValidateCompteSubmitRequest request) {
         ValidateOrRejectSubmissionInput input = new ValidateOrRejectSubmissionInput(

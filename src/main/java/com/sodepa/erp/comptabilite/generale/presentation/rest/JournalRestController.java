@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * Contrôleur REST exposant les API de gestion des journaux comptables.
@@ -35,6 +36,7 @@ public class JournalRestController {
     private final ToggleActiveJournalUseCase toggleActiveJournalUseCase;
     private final JournalValidateOrRejectUseCase journalValidateOrRejectUseCase;
 
+    @PreAuthorize("hasAuthority('INIT_CREATE_JOURNAL')")
     @PostMapping("/init_create")
     public com.sodepa.erp.share.SubmissionOutput initCreate(@Valid @RequestBody CreateJournalRequest request) {
         CreateJournalInput input = CreateJournalInput.builder()
@@ -45,26 +47,31 @@ public class JournalRestController {
         return createJournalUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('LIST_ALL_JOURNAUX')")
     @GetMapping("/active_by_id/{id}")
     public JournalSmartOutput getActiveById(@PathVariable UUID id) {
         return getActiveJournalByIdUseCase.execute(id);
     }
 
+    @PreAuthorize("hasAuthority('GET_FULL_JOURNAL_INFO')")
     @GetMapping("/{id}")
     public JournalOutput getById(@PathVariable UUID id) {
         return getJournalByIdUseCase.execute(id);
     }
 
+    @PreAuthorize("hasAuthority('GET_FULL_JOURNAL_INFO')")
     @GetMapping
     public PageRecord<JournalSmartOutput> getByPage(Pageable pageable) {
         return getPageJournauxUseCase.execute(pageable);
     }
 
+    @PreAuthorize("hasAuthority('LIST_ALL_JOURNAUX')")
     @GetMapping("/list")
     public List<JournalSmartOutput> listAll() {
         return listJournauxUseCase.execute(null);
     }
 
+    @PreAuthorize("hasAuthority('INIT_UPDATE_JOURNAL')")
     @PutMapping("/init_update/{id}")
     public void initUpdate(@PathVariable UUID id, @Valid @RequestBody UpdateJournalRequest request) {
         UpdateJournalInput input = UpdateJournalInput.builder()
@@ -77,11 +84,13 @@ public class JournalRestController {
         updateJournalUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('INIT_UPDATE_JOURNAL')")
     @PutMapping("/{id}/toggle")
     public void toggleActive(@PathVariable UUID id) {
         toggleActiveJournalUseCase.execute(id);
     }
 
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_JOURNAL')")
     @PutMapping("/validate_or_reject/{id}")
     public void validateOrReject(@PathVariable UUID id, @Valid @RequestBody RejectOrValidateJournalSubmitRequest request) {
         ValidateOrRejectSubmissionInput input = new ValidateOrRejectSubmissionInput(

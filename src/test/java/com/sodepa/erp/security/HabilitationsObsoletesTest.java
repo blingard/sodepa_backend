@@ -106,6 +106,21 @@ class HabilitationsObsoletesTest {
         }
     }
 
+    @Test
+    @DisplayName("44.0-01 efface des quatre tables les permissions que la comptabilité générale n'exige plus")
+    void effacementComptabiliteGenerale() throws Exception {
+        List<String> requetes = requetes("44.0-01-effacer-permissions-comptabilite");
+        assertEquals(List.of("poste_permissions", "utilisateur_permissions", "iam_profil_permissions",
+                "derogations_permissions"), requetes.stream().map(HabilitationsObsoletesTest::table).toList());
+        for (String requete : requetes) {
+            assertEquals(Set.of("INIT_UPDATE_ECRITURE", "GET_FULL_ECRITURE_INFO", "VALIDATE_OR_REJECT_RELEVE_BANCAIRE"),
+                    cites(requete), requete);
+        }
+        for (String nom : cites(requetes.getFirst())) {
+            assertThrows(IllegalArgumentException.class, () -> Permissions.valueOf(nom), nom + " existe encore");
+        }
+    }
+
     private static String table(String requete) {
         Matcher m = Pattern.compile("DELETE FROM (\\w+)").matcher(requete);
         assertTrue(m.find(), requete);
@@ -117,10 +132,11 @@ class HabilitationsObsoletesTest {
                 .map(r -> r.group(1)).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    /** Requêtes SQL du changeSet, dans l'ordre. */
+    /** Requêtes SQL du changeSet, dans l'ordre ; le fichier se lit dans l'identifiant (« 44.0-01-… » → 44.0). */
     @SuppressWarnings("unchecked")
     static List<String> requetes(String id) throws Exception {
-        try (InputStream in = HabilitationsObsoletesTest.class.getResourceAsStream("/db/changelog/db-changelog-43.0.yaml")) {
+        String fichier = "/db/changelog/db-changelog-" + id.substring(0, id.indexOf('-')) + ".yaml";
+        try (InputStream in = HabilitationsObsoletesTest.class.getResourceAsStream(fichier)) {
             Map<String, Object> racine = new Yaml().load(in);
             for (Map<String, Object> entree : (List<Map<String, Object>>) racine.get("databaseChangeLog")) {
                 Map<String, Object> changeSet = (Map<String, Object>) entree.get("changeSet");

@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import com.sodepa.erp.utils.Permissions;
 
 /**
  * Service métier gérant le référentiel des comptes.
@@ -91,6 +92,7 @@ public class CompteAdapter {
      */
     @Transactional(readOnly = true)
     public CompteSmartOutput getActiveCompteById(UUID id) {
+        utilsService.hasPermission(Permissions.LIST_ALL_COMPTE);
         CompteEntity entity = compteRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Compte introuvable avec l'ID: " + id));
 
@@ -129,6 +131,7 @@ public class CompteAdapter {
      */
     @Transactional(readOnly = true)
     public List<CompteSmartOutput> listAllComptes() {
+        utilsService.hasPermission(Permissions.LIST_ALL_COMPTE);
         return compteRepository.findAll().stream().map(this::map).collect(Collectors.toList());
     }
 
