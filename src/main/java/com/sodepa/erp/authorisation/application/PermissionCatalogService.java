@@ -46,6 +46,8 @@ public class PermissionCatalogService {
             Map.entry("ORGANIGRAMME", "Organigramme & Délégations"),
             Map.entry("TRESORERIE", "Trésorerie & Régies"),
             Map.entry("PASTORAL", "Pastoral & Cheptel"),
+            Map.entry("REFERENTIELS", "Référentiel technique"),
+            Map.entry("GED", "Gestion électronique des documents"),
             Map.entry("WORKFLOW", "Workflow universel"),
             Map.entry("SYSTEME", "Système, Monitoring & Audit")
     );
@@ -63,7 +65,16 @@ public class PermissionCatalogService {
             Map.entry(Permissions.BUDGET_REALLOCATE_URGENCE, "Décider d'une réallocation budgétaire d'urgence (mesure conservatoire DG)."),
             Map.entry(Permissions.BUDGET_CLOTURE_EXERCICE, "Clôturer un exercice budgétaire."),
             Map.entry(Permissions.SIGNER_DAF_APPROVISIONNEMENT, "Viser, au titre du DAF, le déblocage d'un approvisionnement de régie (première signature)."),
-            Map.entry(Permissions.SIGNER_DG_APPROVISIONNEMENT, "Signer, au titre du DG, le déblocage d'un approvisionnement de régie (seconde signature, par une autre personne que le DAF).")
+            Map.entry(Permissions.SIGNER_DG_APPROVISIONNEMENT, "Signer, au titre du DG, le déblocage d'un approvisionnement de régie (seconde signature, par une autre personne que le DAF)."),
+            Map.entry(Permissions.VIEW_REGIE, "Consulter les régies, leurs approvisionnements et leurs dépenses."),
+            Map.entry(Permissions.MANAGE_OBJECTIF_UNITE, "Ajouter, mettre à jour ou supprimer les objectifs opérationnels d'une unité."),
+            Map.entry(Permissions.CREATE_SITE_EXPLOITATION, "Proposer un site d'exploitation (inactif jusqu'à sa validation centrale)."),
+            Map.entry(Permissions.VALIDATE_SITE_EXPLOITATION, "Valider centralement un site d'exploitation proposé, ce qui l'active."),
+            Map.entry(Permissions.CREATE_REFERENTIEL_TECHNIQUE, "Enrichir le référentiel technique : localités, espèces, races, produits, sanitaire, abattage, unités de mesure, conversions."),
+            Map.entry(Permissions.VIEW_DOCUMENT_GED, "Consulter et rechercher les documents de la GED, vérifier leur intégrité."),
+            Map.entry(Permissions.ARCHIVE_DOCUMENT_GED, "Téléverser ou enregistrer un document dans la GED."),
+            Map.entry(Permissions.SIGN_DOCUMENT_GED, "Sceller un document de la GED par une signature électronique."),
+            Map.entry(Permissions.DELETE_DOCUMENT_GED, "Supprimer un document de la GED dont la durée de conservation est échue.")
     );
 
     private final List<PermissionDescriptor> catalog;
@@ -113,6 +124,9 @@ public class PermissionCatalogService {
     private String resolveDomain(String code) {
         if (code.startsWith("SYSTEM_") || code.startsWith("AUDIT_")) return "SYSTEME";
         if (code.startsWith("WORKFLOW_")) return "WORKFLOW";
+        if (code.endsWith("_DOCUMENT_GED")) return "GED";
+        if (code.endsWith("_SITE_EXPLOITATION") || code.endsWith("_REFERENTIEL_TECHNIQUE")) return "REFERENTIELS";
+        if (code.endsWith("_REGIE")) return "TRESORERIE";
         if (code.contains("BUDGET")) return "BUDGET";
         if (code.contains("PAIE")) return "PAIE";
         if (code.contains("EMPLOYE") || code.contains("DEROGATION")) return "RH";

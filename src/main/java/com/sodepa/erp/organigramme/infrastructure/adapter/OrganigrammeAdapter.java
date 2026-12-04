@@ -1125,6 +1125,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     public ObjectifUniteOutput ajouterObjectif(CreerObjectifInput input) {
+        utilsService.hasPermission(Permissions.MANAGE_OBJECTIF_UNITE);
         UniteOrganisationnelleEntity unite = uniteRepository.findById(input.uniteId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Unité introuvable : " + input.uniteId()));
 
@@ -1153,6 +1154,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     public ObjectifUniteOutput mettreAJourRealiseObjectif(MettreAJourRealiseObjectifInput input) {
+        utilsService.hasPermission(Permissions.MANAGE_OBJECTIF_UNITE);
         ObjectifUniteEntity objectif = objectifRepository.findById(input.id())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Objectif introuvable : " + input.id()));
         objectif.setValeurRealisee(input.valeurRealisee());
@@ -1166,6 +1168,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     public void supprimerObjectif(UUID id) {
+        utilsService.hasPermission(Permissions.MANAGE_OBJECTIF_UNITE);
         objectifRepository.deleteById(id);
         log.info("Objectif {} supprimé", id);
     }

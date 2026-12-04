@@ -93,6 +93,7 @@ public class RegiesTresorerieService {
 
     @Transactional(readOnly = true)
     public List<TresorerieRegieResponse> listerRegies() {
+        utilsService.hasPermission(Permissions.VIEW_REGIE);
         return regieRepository.findAll(Sort.by(Sort.Direction.ASC, "nom"))
                 .stream()
                 .map(TresorerieRegieResponse::fromEntity)
@@ -101,6 +102,7 @@ public class RegiesTresorerieService {
 
     @Transactional(readOnly = true)
     public TresorerieRegieResponse obtenirRegie(UUID id) {
+        utilsService.hasPermission(Permissions.VIEW_REGIE);
         return regieRepository.findById(id)
                 .map(TresorerieRegieResponse::fromEntity)
                 .orElseThrow(() -> new IllegalArgumentException("Régie introuvable: " + id));
@@ -440,6 +442,7 @@ public class RegiesTresorerieService {
 
     @Transactional(readOnly = true)
     public List<TresorerieRegieApprovisionnementResponse> listerApprovisionnements(UUID regieId) {
+        utilsService.hasPermission(Permissions.VIEW_REGIE);
         List<TresorerieRegieApprovisionnementEntity> list = regieId != null
                 ? approvRepository.findByRegieIdOrderByDateDemandeDesc(regieId)
                 : approvRepository.findAll(Sort.by(Sort.Direction.DESC, "dateDemande"));
@@ -448,6 +451,7 @@ public class RegiesTresorerieService {
 
     @Transactional(readOnly = true)
     public Page<TresorerieRegieDepenseResponse> listerDepenses(UUID regieId, Pageable pageable) {
+        utilsService.hasPermission(Permissions.VIEW_REGIE);
         Page<TresorerieRegieDepenseEntity> page = regieId != null
                 ? depenseRepository.findByRegieId(regieId, pageable)
                 : depenseRepository.findAll(pageable);

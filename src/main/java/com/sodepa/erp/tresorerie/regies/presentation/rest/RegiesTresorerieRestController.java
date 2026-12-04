@@ -36,21 +36,21 @@ public class RegiesTresorerieRestController {
     private final RegiesTresorerieService regiesService;
 
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('CREATE_APPROVISIONNEMENT', 'VALIDATE_APPROVISIONNEMENT', 'UPDATE_APPROVISIONNEMENT', 'CREATE_DEPENSE_REGIE', 'VALIDATE_DEPENSE_REGIE', 'VIEW_BUDGET')")
+    @PreAuthorize("hasAuthority('VIEW_REGIE')")
     @Operation(summary = "Lister les caisses de régie des ranches et abattoirs")
     public ResponseEntity<List<TresorerieRegieResponse>> listerRegies() {
         return ResponseEntity.ok(regiesService.listerRegies());
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('CREATE_APPROVISIONNEMENT', 'VALIDATE_APPROVISIONNEMENT', 'UPDATE_APPROVISIONNEMENT', 'CREATE_DEPENSE_REGIE', 'VALIDATE_DEPENSE_REGIE', 'VIEW_BUDGET')")
+    @PreAuthorize("hasAuthority('VIEW_REGIE')")
     @Operation(summary = "Consulter le détail et le solde d'une régie")
     public ResponseEntity<TresorerieRegieResponse> obtenirRegie(@PathVariable UUID id) {
         return ResponseEntity.ok(regiesService.obtenirRegie(id));
     }
 
     @GetMapping("/approvisionnements")
-    @PreAuthorize("hasAnyAuthority('CREATE_APPROVISIONNEMENT', 'VALIDATE_APPROVISIONNEMENT', 'UPDATE_APPROVISIONNEMENT', 'VIEW_BUDGET')")
+    @PreAuthorize("hasAuthority('VIEW_REGIE')")
     @Operation(summary = "Lister les demandes de réapprovisionnement")
     public ResponseEntity<List<TresorerieRegieApprovisionnementResponse>> listerApprovisionnements(
             @RequestParam(required = false) UUID regieId) {
@@ -96,7 +96,7 @@ public class RegiesTresorerieRestController {
     }
 
     @GetMapping("/depenses")
-    @PreAuthorize("hasAnyAuthority('CREATE_DEPENSE_REGIE', 'VALIDATE_DEPENSE_REGIE', 'CREATE_APPROVISIONNEMENT', 'VALIDATE_APPROVISIONNEMENT', 'VIEW_BUDGET')")
+    @PreAuthorize("hasAuthority('VIEW_REGIE')")
     @Operation(summary = "Lister les menues dépenses effectuées sur la caisse locale")
     public ResponseEntity<Page<TresorerieRegieDepenseResponse>> listerDepenses(
             @RequestParam(required = false) UUID regieId,
