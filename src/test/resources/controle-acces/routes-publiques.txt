@@ -1,0 +1,25 @@
+# Routes ouvertes à toute personne connectée (ou sans session pour la connexion),
+# à dessein. Chacune ne touche que les données de la personne connectée, tirées
+# du jeton, jamais d'un paramètre. Une route n'entre ici qu'avec sa raison.
+
+# Connexion : aucune session n'existe encore.
+POST /api/auth/login
+POST /api/auth/refresh
+
+# Session et mot de passe de la personne connectée (identifiant tiré du jeton).
+POST /api/auth/logout
+POST /api/auth/change-password
+GET /api/auth/sessions
+DELETE /api/auth/sessions/{sessionId}
+
+# Profil et photo de la personne connectée.
+GET /api/v1/users/profile
+PUT /api/v1/users/change_photo
+
+# Préférences et notifications en attente de la personne connectée.
+GET /api/notifications/preferences
+GET /api/v1/notifications/preferences
+PUT /api/notifications/preferences
+PUT /api/v1/notifications/preferences
+GET /api/notifications/en-attente
+GET /api/v1/notifications/en-attente
