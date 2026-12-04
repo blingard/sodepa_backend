@@ -5,6 +5,8 @@ import com.sodepa.erp.comptabilite.analytique.infrastructure.repo.*;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.*;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.*;
 import com.sodepa.erp.utils.StatutEcriture;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 import lombok.Builder;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class ReportingAnalytiqueUseCase {
+
+    /** Contrôle des habilitations analytiques (VIEW_ANALYTIQUE, MANAGE_ANALYTIQUE). */
+    private final UtilsService utilsService;
 
     /**
      * Dépôt de données pour les écritures comptables.
@@ -207,6 +212,7 @@ public class ReportingAnalytiqueUseCase {
      */
     @Transactional(readOnly = true)
     public List<GrandLivreAnalytiqueSection> genererGrandLivreAnalytique(LocalDate debut, LocalDate fin) {
+        utilsService.hasPermission(Permissions.VIEW_ANALYTIQUE);
         List<SectionAnalytiqueEntity> sections = sectionAnalytiqueRepository.findAll();
         List<EcritureEntity> ecritures = ecritureRepository.findByStatutAndDateComptableBetweenWithVentilations(
                 StatutEcriture.VALIDE, debut, fin);
@@ -271,6 +277,7 @@ public class ReportingAnalytiqueUseCase {
      */
     @Transactional(readOnly = true)
     public List<BalanceAnalytiqueLine> genererBalanceAnalytique(LocalDate debut, LocalDate fin) {
+        utilsService.hasPermission(Permissions.VIEW_ANALYTIQUE);
         List<SectionAnalytiqueEntity> sections = sectionAnalytiqueRepository.findAll();
         List<EcritureEntity> ecritures = ecritureRepository.findByStatutAndDateComptableBetweenWithVentilations(
                 StatutEcriture.VALIDE, debut, fin);
@@ -320,6 +327,7 @@ public class ReportingAnalytiqueUseCase {
      */
     @Transactional(readOnly = true)
     public CompteResultatAnalytiqueReport genererCompteResultatAnalytique(UUID sectionId, int annee) {
+        utilsService.hasPermission(Permissions.VIEW_ANALYTIQUE);
         SectionAnalytiqueEntity section = sectionAnalytiqueRepository.findById(sectionId)
                 .orElseThrow(() -> new IllegalArgumentException("Section analytique introuvable avec l'ID: " + sectionId));
 

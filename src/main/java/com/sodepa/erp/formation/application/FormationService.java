@@ -151,7 +151,7 @@ public class FormationService {
 
     @Transactional
     public FormationPlanResponse viserSdrh(UUID planId) {
-        requireFormationAccess(false, true, Permissions.VALIDATE_EMPLOYE, Permissions.UPDATE_EMPLOYE);
+        requireFormationAccess(false, true, Permissions.VISER_PLAN_FORMATION_SDRH);
         FormationPlanEntity plan = getPlanOrThrow(planId);
         if (plan.isVisaSdrh()) {
             throw new ConflitMetierException("VISA_DEJA_APPOSE", "Le plan de formation porte déjà le visa du SDRH.");
@@ -164,7 +164,7 @@ public class FormationService {
 
     @Transactional
     public FormationPlanResponse viserDaf(UUID planId) {
-        requireFormationAccess(true, true, Permissions.VALIDATE_BUDGET_PLAN, Permissions.VALIDATE_EMPLOYE);
+        requireFormationAccess(true, true, Permissions.VISER_PLAN_FORMATION_DAF);
         FormationPlanEntity plan = getPlanOrThrow(planId);
         if (plan.isVisaDaf()) {
             throw new ConflitMetierException("VISA_DEJA_APPOSE", "Le plan de formation porte déjà le visa du DAF.");
@@ -182,7 +182,7 @@ public class FormationService {
 
     @Transactional
     public FormationPlanResponse approuverDg(UUID planId) {
-        requireFormationAccess(false, true, Permissions.VALIDATE_EMPLOYE);
+        requireFormationAccess(false, true, Permissions.APPROUVER_PLAN_FORMATION_DG);
         FormationPlanEntity plan = getPlanOrThrow(planId);
         if (plan.isApprobationDg()) {
             throw new ConflitMetierException("VISA_DEJA_APPOSE", "Le plan de formation est déjà approuvé par le DG.");

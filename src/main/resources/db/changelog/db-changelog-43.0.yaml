@@ -1,0 +1,103 @@
+# Changelog 43.0 — effacement des habilitations obsolètes (lot 3).
+#
+# Le projet est en développement : une habilitation obsolète est supprimée,
+# sans être reprise sous une autre forme.
+#
+# - Les permissions de l'ancien module budget (supprimé le 24/11/2026) et
+#   celles qu'aucune route ni aucun service ne contrôlait plus ont quitté
+#   l'énumération Permissions. Une valeur restée en base ferait échouer le
+#   démarrage (Hibernate : « No enum constant ») : on l'efface des quatre
+#   tables d'attribution, dérogations comprises.
+# - Les profils du Module 02 de l'ancien budget ne portaient plus que ces
+#   permissions : ils sont effacés avec leurs attributions et rattachements.
+#   La clôture de l'exercice passe aux profils PROFIL_DG et
+#   PROFIL_DAF_VALIDATION (seeder) ou par l'écran IAM.
+databaseChangeLog:
+  - changeSet:
+      id: 43.0-01-effacer-permissions-obsoletes
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              DELETE FROM poste_permissions WHERE permission IN (
+                'CREATE_BUDGET', 'VALIDATE_BUDGET', 'UPDATE_BUDGET', 'VIEW_BUDGET',
+                'CREATE_BUDGET_PLAN', 'VALIDATE_BUDGET_PLAN', 'UPDATE_BUDGET_PLAN',
+                'CREATE_BUDGET_REALLOCATION', 'VALIDATE_BUDGET_REALLOCATION',
+                'CREATE_BUDGET_ENGAGEMENT', 'VALIDATE_BUDGET_ENGAGEMENT', 'BUDGET_VISA_SB',
+                'BUDGET_REALLOCATE_URGENCE', 'CREATE_BANK', 'VALIDATE_BANK', 'UPDATE_BANK',
+                'DELETE_BANK', 'VALIDATE_OR_REJECT_CREATE_TIERS',
+                'VALIDATE_OR_REJECT_UPDATE_TIERS', 'LIST_ALL_JOURNAL',
+                'VIEW_IMMOBILISATION', 'CHANGE_PASSWORD', 'VIEW_ORDER', 'NOTIFY_SUPPLIER',
+                'UPDATE_RECEPTION', 'UPDATE_POSTE', 'UPDATE_DELEGATION',
+                'UPDATE_APPROVISIONNEMENT', 'VALIDATE_MOUVEMENT_CHEPTEL',
+                'VALIDATE_SORTIE_CHEPTEL', 'WORKFLOW_READ')
+        - sql:
+            sql: >
+              DELETE FROM utilisateur_permissions WHERE permission IN (
+                'CREATE_BUDGET', 'VALIDATE_BUDGET', 'UPDATE_BUDGET', 'VIEW_BUDGET',
+                'CREATE_BUDGET_PLAN', 'VALIDATE_BUDGET_PLAN', 'UPDATE_BUDGET_PLAN',
+                'CREATE_BUDGET_REALLOCATION', 'VALIDATE_BUDGET_REALLOCATION',
+                'CREATE_BUDGET_ENGAGEMENT', 'VALIDATE_BUDGET_ENGAGEMENT', 'BUDGET_VISA_SB',
+                'BUDGET_REALLOCATE_URGENCE', 'CREATE_BANK', 'VALIDATE_BANK', 'UPDATE_BANK',
+                'DELETE_BANK', 'VALIDATE_OR_REJECT_CREATE_TIERS',
+                'VALIDATE_OR_REJECT_UPDATE_TIERS', 'LIST_ALL_JOURNAL',
+                'VIEW_IMMOBILISATION', 'CHANGE_PASSWORD', 'VIEW_ORDER', 'NOTIFY_SUPPLIER',
+                'UPDATE_RECEPTION', 'UPDATE_POSTE', 'UPDATE_DELEGATION',
+                'UPDATE_APPROVISIONNEMENT', 'VALIDATE_MOUVEMENT_CHEPTEL',
+                'VALIDATE_SORTIE_CHEPTEL', 'WORKFLOW_READ')
+        - sql:
+            sql: >
+              DELETE FROM iam_profil_permissions WHERE permission IN (
+                'CREATE_BUDGET', 'VALIDATE_BUDGET', 'UPDATE_BUDGET', 'VIEW_BUDGET',
+                'CREATE_BUDGET_PLAN', 'VALIDATE_BUDGET_PLAN', 'UPDATE_BUDGET_PLAN',
+                'CREATE_BUDGET_REALLOCATION', 'VALIDATE_BUDGET_REALLOCATION',
+                'CREATE_BUDGET_ENGAGEMENT', 'VALIDATE_BUDGET_ENGAGEMENT', 'BUDGET_VISA_SB',
+                'BUDGET_REALLOCATE_URGENCE', 'CREATE_BANK', 'VALIDATE_BANK', 'UPDATE_BANK',
+                'DELETE_BANK', 'VALIDATE_OR_REJECT_CREATE_TIERS',
+                'VALIDATE_OR_REJECT_UPDATE_TIERS', 'LIST_ALL_JOURNAL',
+                'VIEW_IMMOBILISATION', 'CHANGE_PASSWORD', 'VIEW_ORDER', 'NOTIFY_SUPPLIER',
+                'UPDATE_RECEPTION', 'UPDATE_POSTE', 'UPDATE_DELEGATION',
+                'UPDATE_APPROVISIONNEMENT', 'VALIDATE_MOUVEMENT_CHEPTEL',
+                'VALIDATE_SORTIE_CHEPTEL', 'WORKFLOW_READ')
+        - sql:
+            sql: >
+              DELETE FROM derogations_permissions WHERE permission IN (
+                'CREATE_BUDGET', 'VALIDATE_BUDGET', 'UPDATE_BUDGET', 'VIEW_BUDGET',
+                'CREATE_BUDGET_PLAN', 'VALIDATE_BUDGET_PLAN', 'UPDATE_BUDGET_PLAN',
+                'CREATE_BUDGET_REALLOCATION', 'VALIDATE_BUDGET_REALLOCATION',
+                'CREATE_BUDGET_ENGAGEMENT', 'VALIDATE_BUDGET_ENGAGEMENT', 'BUDGET_VISA_SB',
+                'BUDGET_REALLOCATE_URGENCE', 'CREATE_BANK', 'VALIDATE_BANK', 'UPDATE_BANK',
+                'DELETE_BANK', 'VALIDATE_OR_REJECT_CREATE_TIERS',
+                'VALIDATE_OR_REJECT_UPDATE_TIERS', 'LIST_ALL_JOURNAL',
+                'VIEW_IMMOBILISATION', 'CHANGE_PASSWORD', 'VIEW_ORDER', 'NOTIFY_SUPPLIER',
+                'UPDATE_RECEPTION', 'UPDATE_POSTE', 'UPDATE_DELEGATION',
+                'UPDATE_APPROVISIONNEMENT', 'VALIDATE_MOUVEMENT_CHEPTEL',
+                'VALIDATE_SORTIE_CHEPTEL', 'WORKFLOW_READ')
+
+  - changeSet:
+      id: 43.0-02-effacer-profils-ancien-budget
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              DELETE FROM iam_profil_permissions WHERE profil_id IN (
+                SELECT id FROM iam_profils_fonctionnels WHERE upper(code) IN (
+                'PROFIL_DG_BUDGET', 'PROFIL_DAF_BUDGET', 'PROFIL_CHEF_SERVICE_BUDGET',
+                'PROFIL_DUO', 'PROFIL_CSAFC', 'PROFIL_DCAI_BUDGET'))
+        - sql:
+            sql: >
+              DELETE FROM iam_affectations_profils WHERE profil_id IN (
+                SELECT id FROM iam_profils_fonctionnels WHERE upper(code) IN (
+                'PROFIL_DG_BUDGET', 'PROFIL_DAF_BUDGET', 'PROFIL_CHEF_SERVICE_BUDGET',
+                'PROFIL_DUO', 'PROFIL_CSAFC', 'PROFIL_DCAI_BUDGET'))
+        - sql:
+            sql: >
+              DELETE FROM iam_profils_postes WHERE profil_id IN (
+                SELECT id FROM iam_profils_fonctionnels WHERE upper(code) IN (
+                'PROFIL_DG_BUDGET', 'PROFIL_DAF_BUDGET', 'PROFIL_CHEF_SERVICE_BUDGET',
+                'PROFIL_DUO', 'PROFIL_CSAFC', 'PROFIL_DCAI_BUDGET'))
+        - sql:
+            sql: >
+              DELETE FROM iam_profils_fonctionnels WHERE upper(code) IN (
+                'PROFIL_DG_BUDGET', 'PROFIL_DAF_BUDGET', 'PROFIL_CHEF_SERVICE_BUDGET',
+                'PROFIL_DUO', 'PROFIL_CSAFC', 'PROFIL_DCAI_BUDGET')

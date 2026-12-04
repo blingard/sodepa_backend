@@ -370,14 +370,14 @@ class ProfilsRattachesAuxPostesTest {
         @Test
         @DisplayName("ne rajoute aucune permission à un profil existant")
         void nEnrichitPasUnProfilExistant() {
-            ProfilFonctionnelEntity dgReduit = profil("PROFIL_DG", Permissions.WORKFLOW_READ);
+            ProfilFonctionnelEntity dgReduit = profil("PROFIL_DG", Permissions.VIEW_DOCUMENT_GED);
             when(profilRepo.findByCodeIgnoreCase(any())).thenReturn(Optional.empty());
             when(profilRepo.findByCodeIgnoreCase("PROFIL_DG")).thenReturn(Optional.of(dgReduit));
             when(posteRepo.findByCodePoste(any())).thenReturn(Optional.empty());
 
             new Ref05Ref06Ref07Seeder(profilRepo, regleRepo, posteRepo, iamMock).run();
 
-            assertEquals(Set.of(Permissions.WORKFLOW_READ), dgReduit.getPermissions());
+            assertEquals(Set.of(Permissions.VIEW_DOCUMENT_GED), dgReduit.getPermissions());
             assertTrue(crees.stream().noneMatch(p -> "PROFIL_DG".equals(p.getCode())));
             assertTrue(crees.stream().anyMatch(p -> "PROFIL_DAF_VALIDATION".equals(p.getCode())));
         }
@@ -398,9 +398,7 @@ class ProfilsRattachesAuxPostesTest {
             new Ref05Ref06Ref07Seeder(profilRepo, regleRepo, posteRepo, iamMock).run();
 
             verify(iamMock).rattacherProfilAuPoste(posteDg.getId(), "PROFIL_DG");
-            verify(iamMock).rattacherProfilAuPoste(posteDg.getId(), "PROFIL_DG_BUDGET");
             verify(iamMock).rattacherProfilAuPoste(POSTE_DAF_ID, "PROFIL_DAF_VALIDATION");
-            verify(iamMock).rattacherProfilAuPoste(POSTE_DAF_ID, "PROFIL_DAF_BUDGET");
             verify(iamMock, never()).rattacherProfilAuPoste(any(), eq("PROFIL_DRH"));
             verify(iamMock, never()).affecterProfilAUtilisateur(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(affProfilRepo, userRepo);
@@ -412,10 +410,14 @@ class ProfilsRattachesAuxPostesTest {
             when(profilRepo.findByCodeIgnoreCase(any())).thenReturn(Optional.empty());
             when(posteRepo.findByCodePoste(any())).thenReturn(Optional.empty());
             when(posteRepo.findByCodePoste("POSTE_DIRECTEUR_DAF")).thenReturn(Optional.of(posteDaf));
+            PosteEntity posteSdRh = PosteEntity.builder().id(UUID.randomUUID()).codePoste("POSTE_SD_RH").build();
+            when(posteRepo.findByCodePoste("POSTE_SD_RH")).thenReturn(Optional.of(posteSdRh));
             when(iamMock.rattacherProfilAuPoste(any(), any())).thenThrow(new IllegalStateException("Conflit SoD"));
 
             assertDoesNotThrow(() -> new Ref05Ref06Ref07Seeder(profilRepo, regleRepo, posteRepo, iamMock).run());
-            verify(iamMock, times(2)).rattacherProfilAuPoste(eq(POSTE_DAF_ID), any());
+            // Le refus opposé au DAF n'empêche pas le rattachement suivant.
+            verify(iamMock).rattacherProfilAuPoste(POSTE_DAF_ID, "PROFIL_DAF_VALIDATION");
+            verify(iamMock).rattacherProfilAuPoste(posteSdRh.getId(), "PROFIL_DRH");
         }
     }
 

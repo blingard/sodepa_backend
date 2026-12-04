@@ -4,6 +4,8 @@ import com.sodepa.erp.comptabilite.analytique.infrastructure.entities.*;
 import com.sodepa.erp.comptabilite.analytique.infrastructure.repo.*;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.LigneEcritureEntity;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.LigneEcritureRepository;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,9 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class AnalytiqueUseCase {
+
+    /** Contrôle des habilitations analytiques (VIEW_ANALYTIQUE, MANAGE_ANALYTIQUE). */
+    private final UtilsService utilsService;
 
     /**
      * Dépôt de données pour les axes analytiques.
@@ -91,6 +96,7 @@ public class AnalytiqueUseCase {
      */
     @Transactional
     public AxeAnalytiqueEntity creerAxe(AxeRequest request) {
+        utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         if (axeAnalytiqueRepository.existsByCode(request.getCode())) {
             throw new IllegalArgumentException("Un axe analytique avec le code " + request.getCode() + " existe déjà.");
         }
@@ -109,6 +115,7 @@ public class AnalytiqueUseCase {
      */
     @Transactional(readOnly = true)
     public List<AxeAnalytiqueEntity> listerAxes() {
+        utilsService.hasPermission(Permissions.VIEW_ANALYTIQUE);
         return axeAnalytiqueRepository.findAll();
     }
 
@@ -122,6 +129,7 @@ public class AnalytiqueUseCase {
      */
     @Transactional
     public AxeAnalytiqueEntity modifierStatutAxe(UUID id, boolean actif) {
+        utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         AxeAnalytiqueEntity axe = axeAnalytiqueRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Axe analytique introuvable avec l'ID: " + id));
         axe.setActif(actif);
@@ -138,6 +146,7 @@ public class AnalytiqueUseCase {
      */
     @Transactional
     public SectionAnalytiqueEntity creerSection(UUID axeId, SectionRequest request) {
+        utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         AxeAnalytiqueEntity axe = axeAnalytiqueRepository.findById(axeId)
                 .orElseThrow(() -> new IllegalArgumentException("Axe analytique parent introuvable avec l'ID: " + axeId));
 
@@ -162,6 +171,7 @@ public class AnalytiqueUseCase {
      */
     @Transactional(readOnly = true)
     public List<SectionAnalytiqueEntity> listerSectionsParAxe(UUID axeId) {
+        utilsService.hasPermission(Permissions.VIEW_ANALYTIQUE);
         return sectionAnalytiqueRepository.findByAxeId(axeId);
     }
 
@@ -175,6 +185,7 @@ public class AnalytiqueUseCase {
      */
     @Transactional
     public SectionAnalytiqueEntity modifierStatutSection(UUID id, boolean actif) {
+        utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         SectionAnalytiqueEntity section = sectionAnalytiqueRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Section analytique introuvable avec l'ID: " + id));
         section.setActif(actif);
@@ -193,6 +204,7 @@ public class AnalytiqueUseCase {
      */
     @Transactional
     public LigneEcritureEntity ventilerLigne(UUID ligneId, List<VentilationRequest> ventilations) {
+        utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         LigneEcritureEntity ligne = ligneEcritureRepository.findById(ligneId)
                 .orElseThrow(() -> new IllegalArgumentException("Ligne d'écriture introuvable avec l'ID: " + ligneId));
 

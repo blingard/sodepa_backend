@@ -38,10 +38,12 @@ public class PermissionCatalogService {
             Map.entry("JOURNAUX", "Journaux comptables"),
             Map.entry("IMMOBILISATIONS", "Immobilisations"),
             Map.entry("ECRITURES", "Écritures comptables"),
+            Map.entry("ANALYTIQUE", "Comptabilité analytique"),
             Map.entry("CLOTURE", "Clôture d'exercice"),
             Map.entry("ACHATS", "Achats & Marchés"),
             Map.entry("BUDGET", "Gestion budgétaire"),
             Map.entry("RH", "Ressources humaines"),
+            Map.entry("FORMATION", "Formation"),
             Map.entry("PAIE", "Paie"),
             Map.entry("ORGANIGRAMME", "Organigramme & Délégations"),
             Map.entry("TRESORERIE", "Trésorerie & Régies"),
@@ -56,13 +58,10 @@ public class PermissionCatalogService {
             Map.entry(Permissions.SYSTEM_CONFIG, "Modifier les paramètres système globaux et purger le cache applicatif."),
             Map.entry(Permissions.SYSTEM_MONITORING, "Consulter les sondes de santé et métriques techniques (/actuator/**)."),
             Map.entry(Permissions.AUDIT_GLOBAL_READ, "Consulter les journaux globaux d'audit et d'activités ClickHouse."),
-            Map.entry(Permissions.WORKFLOW_READ, "Consulter les définitions, instances et historiques de workflow."),
             Map.entry(Permissions.WORKFLOW_CONFIG, "Créer, modifier et publier les circuits de workflow."),
             Map.entry(Permissions.WORKFLOW_SUPERVISION, "Consulter toutes les instances et leurs états, suivre les SLA (lecture seule)."),
             Map.entry(Permissions.WORKFLOW_DECISION, "Approuver, rejeter ou demander un complément sur une étape de workflow."),
             Map.entry(Permissions.WORKFLOW_SUBSTITUTION, "Décider une tâche assignée à un autre, ou initier un circuit pour son compte (action tracée)."),
-            Map.entry(Permissions.BUDGET_VISA_SB, "Apposer le visa budgétaire technique du Service du Budget."),
-            Map.entry(Permissions.BUDGET_REALLOCATE_URGENCE, "Décider d'une réallocation budgétaire d'urgence (mesure conservatoire DG)."),
             Map.entry(Permissions.BUDGET_CLOTURE_EXERCICE, "Clôturer un exercice budgétaire."),
             Map.entry(Permissions.SIGNER_DAF_APPROVISIONNEMENT, "Viser, au titre du DAF, le déblocage d'un approvisionnement de régie (première signature)."),
             Map.entry(Permissions.SIGNER_DG_APPROVISIONNEMENT, "Signer, au titre du DG, le déblocage d'un approvisionnement de régie (seconde signature, par une autre personne que le DAF)."),
@@ -74,7 +73,12 @@ public class PermissionCatalogService {
             Map.entry(Permissions.VIEW_DOCUMENT_GED, "Consulter et rechercher les documents de la GED, vérifier leur intégrité."),
             Map.entry(Permissions.ARCHIVE_DOCUMENT_GED, "Téléverser ou enregistrer un document dans la GED."),
             Map.entry(Permissions.SIGN_DOCUMENT_GED, "Sceller un document de la GED par une signature électronique."),
-            Map.entry(Permissions.DELETE_DOCUMENT_GED, "Supprimer un document de la GED dont la durée de conservation est échue.")
+            Map.entry(Permissions.DELETE_DOCUMENT_GED, "Supprimer un document de la GED dont la durée de conservation est échue."),
+            Map.entry(Permissions.VIEW_ANALYTIQUE, "Consulter les axes, sections et clés de répartition analytiques, et produire le reporting analytique."),
+            Map.entry(Permissions.MANAGE_ANALYTIQUE, "Créer ou désactiver un axe, une section ou une clé de répartition, et ventiler une ligne d'écriture entre sections."),
+            Map.entry(Permissions.VISER_PLAN_FORMATION_SDRH, "Apposer le premier visa du plan annuel de formation, au titre du SDRH."),
+            Map.entry(Permissions.VISER_PLAN_FORMATION_DAF, "Apposer le deuxième visa du plan annuel de formation, au titre du DAF, après celui du SDRH et par une autre personne."),
+            Map.entry(Permissions.APPROUVER_PLAN_FORMATION_DG, "Approuver le plan annuel de formation, au titre du DG, après les deux visas et par une troisième personne.")
     );
 
     private final List<PermissionDescriptor> catalog;
@@ -127,6 +131,8 @@ public class PermissionCatalogService {
         if (code.endsWith("_DOCUMENT_GED")) return "GED";
         if (code.endsWith("_SITE_EXPLOITATION") || code.endsWith("_REFERENTIEL_TECHNIQUE")) return "REFERENTIELS";
         if (code.endsWith("_REGIE")) return "TRESORERIE";
+        if (code.endsWith("_ANALYTIQUE")) return "ANALYTIQUE";
+        if (code.contains("PLAN_FORMATION")) return "FORMATION";
         if (code.contains("BUDGET")) return "BUDGET";
         if (code.contains("PAIE")) return "PAIE";
         if (code.contains("EMPLOYE") || code.contains("DEROGATION")) return "RH";
@@ -141,7 +147,7 @@ public class PermissionCatalogService {
         if (code.contains("IMMOBILISATION")) return "IMMOBILISATIONS";
         if (code.contains("ECRITURE")) return "ECRITURES";
         if (code.contains("FISCAL_YEAR_CLOSING")) return "CLOTURE";
-        if (code.contains("USER") || code.equals("CHANGE_PASSWORD")) return "UTILISATEURS";
+        if (code.contains("USER")) return "UTILISATEURS";
         return "ACHATS";
     }
 

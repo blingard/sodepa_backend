@@ -136,7 +136,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 201 contenant la version crée.
      */
     @PostMapping("/fiches")
-    @PreAuthorize("hasAnyAuthority('CREATE_UNITE', 'UPDATE_UNITE', 'INIT_CREATE_COMPTE', 'INIT_CREATE_TIERS', 'CREATE_BUDGET_PLAN', 'WORKFLOW_CONFIG')")
+    @PreAuthorize("hasAnyAuthority('CREATE_UNITE', 'UPDATE_UNITE', 'INIT_CREATE_COMPTE', 'INIT_CREATE_TIERS', 'WORKFLOW_CONFIG')")
     @Operation(summary = "Soumettre ou créer une nouvelle version datée d'une fiche de référentiel (F-REF-002 & F-REF-006)")
     public ResponseEntity<FicheReferentielVersionEntity> soumettreOuVersionnerFiche(
             @Valid @RequestBody FicheReferentielVersionEntity fiche) {
@@ -266,7 +266,7 @@ public class GouvernanceMdmRestController {
      * @return Fichier CSV en téléchargement.
      */
     @GetMapping("/export-csv/{codeFamille}")
-    @PreAuthorize("hasAnyAuthority('GET_ORGANIGRAMME_INFO', 'LIST_ALL_COMPTE', 'WORKFLOW_SUPERVISION', 'VIEW_BUDGET')")
+    @PreAuthorize("hasAnyAuthority('GET_ORGANIGRAMME_INFO', 'LIST_ALL_COMPTE', 'WORKFLOW_SUPERVISION')")
     @Operation(summary = "Exporter les fiches d'une famille au format CSV (F-REF-007 / CT-REF-08)")
     public ResponseEntity<String> exporterCsv(
             @PathVariable String codeFamille,
@@ -362,7 +362,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant le pack JSON autonome.
      */
     @GetMapping("/mode-degrade/pack-unite/{codeUnite}")
-    @PreAuthorize("hasAnyAuthority('GET_ORGANIGRAMME_INFO', 'WORKFLOW_SUPERVISION', 'VIEW_BUDGET')")
+    @PreAuthorize("hasAnyAuthority('GET_ORGANIGRAMME_INFO', 'WORKFLOW_SUPERVISION')")
     @Operation(summary = "Exporter le pack de consultation hors ligne (mode dégradé) pour une unité distante (CA-REF-032-03)")
     public ResponseEntity<Map<String, Object>> exporterPackModeDegrade(@PathVariable String codeUnite) {
         return ResponseEntity.ok(service.exporterPackModeDegradeUnite(codeUnite));
