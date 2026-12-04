@@ -47,8 +47,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
      * par l'organigramme (codes de poste de {@code SodepaScrapedDataSeeder}).
      */
     private static final Map<String, List<String>> PROFILS_DES_POSTES_DE_DIRECTION = Map.of(
-            "POSTE_DG", List.of("PROFIL_DG", "PROFIL_DG_BUDGET"),
-            "POSTE_DIRECTEUR_DAF", List.of("PROFIL_DAF_VALIDATION", "PROFIL_DAF_BUDGET"),
+            "POSTE_DG", List.of("PROFIL_DG"),
+            "POSTE_DIRECTEUR_DAF", List.of("PROFIL_DAF_VALIDATION"),
             "POSTE_SD_RH", List.of("PROFIL_DRH"));
 
     private final ProfilFonctionnelRepository profilRepository;
@@ -67,7 +67,6 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
         seedMatriceSod();
         Set<String> crees = new HashSet<>();
         crees.addAll(creerProfilsAbsents(profilsFonctionnelsSodepa(), "fonctionnel(s)"));
-        crees.addAll(creerProfilsAbsents(profilsBudgetaires(), "budgétaire(s)"));
         rattacherProfilsAuxPostesDeDirection(crees);
     }
 
@@ -157,7 +156,6 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                         .description("Validation stratégique, approbation finale des marchés, budgets, RH et supervision globale")
                         .plafondEngagementFcfa(null).mfaRequis(true)
                         .permissions(new HashSet<>(Set.of(
-                                Permissions.VIEW_BUDGET, Permissions.VALIDATE_BUDGET,
                                 Permissions.VALIDATE_FOLDER, Permissions.VALIDATE_EXPRESSION,
                                 Permissions.VALIDATE_PROVIDER, Permissions.VALIDATE_RECEPTION,
                                 Permissions.VALIDATE_LIQUIDATION,
@@ -168,8 +166,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.VALIDATE_EMPLOYE, Permissions.VALIDATE_DEROGATION,
                                 Permissions.VALIDATE_APPROVISIONNEMENT, Permissions.VALIDATE_DEPENSE_REGIE,
                                 Permissions.SIGNER_DG_APPROVISIONNEMENT,
-                                Permissions.VALIDATE_BOVIN, Permissions.VALIDATE_MOUVEMENT_CHEPTEL,
-                                Permissions.VALIDATE_SORTIE_CHEPTEL, Permissions.VALIDATE_HERD_COMPOSITION,
+                                Permissions.VALIDATE_BOVIN,
+                                Permissions.VALIDATE_HERD_COMPOSITION,
                                 Permissions.VALIDATE_PERIODE_PAIE, Permissions.VALIDATE_VARIABLE_PAIE,
                                 Permissions.CLOSE_PERIODE_PAIE,
                                 Permissions.VALIDATE_OR_REJECT_BANK_INFO, Permissions.VALIDATE_OR_REJECT_COMPTE,
@@ -182,11 +180,12 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
                                 Permissions.GET_BUDGET_PARAMETRE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
                                 Permissions.GET_BUDGET_LIGNE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE,
-                                Permissions.WORKFLOW_READ, Permissions.WORKFLOW_SUPERVISION,
+                                Permissions.WORKFLOW_SUPERVISION,
                                 Permissions.WORKFLOW_DECISION, Permissions.AUDIT_GLOBAL_READ,
                                 Permissions.VIEW_REGIE, Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VALIDATE_SITE_EXPLOITATION,
                                 Permissions.CREATE_REFERENTIEL_TECHNIQUE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
-                                Permissions.SIGN_DOCUMENT_GED)))
+                                Permissions.SIGN_DOCUMENT_GED,
+                                Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.APPROUVER_PLAN_FORMATION_DG)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_DAF_VALIDATION").libelle("Directeur Administratif et Financier (DAF)")
                         .description("Supervision comptable, financière, budgétaire, fiscale et validation des référentiels financiers")
@@ -194,12 +193,12 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                         .permissions(new HashSet<>(Set.of(
                                 Permissions.GET_FULL_BANK_INFO, Permissions.LIST_ALL_BANKS, Permissions.VALIDATE_OR_REJECT_BANK_INFO,
                                 Permissions.GET_FULL_COMPTE_INFO, Permissions.LIST_ALL_COMPTE, Permissions.VALIDATE_OR_REJECT_COMPTE,
-                                Permissions.GET_FULL_JOURNAL_INFO, Permissions.LIST_ALL_JOURNAL, Permissions.VALIDATE_OR_REJECT_JOURNAL,
-                                Permissions.GET_FULL_IMMOBILISATION_INFO, Permissions.VIEW_IMMOBILISATION, Permissions.VALIDATE_OR_REJECT_IMMOBILISATION,
+                                Permissions.GET_FULL_JOURNAL_INFO, Permissions.VALIDATE_OR_REJECT_JOURNAL,
+                                Permissions.GET_FULL_IMMOBILISATION_INFO, Permissions.VALIDATE_OR_REJECT_IMMOBILISATION,
                                 Permissions.GET_FULL_TIERS_INFO, Permissions.VALIDATE_OR_REJECT_TIERS,
                                 Permissions.GET_FULL_ECRITURE_INFO, Permissions.VIEW_ECRITURE, Permissions.VALIDATE_OR_REJECT_ECRITURE,
                                 Permissions.LIST_RELEVE_BANCAIRE, Permissions.VALIDATE_OR_REJECT_RELEVE_BANCAIRE,
-                                Permissions.VALIDATE_LIQUIDATION, Permissions.VIEW_BUDGET, Permissions.VALIDATE_BUDGET,
+                                Permissions.VALIDATE_LIQUIDATION,
                                 Permissions.VALIDATE_APPROVISIONNEMENT, Permissions.VALIDATE_DEPENSE_REGIE,
                                 Permissions.SIGNER_DAF_APPROVISIONNEMENT,
                                 Permissions.VALIDATE_PERIODE_PAIE, Permissions.CLOSE_PERIODE_PAIE, Permissions.VALIDATE_VARIABLE_PAIE,
@@ -210,9 +209,11 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
                                 Permissions.GET_BUDGET_PARAMETRE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
                                 Permissions.GET_BUDGET_LIGNE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE,
-                                Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                                Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_DECISION,
                                 Permissions.VIEW_REGIE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
-                                Permissions.SIGN_DOCUMENT_GED)))
+                                Permissions.SIGN_DOCUMENT_GED,
+                                Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.VISER_PLAN_FORMATION_DAF,
+                                Permissions.VIEW_ANALYTIQUE)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_DRH").libelle("Sous-Directeur des Ressources Humaines (SDRH / DRH)")
                         .description("Pilotage des dossiers du personnel, paie, formation, organigramme et paramétrage RH")
@@ -225,18 +226,20 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.VALIDATE_PERIODE_PAIE, Permissions.CLOSE_PERIODE_PAIE,
                                 Permissions.CREATE_VARIABLE_PAIE, Permissions.VALIDATE_VARIABLE_PAIE,
                                 Permissions.GET_ORGANIGRAMME_INFO, Permissions.INIT_CREATE_ORGANIGRAMME, Permissions.INIT_UPDATE_ORGANIGRAMME,
-                                Permissions.CREATE_POSTE, Permissions.UPDATE_POSTE,
+                                Permissions.CREATE_POSTE,
                                 Permissions.CREATE_AFFECTATION, Permissions.UPDATE_AFFECTATION,
-                                Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                                Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_DECISION,
                                 Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
-                                Permissions.SIGN_DOCUMENT_GED)))
+                                Permissions.SIGN_DOCUMENT_GED,
+                                Permissions.VISER_PLAN_FORMATION_SDRH)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_COMPTABLE_SAISIE").libelle("Comptable (Saisie & Préparation)")
                         .description("Préparation des comptes, tiers et écritures comptables (soumis à validation)")
                         .plafondEngagementFcfa(new BigDecimal("5000000")).mfaRequis(false)
                         .permissions(new HashSet<>(Set.of(Permissions.INIT_CREATE_COMPTE, Permissions.INIT_CREATE_TIERS,
                                 Permissions.INIT_CREATE_ECRITURE, Permissions.VIEW_ECRITURE,
-                                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED)))
+                                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
+                                Permissions.VIEW_ANALYTIQUE, Permissions.MANAGE_ANALYTIQUE)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_CSFR").libelle("Chef Service Financier / Régisseur de Caisse")
                         .description("Gestion des caisses d'unité, menues dépenses et demandées d'approvisionnement")
@@ -265,7 +268,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                 ProfilFonctionnelEntity.builder().code("PROFIL_CONTROLEUR_INVENTAIRE").libelle("Contrôleur de Gestion / Validateur d'Inventaire")
                         .description("Contrôle budgétaire, analytique et validation indépendante des écarts d'inventaire")
                         .plafondEngagementFcfa(new BigDecimal("25000000")).mfaRequis(true)
-                        .permissions(new HashSet<>(Set.of(Permissions.VIEW_BUDGET, Permissions.VALIDATE_RECEPTION)))
+                        .permissions(new HashSet<>(Set.of(Permissions.VALIDATE_RECEPTION)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_ADMIN_TECHNIQUE_CI").libelle("Administrateur Technique — Cellule Informatique")
                         .description("Administration technique des comptes, paramètres, workflows et supervision sans droit de validation métier (RG-REF-027)")
@@ -273,8 +276,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                         .permissions(new HashSet<>(Set.of(
                                 Permissions.INIT_CREATE_USER, Permissions.INIT_UPDATE_USER,
                                 Permissions.GET_FULL_USER_INFO, Permissions.VALIDATE_OR_REJECT_USER,
-                                Permissions.CHANGE_PASSWORD,
-                                Permissions.WORKFLOW_READ, Permissions.WORKFLOW_CONFIG, Permissions.WORKFLOW_SUPERVISION,
+                                Permissions.WORKFLOW_CONFIG, Permissions.WORKFLOW_SUPERVISION,
                                 Permissions.VALIDATE_NOTIFICATION,
                                 Permissions.SYSTEM_CONFIG, Permissions.SYSTEM_MONITORING, Permissions.AUDIT_GLOBAL_READ,
                                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED)))
@@ -329,54 +331,5 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                 }
             }
         });
-    }
-
-    /**
-     * Profils fonctionnels du Module 02 — Gestion budgétaire (CdC BUD §4).
-     * Seeding idempotent par code : les profils absents sont ajoutés même sur une base déjà initialisée.
-     * La séparation des tâches est respectée : celui qui établit le bon d'engagement (CSB / CSAFC)
-     * n'est pas celui qui le signe (DUO / DG).
-     */
-    private List<ProfilFonctionnelEntity> profilsBudgetaires() {
-        return List.of(
-                ProfilFonctionnelEntity.builder().code("PROFIL_DG_BUDGET").libelle("DG — Ordonnateur budgétaire")
-                        .description("Signature des bons d'engagement, arbitrage des réallocations, mesures conservatoires d'urgence et clôture")
-                        .plafondEngagementFcfa(null).mfaRequis(true)
-                        .permissions(Set.of(Permissions.VIEW_BUDGET, Permissions.VALIDATE_BUDGET_PLAN,
-                                Permissions.VALIDATE_BUDGET_ENGAGEMENT, Permissions.VALIDATE_BUDGET_REALLOCATION,
-                                Permissions.BUDGET_REALLOCATE_URGENCE, Permissions.BUDGET_CLOTURE_EXERCICE))
-                        .actif(true).build(),
-                ProfilFonctionnelEntity.builder().code("PROFIL_DAF_BUDGET").libelle("DAF — Coordination budgétaire")
-                        .description("Programmation et coordination du budget, proposition et validation des réallocations simples")
-                        .plafondEngagementFcfa(new BigDecimal("50000000")).mfaRequis(true)
-                        .permissions(Set.of(Permissions.VIEW_BUDGET, Permissions.VALIDATE_BUDGET_PLAN,
-                                Permissions.CREATE_BUDGET_REALLOCATION, Permissions.VALIDATE_BUDGET_REALLOCATION,
-                                Permissions.BUDGET_CLOTURE_EXERCICE))
-                        .actif(true).build(),
-                ProfilFonctionnelEntity.builder().code("PROFIL_CHEF_SERVICE_BUDGET").libelle("Chef Service du Budget (CSB)")
-                        .description("Consolidation budgétaire, établissement des bons d'engagement, visa budgétaire, fiche de suivi et rapports")
-                        .plafondEngagementFcfa(BigDecimal.ZERO).mfaRequis(true)
-                        .permissions(Set.of(Permissions.VIEW_BUDGET, Permissions.CREATE_BUDGET_PLAN, Permissions.UPDATE_BUDGET_PLAN,
-                                Permissions.CREATE_BUDGET_ENGAGEMENT, Permissions.CREATE_BUDGET_REALLOCATION,
-                                Permissions.BUDGET_VISA_SB))
-                        .actif(true).build(),
-                ProfilFonctionnelEntity.builder().code("PROFIL_DUO").libelle("Directeur d'Unité Opérationnelle (DUO)")
-                        .description("Validation des besoins et signature des bons d'engagement de son unité (cloisonnement ABAC)")
-                        .plafondEngagementFcfa(new BigDecimal("500000")).mfaRequis(true)
-                        .permissions(Set.of(Permissions.VIEW_BUDGET, Permissions.VALIDATE_BUDGET_ENGAGEMENT,
-                                Permissions.CREATE_BUDGET_REALLOCATION))
-                        .actif(true).build(),
-                ProfilFonctionnelEntity.builder().code("PROFIL_CSAFC").libelle("Chef Service Administratif, Financier et Comptable (unité)")
-                        .description("Établissement des bons d'engagement en unité, imputation et mise à jour de la fiche de suivi")
-                        .plafondEngagementFcfa(BigDecimal.ZERO).mfaRequis(false)
-                        .permissions(Set.of(Permissions.VIEW_BUDGET, Permissions.CREATE_BUDGET_ENGAGEMENT,
-                                Permissions.BUDGET_VISA_SB))
-                        .actif(true).build(),
-                ProfilFonctionnelEntity.builder().code("PROFIL_DCAI_BUDGET").libelle("Contrôle et Audit Interne — Budget (lecture)")
-                        .description("Contrôle a posteriori de l'exécution budgétaire, membre du comité de réallocation (lecture seule)")
-                        .plafondEngagementFcfa(BigDecimal.ZERO).mfaRequis(true)
-                        .permissions(Set.of(Permissions.VIEW_BUDGET))
-                        .actif(true).build()
-        );
     }
 }

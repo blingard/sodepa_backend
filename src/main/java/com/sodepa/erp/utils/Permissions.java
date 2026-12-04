@@ -10,18 +10,12 @@ public enum Permissions {
     GET_FULL_BANK_INFO,
     VALIDATE_OR_REJECT_BANK_INFO,
     LIST_ALL_BANKS,
-    CREATE_BANK,
-    VALIDATE_BANK,
-    UPDATE_BANK,
-    DELETE_BANK,
 
     // Tiers
     INIT_CREATE_TIERS,
     INIT_UPDATE_TIERS,
     GET_FULL_TIERS_INFO,
     VALIDATE_OR_REJECT_TIERS,
-    VALIDATE_OR_REJECT_CREATE_TIERS,
-    VALIDATE_OR_REJECT_UPDATE_TIERS,
 
     // Comptes
     INIT_CREATE_COMPTE,
@@ -35,14 +29,12 @@ public enum Permissions {
     INIT_UPDATE_JOURNAL,
     GET_FULL_JOURNAL_INFO,
     VALIDATE_OR_REJECT_JOURNAL,
-    LIST_ALL_JOURNAL,
 
     // Immobilisations
     INIT_CREATE_IMMOBILISATION,
     INIT_UPDATE_IMMOBILISATION,
     GET_FULL_IMMOBILISATION_INFO,
     VALIDATE_OR_REJECT_IMMOBILISATION,
-    VIEW_IMMOBILISATION,
 
     // Écritures
     INIT_CREATE_ECRITURE,
@@ -51,12 +43,24 @@ public enum Permissions {
     VALIDATE_OR_REJECT_ECRITURE,
     VIEW_ECRITURE,
 
+    // Comptabilité analytique (axes, sections, clés de répartition, reporting)
+    /**
+     * Consulter les axes, sections et clés de répartition analytiques et
+     * produire le reporting analytique. Ces routes s'ouvraient avec les
+     * permissions d'écriture comptable ou celles de l'ancien budget.
+     */
+    VIEW_ANALYTIQUE,
+    /**
+     * Créer ou désactiver un axe, une section ou une clé de répartition, et
+     * ventiler une ligne d'écriture entre sections.
+     */
+    MANAGE_ANALYTIQUE,
+
     // Utilisateurs
     INIT_CREATE_USER,
     INIT_UPDATE_USER,
     GET_FULL_USER_INFO,
     VALIDATE_OR_REJECT_USER,
-    CHANGE_PASSWORD,
 
     // Relevés Bancaires
     LIST_RELEVE_BANCAIRE,
@@ -89,27 +93,20 @@ public enum Permissions {
     LIST_FOLDERS,
     CREATE_FOLDER,
     VIEW_FOLDER,
-    VIEW_ORDER,
     VALIDATE_FOLDER,
     UPDATE_FOLDER,
 
-    // Achats - Budget
-    CREATE_BUDGET,
-    VALIDATE_BUDGET,
-    UPDATE_BUDGET,
-    VIEW_BUDGET,
+    // Achats - Engagement budgétaire d'un dossier de marché
     ENGAGE_BUDGET,
 
     // Achats - Notification
     NOTIFY_PROVIDER,
-    NOTIFY_SUPPLIER,
     VALIDATE_NOTIFICATION,
 
     // Achats - Réceptions Techniques
     LIST_RECEPTIONS,
     CREATE_RECEPTION,
     VALIDATE_RECEPTION,
-    UPDATE_RECEPTION,
 
     // Achats - Liquidation Facture
     LIQUIDATE_INVOICE,
@@ -126,6 +123,14 @@ public enum Permissions {
     VALIDATE_DEROGATION,
     UPDATE_DEROGATION,
 
+    // Formation : trois visas du plan annuel, dans l'ordre et par trois personnes distinctes
+    /** Apposer le premier visa du plan de formation, au titre du SDRH. */
+    VISER_PLAN_FORMATION_SDRH,
+    /** Apposer le deuxième visa du plan de formation, au titre du DAF. */
+    VISER_PLAN_FORMATION_DAF,
+    /** Approuver le plan de formation, au titre du DG, après les deux visas. */
+    APPROUVER_PLAN_FORMATION_DG,
+
     // Organigramme - Structures, Postes, Affectations, Délégations
     CREATE_UNITE,
     VALIDATE_UNITE,
@@ -133,13 +138,11 @@ public enum Permissions {
     DELETE_UNITE,
     CREATE_POSTE,
     VALIDATE_POSTE,
-    UPDATE_POSTE,
     CREATE_AFFECTATION,
     VALIDATE_AFFECTATION,
     UPDATE_AFFECTATION,
     CREATE_DELEGATION,
     VALIDATE_DELEGATION,
-    UPDATE_DELEGATION,
     /**
      * Ajouter, mettre à jour ou supprimer les objectifs opérationnels d'une
      * unité. Ces routes s'ouvraient aussi avec les permissions de l'ancien
@@ -150,7 +153,6 @@ public enum Permissions {
     // Trésorerie & Régies
     CREATE_APPROVISIONNEMENT,
     VALIDATE_APPROVISIONNEMENT,
-    UPDATE_APPROVISIONNEMENT,
     /**
      * Viser, au titre du DAF, le déblocage d'un approvisionnement de régie
      * (première des deux signatures).
@@ -177,9 +179,7 @@ public enum Permissions {
     VALIDATE_BOVIN,
     UPDATE_BOVIN,
     CREATE_MOUVEMENT_CHEPTEL,
-    VALIDATE_MOUVEMENT_CHEPTEL,
     CREATE_SORTIE_CHEPTEL,
-    VALIDATE_SORTIE_CHEPTEL,
     GENERATE_HERD_COMPOSITION,
     VALIDATE_HERD_COMPOSITION,
 
@@ -209,20 +209,8 @@ public enum Permissions {
     CREATE_VARIABLE_PAIE,
     VALIDATE_VARIABLE_PAIE,
 
-    // Budget
-    CREATE_BUDGET_PLAN,
-    VALIDATE_BUDGET_PLAN,
-    UPDATE_BUDGET_PLAN,
-    CREATE_BUDGET_REALLOCATION,
-    VALIDATE_BUDGET_REALLOCATION,
-    CREATE_BUDGET_ENGAGEMENT,
-    VALIDATE_BUDGET_ENGAGEMENT,
-
-    // Budget — permissions granulaires métier
-    /** Visa budgétaire technique apposé par le Chef Service Budget (CSB) ou CSAFC en unité */
-    BUDGET_VISA_SB,
-    /** Décision de mesure conservatoire d’urgence — DG uniquement, à régulariser en CA */
-    BUDGET_REALLOCATE_URGENCE,
+    // Budget — clôture de l'exercice (les permissions de l'ancien module
+    // budget, supprimé, l'ont été avec lui : changelog 43.0)
     /** Clôture de l’exercice budgétaire — DAF/DG uniquement */
     BUDGET_CLOTURE_EXERCICE,
 
@@ -292,7 +280,6 @@ public enum Permissions {
     DELETE_DOCUMENT_GED,
 
     // Workflow Universel
-    WORKFLOW_READ,
     WORKFLOW_CONFIG,
     /**
      * Consulter toutes les instances de workflow et leurs états, suivre les SLA.

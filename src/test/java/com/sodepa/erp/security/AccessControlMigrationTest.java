@@ -108,7 +108,7 @@ class AccessControlMigrationTest {
         UtilsService utilsService = new UtilsService();
         UserData adminWithoutPerm = new UserData(
                 "admin_maker", "Admin Maker", UUID.randomUUID().toString(),
-                Set.of(), "admin@sodepa.cm", Set.of(Permissions.WORKFLOW_READ),
+                Set.of(), "admin@sodepa.cm", Set.of(Permissions.VIEW_DOCUMENT_GED),
                 "sid", "jwt", "iam", Set.of(), true
         );
         SecurityContextHolder.getContext().setAuthentication(
@@ -116,9 +116,9 @@ class AccessControlMigrationTest {
         );
 
         assertFalse(utilsService.isAdmin());
-        assertThrows(AccesRefuseException.class, () -> utilsService.hasPermission(Permissions.VALIDATE_BUDGET));
-        assertThrows(AccesRefuseException.class, () -> utilsService.hasAnyPermission(Permissions.VALIDATE_BUDGET, Permissions.SYSTEM_CONFIG));
-        assertDoesNotThrow(() -> utilsService.hasPermission(Permissions.WORKFLOW_READ));
+        assertThrows(AccesRefuseException.class, () -> utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_BANK_INFO));
+        assertThrows(AccesRefuseException.class, () -> utilsService.hasAnyPermission(Permissions.VALIDATE_OR_REJECT_BANK_INFO, Permissions.SYSTEM_CONFIG));
+        assertDoesNotThrow(() -> utilsService.hasPermission(Permissions.VIEW_DOCUMENT_GED));
     }
 
     @Test
@@ -135,7 +135,7 @@ class AccessControlMigrationTest {
                 .id(userId)
                 .username("admin_maker")
                 .actif(true)
-                .permissions(new HashSet<>(Set.of(Permissions.WORKFLOW_READ)))
+                .permissions(new HashSet<>(Set.of(Permissions.VIEW_DOCUMENT_GED)))
                 .build();
         when(userRepo.findById(userId)).thenReturn(Optional.of(adminMaker));
         when(affPosteRepo.findByUtilisateurId(userId)).thenReturn(List.of());
@@ -162,7 +162,7 @@ class AccessControlMigrationTest {
         ReflectionTestUtils.setField(engine, "affectationProfilRepository", affProfilRepo);
 
         Set<Permissions> resolved = engine.resolveEffectivePermissions(userId);
-        assertTrue(resolved.contains(Permissions.WORKFLOW_READ));
+        assertTrue(resolved.contains(Permissions.VIEW_DOCUMENT_GED));
         assertTrue(resolved.contains(Permissions.SYSTEM_MONITORING));
         assertTrue(resolved.contains(Permissions.AUDIT_GLOBAL_READ));
     }
@@ -338,7 +338,7 @@ class AccessControlMigrationTest {
                 .email("desire.wetjeng@sodepa.cm")
                 .actif(true)
                 .telephones(Set.of())
-                .permissions(Set.of(Permissions.WORKFLOW_READ))
+                .permissions(Set.of(Permissions.VIEW_DOCUMENT_GED))
                 .build();
         when(enginePort.resolveAuthContext(validatorId))
                 .thenReturn(new UserManagementEnginePort.AuthContext(validatorOutput, Set.of()));
@@ -349,7 +349,7 @@ class AccessControlMigrationTest {
             assertNotNull(auth);
             assertEquals("desire.wetjeng", auth.getName());
             assertTrue(auth.getAuthorities().stream().noneMatch(a -> a.getAuthority().startsWith("ROLE_")));
-            assertEquals(Set.of("WORKFLOW_READ"),
+            assertEquals(Set.of("VIEW_DOCUMENT_GED"),
                     auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).collect(Collectors.toSet()));
             realUtils.hasPermission(Permissions.VALIDATE_OR_REJECT_COMPTE);
             return null;

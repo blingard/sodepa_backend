@@ -196,7 +196,7 @@ public class FiscaliteRestController {
      * @return Réponse HTTP 201 contenant le seuil enregistré.
      */
     @PostMapping("/seuils")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_BUDGET_PLAN', 'BUDGET_CLOTURE_EXERCICE')")
+    @PreAuthorize("hasAuthority('BUDGET_CLOTURE_EXERCICE')")
     @Operation(summary = "Créer ou réviser un seuil de gestion avec date d'effet sans écrasement rétroactif (CA-REF-020-03)")
     public ResponseEntity<SeuilGestionEntity> enregistréerSeuil(@Valid @RequestBody SeuilGestionEntity request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(fiscaliteService.enregistréerOuRevisionnerSeuil(request));

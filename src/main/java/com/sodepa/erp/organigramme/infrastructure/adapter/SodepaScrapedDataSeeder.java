@@ -714,9 +714,9 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         PosteEntity postePca = createPoste("POSTE_PCA", "Président du Conseil d'Administration", unites.get("CA"), null,
                 CategorieConvention.CADRE_DIRIGEANT, Set.of(
                         Permissions.GET_ORGANIGRAMME_INFO, Permissions.GET_FULL_USER_INFO,
-                        Permissions.VIEW_BUDGET, Permissions.VIEW_FOLDER,
-                        Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME, Permissions.VALIDATE_BUDGET,
-                        Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                        Permissions.VIEW_FOLDER,
+                        Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME,
+                        Permissions.WORKFLOW_DECISION,
                         Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
                 ));
         map.put("POSTE_PCA", postePca);
@@ -725,7 +725,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
             String code = "POSTE_ADMIN_CA_" + i;
             PosteEntity adminCa = createPoste(code, "Membre du Conseil d'Administration n°" + i, unites.get("CA"), postePca,
                     CategorieConvention.CADRE_DIRIGEANT, Set.of(
-                            Permissions.GET_ORGANIGRAMME_INFO, Permissions.VIEW_BUDGET, Permissions.VIEW_FOLDER,
+                            Permissions.GET_ORGANIGRAMME_INFO, Permissions.VIEW_FOLDER,
                             Permissions.VIEW_DOCUMENT_GED
                     ));
             map.put(code, adminCa);
@@ -734,17 +734,18 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         PosteEntity posteAttache = createPoste("POSTE_ATTACHE_DIR", "Attaché de Direction", unites.get("DG"), posteDg,
                 CategorieConvention.CADRE_SUPERIEUR, Set.of(
                         Permissions.GET_ORGANIGRAMME_INFO, Permissions.CREATE_EXPRESSION, Permissions.VIEW_EXPRESSION,
-                        Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                        Permissions.WORKFLOW_DECISION,
                         Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
                 ));
         map.put("POSTE_ATTACHE_DIR", posteAttache);
 
         PosteEntity posteCscg = createPoste("POSTE_CSCG", "Chargé du Suivi et Contrôle de Gestion", unites.get("DG"), posteDg,
                 CategorieConvention.CADRE_SUPERIEUR, Set.of(
-                        Permissions.GET_ORGANIGRAMME_INFO, Permissions.VIEW_BUDGET, Permissions.VIEW_FOLDER,
-                        Permissions.VIEW_ECRITURE, Permissions.VIEW_IMMOBILISATION, Permissions.LIST_ALL_COMPTE,
-                        Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
-                        Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
+                        Permissions.GET_ORGANIGRAMME_INFO, Permissions.VIEW_FOLDER,
+                        Permissions.VIEW_ECRITURE, Permissions.LIST_ALL_COMPTE,
+                        Permissions.WORKFLOW_DECISION,
+                        Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
+                        Permissions.VIEW_ANALYTIQUE
                 ));
         map.put("POSTE_CSCG", posteCscg);
 
@@ -772,18 +773,19 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         // 2. Division Contrôle et Audit Interne (DCAI)
         Set<Permissions> dcaiPermissions = Set.of(
                 Permissions.GET_ORGANIGRAMME_INFO, Permissions.GET_FULL_USER_INFO,
-                Permissions.VIEW_BUDGET, Permissions.VIEW_FOLDER, Permissions.VIEW_ECRITURE,
-                Permissions.VIEW_IMMOBILISATION, Permissions.GET_FULL_BANK_INFO, Permissions.GET_FULL_COMPTE_INFO,
+                Permissions.VIEW_FOLDER, Permissions.VIEW_ECRITURE,
+                Permissions.GET_FULL_BANK_INFO, Permissions.GET_FULL_COMPTE_INFO,
                 Permissions.GET_FULL_JOURNAL_INFO, Permissions.GET_FULL_TIERS_INFO, Permissions.LIST_ALL_BANKS,
-                Permissions.LIST_ALL_COMPTE, Permissions.LIST_ALL_JOURNAL, Permissions.LIST_RELEVE_BANCAIRE,
+                Permissions.LIST_ALL_COMPTE, Permissions.LIST_RELEVE_BANCAIRE,
                 Permissions.LIST_EXPRESSIONS, Permissions.LIST_FOLDERS, Permissions.LIST_RECEPTIONS,
                 Permissions.VALIDATE_OR_REJECT_ECRITURE, Permissions.VALIDATE_OR_REJECT_JOURNAL,
                 Permissions.VALIDATE_OR_REJECT_BANK_INFO, Permissions.VALIDATE_OR_REJECT_COMPTE,
                 Permissions.VALIDATE_OR_REJECT_TIERS, Permissions.VALIDATE_OR_REJECT_IMMOBILISATION,
                 Permissions.VALIDATE_OR_REJECT_RELEVE_BANCAIRE, Permissions.VALIDATE_FOLDER,
                 Permissions.VALIDATE_RECEPTION, Permissions.VALIDATE_LIQUIDATION,
-                Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
-                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED, Permissions.SIGN_DOCUMENT_GED
+                Permissions.WORKFLOW_DECISION,
+                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED, Permissions.SIGN_DOCUMENT_GED,
+                Permissions.VIEW_ANALYTIQUE
         );
 
         PosteEntity posteChefDcai = createPoste("POSTE_CHEF_DCAI", "Chef de Division DCAI", unites.get("DCAI"), posteDg,
@@ -804,10 +806,9 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
 
         // 3. Division Prospective et Développement (DPD)
         Set<Permissions> dpdPermissions = Set.of(
-                Permissions.GET_ORGANIGRAMME_INFO, Permissions.VIEW_BUDGET, Permissions.CREATE_BUDGET,
-                Permissions.UPDATE_BUDGET, Permissions.CREATE_BUDGET_PLAN, Permissions.UPDATE_BUDGET_PLAN,
+                Permissions.GET_ORGANIGRAMME_INFO,
                 Permissions.VIEW_EXPRESSION, Permissions.VIEW_FOLDER,
-                Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                Permissions.WORKFLOW_DECISION,
                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
         );
 
@@ -847,11 +848,11 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         Set<Permissions> dpcDirecteurPerms = Set.of(
                 Permissions.GET_ORGANIGRAMME_INFO, Permissions.LIST_EXPRESSIONS, Permissions.CREATE_EXPRESSION,
                 Permissions.VALIDATE_EXPRESSION, Permissions.VIEW_EXPRESSION, Permissions.UPDATE_EXPRESSION,
-                Permissions.LIST_FOLDERS, Permissions.CREATE_FOLDER, Permissions.VIEW_FOLDER, Permissions.VIEW_ORDER,
+                Permissions.LIST_FOLDERS, Permissions.CREATE_FOLDER, Permissions.VIEW_FOLDER,
                 Permissions.VALIDATE_FOLDER, Permissions.UPDATE_FOLDER, Permissions.LIST_RECEPTIONS,
-                Permissions.CREATE_RECEPTION, Permissions.VALIDATE_RECEPTION, Permissions.VIEW_BUDGET,
-                Permissions.ENGAGE_BUDGET, Permissions.VIEW_IMMOBILISATION, Permissions.LIST_PROVIDERS,
-                Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                Permissions.CREATE_RECEPTION, Permissions.VALIDATE_RECEPTION,
+                Permissions.ENGAGE_BUDGET, Permissions.LIST_PROVIDERS,
+                Permissions.WORKFLOW_DECISION,
                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED, Permissions.SIGN_DOCUMENT_GED
         );
 
@@ -866,7 +867,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         PosteEntity posteBrigMaint = createPoste("POSTE_BRIG_MAINT", "Chef de Brigade de Maintenance", unites.get("BRIG_MAINT"), posteSdTech,
                 CategorieConvention.AGENT_DE_MAITRISE, Set.of(
                         Permissions.GET_ORGANIGRAMME_INFO, Permissions.CREATE_EXPRESSION, Permissions.VIEW_EXPRESSION,
-                        Permissions.CREATE_RECEPTION, Permissions.VIEW_IMMOBILISATION,
+                        Permissions.CREATE_RECEPTION,
                         Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
                 ));
         map.put("POSTE_BRIG_MAINT", posteBrigMaint);
@@ -899,37 +900,33 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         Set<Permissions> dafDirecteurPerms = Set.of(
                 Permissions.GET_ORGANIGRAMME_INFO, Permissions.GET_FULL_USER_INFO, Permissions.INIT_CREATE_USER,
                 Permissions.INIT_UPDATE_USER, Permissions.VALIDATE_OR_REJECT_USER,
-                Permissions.CREATE_BUDGET, Permissions.VALIDATE_BUDGET, Permissions.UPDATE_BUDGET,
-                Permissions.CREATE_BUDGET_PLAN, Permissions.VALIDATE_BUDGET_PLAN, Permissions.UPDATE_BUDGET_PLAN,
-                Permissions.VIEW_BUDGET, Permissions.ENGAGE_BUDGET,
+                Permissions.ENGAGE_BUDGET,
                 Permissions.INIT_CREATE_COMPTE, Permissions.INIT_UPDATE_COMPTE, Permissions.GET_FULL_COMPTE_INFO,
                 Permissions.VALIDATE_OR_REJECT_COMPTE, Permissions.LIST_ALL_COMPTE,
                 Permissions.INIT_CREATE_JOURNAL, Permissions.INIT_UPDATE_JOURNAL, Permissions.GET_FULL_JOURNAL_INFO,
-                Permissions.VALIDATE_OR_REJECT_JOURNAL, Permissions.LIST_ALL_JOURNAL,
+                Permissions.VALIDATE_OR_REJECT_JOURNAL,
                 Permissions.INIT_CREATE_ECRITURE, Permissions.INIT_UPDATE_ECRITURE, Permissions.GET_FULL_ECRITURE_INFO,
                 Permissions.VALIDATE_OR_REJECT_ECRITURE, Permissions.VIEW_ECRITURE,
                 Permissions.INIT_CREATE_BANK, Permissions.INIT_UPDATE_BANK_INFO, Permissions.GET_FULL_BANK_INFO,
-                Permissions.VALIDATE_OR_REJECT_BANK_INFO, Permissions.LIST_ALL_BANKS, Permissions.CREATE_BANK,
-                Permissions.VALIDATE_BANK, Permissions.UPDATE_BANK, Permissions.DELETE_BANK,
+                Permissions.VALIDATE_OR_REJECT_BANK_INFO, Permissions.LIST_ALL_BANKS,
                 Permissions.LIST_RELEVE_BANCAIRE, Permissions.INIT_CREATE_RELEVE_BANCAIRE,
                 Permissions.VALIDATE_OR_REJECT_RELEVE_BANCAIRE, Permissions.INIT_UPDATE_RELEVE_BANCAIRE,
                 Permissions.INIT_CREATE_TIERS, Permissions.INIT_UPDATE_TIERS, Permissions.GET_FULL_TIERS_INFO,
-                Permissions.VALIDATE_OR_REJECT_TIERS, Permissions.VALIDATE_OR_REJECT_CREATE_TIERS,
-                Permissions.VALIDATE_OR_REJECT_UPDATE_TIERS,
+                Permissions.VALIDATE_OR_REJECT_TIERS,
                 Permissions.INIT_CREATE_IMMOBILISATION, Permissions.INIT_UPDATE_IMMOBILISATION,
                 Permissions.GET_FULL_IMMOBILISATION_INFO, Permissions.VALIDATE_OR_REJECT_IMMOBILISATION,
-                Permissions.VIEW_IMMOBILISATION,
                 Permissions.LIST_PROVIDERS, Permissions.CREATE_PROVIDER, Permissions.VALIDATE_PROVIDER,
                 Permissions.LIST_EXPRESSIONS, Permissions.CREATE_EXPRESSION, Permissions.VALIDATE_EXPRESSION,
                 Permissions.VIEW_EXPRESSION, Permissions.UPDATE_EXPRESSION,
                 Permissions.LIST_FOLDERS, Permissions.CREATE_FOLDER, Permissions.VIEW_FOLDER,
-                Permissions.VIEW_ORDER, Permissions.VALIDATE_FOLDER, Permissions.UPDATE_FOLDER,
-                Permissions.NOTIFY_PROVIDER, Permissions.NOTIFY_SUPPLIER, Permissions.VALIDATE_NOTIFICATION,
+                Permissions.VALIDATE_FOLDER, Permissions.UPDATE_FOLDER,
+                Permissions.NOTIFY_PROVIDER, Permissions.VALIDATE_NOTIFICATION,
                 Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION, Permissions.VALIDATE_RECEPTION,
                 Permissions.LIQUIDATE_INVOICE, Permissions.VALIDATE_LIQUIDATION,
                 Permissions.INIT_CREATE_FISCAL_YEAR_CLOSING,
-                Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
-                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED, Permissions.SIGN_DOCUMENT_GED
+                Permissions.WORKFLOW_DECISION,
+                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED, Permissions.SIGN_DOCUMENT_GED,
+                Permissions.VIEW_ANALYTIQUE, Permissions.MANAGE_ANALYTIQUE
         );
 
         PosteEntity posteDirecteurDaf = createPoste("POSTE_DIRECTEUR_DAF", "Directeur DAF", unites.get("DAF"), posteDg,
@@ -941,7 +938,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.GET_ORGANIGRAMME_INFO, Permissions.GET_FULL_USER_INFO,
                 Permissions.INIT_CREATE_USER, Permissions.INIT_UPDATE_USER, Permissions.VALIDATE_OR_REJECT_USER,
                 Permissions.CREATE_EXPRESSION, Permissions.VIEW_EXPRESSION,
-                Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                Permissions.WORKFLOW_DECISION,
                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
         );
 
@@ -969,10 +966,10 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         PosteEntity posteChefFin = createPoste("POSTE_CHEF_FIN", "Chef Service Financier et des Recettes", unites.get("SERV_FIN"), posteSdFbm,
                 CategorieConvention.CADRE_SUPERIEUR, Set.of(
                         Permissions.GET_ORGANIGRAMME_INFO, Permissions.INIT_CREATE_BANK, Permissions.INIT_UPDATE_BANK_INFO,
-                        Permissions.GET_FULL_BANK_INFO, Permissions.LIST_ALL_BANKS, Permissions.CREATE_BANK,
-                        Permissions.UPDATE_BANK, Permissions.LIST_RELEVE_BANCAIRE, Permissions.INIT_CREATE_RELEVE_BANCAIRE,
-                        Permissions.INIT_UPDATE_RELEVE_BANCAIRE, Permissions.LIQUIDATE_INVOICE, Permissions.VIEW_BUDGET,
-                        Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                        Permissions.GET_FULL_BANK_INFO, Permissions.LIST_ALL_BANKS,
+                        Permissions.LIST_RELEVE_BANCAIRE, Permissions.INIT_CREATE_RELEVE_BANCAIRE,
+                        Permissions.INIT_UPDATE_RELEVE_BANCAIRE, Permissions.LIQUIDATE_INVOICE,
+                        Permissions.WORKFLOW_DECISION,
                         Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
                 ));
         map.put("POSTE_CHEF_FIN", posteChefFin);
@@ -981,22 +978,22 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 CategorieConvention.CADRE_SUPERIEUR, Set.of(
                         Permissions.GET_ORGANIGRAMME_INFO, Permissions.INIT_CREATE_COMPTE, Permissions.INIT_UPDATE_COMPTE,
                         Permissions.GET_FULL_COMPTE_INFO, Permissions.LIST_ALL_COMPTE, Permissions.INIT_CREATE_JOURNAL,
-                        Permissions.INIT_UPDATE_JOURNAL, Permissions.GET_FULL_JOURNAL_INFO, Permissions.LIST_ALL_JOURNAL,
+                        Permissions.INIT_UPDATE_JOURNAL, Permissions.GET_FULL_JOURNAL_INFO,
                         Permissions.INIT_CREATE_ECRITURE, Permissions.INIT_UPDATE_ECRITURE, Permissions.GET_FULL_ECRITURE_INFO,
                         Permissions.VIEW_ECRITURE, Permissions.INIT_CREATE_IMMOBILISATION, Permissions.INIT_UPDATE_IMMOBILISATION,
-                        Permissions.GET_FULL_IMMOBILISATION_INFO, Permissions.VIEW_IMMOBILISATION,
+                        Permissions.GET_FULL_IMMOBILISATION_INFO,
                         Permissions.INIT_CREATE_FISCAL_YEAR_CLOSING,
-                        Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
-                        Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
+                        Permissions.WORKFLOW_DECISION,
+                        Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
+                        Permissions.VIEW_ANALYTIQUE, Permissions.MANAGE_ANALYTIQUE
                 ));
         map.put("POSTE_CHEF_COMPTA", posteChefCompta);
 
         PosteEntity posteChefBudget = createPoste("POSTE_CHEF_BUDGET", "Chef Service du Budget", unites.get("SERV_BUDGET"), posteSdFbm,
                 CategorieConvention.AGENT_DE_MAITRISE, Set.of(
-                        Permissions.GET_ORGANIGRAMME_INFO, Permissions.CREATE_BUDGET, Permissions.UPDATE_BUDGET,
-                        Permissions.CREATE_BUDGET_PLAN, Permissions.UPDATE_BUDGET_PLAN,
-                        Permissions.VIEW_BUDGET, Permissions.ENGAGE_BUDGET, Permissions.LIST_EXPRESSIONS, Permissions.VIEW_EXPRESSION,
-                        Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                        Permissions.GET_ORGANIGRAMME_INFO,
+                        Permissions.ENGAGE_BUDGET, Permissions.LIST_EXPRESSIONS, Permissions.VIEW_EXPRESSION,
+                        Permissions.WORKFLOW_DECISION,
                         Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
                 ));
         map.put("POSTE_CHEF_BUDGET", posteChefBudget);
@@ -1005,9 +1002,9 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 CategorieConvention.CADRE_SUPERIEUR, Set.of(
                         Permissions.GET_ORGANIGRAMME_INFO, Permissions.LIST_PROVIDERS, Permissions.CREATE_PROVIDER,
                         Permissions.LIST_FOLDERS, Permissions.CREATE_FOLDER, Permissions.VIEW_FOLDER,
-                        Permissions.VIEW_ORDER, Permissions.UPDATE_FOLDER, Permissions.NOTIFY_PROVIDER,
-                        Permissions.NOTIFY_SUPPLIER, Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION,
-                        Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                        Permissions.UPDATE_FOLDER, Permissions.NOTIFY_PROVIDER,
+                        Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION,
+                        Permissions.WORKFLOW_DECISION,
                         Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
                 ));
         map.put("POSTE_CHEF_MARCHES", posteChefMarches);
@@ -1016,9 +1013,9 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         Set<Permissions> regionalDirecteurPerms = Set.of(
                 Permissions.GET_ORGANIGRAMME_INFO, Permissions.LIST_EXPRESSIONS, Permissions.CREATE_EXPRESSION,
                 Permissions.VIEW_EXPRESSION, Permissions.LIST_FOLDERS, Permissions.VIEW_FOLDER,
-                Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION, Permissions.VIEW_BUDGET,
+                Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION,
                 Permissions.ENGAGE_BUDGET,
-                Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                Permissions.WORKFLOW_DECISION,
                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
         );
 

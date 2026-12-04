@@ -66,21 +66,21 @@ public class FormationRestController {
     }
 
     @PostMapping("/plans/{id}/viser-sdrh")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_EMPLOYE', 'UPDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('VISER_PLAN_FORMATION_SDRH')")
     @Operation(summary = "Visa du Sous-Directeur des Ressources Humaines (SDRH)")
     public ResponseEntity<FormationPlanResponse> viserSdrh(@PathVariable UUID id) {
         return ResponseEntity.ok(formationService.viserSdrh(id));
     }
 
     @PostMapping("/plans/{id}/viser-daf")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_BUDGET_PLAN', 'VALIDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('VISER_PLAN_FORMATION_DAF')")
     @Operation(summary = "Visa du Directeur Administratif et Financier (DAF)")
     public ResponseEntity<FormationPlanResponse> viserDaf(@PathVariable UUID id) {
         return ResponseEntity.ok(formationService.viserDaf(id));
     }
 
     @PostMapping("/plans/{id}/approuver-dg")
-    @PreAuthorize("hasAuthority('VALIDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('APPROUVER_PLAN_FORMATION_DG')")
     @Operation(summary = "Approbation et signature finale par le Directeur Général")
     public ResponseEntity<FormationPlanResponse> approuverDg(@PathVariable UUID id) {
         return ResponseEntity.ok(formationService.approuverDg(id));

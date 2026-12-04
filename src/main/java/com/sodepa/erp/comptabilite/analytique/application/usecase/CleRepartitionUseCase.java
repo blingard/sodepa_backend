@@ -4,6 +4,8 @@ import com.sodepa.erp.comptabilite.analytique.infrastructure.entities.*;
 import com.sodepa.erp.comptabilite.analytique.infrastructure.repo.*;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.LigneEcritureEntity;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.LigneEcritureRepository;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class CleRepartitionUseCase {
+
+    /** Contrôle des habilitations analytiques (VIEW_ANALYTIQUE, MANAGE_ANALYTIQUE). */
+    private final UtilsService utilsService;
 
     /**
      * Dépôt de données pour les clés de répartition.
@@ -82,6 +87,7 @@ public class CleRepartitionUseCase {
      */
     @Transactional
     public CleRepartitionEntity creerCle(CleRequest request) {
+        utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         if (cleRepartitionRepository.existsByCode(request.getCode())) {
             throw new IllegalArgumentException("Une clé de répartition avec le code " + request.getCode() + " existe déjà.");
         }
@@ -125,6 +131,7 @@ public class CleRepartitionUseCase {
      */
     @Transactional(readOnly = true)
     public List<CleRepartitionEntity> listerCles() {
+        utilsService.hasPermission(Permissions.VIEW_ANALYTIQUE);
         return cleRepartitionRepository.findAll();
     }
 
@@ -140,6 +147,7 @@ public class CleRepartitionUseCase {
      */
     @Transactional
     public LigneEcritureEntity appliquerCle(UUID ligneId, UUID cleId) {
+        utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         LigneEcritureEntity ligne = ligneEcritureRepository.findById(ligneId)
                 .orElseThrow(() -> new IllegalArgumentException("Ligne d'écriture introuvable avec l'ID: " + ligneId));
 
