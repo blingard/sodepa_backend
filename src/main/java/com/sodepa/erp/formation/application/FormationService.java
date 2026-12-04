@@ -12,6 +12,7 @@ import com.sodepa.erp.rh.infrastructure.repo.GrilleSalarialeRepository;
 import com.sodepa.erp.share.CodeSequenceService;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -144,11 +145,19 @@ public class FormationService {
         return FormationActionResponse.fromEntity(actionRepository.save(action));
     }
 
+    // Le plan reçoit trois visas, dans l'ordre SDRH, DAF puis DG, de trois
+    // personnes distinctes : c'est ce qui en fait un contrôle. Chaque visa
+    // retient son auteur pour que le suivant puisse le vérifier.
+
     @Transactional
     public FormationPlanResponse viserSdrh(UUID planId) {
         requireFormationAccess(false, true, Permissions.VALIDATE_EMPLOYE, Permissions.UPDATE_EMPLOYE);
         FormationPlanEntity plan = getPlanOrThrow(planId);
+        if (plan.isVisaSdrh()) {
+            throw new ConflitMetierException("VISA_DEJA_APPOSE", "Le plan de formation porte déjà le visa du SDRH.");
+        }
         plan.setVisaSdrh(true);
+        plan.setVisaSdrhPar(signataire());
         plan.setStatut(StatutPlanFormation.SOUMIS_DAF);
         return FormationPlanResponse.fromEntity(planRepository.save(plan));
     }
@@ -157,7 +166,17 @@ public class FormationService {
     public FormationPlanResponse viserDaf(UUID planId) {
         requireFormationAccess(true, true, Permissions.VALIDATE_BUDGET_PLAN, Permissions.VALIDATE_EMPLOYE);
         FormationPlanEntity plan = getPlanOrThrow(planId);
+        if (plan.isVisaDaf()) {
+            throw new ConflitMetierException("VISA_DEJA_APPOSE", "Le plan de formation porte déjà le visa du DAF.");
+        }
+        if (!plan.isVisaSdrh()) {
+            throw new ConflitMetierException("VISA_PRECEDENT_MANQUANT",
+                    "Le DAF ne peut viser le plan de formation qu'après le visa du SDRH.");
+        }
+        UUID signataire = signataire();
+        exigerSignataireDistinct(signataire, plan.getVisaSdrhPar(), "le visa du SDRH");
         plan.setVisaDaf(true);
+        plan.setVisaDafPar(signataire);
         return FormationPlanResponse.fromEntity(planRepository.save(plan));
     }
 
@@ -165,10 +184,51 @@ public class FormationService {
     public FormationPlanResponse approuverDg(UUID planId) {
         requireFormationAccess(false, true, Permissions.VALIDATE_EMPLOYE);
         FormationPlanEntity plan = getPlanOrThrow(planId);
+        if (plan.isApprobationDg()) {
+            throw new ConflitMetierException("VISA_DEJA_APPOSE", "Le plan de formation est déjà approuvé par le DG.");
+        }
+        if (!plan.isVisaDaf()) {
+            throw new ConflitMetierException("VISA_PRECEDENT_MANQUANT",
+                    "Le DG ne peut approuver le plan de formation qu'après les visas du SDRH et du DAF.");
+        }
+        UUID signataire = signataire();
+        exigerSignataireDistinct(signataire, plan.getVisaSdrhPar(), "le visa du SDRH");
+        exigerSignataireDistinct(signataire, plan.getVisaDafPar(), "le visa du DAF");
         plan.setApprobationDg(true);
+        plan.setApprobationDgPar(signataire);
         plan.setDateApprobationDg(LocalDate.now());
         plan.setStatut(StatutPlanFormation.VALIDE_DG);
         return FormationPlanResponse.fromEntity(planRepository.save(plan));
+    }
+
+    /**
+     * Appose le visa qui manque au plan, et lui seul. Appelé à l'issue d'un
+     * circuit de workflow, sous l'identité de son dernier valideur : un circuit
+     * ne vaut qu'un visa, il en faut trois pour approuver le plan.
+     */
+    @Transactional
+    public FormationPlanResponse apposerVisaSuivant(UUID planId) {
+        FormationPlanEntity plan = getPlanOrThrow(planId);
+        if (!plan.isVisaSdrh()) {
+            return viserSdrh(planId);
+        }
+        if (!plan.isVisaDaf()) {
+            return viserDaf(planId);
+        }
+        return approuverDg(planId);
+    }
+
+    /** Utilisateur qui appose le visa ; absent hors requête authentifiée (démarrage, tests). */
+    private UUID signataire() {
+        return utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
+    }
+
+    private static void exigerSignataireDistinct(UUID signataire, UUID auteurPrecedent, String visaPrecedent) {
+        if (signataire != null && signataire.equals(auteurPrecedent)) {
+            throw new ConflitMetierException("VISAS_MEME_PERSONNE",
+                    "Vous avez déjà apposé " + visaPrecedent + " sur ce plan de formation : "
+                            + "le visa suivant doit venir d'une autre personne.");
+        }
     }
 
     // ==========================================

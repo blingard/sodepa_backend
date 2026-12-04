@@ -172,6 +172,9 @@ public class WorkflowService {
 
     private final WorkflowSnapshotMerger workflowSnapshotMerger;
 
+    /** Refuse une dernière étape dont un valideur ne pourrait pas appliquer la décision. */
+    private final ControleDerniereEtapeCircuit controleDerniereEtape;
+
     private String resolveActorPoste(EmployeEntity emp, WorkflowTaskEntity task) {
         if (emp != null && emp.getPoste() != null) {
             return emp.getPoste().getCodePoste() != null ? emp.getPoste().getCodePoste() : emp.getPoste().getIntitule();
@@ -664,10 +667,7 @@ public class WorkflowService {
         UserData userData = utilsService.getCurrentUserData();
         EmployeEntity employe = employeRepository.findByUtilisateurId(UUID.fromString(userData.userId())).orElse(null);
 
-        // Les administrateurs et superviseurs sont exemptés
-        if (utilsService.isSuperviseurOuAdmin(employe, userData)) {
-            return;
-        }
+        // Aucune exemption : superviser un circuit ne donne pas le droit de l'initier.
 
         UtilisateurEntity utilisateur = userRepository.findById(UUID.fromString(userData.userId()))
                 .orElseThrow(() -> new RessourceIntrouvableException("Utilisateur non trouvé : " + userData.userId()));
@@ -805,12 +805,13 @@ public class WorkflowService {
 
         UUID requestedInitiateurId = request.getInitiateurId();
         UUID currentUserId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
+        boolean pourLeCompteDAutrui = false;
         if (currentUserId != null) {
-            UserData ud = utilsService.getCurrentUserData();
-            EmployeEntity currentEmp = employeRepository.findByUtilisateurId(currentUserId).orElse(null);
-            if (!utilsService.isSuperviseurOuAdmin(currentEmp, ud)) {
+            // Initier pour le compte d'un autre est une substitution : permission dédiée, et tracée.
+            if (!aLaPermission(utilsService.getCurrentUserData(), Permissions.WORKFLOW_SUBSTITUTION)) {
                 requestedInitiateurId = currentUserId;
             }
+            pourLeCompteDAutrui = requestedInitiateurId != null && !currentUserId.equals(requestedInitiateurId);
         }
         final UUID effectiveInitiateurId = requestedInitiateurId;
         if (effectiveInitiateurId == null) {
@@ -859,6 +860,10 @@ public class WorkflowService {
         createNextStepTask(instance, premiereEtape);
         sendNotificationToNextStep(Collections.singleton(premiereEtape), instance);
         enregistrerAudit(instance, premiereEtape.getCodeEtape(), initiateur.getId(), ActionWorkflowAudit.INITIATION, null, "Initiation du circuit");
+        if (pourLeCompteDAutrui) {
+            tracerSubstitution(instance, premiereEtape.getCodeEtape(), currentUserId,
+                    "Circuit initié pour le compte de " + initiateur.getUsername());
+        }
 
         return mapToInstanceResponse(instance);
     }
@@ -1124,11 +1129,6 @@ public class WorkflowService {
                     "vous ne pouvez pas approuver ou valider une étape d'un dossier que vous avez vous-même initié.");
         }
 
-        if (utilsService.isSuperviseurOuAdmin(empActeur, userData)) {
-            log.info("L'utilisateur {} est un superviseur ou admin, bypass du verrou d'assignation", userData.username());
-            return;
-        }
-
         // 1. Assignation directe utilisateur
         if (tache.getAssigneUser() != null && tache.getAssigneUser().getId().equals(connectedUserId)) {
             return;
@@ -1167,6 +1167,14 @@ public class WorkflowService {
                         userData.username(), tache.getId());
                 return;
             }
+        }
+
+        // 5. Substitution : décider à la place de l'assigné. Ni la supervision ni la
+        // configuration ne le permettent ; seule une permission dédiée, et l'acte est tracé.
+        if (aLaPermission(userData, Permissions.WORKFLOW_SUBSTITUTION)) {
+            tracerSubstitution(instance, tache.getEtapeDefinition() != null ? tache.getEtapeDefinition().getCodeEtape() : null,
+                    connectedUserId, "Décision " + request.getDecision() + " prise à la place de " + assigneDe(tache));
+            return;
         }
 
         throw new AccesRefuseException("Action interdite : vous n'êtes pas le validateur assigné à cette tâche ni son délégataire autorisé.");
@@ -1694,6 +1702,43 @@ public class WorkflowService {
         return null;
     }
 
+    private static boolean aLaPermission(UserData userData, Permissions permission) {
+        return userData != null && userData.permissions() != null && userData.permissions().contains(permission);
+    }
+
+    /** Assigné d'une tâche, pour la trace d'une substitution. */
+    private static String assigneDe(WorkflowTaskEntity tache) {
+        if (tache.getAssigneUser() != null) {
+            return tache.getAssigneUser().getUsername();
+        }
+        if (tache.getAssigneEmploye() != null) {
+            return "l'employé " + tache.getAssigneEmploye().getMatricule();
+        }
+        if (tache.getAssignePoste() != null) {
+            return "le poste " + tache.getAssignePoste().getCodePoste();
+        }
+        return "l'assigné de la tâche";
+    }
+
+    /**
+     * Trace une action faite au titre de {@code WORKFLOW_SUBSTITUTION}, dans
+     * l'historique du circuit et dans l'audit ClickHouse.
+     */
+    private void tracerSubstitution(WorkflowInstanceEntity instance, String etapeCode, UUID acteurId, String commentaire) {
+        log.warn("Substitution sur l'instance {} par {} : {}", instance.getId(), acteurId, commentaire);
+        enregistrerAudit(instance, etapeCode, acteurId, ActionWorkflowAudit.SUBSTITUTION, null, commentaire);
+        auditClickHouseAsync(WorkflowEventMessageInput.builder()
+                .id(UUID.randomUUID())
+                .instanceId(instance.getId())
+                .definitionId(instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getId() : null)
+                .acteurId(acteurId)
+                .userId(acteurId != null ? acteurId.toString() : null)
+                .actionType("SUBSTITUTION")
+                .commentaire(commentaire)
+                .timestamp(java.time.LocalDateTime.now())
+                .build());
+    }
+
     private void enregistrerAudit(WorkflowInstanceEntity instance, String etapeCode, UUID acteurId, ActionWorkflowAudit action, WorkflowDecision decision, String commentaire) {
         WorkflowHistoriqueAuditEntity audit = WorkflowHistoriqueAuditEntity.builder()
                 .id(UUID.randomUUID())
@@ -1739,7 +1784,8 @@ public class WorkflowService {
         UserData userData = utilsService.getCurrentUserData();
         UUID connectedUserId = UUID.fromString(userData.userId());
         EmployeEntity emp = employeRepository.findByUtilisateurId(connectedUserId).orElse(null);
-        if (utilsService.isSuperviseurOuAdmin(emp, userData)) {
+        // 1. La supervision est une permission de lecture : elle ouvre la consultation de tout dossier.
+        if (aLaPermission(userData, Permissions.WORKFLOW_SUPERVISION)) {
             return;
         }
 
@@ -1797,14 +1843,12 @@ public class WorkflowService {
                 .orElseThrow(() -> new RessourceIntrouvableException("Instance de workflow introuvable: " + instanceId));
         UserData userData = utilsService.getCurrentUserData();
 
-        boolean hasClickHouseAccess = "admin_maker".equalsIgnoreCase(userData.username())
-                || (userData.permissions() != null && (
-                        userData.permissions().contains(Permissions.WORKFLOW_SUPERVISION)
-                        || userData.permissions().contains(Permissions.WORKFLOW_CONFIG)));
+        boolean hasClickHouseAccess = aLaPermission(userData, Permissions.WORKFLOW_SUPERVISION)
+                || aLaPermission(userData, Permissions.WORKFLOW_CONFIG);
 
         if (!hasClickHouseAccess) {
             throw new AccesRefuseException(
-                    "Accès refusé aux états ClickHouse : seules les habilitations WORKFLOW_SUPERVISION, WORKFLOW_CONFIG ou un profil Admin autorisent l'inspection des états.");
+                    "Accès refusé aux états ClickHouse : seules les habilitations WORKFLOW_SUPERVISION ou WORKFLOW_CONFIG autorisent l'inspection des états.");
         }
         return entity;
     }
@@ -1961,6 +2005,7 @@ public class WorkflowService {
                 .build();
 
         peuplerEtapesEtActeurs(def, request.getEtapes());
+        controleDerniereEtape.verifier(def);
 
         def = workflowDefinitionRepository.save(def);
 
@@ -2007,6 +2052,7 @@ public class WorkflowService {
             def.getEtapes().clear();
             peuplerEtapesEtActeurs(def, request.getEtapes());
         }
+        controleDerniereEtape.verifier(def);
 
         def = workflowDefinitionRepository.save(def);
 
@@ -2096,6 +2142,8 @@ public class WorkflowService {
                 .orElseThrow(() -> new IllegalArgumentException("Étape introuvable avec l'ID: " + etapeId));
         etape.setActif(actif);
         workflowEtapeRepository.save(etape);
+        // Désactiver la dernière étape fait de la précédente l'étape finale.
+        workflowDefinitionRepository.findById(definitionId).ifPresent(controleDerniereEtape::verifier);
 
         auditClickHouseAsync(WorkflowEventMessageInput.builder()
                 .id(UUID.randomUUID())
@@ -2121,6 +2169,7 @@ public class WorkflowService {
                 .orElseThrow(() -> new IllegalArgumentException("Validateur introuvable avec l'ID: " + acteurId));
         acteur.setActif(actif);
         workflowEtapeActeurRepository.save(acteur);
+        workflowDefinitionRepository.findById(definitionId).ifPresent(controleDerniereEtape::verifier);
 
         auditClickHouseAsync(WorkflowEventMessageInput.builder()
                 .id(UUID.randomUUID())
@@ -2139,7 +2188,7 @@ public class WorkflowService {
 
     /**
      * Crée une opération métier dans le registre transversal.
-     * Si l'utilisateur n'est pas exempté (Admin, DG, DAF), requiert un workflow de validation.
+     * Sans {@code WORKFLOW_CONFIG}, le métier reste inactif jusqu'à validation par workflow.
      */
     @Transactional
     public WorkflowMetierResponse creerMetier(CreerWorkflowMetierRequest request, UUID connectedUserId) {
@@ -2150,8 +2199,9 @@ public class WorkflowService {
         UtilisateurEntity user = connectedUserId != null ? userRepository.findById(connectedUserId).orElse(null) : null;
         EmployeEntity emp = connectedUserId != null ? employeRepository.findByUtilisateurId(connectedUserId).orElse(null) : null;
 
-        UserData currentUData = utilsService.getCurrentUserData();
-        boolean exempt = utilsService.isSuperviseurOuAdmin(emp, currentUData);
+        // Configurer les circuits est le métier de WORKFLOW_CONFIG ; la supervision, en lecture
+        // seule, n'exempte plus de la validation d'un nouveau métier.
+        boolean exempt = aLaPermission(utilsService.getCurrentUserData(), Permissions.WORKFLOW_CONFIG);
 
         UniteOrganisationnelleEntity authUnit = null;
         if (request.getAuthorizedUnitId() != null) {
@@ -2172,7 +2222,7 @@ public class WorkflowService {
 
         metier = workflowMetierRepository.save(metier);
 
-        // Si l'utilisateur n'est pas exempté (Admin/DG/DAF), un workflow de création de métier est requis
+        // Sans WORKFLOW_CONFIG, un workflow de création de métier est requis
         if (!exempt && connectedUserId != null) {
             try {
                 Map<String, Object> payload = Map.of(

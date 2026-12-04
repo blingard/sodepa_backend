@@ -13,12 +13,10 @@ import com.sodepa.erp.authorisation.infrastructure.repo.ProfilPosteRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
 import com.sodepa.erp.authorisation.infrastructure.seeder.Ref05Ref06Ref07Seeder;
 import com.sodepa.erp.configuration.FilterBaseMethod;
-import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.repo.AffectationPosteRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.DerogationPermissionRepository;
-import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.share.*;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
@@ -121,20 +119,6 @@ class AccessControlMigrationTest {
         assertThrows(AccesRefuseException.class, () -> utilsService.hasPermission(Permissions.VALIDATE_BUDGET));
         assertThrows(AccesRefuseException.class, () -> utilsService.hasAnyPermission(Permissions.VALIDATE_BUDGET, Permissions.SYSTEM_CONFIG));
         assertDoesNotThrow(() -> utilsService.hasPermission(Permissions.WORKFLOW_READ));
-
-        PosteEntity posteDg = new PosteEntity();
-        posteDg.setCodePoste("POSTE_DG");
-        posteDg.setIntitule("Directeur Général");
-        EmployeEntity empDg = new EmployeEntity();
-        empDg.setPoste(posteDg);
-        assertFalse(utilsService.isSuperviseurOuAdmin(empDg, adminWithoutPerm));
-
-        UserData supervisor = new UserData(
-                "superviseur", "Sup", UUID.randomUUID().toString(),
-                Set.of(), "sup@sodepa.cm", Set.of(Permissions.WORKFLOW_SUPERVISION),
-                "sid", "jwt", "iam", Set.of(), false
-        );
-        assertTrue(utilsService.isSuperviseurOuAdmin(null, supervisor));
     }
 
     @Test
