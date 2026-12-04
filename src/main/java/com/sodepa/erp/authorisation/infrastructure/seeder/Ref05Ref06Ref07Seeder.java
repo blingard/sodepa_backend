@@ -102,6 +102,30 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
             ));
             log.info("Matrice de Séparation des Tâches (SoD) initialisée (CA-REF-027-01 & 02).");
         }
+        ajouterRegleSiAbsente(RegleSodEntity.builder().codeRegle("SOD-TRE-001")
+                .libelle("Incompatibilité Visa DAF vs Signature DG d'un approvisionnement de régie")
+                .typeIncompatibilite("PERMISSION_VS_PERMISSION")
+                .elementA(Permissions.SIGNER_DAF_APPROVISIONNEMENT.name())
+                .elementB(Permissions.SIGNER_DG_APPROVISIONNEMENT.name())
+                .regleGestionRef("RG-REF-021")
+                .risqueMetier("Déblocage des fonds d'une régie par une seule personne, sans double signature effective")
+                .bloquant(true).actif(true).build());
+    }
+
+    /**
+     * Ajoute une règle publiée après le premier semis de la matrice.
+     * <p>
+     * La matrice n'est semée que sur une base vide : sans ce complément, une
+     * règle nouvelle n'atteint jamais une base existante. Seule une règle
+     * absente est créée ; une règle désactivée par l'administrateur reste
+     * désactivée.
+     * </p>
+     */
+    private void ajouterRegleSiAbsente(RegleSodEntity regle) {
+        if (regleSodRepository.findByCodeRegleIgnoreCase(regle.getCodeRegle()).isEmpty()) {
+            regleSodRepository.save(regle);
+            log.info("Règle de séparation des tâches {} ajoutée.", regle.getCodeRegle());
+        }
     }
 
     private void seedProfilsFonctionnelsSodepa() {
@@ -120,6 +144,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.LIST_EMPLOYE, Permissions.VIEW_EMPLOYE,
                                 Permissions.VALIDATE_EMPLOYE, Permissions.VALIDATE_DEROGATION,
                                 Permissions.VALIDATE_APPROVISIONNEMENT, Permissions.VALIDATE_DEPENSE_REGIE,
+                                Permissions.SIGNER_DG_APPROVISIONNEMENT,
                                 Permissions.VALIDATE_BOVIN, Permissions.VALIDATE_MOUVEMENT_CHEPTEL,
                                 Permissions.VALIDATE_SORTIE_CHEPTEL, Permissions.VALIDATE_HERD_COMPOSITION,
                                 Permissions.VALIDATE_PERIODE_PAIE, Permissions.VALIDATE_VARIABLE_PAIE,
@@ -150,6 +175,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.LIST_RELEVE_BANCAIRE, Permissions.VALIDATE_OR_REJECT_RELEVE_BANCAIRE,
                                 Permissions.VALIDATE_LIQUIDATION, Permissions.VIEW_BUDGET, Permissions.VALIDATE_BUDGET,
                                 Permissions.VALIDATE_APPROVISIONNEMENT, Permissions.VALIDATE_DEPENSE_REGIE,
+                                Permissions.SIGNER_DAF_APPROVISIONNEMENT,
                                 Permissions.VALIDATE_PERIODE_PAIE, Permissions.CLOSE_PERIODE_PAIE, Permissions.VALIDATE_VARIABLE_PAIE,
                                 Permissions.GET_BUDGET_EXERCICE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_EXERCICE,
                                 Permissions.GET_BUDGET_NOMENCLATURE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE,

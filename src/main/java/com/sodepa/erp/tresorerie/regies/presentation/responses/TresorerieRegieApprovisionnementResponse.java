@@ -32,8 +32,12 @@ public class TresorerieRegieApprovisionnementResponse {
     private StatutApprovisionnementRegie statut;
     private boolean signatureDaf;
     private Instant dateSignatureDaf;
+    /** Utilisateur qui a visé au titre du DAF ; absent tant que le visa manque. */
+    private UUID signataireDafId;
     private boolean signatureDg;
     private Instant dateSignatureDg;
+    /** Utilisateur qui a signé au titre du DG ; absent tant que les fonds ne sont pas débloqués. */
+    private UUID signataireDgId;
     private String referenceVirementBanque;
     private LocalDate dateEffetDeblocage;
 
@@ -53,8 +57,10 @@ public class TresorerieRegieApprovisionnementResponse {
                 .statut(entity.getStatut())
                 .signatureDaf(entity.isSignatureDaf())
                 .dateSignatureDaf(entity.getDateSignatureDaf())
+                .signataireDafId(entity.getSignataireDafId())
                 .signatureDg(entity.isSignatureDg())
                 .dateSignatureDg(entity.getDateSignatureDg())
+                .signataireDgId(entity.getSignataireDgId())
                 .referenceVirementBanque(entity.getReferenceVirementBanque())
                 .dateEffetDeblocage(entity.getDateEffetDeblocage())
                 .build();

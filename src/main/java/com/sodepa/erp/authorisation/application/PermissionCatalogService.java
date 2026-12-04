@@ -60,7 +60,9 @@ public class PermissionCatalogService {
             Map.entry(Permissions.WORKFLOW_DECISION, "Approuver, rejeter ou demander un complément sur une étape de workflow."),
             Map.entry(Permissions.BUDGET_VISA_SB, "Apposer le visa budgétaire technique du Service du Budget."),
             Map.entry(Permissions.BUDGET_REALLOCATE_URGENCE, "Décider d'une réallocation budgétaire d'urgence (mesure conservatoire DG)."),
-            Map.entry(Permissions.BUDGET_CLOTURE_EXERCICE, "Clôturer un exercice budgétaire.")
+            Map.entry(Permissions.BUDGET_CLOTURE_EXERCICE, "Clôturer un exercice budgétaire."),
+            Map.entry(Permissions.SIGNER_DAF_APPROVISIONNEMENT, "Viser, au titre du DAF, le déblocage d'un approvisionnement de régie (première signature)."),
+            Map.entry(Permissions.SIGNER_DG_APPROVISIONNEMENT, "Signer, au titre du DG, le déblocage d'un approvisionnement de régie (seconde signature, par une autre personne que le DAF).")
     );
 
     private final List<PermissionDescriptor> catalog;

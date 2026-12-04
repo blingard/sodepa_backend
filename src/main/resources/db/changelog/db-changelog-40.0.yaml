@@ -1,0 +1,41 @@
+# Changelog 40.0 — signataires de la double signature des régies.
+#
+# Le visa DAF et la signature DG d'un approvisionnement de régie ne gardaient
+# que des booléens : rien ne permettait de refuser qu'une même personne appose
+# les deux. Chaque signature enregistre désormais son auteur (identifiant de
+# l'utilisateur). Les demandes signées avant ce changelog restent sans auteur.
+databaseChangeLog:
+  - changeSet:
+      id: 40.0-01-regie-approv-signataire-daf
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: tresorerie_regie_approvisionnements
+                columnName: signataire_daf_id
+      changes:
+        - addColumn:
+            tableName: tresorerie_regie_approvisionnements
+            columns:
+              - column:
+                  name: signataire_daf_id
+                  type: uuid
+                  remarks: Utilisateur qui a apposé le visa DAF
+  - changeSet:
+      id: 40.0-02-regie-approv-signataire-dg
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: tresorerie_regie_approvisionnements
+                columnName: signataire_dg_id
+      changes:
+        - addColumn:
+            tableName: tresorerie_regie_approvisionnements
+            columns:
+              - column:
+                  name: signataire_dg_id
+                  type: uuid
+                  remarks: Utilisateur qui a apposé la signature DG et débloqué les fonds

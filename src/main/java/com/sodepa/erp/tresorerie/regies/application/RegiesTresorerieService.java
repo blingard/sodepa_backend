@@ -9,6 +9,8 @@ import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.share.CodeSequenceService;
 import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.tresorerie.regies.infrastructure.entities.*;
 import com.sodepa.erp.tresorerie.regies.infrastructure.repo.*;
 import com.sodepa.erp.tresorerie.regies.presentation.requests.*;
@@ -224,39 +226,64 @@ public class RegiesTresorerieService {
         }
     }
 
+    /**
+     * Premier visa de la double signature, au titre du DAF.
+     * <p>
+     * Exige {@link Permissions#SIGNER_DAF_APPROVISIONNEMENT}, distincte de la
+     * signature DG, et enregistre le signataire : c'est lui que
+     * {@link #signerDgEtDebloquer} compare pour refuser qu'une même personne
+     * appose les deux signatures.
+     * </p>
+     */
     @Transactional
     public TresorerieRegieApprovisionnementResponse signerDaf(UUID approvId) {
-        utilsService.hasPermission(Permissions.VALIDATE_APPROVISIONNEMENT);
-        TresorerieRegieApprovisionnementEntity entity = approvRepository.findById(approvId)
-                .orElseThrow(() -> new IllegalArgumentException("Demande d'approvisionnement introuvable: " + approvId));
+        utilsService.hasPermission(Permissions.SIGNER_DAF_APPROVISIONNEMENT);
+        TresorerieRegieApprovisionnementEntity entity = chargerApprovisionnement(approvId);
 
         if (entity.getStatut() != StatutApprovisionnementRegie.EN_ATTENTE_DAF || entity.isSignatureDaf()) {
-            throw new IllegalStateException("La demande n'est pas en attente de signature DAF ou a déjà été visée par le DAF.");
+            throw new ConflitMetierException("APPROVISIONNEMENT_PAS_EN_ATTENTE_DAF",
+                    "La demande " + entity.getNumeroDemande() + " n'attend pas le visa du DAF : elle a déjà été visée ou n'est plus à ce stade.");
         }
 
         entity.setSignatureDaf(true);
         entity.setDateSignatureDaf(Instant.now());
+        entity.setSignataireDafId(signataireCourant());
         entity.setStatut(StatutApprovisionnementRegie.EN_ATTENTE_DG);
 
         log.info("Approvisionnement {} visé par le DAF, en attente de la signature du Directeur Général", entity.getNumeroDemande());
         return TresorerieRegieApprovisionnementResponse.fromEntity(approvRepository.save(entity));
     }
 
+    /**
+     * Seconde signature, au titre du DG, qui débloque les fonds et crédite la caisse.
+     * <p>
+     * Exige {@link Permissions#SIGNER_DG_APPROVISIONNEMENT} et refuse le
+     * signataire du visa DAF : une habilitation cumulée par erreur (profil,
+     * délégation, dérogation) ne doit pas suffire à débloquer seul des fonds.
+     * </p>
+     */
     @Transactional
     public TresorerieRegieApprovisionnementResponse signerDgEtDebloquer(UUID approvId, String referenceVirement) {
-        utilsService.hasPermission(Permissions.VALIDATE_APPROVISIONNEMENT);
-        TresorerieRegieApprovisionnementEntity entity = approvRepository.findById(approvId)
-                .orElseThrow(() -> new IllegalArgumentException("Demande d'approvisionnement introuvable: " + approvId));
+        utilsService.hasPermission(Permissions.SIGNER_DG_APPROVISIONNEMENT);
+        TresorerieRegieApprovisionnementEntity entity = chargerApprovisionnement(approvId);
 
         if (entity.getStatut() == StatutApprovisionnementRegie.APPROUVE_APPROVISIONNE || entity.isSignatureDg()) {
-            throw new IllegalStateException("Cette demande d'approvisionnement a déjà été approuvée et débloquée.");
+            throw new ConflitMetierException("APPROVISIONNEMENT_DEJA_DEBLOQUE",
+                    "La demande " + entity.getNumeroDemande() + " a déjà été approuvée et ses fonds débloqués.");
         }
-        if (!entity.isSignatureDaf()) {
-            throw new IllegalStateException("La double signature est obligatoire : le visa préalable du DAF est requis.");
+        if (!entity.isSignatureDaf() || entity.getStatut() != StatutApprovisionnementRegie.EN_ATTENTE_DG) {
+            throw new ConflitMetierException("VISA_DAF_REQUIS",
+                    "La double signature est obligatoire : le visa préalable du DAF est requis.");
+        }
+        UUID signataireDg = signataireCourant();
+        if (signataireDg.equals(entity.getSignataireDafId())) {
+            throw new ConflitMetierException("DOUBLE_SIGNATURE_MEME_PERSONNE",
+                    "Vous avez déjà visé cette demande au titre du DAF : la signature DG doit être apposée par une autre personne.");
         }
 
         entity.setSignatureDg(true);
         entity.setDateSignatureDg(Instant.now());
+        entity.setSignataireDgId(signataireDg);
         entity.setReferenceVirementBanque(referenceVirement != null ? referenceVirement : "VIR-SODEPA-" + System.currentTimeMillis());
         entity.setDateEffetDeblocage(LocalDate.now());
         entity.setStatut(StatutApprovisionnementRegie.APPROUVE_APPROVISIONNE);
@@ -270,6 +297,16 @@ public class RegiesTresorerieService {
                 entity.getNumeroDemande(), regie.getNom(), entity.getMontantDemandeFcfa());
 
         return TresorerieRegieApprovisionnementResponse.fromEntity(approvRepository.save(entity));
+    }
+
+    private TresorerieRegieApprovisionnementEntity chargerApprovisionnement(UUID approvId) {
+        return approvRepository.findById(approvId)
+                .orElseThrow(() -> new RessourceIntrouvableException("Demande d'approvisionnement introuvable : " + approvId));
+    }
+
+    /** Identifiant de l'utilisateur connecté, qui signe. */
+    private UUID signataireCourant() {
+        return UUID.fromString(utilsService.getCurrentUserData().userId());
     }
 
     @Transactional
