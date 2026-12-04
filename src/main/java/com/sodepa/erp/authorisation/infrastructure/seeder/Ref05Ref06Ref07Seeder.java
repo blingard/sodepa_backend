@@ -1,7 +1,6 @@
 package com.sodepa.erp.authorisation.infrastructure.seeder;
 
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
-import com.sodepa.erp.authorisation.application.RepriseDesDetournements;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
@@ -184,7 +183,10 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.GET_BUDGET_PARAMETRE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
                                 Permissions.GET_BUDGET_LIGNE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE,
                                 Permissions.WORKFLOW_READ, Permissions.WORKFLOW_SUPERVISION,
-                                Permissions.WORKFLOW_DECISION, Permissions.AUDIT_GLOBAL_READ)))
+                                Permissions.WORKFLOW_DECISION, Permissions.AUDIT_GLOBAL_READ,
+                                Permissions.VIEW_REGIE, Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VALIDATE_SITE_EXPLOITATION,
+                                Permissions.CREATE_REFERENTIEL_TECHNIQUE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
+                                Permissions.SIGN_DOCUMENT_GED)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_DAF_VALIDATION").libelle("Directeur Administratif et Financier (DAF)")
                         .description("Supervision comptable, financière, budgétaire, fiscale et validation des référentiels financiers")
@@ -208,7 +210,9 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
                                 Permissions.GET_BUDGET_PARAMETRE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
                                 Permissions.GET_BUDGET_LIGNE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE,
-                                Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION)))
+                                Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                                Permissions.VIEW_REGIE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
+                                Permissions.SIGN_DOCUMENT_GED)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_DRH").libelle("Sous-Directeur des Ressources Humaines (SDRH / DRH)")
                         .description("Pilotage des dossiers du personnel, paie, formation, organigramme et paramétrage RH")
@@ -223,13 +227,16 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.GET_ORGANIGRAMME_INFO, Permissions.INIT_CREATE_ORGANIGRAMME, Permissions.INIT_UPDATE_ORGANIGRAMME,
                                 Permissions.CREATE_POSTE, Permissions.UPDATE_POSTE,
                                 Permissions.CREATE_AFFECTATION, Permissions.UPDATE_AFFECTATION,
-                                Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION)))
+                                Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_READ, Permissions.WORKFLOW_DECISION,
+                                Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
+                                Permissions.SIGN_DOCUMENT_GED)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_COMPTABLE_SAISIE").libelle("Comptable (Saisie & Préparation)")
                         .description("Préparation des comptes, tiers et écritures comptables (soumis à validation)")
                         .plafondEngagementFcfa(new BigDecimal("5000000")).mfaRequis(false)
                         .permissions(new HashSet<>(Set.of(Permissions.INIT_CREATE_COMPTE, Permissions.INIT_CREATE_TIERS,
-                                Permissions.INIT_CREATE_ECRITURE, Permissions.VIEW_ECRITURE)))
+                                Permissions.INIT_CREATE_ECRITURE, Permissions.VIEW_ECRITURE,
+                                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_CSFR").libelle("Chef Service Financier / Régisseur de Caisse")
                         .description("Gestion des caisses d'unité, menues dépenses et demandées d'approvisionnement")
@@ -240,18 +247,20 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                         .description("Saisie des fournisseurs, expressions de besoins et dossiers de commande")
                         .plafondEngagementFcfa(new BigDecimal("15000000")).mfaRequis(false)
                         .permissions(new HashSet<>(Set.of(Permissions.CREATE_PROVIDER, Permissions.LIST_PROVIDERS,
-                                Permissions.CREATE_EXPRESSION, Permissions.CREATE_FOLDER)))
+                                Permissions.CREATE_EXPRESSION, Permissions.CREATE_FOLDER,
+                                Permissions.ARCHIVE_DOCUMENT_GED)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_VALIDATEUR_ACHATS").libelle("Validateur des Achats & Fournisseurs")
                         .description("Validation contradictoire des fournisseurs, réceptions et dossiers d'achat")
                         .plafondEngagementFcfa(new BigDecimal("50000000")).mfaRequis(true)
                         .permissions(new HashSet<>(Set.of(Permissions.VALIDATE_PROVIDER, Permissions.VALIDATE_EXPRESSION,
-                                Permissions.VALIDATE_FOLDER, Permissions.VALIDATE_RECEPTION)))
+                                Permissions.VALIDATE_FOLDER, Permissions.VALIDATE_RECEPTION,
+                                Permissions.SIGN_DOCUMENT_GED)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_GESTIONNAIRE_STOCK").libelle("Gestionnaire de Stock / Magasinier d'Unité")
                         .description("Entrées, sorties et suivi des stocks d'intrants et produits dans son magasin")
                         .plafondEngagementFcfa(new BigDecimal("1000000")).mfaRequis(false)
-                        .permissions(new HashSet<>(Set.of(Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION)))
+                        .permissions(new HashSet<>(Set.of(Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION, Permissions.ARCHIVE_DOCUMENT_GED)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_CONTROLEUR_INVENTAIRE").libelle("Contrôleur de Gestion / Validateur d'Inventaire")
                         .description("Contrôle budgétaire, analytique et validation indépendante des écarts d'inventaire")
@@ -267,7 +276,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.CHANGE_PASSWORD,
                                 Permissions.WORKFLOW_READ, Permissions.WORKFLOW_CONFIG, Permissions.WORKFLOW_SUPERVISION,
                                 Permissions.VALIDATE_NOTIFICATION,
-                                Permissions.SYSTEM_CONFIG, Permissions.SYSTEM_MONITORING, Permissions.AUDIT_GLOBAL_READ)))
+                                Permissions.SYSTEM_CONFIG, Permissions.SYSTEM_MONITORING, Permissions.AUDIT_GLOBAL_READ,
+                                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED)))
                         .actif(true).build()
         );
     }
@@ -281,9 +291,6 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
         Set<String> crees = new HashSet<>();
         for (ProfilFonctionnelEntity profil : profils) {
             if (profilRepository.findByCodeIgnoreCase(profil.getCode()).isEmpty()) {
-                // Permissions propres du lot 3 (GED, régies, référentiel technique…) :
-                // transmises une fois, à la création, par les anciennes permissions.
-                profil.setPermissions(new HashSet<>(RepriseDesDetournements.completer(profil.getPermissions())));
                 profilRepository.save(profil);
                 crees.add(profil.getCode());
             }

@@ -2,7 +2,6 @@ package com.sodepa.erp.user.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
-import com.sodepa.erp.authorisation.application.RepriseDesDetournements;
 import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
@@ -214,7 +213,7 @@ public class BootstrapInitializationService {
     private PosteEntity ensurePoste(String codePoste, String intitule, UniteOrganisationnelleEntity unite, PosteEntity posteSuperieur, CategorieConvention categorie, Set<Permissions> permissions) {
         return posteRepository.findByCodePoste(codePoste).map(p -> {
             if (p.getPermissions() == null || p.getPermissions().isEmpty()) {
-                p.setPermissions(new HashSet<>(RepriseDesDetournements.completer(permissions)));
+                p.setPermissions(new HashSet<>(permissions));
                 return posteRepository.save(p);
             }
             return p;
@@ -230,8 +229,7 @@ public class BootstrapInitializationService {
                     .categorieConvention(categorie)
                     .statut(StatutPoste.OUVERT)
                     .descriptionMission("Poste budgété de direction SODEPA")
-                    // Permissions propres du lot 3, transmises une fois par les anciennes.
-                    .permissions(new HashSet<>(RepriseDesDetournements.completer(permissions)))
+                    .permissions(new HashSet<>(permissions))
                     .build();
             return posteRepository.save(p);
         });

@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -15,7 +16,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Le changelog maître inclut chaque changelog du dossier, une fois, un par
@@ -58,6 +58,12 @@ class ChangelogMasterTest {
                     .forEach(presents::add);
         }
         assertEquals(presents, new TreeSet<>(inclus), "changelog du dossier absent du maître, ou inclus sans exister");
-        assertTrue(inclus.indexOf("db-changelog-42.0.yaml") < inclus.indexOf("db-changelog-43.0.yaml"));
+        List<String> numerotes = inclus.stream().filter(nom -> nom.matches("db-changelog-[0-9.]+\\.yaml")).toList();
+        List<String> tries = numerotes.stream().sorted(Comparator.comparing(ChangelogMasterTest::numero)).toList();
+        assertEquals(tries, numerotes, "changelogs inclus hors de l'ordre de leurs numéros");
+    }
+
+    private static double numero(String nom) {
+        return Double.parseDouble(nom.replace("db-changelog-", "").replace(".yaml", ""));
     }
 }
