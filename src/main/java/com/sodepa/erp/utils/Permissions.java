@@ -253,8 +253,19 @@ public enum Permissions {
     // Workflow Universel
     WORKFLOW_READ,
     WORKFLOW_CONFIG,
+    /**
+     * Consulter toutes les instances de workflow et leurs états, suivre les SLA.
+     * Permission de lecture : elle ne permet ni de décider ni d'initier à la
+     * place d'un autre (voir {@link #WORKFLOW_SUBSTITUTION}).
+     */
     WORKFLOW_SUPERVISION,
     WORKFLOW_DECISION,
+    /**
+     * Agir à la place d'un autre acteur d'un circuit : décider une tâche
+     * assignée à quelqu'un d'autre, ou initier un circuit pour le compte d'un
+     * autre utilisateur. Chaque usage est tracé dans l'historique du circuit.
+     */
+    WORKFLOW_SUBSTITUTION,
 
     // Administration système, supervision & audit global
     /** Modifier les paramètres système et purger le cache applicatif. */

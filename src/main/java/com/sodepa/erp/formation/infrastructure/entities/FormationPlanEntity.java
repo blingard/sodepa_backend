@@ -97,6 +97,18 @@ public class FormationPlanEntity {
     @Column(name = "date_approbation_dg")
     private LocalDate dateApprobationDg;
 
+    /** Auteur du visa SDRH, pour interdire qu'il appose aussi celui du DAF ou du DG. */
+    @Column(name = "visa_sdrh_par")
+    private UUID visaSdrhPar;
+
+    /** Auteur du visa DAF, distinct de celui du visa SDRH. */
+    @Column(name = "visa_daf_par")
+    private UUID visaDafPar;
+
+    /** Auteur de l'approbation DG, distinct des deux visas précédents. */
+    @Column(name = "approbation_dg_par")
+    private UUID approbationDgPar;
+
     /**
      * Champ observations : observations utilisé pour le pilotage et le suivi dans FormationPlanEntity.
      */

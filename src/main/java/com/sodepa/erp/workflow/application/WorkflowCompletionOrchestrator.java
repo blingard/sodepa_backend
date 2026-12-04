@@ -35,7 +35,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.EventListener;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -213,72 +212,61 @@ public class WorkflowCompletionOrchestrator {
                 req.getCheckerOperationType()
         );
 
+        // Aucune erreur n'est avalée : l'écouteur est synchrone, une décision
+        // refusée par l'adaptateur (droit, règle métier, conflit) annule toute la
+        // transaction de la tâche et revient à celui qui décide. Avalée, elle
+        // laissait la demande en attente alors que le circuit se disait clos.
         runAsValidator(decideParId, () -> {
-            try {
-                switch (req.getEntityName()) {
-                    case BANQUE -> bankAdapter.validateOrReject(input);
-                    case TIERS -> tiersAdapter.validateOrReject(input);
-                    case COMPTE -> compteAdapter.validateOrReject(input);
-                    case IMMOBILISATION -> immobilisationAdapter.validateOrReject(input);
-                    case JOURNAL -> journalAdapter.validateOrReject(input);
-                    case ECRITURE -> ecritureAdapter.validateOrReject(input);
-                    case USER -> userAdapter.validateOrReject(input);
-                    case FOURNISSEUR -> achatsService.validateOrRejectFournisseur(input);
-                    case EXPRESSION_BESOIN -> achatsService.validateOrRejectExpressionBesoin(input);
-                    case MARCHE_DOSSIER -> achatsService.validateOrRejectMarcheDossier(input);
-                    case MARCHE_RECEPTION_PV -> achatsService.validateOrRejectPvReception(input);
-                    case LIQUIDATION_FACTURE -> achatsService.validateOrRejectLiquidationFacture(input);
-                    // Exercice budgétaire (US-BUD-101) : sans ce cas, la branche par défaut
-                    // marquait la demande acceptée sans créer l'exercice.
-                    case BUDGET_EXERCICE -> exerciceBudgetaireAdapter.decider(
-                            new DeciderDemandeExerciceInput(req.getId(), decision, notes));
-                    case BUDGET_NOMENCLATURE -> nomenclatureAdapter.decider(
-                            new DeciderDemandeNomenclatureInput(req.getId(), decision, notes));
-                    case BUDGET_STRUCTURE -> structureBudgetaireAdapter.decider(
-                            new DeciderDemandeStructureInput(req.getId(), decision, notes));
-                    case BUDGET_NATURE -> natureBudgetaireAdapter.decider(
-                            new DeciderDemandeInput(req.getId(), decision, notes));
-                    case BUDGET_SOURCE_FINANCEMENT -> sourceFinancementAdapter.decider(
-                            new DeciderDemandeInput(req.getId(), decision, notes));
-                    case BUDGET_PARAMETRE -> parametreBudgetaireAdapter.decider(
-                            new DeciderDemandeInput(req.getId(), decision, notes));
-                    case BUDGET_LIGNE -> ligneBudgetaireAdapter.decider(
-                            new DeciderDemandeInput(req.getId(), decision, notes));
-                    case UNITE_ORGANISATIONNELLE -> organigrammeAdapter.validateOrRejectUnite(input);
-                    case POSTE -> organigrammeAdapter.validateOrRejectPoste(input);
-                    case AFFECTATION_POSTE -> organigrammeAdapter.validateOrRejectAffectation(input);
-                    case DELEGATION_SIGNATURE -> organigrammeAdapter.validateOrRejectDelegation(input);
-                    case PAIE_PERIODE -> paieService.validateOrRejectPeriodePaie(input);
-                    case PAIE_VARIABLE -> paieService.validateOrRejectVariablePaie(input);
-                    case BOVIN_NAISSANCE, BOVIN_MOUVEMENT, BOVIN_SORTIE -> cheptelService.validateOrRejectBovin(input);
-                    case HERD_COMPOSITION -> cheptelService.validateOrRejectHerdComposition(input);
-                    case EMPLOYE -> rhService.validateOrRejectEmploye(input);
-                    case DEROGATION_PERMISSION -> rhService.validateOrRejectDerogation(input);
-                    case REGIE_APPROVISIONNEMENT -> {
-                        regiesTresorerieService.validateOrRejectApprovisionnement(input);
-                        if (decision == MakerCheckerStatus.ACCEPTED) {
-                            UUID approvId = UUID.fromString(req.getEntityPk());
-                            regiesTresorerieService.signerDaf(approvId);
-                            regiesTresorerieService.signerDgEtDebloquer(
-                                    approvId,
-                                    "VIR-WF-" + approvId.toString().substring(0, 8).toUpperCase()
-                            );
-                        }
-                    }
-                    case REGIE_DEPENSE -> regiesTresorerieService.validateOrRejectDepense(input);
-                    default -> {
-                        req.setStatus(decision);
-                        req.setNotes(notes);
-                        req.setCheckerId(decideParId.toString());
-                        req.setDecidedAt(java.time.Instant.now());
-                        makerCheckerRepo.save(req);
-                    }
+            switch (req.getEntityName()) {
+                case BANQUE -> bankAdapter.validateOrReject(input);
+                case TIERS -> tiersAdapter.validateOrReject(input);
+                case COMPTE -> compteAdapter.validateOrReject(input);
+                case IMMOBILISATION -> immobilisationAdapter.validateOrReject(input);
+                case JOURNAL -> journalAdapter.validateOrReject(input);
+                case ECRITURE -> ecritureAdapter.validateOrReject(input);
+                case USER -> userAdapter.validateOrReject(input);
+                case FOURNISSEUR -> achatsService.validateOrRejectFournisseur(input);
+                case EXPRESSION_BESOIN -> achatsService.validateOrRejectExpressionBesoin(input);
+                case MARCHE_DOSSIER -> achatsService.validateOrRejectMarcheDossier(input);
+                case MARCHE_RECEPTION_PV -> achatsService.validateOrRejectPvReception(input);
+                case LIQUIDATION_FACTURE -> achatsService.validateOrRejectLiquidationFacture(input);
+                // Exercice budgétaire (US-BUD-101) : sans ce cas, la branche par défaut
+                // marquait la demande acceptée sans créer l'exercice.
+                case BUDGET_EXERCICE -> exerciceBudgetaireAdapter.decider(
+                        new DeciderDemandeExerciceInput(req.getId(), decision, notes));
+                case BUDGET_NOMENCLATURE -> nomenclatureAdapter.decider(
+                        new DeciderDemandeNomenclatureInput(req.getId(), decision, notes));
+                case BUDGET_STRUCTURE -> structureBudgetaireAdapter.decider(
+                        new DeciderDemandeStructureInput(req.getId(), decision, notes));
+                case BUDGET_NATURE -> natureBudgetaireAdapter.decider(
+                        new DeciderDemandeInput(req.getId(), decision, notes));
+                case BUDGET_SOURCE_FINANCEMENT -> sourceFinancementAdapter.decider(
+                        new DeciderDemandeInput(req.getId(), decision, notes));
+                case BUDGET_PARAMETRE -> parametreBudgetaireAdapter.decider(
+                        new DeciderDemandeInput(req.getId(), decision, notes));
+                case BUDGET_LIGNE -> ligneBudgetaireAdapter.decider(
+                        new DeciderDemandeInput(req.getId(), decision, notes));
+                case UNITE_ORGANISATIONNELLE -> organigrammeAdapter.validateOrRejectUnite(input);
+                case POSTE -> organigrammeAdapter.validateOrRejectPoste(input);
+                case AFFECTATION_POSTE -> organigrammeAdapter.validateOrRejectAffectation(input);
+                case DELEGATION_SIGNATURE -> organigrammeAdapter.validateOrRejectDelegation(input);
+                case PAIE_PERIODE -> paieService.validateOrRejectPeriodePaie(input);
+                case PAIE_VARIABLE -> paieService.validateOrRejectVariablePaie(input);
+                case BOVIN_NAISSANCE, BOVIN_MOUVEMENT, BOVIN_SORTIE -> cheptelService.validateOrRejectBovin(input);
+                case HERD_COMPOSITION -> cheptelService.validateOrRejectHerdComposition(input);
+                case EMPLOYE -> rhService.validateOrRejectEmploye(input);
+                case DEROGATION_PERMISSION -> rhService.validateOrRejectDerogation(input);
+                // L'acceptation crée l'approvisionnement en attente du DAF ; les
+                // signatures DAF puis DG passent par leurs routes, par deux personnes.
+                case REGIE_APPROVISIONNEMENT -> regiesTresorerieService.validateOrRejectApprovisionnement(input);
+                case REGIE_DEPENSE -> regiesTresorerieService.validateOrRejectDepense(input);
+                default -> {
+                    req.setStatus(decision);
+                    req.setNotes(notes);
+                    req.setCheckerId(decideParId.toString());
+                    req.setDecidedAt(java.time.Instant.now());
+                    makerCheckerRepo.save(req);
                 }
-            } catch (AccesRefuseException | AccessDeniedException e) {
-                throw e;
-            } catch (Exception e) {
-                log.warn("Orchestrateur Workflow : erreur lors de la finalisation de {} ({}): {}",
-                        req.getEntityName(), req.getEntityPk(), e.getMessage());
             }
         });
     }
@@ -300,13 +288,11 @@ public class WorkflowCompletionOrchestrator {
         }
 
         return switch (entityName) {
+            // Un circuit n'appose qu'un visa, celui qui manque, sous l'identité de son
+            // dernier valideur : SDRH, DAF et DG restent trois personnes distinctes.
             case "FORMATION_PLAN" -> {
                 if (approved) {
-                    runAsValidator(decideParId, () -> {
-                        formationService.viserSdrh(id);
-                        formationService.viserDaf(id);
-                        formationService.approuverDg(id);
-                    });
+                    runAsValidator(decideParId, () -> formationService.apposerVisaSuivant(id));
                 }
                 yield true;
             }
@@ -329,16 +315,10 @@ public class WorkflowCompletionOrchestrator {
                     yield false;
                 }
                 runAsValidator(decideParId, () -> {
-                    try {
-                        if (approved) {
-                            ecritureAdapter.validerEcriture(id);
-                        } else {
-                            ecritureAdapter.rejeterEcriture(id);
-                        }
-                    } catch (AccesRefuseException | AccessDeniedException e) {
-                        throw e;
-                    } catch (Exception e) {
-                        log.warn("Orchestrateur Workflow : finalisation écriture {} ignorée ({})", id, e.getMessage());
+                    if (approved) {
+                        ecritureAdapter.validerEcriture(id);
+                    } else {
+                        ecritureAdapter.rejeterEcriture(id);
                     }
                 });
                 yield true;

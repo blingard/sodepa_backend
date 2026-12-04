@@ -30,6 +30,10 @@ public class FormationPlanResponse {
     private boolean visaDaf;
     private boolean approbationDg;
     private LocalDate dateApprobationDg;
+    /** Auteurs des trois visas, dans l'ordre SDRH, DAF, DG ; vides tant que le visa manque. */
+    private UUID visaSdrhPar;
+    private UUID visaDafPar;
+    private UUID approbationDgPar;
     private String observations;
     private List<FormationActionResponse> actions;
 
@@ -45,6 +49,9 @@ public class FormationPlanResponse {
                 .visaDaf(entity.isVisaDaf())
                 .approbationDg(entity.isApprobationDg())
                 .dateApprobationDg(entity.getDateApprobationDg())
+                .visaSdrhPar(entity.getVisaSdrhPar())
+                .visaDafPar(entity.getVisaDafPar())
+                .approbationDgPar(entity.getApprobationDgPar())
                 .observations(entity.getObservations())
                 .actions(entity.getActions() != null
                         ? entity.getActions().stream().map(FormationActionResponse::fromEntity).collect(Collectors.toList())

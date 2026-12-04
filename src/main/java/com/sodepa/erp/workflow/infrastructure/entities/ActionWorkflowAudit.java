@@ -44,5 +44,12 @@ public enum ActionWorkflowAudit {
      * Clôture définitive du circuit de validation après franchissement réussi de la dernière étape
      * ou annulation administrative.
      */
-    CLOTURE
+    CLOTURE,
+
+    /**
+     * Action posée à la place d'un autre acteur (décision d'une tâche assignée
+     * à autrui, initiation pour le compte d'autrui), au titre de
+     * {@code WORKFLOW_SUBSTITUTION}.
+     */
+    SUBSTITUTION
 }
