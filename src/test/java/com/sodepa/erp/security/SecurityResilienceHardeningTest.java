@@ -10,6 +10,8 @@ import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUti
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.repo.AffectationProfilUtilisateurRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
+import com.sodepa.erp.authorisation.infrastructure.repo.ProfilPosteRepository;
+import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
 import com.sodepa.erp.paie.application.PaieCalculateurService;
 import com.sodepa.erp.paie.application.PaieService;
@@ -205,7 +207,8 @@ class SecurityResilienceHardeningTest {
 
         IamGouvernanceService iamService = new IamGouvernanceService(
                 profilRepository, affectationProfilRepository, regleSodRepository,
-                userRepository, contratTravailRepository, notificationService);
+                userRepository, contratTravailRepository, notificationService,
+                mock(ProfilPosteRepository.class), mock(PosteRepository.class), mock(AffectationPosteRepository.class));
         ReflectionTestUtils.setField(iamService, "utilsService", utilsService);
 
         // 1. Auto-attribution interdite (4 yeux)

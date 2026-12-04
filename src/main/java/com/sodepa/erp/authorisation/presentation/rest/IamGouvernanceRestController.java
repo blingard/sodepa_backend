@@ -4,6 +4,8 @@ import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
+import com.sodepa.erp.authorisation.presentation.requests.RattacherProfilPosteRequest;
+import com.sodepa.erp.authorisation.presentation.responses.ProfilPosteResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -113,6 +115,54 @@ public class IamGouvernanceRestController {
     @Operation(summary = "Consulter les profils fonctionnels et périmètres actifs d'un utilisateur")
     public ResponseEntity<List<AffectationProfilUtilisateurEntity>> listerProfilsUtilisateur(@PathVariable UUID utilisateurId) {
         return ResponseEntity.ok(iamService.listerAffectationsUtilisateur(utilisateurId));
+    }
+
+    // --- PROFILS RATTACHÉS AUX POSTES ---
+
+    /**
+     * Liste les profils rattachés à un poste : leurs permissions reviennent à
+     * tout titulaire actif du poste.
+     *
+     * @param posteId poste consulté
+     * @return les profils rattachés, triés par code
+     */
+    @GetMapping("/postes/{posteId}/profils")
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
+    @Operation(summary = "Lister les profils fonctionnels rattachés à un poste")
+    public ResponseEntity<List<ProfilPosteResponse>> listerProfilsDuPoste(@PathVariable UUID posteId) {
+        return ResponseEntity.ok(iamService.listerProfilsDuPoste(posteId));
+    }
+
+    /**
+     * Rattache un profil à un poste, après contrôle de la matrice de séparation
+     * des tâches sur le poste et sur chacun de ses titulaires actifs.
+     *
+     * @param posteId poste cible
+     * @param request code du profil à rattacher
+     * @return le rattachement créé
+     */
+    @PostMapping("/postes/{posteId}/profils")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
+    @Operation(summary = "Rattacher un profil fonctionnel à un poste (vérification SoD bloquante)")
+    public ResponseEntity<ProfilPosteResponse> rattacherProfilAuPoste(
+            @PathVariable UUID posteId,
+            @Valid @RequestBody RattacherProfilPosteRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(iamService.rattacherProfilAuPoste(posteId, request.codeProfil()));
+    }
+
+    /**
+     * Détache un profil d'un poste ; les titulaires perdent aussitôt les
+     * permissions qu'ils ne tenaient que de lui.
+     *
+     * @param posteId    poste concerné
+     * @param codeProfil code du profil à détacher
+     */
+    @DeleteMapping("/postes/{posteId}/profils/{codeProfil}")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
+    @Operation(summary = "Détacher un profil fonctionnel d'un poste")
+    public ResponseEntity<Void> detacherProfilDuPoste(@PathVariable UUID posteId, @PathVariable String codeProfil) {
+        iamService.detacherProfilDuPoste(posteId, codeProfil);
+        return ResponseEntity.noContent().build();
     }
 
     // --- MATRICE DE SÉPARATION DES TÂCHES (SoD) ---

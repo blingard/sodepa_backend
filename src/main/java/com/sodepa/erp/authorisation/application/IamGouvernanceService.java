@@ -2,17 +2,27 @@ package com.sodepa.erp.authorisation.application;
 
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
+import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
 import com.sodepa.erp.authorisation.infrastructure.repo.AffectationProfilUtilisateurRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
+import com.sodepa.erp.authorisation.infrastructure.repo.ProfilPosteRepository;
+import com.sodepa.erp.authorisation.presentation.responses.ProfilPosteResponse;
 import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
 import com.sodepa.erp.notification.application.NotificationService;
+import com.sodepa.erp.organigramme.infrastructure.entities.AffectationPosteEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.StatutAffectation;
+import com.sodepa.erp.organigramme.infrastructure.repo.AffectationPosteRepository;
+import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.rh.infrastructure.entities.ContratTravailEntity;
 import com.sodepa.erp.rh.infrastructure.entities.StatutContrat;
 import com.sodepa.erp.rh.infrastructure.repo.ContratTravailRepository;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.Permissions;
@@ -25,6 +35,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -45,6 +56,9 @@ public class IamGouvernanceService {
     private final UserRepository userRepository;
     private final ContratTravailRepository contratTravailRepository;
     private final NotificationService notificationService;
+    private final ProfilPosteRepository profilPosteRepository;
+    private final PosteRepository posteRepository;
+    private final AffectationPosteRepository affectationPosteRepository;
 
     @Autowired(required = false)
     private UtilsService utilsService;
@@ -64,6 +78,20 @@ public class IamGouvernanceService {
         } else {
             utilsService.hasAnyPermission(Permissions.GET_FULL_USER_INFO, Permissions.INIT_CREATE_USER, Permissions.INIT_UPDATE_USER);
         }
+    }
+
+    /**
+     * Exige une permission précise de l'appelant, la même que celle de la route.
+     * <p>
+     * Comme {@link #requireGovernancePermission(boolean)}, ne contrôle rien hors
+     * requête authentifiée : les seeders appellent ce service au démarrage.
+     * </p>
+     */
+    private void exigerPermission(Permissions permission) {
+        if (utilsService == null || SecurityContextHolder.getContext().getAuthentication() == null) {
+            return;
+        }
+        utilsService.hasPermission(permission);
     }
 
     private void evictCacheSafe(UUID userId) {
@@ -179,6 +207,7 @@ public class IamGouvernanceService {
         Set<String> codesProfilsCumules = affectationsActuelles.stream()
                 .map(a -> a.getProfil().getCode().toUpperCase())
                 .collect(Collectors.toSet());
+        codesProfilsCumules.addAll(codesProfilsDesPostesOccupes(utilisateurId));
         codesProfilsCumules.add(nouveauProfil.getCode().toUpperCase());
 
         Set<String> permissionsCumulees = new HashSet<>();
@@ -226,6 +255,211 @@ public class IamGouvernanceService {
     @Transactional(readOnly = true)
     public List<AffectationProfilUtilisateurEntity> listerAffectationsUtilisateur(UUID utilisateurId) {
         return affectationProfilRepository.findByUtilisateurIdAndActifTrue(utilisateurId);
+    }
+
+    // ==========================================
+    // PROFILS RATTACHÉS AUX POSTES
+    // ==========================================
+
+    /**
+     * Liste les profils rattachés à un poste.
+     *
+     * @param posteId poste consulté
+     * @return les rattachements, triés par code de profil
+     * @throws RessourceIntrouvableException si le poste n'existe pas
+     */
+    @Transactional(readOnly = true)
+    public List<ProfilPosteResponse> listerProfilsDuPoste(UUID posteId) {
+        exigerPermission(Permissions.GET_FULL_USER_INFO);
+        chargerPoste(posteId);
+        return profilPosteRepository.findByPosteId(posteId).stream()
+                .sorted(Comparator.comparing(r -> r.getProfil().getCode()))
+                .map(ProfilPosteResponse::depuis)
+                .toList();
+    }
+
+    /**
+     * Rattache un profil fonctionnel à un poste : tout titulaire actif du poste,
+     * présent ou futur, en reçoit les permissions.
+     * <p>
+     * Le rattachement passe par la matrice de séparation des tâches, au niveau
+     * du poste (permissions propres et profils déjà rattachés) et au niveau de
+     * chaque titulaire actif (tous ses droits effectifs). N'est refusé que le
+     * rattachement qui <em>crée</em> un cumul interdit : un conflit déjà présent
+     * (par exemple un poste semé avec toutes les permissions) relève de l'audit
+     * des conflits, et bloquer tout rattachement à ce poste ne le corrigerait pas.
+     * </p>
+     * <p>
+     * Le titulaire d'un poste ne peut pas y rattacher lui-même un profil : ce
+     * serait une auto-attribution.
+     * </p>
+     *
+     * @param posteId    poste cible
+     * @param codeProfil code du profil à rattacher
+     * @return le rattachement créé
+     * @throws RessourceIntrouvableException si le poste ou le profil n'existe pas
+     * @throws ConflitMetierException        si le profil est inactif, déjà rattaché, ou si l'appelant occupe le poste
+     * @throws IllegalStateException         si le rattachement crée un cumul interdit par la matrice SoD
+     */
+    @Transactional
+    public ProfilPosteResponse rattacherProfilAuPoste(UUID posteId, String codeProfil) {
+        exigerPermission(Permissions.INIT_UPDATE_USER);
+        PosteEntity poste = chargerPoste(posteId);
+        ProfilFonctionnelEntity profil = profilRepository.findByCodeIgnoreCase(codeProfil == null ? "" : codeProfil.trim())
+                .orElseThrow(() -> new RessourceIntrouvableException("Profil fonctionnel introuvable : " + codeProfil + "."));
+        if (!profil.isActif()) {
+            throw new ConflitMetierException("PROFIL_INACTIF",
+                    "Le profil " + profil.getCode() + " est désactivé : il ne peut pas être rattaché à un poste.");
+        }
+        if (profilPosteRepository.findByPosteIdAndProfilCodeIgnoreCase(posteId, profil.getCode()).isPresent()) {
+            throw new ConflitMetierException("PROFIL_DEJA_RATTACHE",
+                    "Le profil " + profil.getCode() + " est déjà rattaché au poste " + poste.getCodePoste() + ".");
+        }
+
+        List<AffectationPosteEntity> titulaires = affectationPosteRepository.findByPosteIdAndStatut(posteId, StatutAffectation.ACTIF);
+        UUID acteurId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
+        if (acteurId != null && titulaires.stream().anyMatch(a -> a.getUtilisateur() != null && acteurId.equals(a.getUtilisateur().getId()))) {
+            throw new ConflitMetierException("AUTO_ATTRIBUTION_INTERDITE",
+                    "Vous occupez le poste " + poste.getCodePoste() + " : un autre administrateur doit y rattacher ce profil.");
+        }
+
+        verifierRattachementConformeSod(poste, profil, titulaires);
+
+        ProfilPosteEntity rattachement = profilPosteRepository.save(ProfilPosteEntity.builder()
+                .posteId(posteId)
+                .profil(profil)
+                .dateRattachement(Instant.now())
+                .rattachePar(acteurId)
+                .build());
+        synchroniserTitulaires(titulaires, profil);
+        log.info("Profil {} rattaché au poste {} ({} titulaire(s) actif(s)).",
+                profil.getCode(), poste.getCodePoste(), titulaires.size());
+        return ProfilPosteResponse.depuis(rattachement);
+    }
+
+    /**
+     * Détache un profil d'un poste. Les titulaires perdent aussitôt les
+     * permissions qu'ils ne tenaient que de ce profil.
+     *
+     * @param posteId    poste concerné
+     * @param codeProfil code du profil à détacher
+     * @throws RessourceIntrouvableException si le poste n'existe pas ou si le profil n'y est pas rattaché
+     */
+    @Transactional
+    public void detacherProfilDuPoste(UUID posteId, String codeProfil) {
+        exigerPermission(Permissions.INIT_UPDATE_USER);
+        PosteEntity poste = chargerPoste(posteId);
+        ProfilPosteEntity rattachement = profilPosteRepository.findByPosteIdAndProfilCodeIgnoreCase(posteId, codeProfil)
+                .orElseThrow(() -> new RessourceIntrouvableException(
+                        "Le profil " + codeProfil + " n'est pas rattaché au poste " + poste.getCodePoste() + "."));
+        profilPosteRepository.delete(rattachement);
+        // Délégataires compris : le cache entier est invalidé, il ne vit que quelques secondes.
+        evictCacheSafe(null);
+        log.info("Profil {} détaché du poste {}.", rattachement.getProfil().getCode(), poste.getCodePoste());
+    }
+
+    private PosteEntity chargerPoste(UUID posteId) {
+        return posteRepository.findById(posteId)
+                .orElseThrow(() -> new RessourceIntrouvableException("Poste introuvable : " + posteId + "."));
+    }
+
+    /**
+     * Codes des profils rattachés aux postes qu'un utilisateur occupe
+     * aujourd'hui. Ils comptent dans les règles « profil contre profil » au
+     * même titre que les profils attribués nommément.
+     */
+    private Set<String> codesProfilsDesPostesOccupes(UUID utilisateurId) {
+        if (affectationPosteRepository == null || profilPosteRepository == null) {
+            return Set.of();
+        }
+        LocalDate today = LocalDate.now();
+        Set<UUID> posteIds = affectationPosteRepository.findByUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF).stream()
+                .filter(a -> a.getDateDebut() == null || !a.getDateDebut().isAfter(today))
+                .filter(a -> a.getDateFin() == null || !a.getDateFin().isBefore(today))
+                .filter(a -> a.getPoste() != null && a.getPoste().getId() != null)
+                .map(a -> a.getPoste().getId())
+                .collect(Collectors.toSet());
+        if (posteIds.isEmpty()) {
+            return Set.of();
+        }
+        return profilPosteRepository.findByPosteIdIn(posteIds).stream()
+                .filter(r -> r.getProfil() != null && r.getProfil().isActif())
+                .map(r -> r.getProfil().getCode().toUpperCase())
+                .collect(Collectors.toSet());
+    }
+
+    private void verifierRattachementConformeSod(PosteEntity poste, ProfilFonctionnelEntity profil,
+                                                 List<AffectationPosteEntity> titulaires) {
+        Set<String> codesAvant = new HashSet<>();
+        Set<String> permsAvant = new HashSet<>();
+        if (poste.getPermissions() != null) {
+            poste.getPermissions().forEach(p -> permsAvant.add(p.name()));
+        }
+        for (ProfilPosteEntity existant : profilPosteRepository.findByPosteId(poste.getId())) {
+            if (existant.getProfil() != null && existant.getProfil().isActif()) {
+                codesAvant.add(existant.getProfil().getCode().toUpperCase());
+                existant.getProfil().getPermissions().forEach(p -> permsAvant.add(p.name()));
+            }
+        }
+        verifierAucunNouveauConflitSod("POSTE:" + poste.getCodePoste(), codesAvant, permsAvant, profil);
+
+        for (AffectationPosteEntity affectation : titulaires) {
+            UtilisateurEntity titulaire = affectation.getUtilisateur();
+            if (titulaire == null) {
+                continue;
+            }
+            Set<String> codesTitulaire = affectationProfilRepository.findByUtilisateurIdAndActifTrue(titulaire.getId()).stream()
+                    .filter(a -> a.getProfil() != null)
+                    .map(a -> a.getProfil().getCode().toUpperCase())
+                    .collect(Collectors.toCollection(HashSet::new));
+            codesTitulaire.addAll(codesProfilsDesPostesOccupes(titulaire.getId()));
+            Set<String> permsTitulaire = new HashSet<>();
+            if (userManagementEnginePort != null) {
+                userManagementEnginePort.resolveEffectivePermissions(titulaire.getId()).forEach(p -> permsTitulaire.add(p.name()));
+            }
+            verifierAucunNouveauConflitSod(titulaire.getUsername(), codesTitulaire, permsTitulaire, profil);
+        }
+    }
+
+    /**
+     * Refuse l'ajout d'un profil s'il fait apparaître un cumul interdit qui
+     * n'existait pas avant lui.
+     */
+    private void verifierAucunNouveauConflitSod(String cible, Set<String> codesAvant, Set<String> permsAvant,
+                                                ProfilFonctionnelEntity ajout) {
+        Set<String> codesApres = new HashSet<>(codesAvant);
+        codesApres.add(ajout.getCode().toUpperCase());
+        Set<String> permsApres = new HashSet<>(permsAvant);
+        ajout.getPermissions().forEach(p -> permsApres.add(p.name()));
+        for (RegleSodEntity r : regleSodRepository.findByActifTrueOrderByCodeRegleAsc()) {
+            if (!r.isBloquant() || r.getElementA() == null || r.getElementB() == null) {
+                continue;
+            }
+            boolean parProfil = "PROFIL_VS_PROFIL".equalsIgnoreCase(r.getTypeIncompatibilite());
+            Set<String> avant = parProfil ? codesAvant : permsAvant;
+            Set<String> apres = parProfil ? codesApres : permsApres;
+            String a = r.getElementA().toUpperCase();
+            String b = r.getElementB().toUpperCase();
+            boolean conflitAvant = avant.contains(a) && avant.contains(b);
+            boolean conflitApres = apres.contains(a) && apres.contains(b);
+            if (conflitApres && !conflitAvant) {
+                throw new IllegalStateException(String.format(
+                        "Conflit de séparation des tâches (%s / %s) sur [%s] : le profil %s ferait cumuler [%s] et [%s]. Risque : %s",
+                        r.getCodeRegle(), r.getRegleGestionRef(), cible, ajout.getCode(), a, b, r.getRisqueMetier()));
+            }
+        }
+    }
+
+    /** Active le MFA exigé par le profil chez les titulaires et invalide le cache des droits. */
+    private void synchroniserTitulaires(List<AffectationPosteEntity> titulaires, ProfilFonctionnelEntity profil) {
+        for (AffectationPosteEntity affectation : titulaires) {
+            UtilisateurEntity titulaire = affectation.getUtilisateur();
+            if (titulaire != null && profil.isMfaRequis() && !titulaire.isMfaActive()) {
+                titulaire.setMfaActive(true);
+                userRepository.save(titulaire);
+            }
+        }
+        evictCacheSafe(null);
     }
 
     // ==========================================
@@ -334,6 +568,7 @@ public class IamGouvernanceService {
             Set<String> profils = affectationProfilRepository.findByUtilisateurIdAndActifTrue(u.getId()).stream()
                     .map(a -> a.getProfil().getCode().toUpperCase())
                     .collect(Collectors.toSet());
+            profils.addAll(codesProfilsDesPostesOccupes(u.getId()));
 
             for (RegleSodEntity r : regles) {
                 String a = r.getElementA().toUpperCase();

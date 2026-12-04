@@ -1,7 +1,9 @@
 package com.sodepa.erp.utils;
 
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
+import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
 import com.sodepa.erp.authorisation.infrastructure.repo.AffectationProfilUtilisateurRepository;
+import com.sodepa.erp.authorisation.infrastructure.repo.ProfilPosteRepository;
 import com.sodepa.erp.organigramme.infrastructure.entities.AffectationPosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.DelegationPouvoirEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.DerogationPermissionEntity;
@@ -44,6 +46,9 @@ public class UserManagementEngine implements UserManagementEnginePort {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private AffectationProfilUtilisateurRepository affectationProfilRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProfilPosteRepository profilPosteRepository;
 
     private static final long AUTH_CACHE_TTL_MS = 5_000L;
     private static final int AUTH_CACHE_MAX_SIZE = 512;
@@ -183,8 +188,9 @@ public class UserManagementEngine implements UserManagementEnginePort {
     /**
      * Résout dynamiquement les permissions effectives d'un utilisateur SODEPA depuis les 5 canaux en base :
      * - Permissions directes (utilisateur_permissions)
-     * - Permissions des postes budgétés actifs (AffectationPosteEntity)
-     * - Permissions des délégations actives (DelegationPouvoirEntity)
+     * - Permissions des postes budgétés actifs (AffectationPosteEntity), y compris celles des profils
+     *   fonctionnels rattachés à ces postes (ProfilPosteEntity)
+     * - Permissions des délégations actives (DelegationPouvoirEntity), postes et profils du délégant
      * - Permissions dérogées exceptionnelles actives (DerogationPermissionEntity)
      * - Permissions des profils fonctionnels actifs (AffectationProfilUtilisateurEntity)
      */
@@ -199,6 +205,7 @@ public class UserManagementEngine implements UserManagementEnginePort {
         for (AffectationPosteEntity aff : affectations) {
             permissions.addAll(aff.getPoste().getPermissions());
         }
+        permissions.addAll(permissionsDesProfilsDePostes(affectations));
 
         // 2. Délégations actives (en tant que délégataire)
         List<DelegationPouvoirEntity> delegations = delegationPouvoirRepository.findByDelegataireIdAndStatut(
@@ -214,6 +221,7 @@ public class UserManagementEngine implements UserManagementEnginePort {
                         permissions.addAll(aff.getPoste().getPermissions());
                     }
                 }
+                permissions.addAll(permissionsDesProfilsDePostes(delegantAffs));
             }
         }
 
@@ -241,6 +249,35 @@ public class UserManagementEngine implements UserManagementEnginePort {
             }
         }
 
+        return permissions;
+    }
+
+    /**
+     * Permissions des profils actifs rattachés aux postes des affectations données.
+     * <p>
+     * Le profil suit le poste : le titulaire en hérite tant que son affectation
+     * est active, et le délégataire tant que la délégation court. Un profil
+     * désactivé par l'administrateur ne donne plus rien, même rattaché.
+     * </p>
+     */
+    private Set<Permissions> permissionsDesProfilsDePostes(Collection<AffectationPosteEntity> affectations) {
+        if (profilPosteRepository == null || affectations.isEmpty()) {
+            return Set.of();
+        }
+        Set<UUID> posteIds = affectations.stream()
+                .filter(aff -> aff.getPoste() != null && aff.getPoste().getId() != null)
+                .map(aff -> aff.getPoste().getId())
+                .collect(Collectors.toSet());
+        if (posteIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<Permissions> permissions = new HashSet<>();
+        for (ProfilPosteEntity rattachement : profilPosteRepository.findByPosteIdIn(posteIds)) {
+            if (rattachement.getProfil() != null && rattachement.getProfil().isActif()
+                    && rattachement.getProfil().getPermissions() != null) {
+                permissions.addAll(rattachement.getProfil().getPermissions());
+            }
+        }
         return permissions;
     }
 }

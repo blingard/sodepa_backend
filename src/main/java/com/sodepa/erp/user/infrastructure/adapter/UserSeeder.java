@@ -10,7 +10,9 @@ import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.env.Environment;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,8 +25,17 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Seeder officiel pour garantir la présence et l'activation des super-administrateurs système (bootstrap roots).
- * Initialise ou réactive les comptes 'admin_maker' et 'admin_checker' avec l'ensemble des permissions.
+ * Seeder des comptes racines 'admin_maker' et 'admin_checker', qui servent au
+ * démarrage initial avec l'ensemble des permissions.
+ * <p>
+ * Une fois le premier utilisateur opérationnel installé,
+ * {@code BootstrapInitializationService} (ou le peuplement SODEPA) les
+ * désactive. Ce seeder ne les réactive plus : il le faisait à chaque
+ * démarrage, ce qui rendait leur désactivation sans effet et laissait deux
+ * comptes à tous les droits sur toute base. Seule exception, pour le
+ * développement : {@code sodepa.seed.keep-bootstrap-roots=true}, refusé en
+ * production.
+ * </p>
  */
 @Component
 @RequiredArgsConstructor
@@ -36,6 +47,10 @@ public class UserSeeder implements CommandLineRunner {
     private final KeycloakProvisioningPort keycloakProvisioningPort;
     private final ClickHouseManager clickHouseManager;
     private final ObjectMapper objectMapper;
+    private final Environment environment;
+
+    @Value("${sodepa.seed.keep-bootstrap-roots:false}")
+    private boolean keepBootstrapRoots;
 
     @Override
     @Transactional
@@ -103,8 +118,8 @@ public class UserSeeder implements CommandLineRunner {
     }
 
     /**
-     * Réactive un compte d'administration existant et lui ajoute les habilitations
-     * apparues depuis sa création.
+     * Ajoute à un compte racine encore actif les habilitations apparues depuis
+     * sa création.
      *
      * <p>
      * Sans ce complément, un compte créé avant l'ajout d'une permission ne la
@@ -113,13 +128,22 @@ public class UserSeeder implements CommandLineRunner {
      * toute route protégée par une permission récente (budget, workflow).
      * Les permissions sont seulement ajoutées, jamais retirées.
      * </p>
+     * <p>
+     * Un compte désactivé reste désactivé, sauf réactivation demandée
+     * explicitement hors production (voir l'en-tête de la classe).
+     * </p>
      */
     private void completerCompteExistant(UtilisateurEntity compte, Set<Permissions> toutesPermissions) {
         boolean modifie = false;
         if (!compte.isActif()) {
+            if (!reactivationAutorisee()) {
+                log.info("Compte racine '{}' désactivé : il le reste (démarrage initial terminé).", compte.getUsername());
+                return;
+            }
             compte.setActif(true);
             modifie = true;
-            log.info("Compte '{}' réactivé.", compte.getUsername());
+            reactiverDansKeycloak(compte.getUsername());
+            log.warn("Compte racine '{}' réactivé (sodepa.seed.keep-bootstrap-roots=true).", compte.getUsername());
         }
 
         Set<Permissions> actuelles = compte.getPermissions() == null ? new HashSet<>() : new HashSet<>(compte.getPermissions());
@@ -133,6 +157,20 @@ public class UserSeeder implements CommandLineRunner {
 
         if (modifie) {
             userRepository.save(compte);
+        }
+    }
+
+    private boolean reactivationAutorisee() {
+        boolean production = Arrays.stream(environment.getActiveProfiles())
+                .anyMatch(p -> p.equalsIgnoreCase("prod") || p.equalsIgnoreCase("production"));
+        return keepBootstrapRoots && !production;
+    }
+
+    private void reactiverDansKeycloak(String username) {
+        try {
+            keycloakProvisioningPort.setUserActive(username, true);
+        } catch (Exception ex) {
+            log.warn("Réactivation Keycloak de '{}' impossible : {}", username, ex.getMessage());
         }
     }
 

@@ -193,6 +193,30 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # ── IAM : profils rattachés aux postes ──
+      - name: sodepa-iam-profils-postes-read
+        path-patterns:
+          - /api/iam/postes/*/profils
+          - /api/v1/iam/postes/*/profils
+        methods:
+          - GET
+        limit: 60
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-iam-profils-postes-write
+        path-patterns:
+          - /api/iam/postes/*/profils
+          - /api/iam/postes/*/profils/*
+          - /api/v1/iam/postes/*/profils
+          - /api/v1/iam/postes/*/profils/*
+        methods:
+          - POST
+          - DELETE
+        limit: 15
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       # ── Audit ──
       - name: sodepa-audit
         path-patterns:
