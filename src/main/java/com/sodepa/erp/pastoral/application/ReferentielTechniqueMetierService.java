@@ -2,6 +2,8 @@ package com.sodepa.erp.pastoral.application;
 
 import com.sodepa.erp.pastoral.infrastructure.entities.*;
 import com.sodepa.erp.pastoral.infrastructure.repo.*;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +46,7 @@ public class ReferentielTechniqueMetierService {
     private final ReferentielAbattageTransformationRepository abattageRepository;
     private final UniteMesureRepository uniteMesureRepository;
     private final RegleConversionUniteRepository regleConversionRepository;
+    private final UtilsService utilsService;
 
     /**
      * Constructeur avec injection des 9 dépôts du référentiel technique et géographique.
@@ -67,7 +70,8 @@ public class ReferentielTechniqueMetierService {
             ReferentielSanitaireVeterinaireRepository sanitaireRepository,
             ReferentielAbattageTransformationRepository abattageRepository,
             UniteMesureRepository uniteMesureRepository,
-            RegleConversionUniteRepository regleConversionRepository) {
+            RegleConversionUniteRepository regleConversionRepository,
+            UtilsService utilsService) {
         this.localiteRepository = localiteRepository;
         this.siteRepository = siteRepository;
         this.especeRepository = especeRepository;
@@ -77,6 +81,7 @@ public class ReferentielTechniqueMetierService {
         this.abattageRepository = abattageRepository;
         this.uniteMesureRepository = uniteMesureRepository;
         this.regleConversionRepository = regleConversionRepository;
+        this.utilsService = utilsService;
     }
 
     // =========================================================================
@@ -101,6 +106,7 @@ public class ReferentielTechniqueMetierService {
      */
     @Transactional
     public LocaliteGeographiqueEntity creerLocalite(LocaliteGeographiqueEntity localite) {
+        utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
         if (localite.getCode() == null || localite.getCode().isBlank()) {
             throw new IllegalArgumentException("Le code de la localité géographique est obligatoire.");
         }
@@ -141,13 +147,17 @@ public class ReferentielTechniqueMetierService {
      */
     @Transactional
     public SiteExploitationEntity proposerOuCreerSite(SiteExploitationEntity site) {
+        utilsService.hasPermission(Permissions.CREATE_SITE_EXPLOITATION);
         if (site.getCode() == null || site.getCode().isBlank()) {
             throw new IllegalArgumentException("Le code du site d'exploitation est obligatoire.");
         }
         if (site.getCodeLocalite() == null || site.getCodeLocalite().isBlank()) {
             throw new IllegalArgumentException("Le rattachement géographique (codeLocalite) du site est obligatoire (CA-REF-012-01).");
         }
-        if (site.isProposeParUniteLocale()) {
+        // Un site n'est créé directement validé que par qui peut le valider :
+        // sinon, l'indicateur du corps de requête suffisait à sauter la validation centrale.
+        if (site.isProposeParUniteLocale() || !utilsService.detientUnePermission(Permissions.VALIDATE_SITE_EXPLOITATION)) {
+            site.setProposeParUniteLocale(true);
             site.setStatutValidation("PROPOSE_LOCALEMENT");
             site.setActif(false);
         } else {
@@ -165,6 +175,7 @@ public class ReferentielTechniqueMetierService {
      */
     @Transactional
     public SiteExploitationEntity validerSiteCentral(UUID siteId) {
+        utilsService.hasPermission(Permissions.VALIDATE_SITE_EXPLOITATION);
         SiteExploitationEntity site = siteRepository.findById(siteId)
                 .orElseThrow(() -> new IllegalArgumentException("Site d'exploitation introuvable : " + siteId));
         site.setStatutValidation("VALIDE_CENTRAL");
@@ -193,6 +204,7 @@ public class ReferentielTechniqueMetierService {
      */
     @Transactional
     public EspeceAnimaleEntity creerEspece(EspeceAnimaleEntity espece) {
+        utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
         if (espece.getCode() == null || espece.getCode().isBlank()) {
             throw new IllegalArgumentException("Le code de l'espèce animale est obligatoire.");
         }
@@ -222,6 +234,7 @@ public class ReferentielTechniqueMetierService {
      */
     @Transactional
     public RaceAnimaleEntity creerRace(RaceAnimaleEntity race) {
+        utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
         if (race.getCodeEspece() == null || race.getCodeEspece().isBlank()
                 || !especeRepository.existsByCodeIgnoreCase(race.getCodeEspece().trim())) {
             throw new IllegalArgumentException(
@@ -253,6 +266,7 @@ public class ReferentielTechniqueMetierService {
      */
     @Transactional
     public CatalogueProduitAnimalEntity creerProduit(CatalogueProduitAnimalEntity produit) {
+        utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
         if (produit.getDesignation() == null || produit.getDesignation().isBlank()) {
             throw new IllegalArgumentException("La désignation du produit animal est obligatoire.");
         }
@@ -299,6 +313,7 @@ public class ReferentielTechniqueMetierService {
      */
     @Transactional
     public ReferentielSanitaireVeterinaireEntity creerElementSanitaire(ReferentielSanitaireVeterinaireEntity element) {
+        utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
         if (element.getDelaiAttenteAbattageJours() != null && element.getDelaiAttenteAbattageJours() < 0) {
             throw new IllegalArgumentException("Le délai d'attente avant abattage ne peut pas être négatif.");
         }
@@ -326,6 +341,7 @@ public class ReferentielTechniqueMetierService {
      */
     @Transactional
     public ReferentielAbattageTransformationEntity creerNormeAbattage(ReferentielAbattageTransformationEntity norme) {
+        utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
         return abattageRepository.save(norme);
     }
 
@@ -350,6 +366,7 @@ public class ReferentielTechniqueMetierService {
      */
     @Transactional
     public UniteMesureEntity creerUniteMesure(UniteMesureEntity unite) {
+        utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
         if (unite.getCode() == null || unite.getCode().isBlank()) {
             throw new IllegalArgumentException("Le code de l'unité de mesure est obligatoire.");
         }
@@ -377,6 +394,7 @@ public class ReferentielTechniqueMetierService {
      */
     @Transactional
     public RegleConversionUniteEntity creerRegleConversion(RegleConversionUniteEntity regle) {
+        utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
         if (regle.getFacteurMultiplication() == null || regle.getFacteurMultiplication().compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Le facteur multiplicatif de conversion doit être strictement positif.");
         }

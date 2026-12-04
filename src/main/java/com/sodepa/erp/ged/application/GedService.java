@@ -4,6 +4,7 @@ import com.sodepa.erp.ged.infrastructure.entities.DocumentGedEntity;
 import com.sodepa.erp.ged.infrastructure.repo.DocumentGedRepository;
 import com.sodepa.erp.share.MinioService;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +78,18 @@ public class GedService {
         return ephemeralDevSecret;
     }
 
+    /**
+     * Contrôle de la permission propre à l'action. Il vit dans le service,
+     * comme dans les autres domaines : l'annotation de la route cite la même
+     * permission, mais ne protège que les appels HTTP. {@code utilsService},
+     * injecté sans être exigé, n'est absent que hors contexte Spring.
+     */
+    private void exiger(Permissions permission) {
+        if (utilsService != null) {
+            utilsService.hasPermission(permission);
+        }
+    }
+
     private String resolveActorOrFallback(String fallback) {
         if (utilsService != null) {
             try {
@@ -112,6 +125,7 @@ public class GedService {
             String motsClesIndexation,
             Integer dureeConservationAnnees,
             String uploadPar) {
+        exiger(Permissions.ARCHIVE_DOCUMENT_GED);
 
         try {
             byte[] bytes = file != null ? file.getBytes() : new byte[0];
@@ -181,6 +195,7 @@ public class GedService {
      */
     @Transactional
     public DocumentGedEntity archiverDocumentJson(DocumentGedEntity input) {
+        exiger(Permissions.ARCHIVE_DOCUMENT_GED);
         String sanitizedName = sanitizeFilename(input.getNomFichier());
         int annees = (input.getDureeConservationAnnees() != null && input.getDureeConservationAnnees() > 0)
                 ? input.getDureeConservationAnnees()
@@ -235,6 +250,7 @@ public class GedService {
      */
     @Transactional(readOnly = true)
     public List<DocumentGedEntity> consulterDocumentsEntite(String typeEntite, UUID entiteId) {
+        exiger(Permissions.VIEW_DOCUMENT_GED);
         return documentGedRepository.findByTypeEntiteAndEntiteIdOrderByDateUploadDesc(typeEntite, entiteId);
     }
 
@@ -247,6 +263,7 @@ public class GedService {
      */
     @Transactional(readOnly = true)
     public List<DocumentGedEntity> rechercherDocuments(String typeEntite, String categorie, String motCle) {
+        exiger(Permissions.VIEW_DOCUMENT_GED);
         return documentGedRepository.rechercherMulticritere(typeEntite, categorie, motCle);
     }
 
@@ -255,6 +272,7 @@ public class GedService {
      */
     @Transactional
     public DocumentGedEntity signerDocumentElectroniquement(UUID documentId, String signataireNom) {
+        exiger(Permissions.SIGN_DOCUMENT_GED);
         DocumentGedEntity doc = documentGedRepository.findById(documentId)
                 .orElseThrow(() -> new IllegalArgumentException("Document GED introuvable : " + documentId));
         String effectiveSignataire = resolveActorOrFallback(signataireNom);
@@ -274,6 +292,7 @@ public class GedService {
      */
     @Transactional(readOnly = true)
     public Map<String, Object> verifierIntegriteEtSignature(UUID documentId, String hashSha256Soumis) {
+        exiger(Permissions.VIEW_DOCUMENT_GED);
         DocumentGedEntity doc = documentGedRepository.findById(documentId)
                 .orElseThrow(() -> new IllegalArgumentException("Document GED introuvable : " + documentId));
 
@@ -312,6 +331,7 @@ public class GedService {
      */
     @Transactional
     public void supprimerDocument(UUID documentId) {
+        exiger(Permissions.DELETE_DOCUMENT_GED);
         DocumentGedEntity doc = documentGedRepository.findById(documentId)
                 .orElseThrow(() -> new IllegalArgumentException("Document GED introuvable : " + documentId));
 

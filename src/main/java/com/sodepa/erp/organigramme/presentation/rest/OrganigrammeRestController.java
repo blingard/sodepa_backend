@@ -463,7 +463,7 @@ public class OrganigrammeRestController {
      * @return l'objectif cree
      */
     @PostMapping("/unites/{uniteId}/objectifs")
-    @PreAuthorize("hasAnyAuthority('INIT_UPDATE_ORGANIGRAMME', 'UPDATE_UNITE', 'CREATE_BUDGET_PLAN')")
+    @PreAuthorize("hasAuthority('MANAGE_OBJECTIF_UNITE')")
     @Operation(summary = "Ajouter un objectif opérationnel à une unité organisationnelle")
     public ResponseEntity<ObjectifUniteOutput> ajouterObjectif(
             @PathVariable UUID uniteId,
@@ -480,7 +480,7 @@ public class OrganigrammeRestController {
      * @return l'objectif actualise avec son nouveau pourcentage de realisation
      */
     @PatchMapping("/objectifs/{id}/realise")
-    @PreAuthorize("hasAnyAuthority('INIT_UPDATE_ORGANIGRAMME', 'UPDATE_UNITE', 'UPDATE_BUDGET_PLAN')")
+    @PreAuthorize("hasAuthority('MANAGE_OBJECTIF_UNITE')")
     @Operation(summary = "Mettre à jour la valeur réalisée d'un objectif et recalculer le taux d'atteinte")
     public ResponseEntity<ObjectifUniteOutput> mettreAJourRealise(
             @PathVariable UUID id,
@@ -495,7 +495,7 @@ public class OrganigrammeRestController {
      * @return confirmation sans contenu
      */
     @DeleteMapping("/objectifs/{id}")
-    @PreAuthorize("hasAnyAuthority('DELETE_UNITE', 'VALIDATE_OR_REJECT_ORGANIGRAMME')")
+    @PreAuthorize("hasAuthority('MANAGE_OBJECTIF_UNITE')")
     @Operation(summary = "Supprimer un objectif d'une unité")
     public ResponseEntity<Void> supprimerObjectif(@PathVariable UUID id) {
         supprimerObjectifUniteUseCase.execute(id);

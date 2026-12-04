@@ -2,6 +2,7 @@ package com.sodepa.erp.organigramme.infrastructure.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
+import com.sodepa.erp.authorisation.application.RepriseDesDetournements;
 import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
@@ -1049,7 +1050,8 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                     .effectifActuel(0)
                     .statut(StatutPoste.OUVERT)
                     .descriptionMission("Mission officielle pour " + intitule + " au sein de l'unité " + unite.getIntitule())
-                    .permissions(new HashSet<>(permissions))
+                    // Permissions propres du lot 3, transmises une fois par les anciennes.
+                    .permissions(new HashSet<>(RepriseDesDetournements.completer(permissions)))
                     .build();
             return posteRepository.save(p);
         });

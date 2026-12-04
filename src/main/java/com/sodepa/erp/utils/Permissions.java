@@ -140,6 +140,12 @@ public enum Permissions {
     CREATE_DELEGATION,
     VALIDATE_DELEGATION,
     UPDATE_DELEGATION,
+    /**
+     * Ajouter, mettre à jour ou supprimer les objectifs opérationnels d'une
+     * unité. Ces routes s'ouvraient aussi avec les permissions de l'ancien
+     * budget ({@code CREATE_BUDGET_PLAN}, {@code UPDATE_BUDGET_PLAN}).
+     */
+    MANAGE_OBJECTIF_UNITE,
 
     // Trésorerie & Régies
     CREATE_APPROVISIONNEMENT,
@@ -159,6 +165,12 @@ public enum Permissions {
     SIGNER_DG_APPROVISIONNEMENT,
     CREATE_DEPENSE_REGIE,
     VALIDATE_DEPENSE_REGIE,
+    /**
+     * Consulter les régies, leurs approvisionnements et leurs dépenses. La
+     * lecture s'ouvrait aussi avec {@code VIEW_BUDGET}, une permission de
+     * l'ancien budget.
+     */
+    VIEW_REGIE,
 
     // Pastoral & Cheptel
     CREATE_BOVIN,
@@ -170,6 +182,24 @@ public enum Permissions {
     VALIDATE_SORTIE_CHEPTEL,
     GENERATE_HERD_COMPOSITION,
     VALIDATE_HERD_COMPOSITION,
+
+    // Référentiel technique (sites, zootechnie, sanitaire, abattage, unités de mesure)
+    /**
+     * Proposer un site d'exploitation. Le site reste inactif tant qu'il n'est
+     * pas validé centralement, sauf si son auteur détient aussi
+     * {@link #VALIDATE_SITE_EXPLOITATION}.
+     */
+    CREATE_SITE_EXPLOITATION,
+    /** Valider centralement un site d'exploitation proposé, ce qui l'active. */
+    VALIDATE_SITE_EXPLOITATION,
+    /**
+     * Enrichir le référentiel technique : localités, espèces, races, produits
+     * animaux, éléments sanitaires, normes d'abattage, unités de mesure et
+     * règles de conversion. Ces routes s'ouvraient avec les permissions du
+     * cheptel ({@code CREATE_BOVIN}) ou des unités organisationnelles
+     * ({@code CREATE_UNITE}), sans rapport avec ce référentiel.
+     */
+    CREATE_REFERENTIEL_TECHNIQUE,
 
     // Paie
     CREATE_PERIODE_PAIE,
@@ -249,6 +279,17 @@ public enum Permissions {
     INIT_UPDATE_BUDGET_LIGNE,
     /** Valider ou rejeter une demande portant sur une ligne budgétaire. */
     VALIDATE_OR_REJECT_BUDGET_LIGNE,
+
+    // GED : jusqu'ici ouverte par huit permissions d'autres domaines (achats,
+    // comptabilité, RH, ancien budget, workflow).
+    /** Consulter, rechercher les documents de la GED et vérifier leur intégrité. */
+    VIEW_DOCUMENT_GED,
+    /** Téléverser ou enregistrer un document dans la GED (nouvelle version si le fichier existe). */
+    ARCHIVE_DOCUMENT_GED,
+    /** Sceller un document de la GED par une signature électronique, au nom de l'utilisateur connecté. */
+    SIGN_DOCUMENT_GED,
+    /** Supprimer un document de la GED dont la durée légale de conservation est échue. */
+    DELETE_DOCUMENT_GED,
 
     // Workflow Universel
     WORKFLOW_READ,

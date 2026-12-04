@@ -1,6 +1,7 @@
 package com.sodepa.erp.authorisation.infrastructure.seeder;
 
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
+import com.sodepa.erp.authorisation.application.RepriseDesDetournements;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
@@ -280,6 +281,9 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
         Set<String> crees = new HashSet<>();
         for (ProfilFonctionnelEntity profil : profils) {
             if (profilRepository.findByCodeIgnoreCase(profil.getCode()).isEmpty()) {
+                // Permissions propres du lot 3 (GED, régies, référentiel technique…) :
+                // transmises une fois, à la création, par les anciennes permissions.
+                profil.setPermissions(new HashSet<>(RepriseDesDetournements.completer(profil.getPermissions())));
                 profilRepository.save(profil);
                 crees.add(profil.getCode());
             }
