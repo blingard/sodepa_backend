@@ -1,0 +1,24 @@
+# Changelog 42.0 — auteurs des visas du plan de formation.
+#
+# Le plan de formation reçoit trois visas, SDRH, DAF puis DG, qui doivent venir
+# de trois personnes distinctes. Un circuit de workflow les apposait tous les
+# trois sous l'identité de son dernier valideur. Chaque visa retient désormais
+# son auteur, pour que le visa suivant puisse refuser la même personne.
+# Les plans déjà visés gardent des auteurs vides : on ne les connaît pas.
+databaseChangeLog:
+  - changeSet:
+      id: 42.0-01-auteurs-visas-plan-formation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: rh_formation_plans
+                columnName: visa_sdrh_par
+      changes:
+        - addColumn:
+            tableName: rh_formation_plans
+            columns:
+              - column: { name: visa_sdrh_par, type: uuid, remarks: "Utilisateur qui a apposé le visa SDRH" }
+              - column: { name: visa_daf_par, type: uuid, remarks: "Utilisateur qui a apposé le visa DAF" }
+              - column: { name: approbation_dg_par, type: uuid, remarks: "Utilisateur qui a approuvé le plan pour le DG" }

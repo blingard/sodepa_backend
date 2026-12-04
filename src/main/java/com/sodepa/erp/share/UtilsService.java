@@ -1,6 +1,5 @@
 package com.sodepa.erp.share;
 
-import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.utils.Permissions;
 import org.springframework.security.core.Authentication;
@@ -22,12 +21,6 @@ public class UtilsService {
     public boolean isAdmin() {
         getCurrentUser().getUserData().orElseThrow(() -> new NonAuthentifieException("Profil utilisateur introuvable."));
         return false;
-    }
-
-    public boolean isSuperviseurOuAdmin(EmployeEntity employe, UserData userDate) {
-        return userDate != null
-                && userDate.permissions() != null
-                && userDate.permissions().contains(Permissions.WORKFLOW_SUPERVISION);
     }
 
     /**
