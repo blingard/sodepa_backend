@@ -65,15 +65,15 @@ public class RegiesTresorerieRestController {
     }
 
     @PostMapping("/approvisionnements/{id}/signer-daf")
-    @PreAuthorize("hasAuthority('VALIDATE_APPROVISIONNEMENT')")
+    @PreAuthorize("hasAuthority('SIGNER_DAF_APPROVISIONNEMENT')")
     @Operation(summary = "Visa préalable du Directeur Administratif et Financier (DAF)")
     public ResponseEntity<TresorerieRegieApprovisionnementResponse> signerDaf(@PathVariable UUID id) {
         return ResponseEntity.ok(regiesService.signerDaf(id));
     }
 
     @PostMapping("/approvisionnements/{id}/signer-dg")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_APPROVISIONNEMENT', 'WORKFLOW_DECISION')")
-    @Operation(summary = "Approbation finale du Directeur Général et déblocage des fonds")
+    @PreAuthorize("hasAuthority('SIGNER_DG_APPROVISIONNEMENT')")
+    @Operation(summary = "Approbation finale du Directeur Général et déblocage des fonds (signataire distinct du visa DAF)")
     public ResponseEntity<TresorerieRegieApprovisionnementResponse> signerDg(
             @PathVariable UUID id,
             @RequestParam(required = false) String referenceVirement) {

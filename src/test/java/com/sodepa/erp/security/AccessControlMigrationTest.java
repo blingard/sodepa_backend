@@ -225,6 +225,11 @@ class AccessControlMigrationTest {
             seededRules.addAll(list);
             return list;
         });
+        when(regleRepo.save(any())).thenAnswer(inv -> {
+            RegleSodEntity regle = inv.getArgument(0);
+            seededRules.add(regle);
+            return regle;
+        });
         when(regleRepo.findByActifTrueOrderByCodeRegleAsc()).thenAnswer(inv -> seededRules);
         when(profilRepo.findByCodeIgnoreCase(any())).thenReturn(Optional.empty());
         when(profilRepo.save(any())).thenAnswer(inv -> {
@@ -248,6 +253,17 @@ class AccessControlMigrationTest {
                     "Conflit SoD inattendu dans le profil seedé " + p.getCode()
             );
         }
+
+        // Double signature des régies : chaque signature dans son profil, et leur cumul refusé.
+        ProfilFonctionnelEntity dg = seededProfiles.stream().filter(p -> "PROFIL_DG".equals(p.getCode())).findFirst().orElseThrow();
+        ProfilFonctionnelEntity daf = seededProfiles.stream().filter(p -> "PROFIL_DAF_VALIDATION".equals(p.getCode())).findFirst().orElseThrow();
+        assertTrue(dg.getPermissions().contains(Permissions.SIGNER_DG_APPROVISIONNEMENT));
+        assertFalse(dg.getPermissions().contains(Permissions.SIGNER_DAF_APPROVISIONNEMENT));
+        assertTrue(daf.getPermissions().contains(Permissions.SIGNER_DAF_APPROVISIONNEMENT));
+        assertFalse(daf.getPermissions().contains(Permissions.SIGNER_DG_APPROVISIONNEMENT));
+        assertTrue(seededRules.stream().anyMatch(r -> "SOD-TRE-001".equals(r.getCodeRegle())));
+        assertThrows(IllegalStateException.class, () -> iam.verifierConformiteMatriceSod("UTILISATEUR:cumul", Set.of(),
+                Set.of(Permissions.SIGNER_DAF_APPROVISIONNEMENT.name(), Permissions.SIGNER_DG_APPROVISIONNEMENT.name())));
     }
 
     @Test

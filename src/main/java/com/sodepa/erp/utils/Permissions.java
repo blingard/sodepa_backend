@@ -145,6 +145,18 @@ public enum Permissions {
     CREATE_APPROVISIONNEMENT,
     VALIDATE_APPROVISIONNEMENT,
     UPDATE_APPROVISIONNEMENT,
+    /**
+     * Viser, au titre du DAF, le déblocage d'un approvisionnement de régie
+     * (première des deux signatures).
+     */
+    SIGNER_DAF_APPROVISIONNEMENT,
+    /**
+     * Approuver, au titre du DG, le déblocage d'un approvisionnement de régie
+     * (seconde signature, qui crédite la caisse). Incompatible avec
+     * {@link #SIGNER_DAF_APPROVISIONNEMENT} (règle SOD-TRE-001) : la double
+     * signature n'a de sens que si deux personnes distinctes l'apposent.
+     */
+    SIGNER_DG_APPROVISIONNEMENT,
     CREATE_DEPENSE_REGIE,
     VALIDATE_DEPENSE_REGIE,
 

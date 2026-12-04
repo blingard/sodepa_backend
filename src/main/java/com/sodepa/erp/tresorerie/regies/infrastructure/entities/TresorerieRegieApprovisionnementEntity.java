@@ -115,6 +115,14 @@ public class TresorerieRegieApprovisionnementEntity {
     private Instant dateSignatureDaf;
 
     /**
+     * Utilisateur qui a apposé le visa DAF. Conservé pour refuser que la même
+     * personne appose aussi la signature DG : sans lui, la double signature se
+     * réduit à deux clics d'un seul détenteur des deux habilitations.
+     */
+    @Column(name = "signataire_daf_id")
+    private UUID signataireDafId;
+
+    /**
      * Champ signatureDg : signature dg utilisé pour le pilotage et le suivi dans TresorerieRegieApprovisionnementEntity.
      */
     @Column(name = "signature_dg", nullable = false)
@@ -126,6 +134,12 @@ public class TresorerieRegieApprovisionnementEntity {
      */
     @Column(name = "date_signature_dg")
     private Instant dateSignatureDg;
+
+    /**
+     * Utilisateur qui a apposé la signature DG et débloqué les fonds.
+     */
+    @Column(name = "signataire_dg_id")
+    private UUID signataireDgId;
 
     /**
      * Champ referenceVirementBanque : reference virement banque utilisé pour le pilotage et le suivi dans TresorerieRegieApprovisionnementEntity.
