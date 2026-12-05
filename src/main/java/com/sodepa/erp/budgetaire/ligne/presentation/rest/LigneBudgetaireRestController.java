@@ -31,6 +31,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -67,6 +68,7 @@ public class LigneBudgetaireRestController {
 
     /** Demande la création d'une ligne dans un exercice en préparation. */
     @Operation(summary = "Soumettre la création d'une ligne budgétaire")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_LIGNE')")
     @PostMapping("/init_create")
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerLigneRequest request) {
         return ResponseEntity.accepted().body(creerLigneUseCase.execute(new CreerLigneInput(request.exerciceId(),
@@ -76,6 +78,7 @@ public class LigneBudgetaireRestController {
 
     /** Demande le changement du crédit ou de la source, tant que l'exercice est en préparation. */
     @Operation(summary = "Soumettre la modification d'une ligne budgétaire")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_LIGNE')")
     @PostMapping("/{id}/init_update")
     public ResponseEntity<SubmissionOutput> initModifier(@PathVariable UUID id,
                                                          @Valid @RequestBody ModifierLigneRequest request) {
@@ -85,6 +88,7 @@ public class LigneBudgetaireRestController {
 
     /** Demande la suppression, tant que l'exercice est en préparation ; le corps et le motif sont facultatifs. */
     @Operation(summary = "Soumettre la suppression d'une ligne budgétaire")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_LIGNE')")
     @PostMapping("/{id}/init_delete")
     public ResponseEntity<SubmissionOutput> initSupprimer(
             @PathVariable UUID id, @Valid @RequestBody(required = false) ChangerEtatRequest request) {
@@ -98,6 +102,7 @@ public class LigneBudgetaireRestController {
      * @param requestId identifiant de la <strong>demande</strong>, pas de la ligne
      */
     @Operation(summary = "Valider ou rejeter une demande portant sur une ligne budgétaire")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_LIGNE')")
     @PostMapping("/validate_or_reject/{requestId}")
     @ResponseStatus(HttpStatus.OK)
     public void decider(@PathVariable UUID requestId, @Valid @RequestBody DeciderDemandeRequest request) {
@@ -106,6 +111,7 @@ public class LigneBudgetaireRestController {
 
     /** Demandes en attente que l'appelant peut trancher (les siennes exclues). */
     @Operation(summary = "Demandes sur les lignes budgétaires en attente de décision")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_LIGNE')")
     @GetMapping("/pending")
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<DemandeBudgetaireOutput<LigneBudgetaireOutput>> demandesEnAttente(
@@ -115,6 +121,7 @@ public class LigneBudgetaireRestController {
 
     /** Lignes d'un exercice, triées par élément, structure puis nature. */
     @Operation(summary = "Lister les lignes budgétaires d'un exercice")
+    @PreAuthorize("hasAuthority('GET_BUDGET_LIGNE_INFO')")
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<LigneBudgetaireOutput> lister(@PageableDefault(size = 20) Pageable pageable,
@@ -130,6 +137,7 @@ public class LigneBudgetaireRestController {
 
     /** Nombre de lignes et crédit initial cumulé par section, avec les filtres de la liste. */
     @Operation(summary = "Totaliser les lignes budgétaires d'un exercice par section")
+    @PreAuthorize("hasAuthority('GET_BUDGET_LIGNE_INFO')")
     @GetMapping("/totaux")
     @ResponseStatus(HttpStatus.OK)
     public List<TotalSectionOutput> totaliser(@RequestParam UUID exerciceId,
@@ -144,6 +152,7 @@ public class LigneBudgetaireRestController {
 
     /** Fiche d'une ligne : crédit initial, crédit ouvert, mis de côté, engagé, liquidé, payé et disponible. */
     @Operation(summary = "Consulter une ligne budgétaire")
+    @PreAuthorize("hasAuthority('GET_BUDGET_LIGNE_INFO')")
     @GetMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
     public LigneBudgetaireOutput consulter(@PathVariable UUID id) {

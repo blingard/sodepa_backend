@@ -30,6 +30,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -64,6 +65,7 @@ public class SourceFinancementRestController {
 
     /** Demande la création d'une source. */
     @Operation(summary = "Soumettre la création d'une source de financement")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_SOURCE_FINANCEMENT')")
     @PostMapping("/init_create")
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerSourceRequest request) {
         return ResponseEntity.accepted().body(creerSourceUseCase.execute(new CreerSourceInput(
@@ -72,6 +74,7 @@ public class SourceFinancementRestController {
 
     /** Demande le changement de libellé ou de bailleur. */
     @Operation(summary = "Soumettre la modification d'une source de financement")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT')")
     @PostMapping("/{id}/init_update")
     public ResponseEntity<SubmissionOutput> initModifier(@PathVariable UUID id,
                                                          @Valid @RequestBody ModifierSourceRequest request) {
@@ -81,6 +84,7 @@ public class SourceFinancementRestController {
 
     /** Demande la désactivation ; le motif est obligatoire. */
     @Operation(summary = "Soumettre la désactivation d'une source de financement")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT')")
     @PostMapping("/{id}/init_deactivate")
     public ResponseEntity<SubmissionOutput> initDesactiver(@PathVariable UUID id,
                                                            @Valid @RequestBody ChangerEtatRequest request) {
@@ -89,6 +93,7 @@ public class SourceFinancementRestController {
 
     /** Demande la réactivation ; le corps et le motif sont facultatifs. */
     @Operation(summary = "Soumettre la réactivation d'une source de financement")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT')")
     @PostMapping("/{id}/init_reactivate")
     public ResponseEntity<SubmissionOutput> initReactiver(
             @PathVariable UUID id, @Valid @RequestBody(required = false) ChangerEtatRequest request) {
@@ -102,6 +107,7 @@ public class SourceFinancementRestController {
      * @param requestId identifiant de la <strong>demande</strong>, pas de la source
      */
     @Operation(summary = "Valider ou rejeter une demande portant sur une source de financement")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT')")
     @PostMapping("/validate_or_reject/{requestId}")
     @ResponseStatus(HttpStatus.OK)
     public void decider(@PathVariable UUID requestId, @Valid @RequestBody DeciderDemandeRequest request) {
@@ -110,6 +116,7 @@ public class SourceFinancementRestController {
 
     /** Demandes en attente que l'appelant peut trancher (les siennes exclues). */
     @Operation(summary = "Demandes sur les sources de financement en attente de décision")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT')")
     @GetMapping("/pending")
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<DemandeBudgetaireOutput<SourceFinancementOutput>> demandesEnAttente(
@@ -119,6 +126,7 @@ public class SourceFinancementRestController {
 
     /** Sources triées par code, filtrables par type. */
     @Operation(summary = "Lister les sources de financement")
+    @PreAuthorize("hasAuthority('GET_BUDGET_SOURCE_FINANCEMENT_INFO')")
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<SourceFinancementOutput> lister(@PageableDefault(size = 20) Pageable pageable,
@@ -129,6 +137,7 @@ public class SourceFinancementRestController {
 
     /** Fiche d'une source. */
     @Operation(summary = "Consulter une source de financement")
+    @PreAuthorize("hasAuthority('GET_BUDGET_SOURCE_FINANCEMENT_INFO')")
     @GetMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
     public SourceFinancementOutput consulter(@PathVariable UUID id) {

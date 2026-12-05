@@ -21,6 +21,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -60,6 +61,7 @@ public class ExerciceBudgetaireRestController {
      * {@code validate_or_reject}, et celui de l'exercice à venir.</p>
      */
     @Operation(summary = "Soumettre la création d'un exercice budgétaire")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_EXERCICE')")
     @PostMapping("/init_create")
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerExerciceRequest request) {
         return ResponseEntity.accepted().body(creerExerciceUseCase.execute(new CreerExerciceInput(request.annee())));
@@ -71,6 +73,7 @@ public class ExerciceBudgetaireRestController {
      * @param requestId identifiant de la <strong>demande</strong>, pas de l'exercice
      */
     @Operation(summary = "Valider ou rejeter une demande portant sur un exercice")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_EXERCICE')")
     @PostMapping("/validate_or_reject/{requestId}")
     @ResponseStatus(HttpStatus.OK)
     public void decider(@PathVariable UUID requestId, @Valid @RequestBody DeciderDemandeRequest request) {
@@ -80,6 +83,7 @@ public class ExerciceBudgetaireRestController {
 
     /** Demandes en attente que l'appelant peut trancher (les siennes exclues). */
     @Operation(summary = "Demandes sur les exercices en attente de décision")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_EXERCICE')")
     @GetMapping("/pending")
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<DemandeBudgetaireOutput<ExerciceBudgetaireOutput>> demandesEnAttente(
@@ -89,6 +93,7 @@ public class ExerciceBudgetaireRestController {
 
     /** Exercices, du plus récent au plus ancien. */
     @Operation(summary = "Lister les exercices budgétaires")
+    @PreAuthorize("hasAuthority('GET_BUDGET_EXERCICE_INFO')")
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<ExerciceBudgetaireOutput> lister(@PageableDefault(size = 20) Pageable pageable) {
@@ -97,6 +102,7 @@ public class ExerciceBudgetaireRestController {
 
     /** Un exercice, désigné par son année. */
     @Operation(summary = "Consulter un exercice budgétaire")
+    @PreAuthorize("hasAuthority('GET_BUDGET_EXERCICE_INFO')")
     @GetMapping("/{annee}")
     @ResponseStatus(HttpStatus.OK)
     public ExerciceBudgetaireOutput consulter(@PathVariable int annee) {

@@ -84,13 +84,6 @@ PUT /api/pastoral/herd-compositions/validate_or_reject/{id}  # validateOrRejectH
 PUT /api/v1/pastoral/bovins/validate_or_reject/{id}  # validateOrRejectBovin
 PUT /api/v1/pastoral/herd-compositions/validate_or_reject/{id}  # validateOrRejectHerdComposition
 
-# ExerciceBudgetaireRestController (5)
-GET /api/budget/exercices  # lister
-GET /api/budget/exercices/pending  # demandesEnAttente
-GET /api/budget/exercices/{annee}  # consulter
-POST /api/budget/exercices/init_create  # initCreer
-POST /api/budget/exercices/validate_or_reject/{requestId}  # decider
-
 # FormationRestController (8)
 GET /api/formation/plans  # listerPlans
 GET /api/formation/plans/{id}  # obtenirPlan
@@ -116,36 +109,6 @@ GET /api/v1/gouvernance-mdm/fiches  # rechercherFiches
 GET /api/v1/gouvernance-mdm/fiches/a-date  # consulterFicheADate
 GET /api/v1/gouvernance-mdm/modeles-documents  # listerModelesDocuments
 GET /api/v1/gouvernance-mdm/organigramme-evolutions  # listerEvolutionsStructure
-
-# LigneBudgetaireRestController (8)
-GET /api/budget/lignes  # lister
-GET /api/budget/lignes/pending  # demandesEnAttente
-GET /api/budget/lignes/totaux  # totaliser
-GET /api/budget/lignes/{id}  # consulter
-POST /api/budget/lignes/init_create  # initCreer
-POST /api/budget/lignes/validate_or_reject/{requestId}  # decider
-POST /api/budget/lignes/{id}/init_delete  # initSupprimer
-POST /api/budget/lignes/{id}/init_update  # initModifier
-
-# NatureBudgetaireRestController (8)
-GET /api/budget/natures  # lister
-GET /api/budget/natures/pending  # demandesEnAttente
-GET /api/budget/natures/{id}  # consulter
-POST /api/budget/natures/init_create  # initCreer
-POST /api/budget/natures/validate_or_reject/{requestId}  # decider
-POST /api/budget/natures/{id}/init_deactivate  # initDesactiver
-POST /api/budget/natures/{id}/init_reactivate  # initReactiver
-POST /api/budget/natures/{id}/init_update  # initModifier
-
-# NomenclatureRestController (8)
-GET /api/budget/nomenclature/arbre  # arbre
-GET /api/budget/nomenclature/pending  # demandesEnAttente
-GET /api/budget/nomenclature/{id}  # consulter
-POST /api/budget/nomenclature/init_create  # initCreer
-POST /api/budget/nomenclature/validate_or_reject/{requestId}  # decider
-POST /api/budget/nomenclature/{id}/init_deactivate  # initDesactiver
-POST /api/budget/nomenclature/{id}/init_reactivate  # initReactiver
-POST /api/budget/nomenclature/{id}/init_update  # initModifier
 
 # NotificationRestController (14)
 GET /api/notifications  # listerNotifications
@@ -210,16 +173,6 @@ GET /api/paie/bulletins/{bulletinId}  # getBulletinById
 GET /api/paie/periodes/{id}/bulletins  # getBulletins
 GET /api/v1/paie/bulletins/{bulletinId}  # getBulletinById
 GET /api/v1/paie/periodes/{id}/bulletins  # getBulletins
-
-# ParametreBudgetaireRestController (8)
-GET /api/budget/parametres  # lister
-GET /api/budget/parametres/pending  # demandesEnAttente
-GET /api/budget/parametres/procedure-achat  # procedureAchat
-GET /api/budget/parametres/tranches-achat  # tranchesAchat
-GET /api/budget/parametres/{code}  # consulter
-POST /api/budget/parametres/validate_or_reject/{requestId}  # decider
-POST /api/budget/parametres/{code}/init_programmer  # initProgrammer
-POST /api/budget/parametres/{code}/valeurs/{valeurId}/init_annuler  # initAnnuler
 
 # ParametresSystemeRestController (1)
 GET /api/parametres  # listerTous
@@ -293,26 +246,6 @@ PUT /api/rh/employes/{id}  # modifierEmploye
 PUT /api/v1/rh/derogations/validate_or_reject/{id}  # validateOrRejectDerogation
 PUT /api/v1/rh/employes/validate_or_reject/{id}  # validateOrRejectEmploye
 PUT /api/v1/rh/employes/{id}  # modifierEmploye
-
-# SourceFinancementRestController (8)
-GET /api/budget/sources-financement  # lister
-GET /api/budget/sources-financement/pending  # demandesEnAttente
-GET /api/budget/sources-financement/{id}  # consulter
-POST /api/budget/sources-financement/init_create  # initCreer
-POST /api/budget/sources-financement/validate_or_reject/{requestId}  # decider
-POST /api/budget/sources-financement/{id}/init_deactivate  # initDesactiver
-POST /api/budget/sources-financement/{id}/init_reactivate  # initReactiver
-POST /api/budget/sources-financement/{id}/init_update  # initModifier
-
-# StructureBudgetaireRestController (8)
-GET /api/budget/structures  # lister
-GET /api/budget/structures/pending  # demandesEnAttente
-GET /api/budget/structures/{id}  # consulter
-POST /api/budget/structures/init_create  # initCreer
-POST /api/budget/structures/validate_or_reject/{requestId}  # decider
-POST /api/budget/structures/{id}/init_deactivate  # initDesactiver
-POST /api/budget/structures/{id}/init_reactivate  # initReactiver
-POST /api/budget/structures/{id}/init_update  # initModifier
 
 # UserRestController (10)
 GET /api/v1/users  # getPage

@@ -30,6 +30,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -69,6 +70,7 @@ public class NomenclatureRestController {
 
     /** Demande la création d'un programme ou d'une action. */
     @Operation(summary = "Soumettre la création d'un programme ou d'une action")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_NOMENCLATURE')")
     @PostMapping("/init_create")
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerElementRequest request) {
         return ResponseEntity.accepted().body(creerElementUseCase.execute(new CreerElementInput(
@@ -78,6 +80,7 @@ public class NomenclatureRestController {
 
     /** Demande la modification du libellé, de la description ou du responsable. */
     @Operation(summary = "Soumettre la modification d'un élément")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_NOMENCLATURE')")
     @PostMapping("/{id}/init_update")
     public ResponseEntity<SubmissionOutput> initModifier(@PathVariable UUID id,
                                                          @Valid @RequestBody ModifierElementRequest request) {
@@ -88,6 +91,7 @@ public class NomenclatureRestController {
 
     /** Demande la désactivation d'un élément ; le motif est obligatoire. */
     @Operation(summary = "Soumettre la désactivation d'un élément")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_NOMENCLATURE')")
     @PostMapping("/{id}/init_deactivate")
     public ResponseEntity<SubmissionOutput> initDesactiver(@PathVariable UUID id,
                                                            @Valid @RequestBody ChangerEtatRequest request) {
@@ -97,6 +101,7 @@ public class NomenclatureRestController {
 
     /** Demande la réactivation d'un élément désactivé ; le corps et le motif sont facultatifs. */
     @Operation(summary = "Soumettre la réactivation d'un élément")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_NOMENCLATURE')")
     @PostMapping("/{id}/init_reactivate")
     public ResponseEntity<SubmissionOutput> initReactiver(
             @PathVariable UUID id, @Valid @RequestBody(required = false) ChangerEtatRequest request) {
@@ -110,6 +115,7 @@ public class NomenclatureRestController {
      * @param requestId identifiant de la <strong>demande</strong>, pas de l'élément
      */
     @Operation(summary = "Valider ou rejeter une demande portant sur la nomenclature")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE')")
     @PostMapping("/validate_or_reject/{requestId}")
     @ResponseStatus(HttpStatus.OK)
     public void decider(@PathVariable UUID requestId, @Valid @RequestBody DeciderDemandeRequest request) {
@@ -119,6 +125,7 @@ public class NomenclatureRestController {
 
     /** Demandes en attente que l'appelant peut trancher (les siennes exclues). */
     @Operation(summary = "Demandes sur la nomenclature en attente de décision")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE')")
     @GetMapping("/pending")
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<DemandeBudgetaireOutput<ElementProgrammatiqueOutput>> demandesEnAttente(
@@ -128,6 +135,7 @@ public class NomenclatureRestController {
 
     /** L'arbre complet, programmes en tête. Non paginé : voir {@code NomenclatureAdapter#arbre}. */
     @Operation(summary = "Arbre de la nomenclature budgétaire")
+    @PreAuthorize("hasAuthority('GET_BUDGET_NOMENCLATURE_INFO')")
     @GetMapping("/arbre")
     @ResponseStatus(HttpStatus.OK)
     public List<NoeudNomenclatureOutput> arbre(@RequestParam(defaultValue = "false") boolean inclureInactifs) {
@@ -136,6 +144,7 @@ public class NomenclatureRestController {
 
     /** Fiche d'un élément. */
     @Operation(summary = "Consulter un élément de la nomenclature")
+    @PreAuthorize("hasAuthority('GET_BUDGET_NOMENCLATURE_INFO')")
     @GetMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
     public ElementProgrammatiqueOutput consulter(@PathVariable UUID id) {
