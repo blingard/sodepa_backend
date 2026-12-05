@@ -54,17 +54,6 @@ GET /api/auth/audit/activities  # getMyActivities
 GET /api/auth/audit/clickhouse/activities  # getClickHouseActivities
 GET /api/auth/audit/clickhouse/transactions  # getClickHouseTransactions
 
-# BanqueRestController (9)
-GET /api/v1/caccounting/bank  # getBankPage
-GET /api/v1/caccounting/bank/active_by_id/{id}  # getActiveBankSmart
-GET /api/v1/caccounting/bank/list  # getBankPage
-GET /api/v1/caccounting/bank/{id}  # getBankSmart
-POST /api/v1/caccounting/bank/init_create [application/json]  # createBankJson
-POST /api/v1/caccounting/bank/init_create [multipart/form-data]  # createBank
-PUT /api/v1/caccounting/bank/init_update/{id}  # update
-PUT /api/v1/caccounting/bank/init_update_image/{id}  # updateLogo
-PUT /api/v1/caccounting/bank/validate_or_reject/{id}  # validateOrRejectUpdate
-
 # CheptelRestController (28)
 GET /api/pastoral/bovins  # listerBovins
 GET /api/pastoral/bovins/{id}  # obtenirBovin
@@ -95,41 +84,12 @@ PUT /api/pastoral/herd-compositions/validate_or_reject/{id}  # validateOrRejectH
 PUT /api/v1/pastoral/bovins/validate_or_reject/{id}  # validateOrRejectBovin
 PUT /api/v1/pastoral/herd-compositions/validate_or_reject/{id}  # validateOrRejectHerdComposition
 
-# CompteRestController (8)
-DELETE /api/v1/caccounting/compte/{id}  # deleteCompte
-GET /api/v1/caccounting/compte  # getComptePage
-GET /api/v1/caccounting/compte/active_by_id/{id}  # getActiveCompteSmart
-GET /api/v1/caccounting/compte/list  # getCompteList
-GET /api/v1/caccounting/compte/{id}  # getCompte
-POST /api/v1/caccounting/compte/init_create  # createCompte
-PUT /api/v1/caccounting/compte/init_update/{id}  # updateCompte
-PUT /api/v1/caccounting/compte/validate_or_reject/{id}  # validateOrRejectUpdate
-
-# EcritureRestController (7)
-GET /api/comptabilite/ecritures  # listerEcritures
-GET /api/comptabilite/ecritures/{id}  # getEcritureById
-POST /api/comptabilite/ecritures  # saisirEcriture
-POST /api/comptabilite/ecritures/simuler-tva  # simulerTva
-POST /api/comptabilite/ecritures/{id}/rejeter  # rejeterEcriture
-POST /api/comptabilite/ecritures/{id}/soumettre  # soumettrePourValidation
-POST /api/comptabilite/ecritures/{id}/valider  # validerEcriture
-
 # ExerciceBudgetaireRestController (5)
 GET /api/budget/exercices  # lister
 GET /api/budget/exercices/pending  # demandesEnAttente
 GET /api/budget/exercices/{annee}  # consulter
 POST /api/budget/exercices/init_create  # initCreer
 POST /api/budget/exercices/validate_or_reject/{requestId}  # decider
-
-# ExerciceComptableRestController (8)
-GET /api/comptabilite/exercices  # listerExercices
-GET /api/comptabilite/exercices/schemas-ecritures  # listerSchemasEcritures
-GET /api/comptabilite/exercices/{annee}  # obtenirExercice
-GET /api/comptabilite/exercices/{annee}/periodes  # listerPeriodes
-GET /api/v1/comptabilite/exercices  # listerExercices
-GET /api/v1/comptabilite/exercices/schemas-ecritures  # listerSchemasEcritures
-GET /api/v1/comptabilite/exercices/{annee}  # obtenirExercice
-GET /api/v1/comptabilite/exercices/{annee}/periodes  # listerPeriodes
 
 # FiscaliteRestController (18)
 GET /api/fiscalite/regimes  # listerRegimes
@@ -176,26 +136,6 @@ GET /api/v1/gouvernance-mdm/fiches  # rechercherFiches
 GET /api/v1/gouvernance-mdm/fiches/a-date  # consulterFicheADate
 GET /api/v1/gouvernance-mdm/modeles-documents  # listerModelesDocuments
 GET /api/v1/gouvernance-mdm/organigramme-evolutions  # listerEvolutionsStructure
-
-# ImmobilisationRestController (8)
-GET /api/v1/immobilisations  # getImmobilisations
-GET /api/v1/immobilisations/pending  # getPending
-GET /api/v1/immobilisations/{id}  # getImmoById
-GET /api/v1/immobilisations/{id}/plan  # getPlanAmortissement
-POST /api/v1/immobilisations/init_amortir  # initAmortir
-POST /api/v1/immobilisations/init_create  # initCreateImmo
-PUT /api/v1/immobilisations/init_update/{id}  # initUpdateImmo
-PUT /api/v1/immobilisations/validate_or_reject/{id}  # validateOrRejectImmo
-
-# JournalRestController (8)
-GET /api/comptabilite/journaux  # getByPage
-GET /api/comptabilite/journaux/active_by_id/{id}  # getActiveById
-GET /api/comptabilite/journaux/list  # listAll
-GET /api/comptabilite/journaux/{id}  # getById
-POST /api/comptabilite/journaux/init_create  # initCreate
-PUT /api/comptabilite/journaux/init_update/{id}  # initUpdate
-PUT /api/comptabilite/journaux/validate_or_reject/{id}  # validateOrReject
-PUT /api/comptabilite/journaux/{id}/toggle  # toggleActive
 
 # LigneBudgetaireRestController (8)
 GET /api/budget/lignes  # lister
@@ -393,15 +333,6 @@ POST /api/budget/structures/validate_or_reject/{requestId}  # decider
 POST /api/budget/structures/{id}/init_deactivate  # initDesactiver
 POST /api/budget/structures/{id}/init_reactivate  # initReactiver
 POST /api/budget/structures/{id}/init_update  # initModifier
-
-# TiersRestController (7)
-GET /api/v1/caccounting/tiers  # getTiersByPage
-GET /api/v1/caccounting/tiers/active_by_id/{id}  # getActiveTiersById
-GET /api/v1/caccounting/tiers/list  # listAllActiveTiers
-GET /api/v1/caccounting/tiers/{id}  # getTiersById
-POST /api/v1/caccounting/tiers/init_create  # createTiers
-PUT /api/v1/caccounting/tiers/init_update/{id}  # updateTiers
-PUT /api/v1/caccounting/tiers/validate_or_reject/{id}  # validateOrReject
 
 # UserRestController (10)
 GET /api/v1/users  # getPage

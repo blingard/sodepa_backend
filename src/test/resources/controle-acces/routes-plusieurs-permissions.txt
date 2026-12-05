@@ -3,18 +3,6 @@
 # PR de domaine donne à ses routes une seule permission et retire leurs lignes.
 # Recensé par CouvertureDesRoutesTest (état complet : target/controle-acces/).
 
-# ClotureRestController (2)
-POST /api/comptabilite/cloture/reevaluer  # reevaluerDevises
-POST /api/comptabilite/cloture/{annee}  # cloturerExercice
-
-# ExerciceComptableRestController (6)
-PATCH /api/comptabilite/exercices/periodes/{codePeriode}/statut  # changerStatutPeriode
-PATCH /api/v1/comptabilite/exercices/periodes/{codePeriode}/statut  # changerStatutPeriode
-POST /api/comptabilite/exercices/ouvrir  # ouvrirExercice
-POST /api/comptabilite/exercices/schemas-ecritures  # creerSchemaEcriture
-POST /api/v1/comptabilite/exercices/ouvrir  # ouvrirExercice
-POST /api/v1/comptabilite/exercices/schemas-ecritures  # creerSchemaEcriture
-
 # FiscaliteRestController (4)
 POST /api/fiscalite/regimes  # creerRegime
 POST /api/fiscalite/taxes  # enregistréerTaxe
@@ -118,20 +106,3 @@ GET /api/paie/periodes/{id}/dipe  # genererDipe
 GET /api/v1/paie/periodes  # listerPeriodes
 GET /api/v1/paie/periodes/{id}  # getPeriodeById
 GET /api/v1/paie/periodes/{id}/dipe  # genererDipe
-
-# RapprochementRestController (5)
-GET /api/comptabilite/rapprochement/releves  # listerReleves
-GET /api/comptabilite/rapprochement/releves/{releveId}  # getReleve
-POST /api/comptabilite/rapprochement/manuel  # saisirReleveManuel
-POST /api/comptabilite/rapprochement/synchroniser  # synchroniserReleveAutomatique
-POST /api/comptabilite/rapprochement/{releveId}/rapprocher  # effectuerRapprochementAutomatique
-
-# ReportingRestController (8)
-GET /api/comptabilite/reporting/balance  # getBalance
-GET /api/comptabilite/reporting/bilan  # getBilan
-GET /api/comptabilite/reporting/compte-resultat  # getCompteResultat
-GET /api/comptabilite/reporting/fec  # downloadFec
-GET /api/comptabilite/reporting/grand-livre  # getGrandLivre
-GET /api/comptabilite/reporting/livre-journal  # getLivreJournal
-GET /api/comptabilite/reporting/tft  # getTft
-GET /api/comptabilite/reporting/tva  # getTvaDeclaration
