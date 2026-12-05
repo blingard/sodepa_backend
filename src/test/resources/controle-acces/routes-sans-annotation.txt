@@ -49,11 +49,6 @@ PUT /api/v1/achats/fournisseurs/{id}  # modifierFournisseur
 PUT /api/v1/achats/liquidations/validate_or_reject/{id}  # validateOrRejectLiquidationFacture
 PUT /api/v1/achats/receptions/validate_or_reject/{id}  # validateOrRejectPvReception
 
-# AuditRestController (3)
-GET /api/auth/audit/activities  # getMyActivities
-GET /api/auth/audit/clickhouse/activities  # getClickHouseActivities
-GET /api/auth/audit/clickhouse/transactions  # getClickHouseTransactions
-
 # CheptelRestController (28)
 GET /api/pastoral/bovins  # listerBovins
 GET /api/pastoral/bovins/{id}  # obtenirBovin
@@ -131,15 +126,6 @@ GET /api/paie/bulletins/{bulletinId}  # getBulletinById
 GET /api/paie/periodes/{id}/bulletins  # getBulletins
 GET /api/v1/paie/bulletins/{bulletinId}  # getBulletinById
 GET /api/v1/paie/periodes/{id}/bulletins  # getBulletins
-
-# ParametresSystemeRestController (1)
-GET /api/parametres  # listerTous
-
-# PermissionCatalogRestController (4)
-GET /api/permissions  # listerPermissions
-GET /api/permissions/groupes  # listerPermissionsParDomaine
-GET /api/v1/permissions  # listerPermissions
-GET /api/v1/permissions/groupes  # listerPermissionsParDomaine
 
 # ReferentielTechniqueMetierRestController (20)
 GET /api/referentiel-technique/abattage  # listerNormesAbattage

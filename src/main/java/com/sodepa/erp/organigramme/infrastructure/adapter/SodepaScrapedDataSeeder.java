@@ -772,7 +772,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
 
         // 2. Division Contrôle et Audit Interne (DCAI)
         Set<Permissions> dcaiPermissions = Set.of(
-                Permissions.GET_ORGANIGRAMME_INFO, Permissions.GET_FULL_USER_INFO,
+                Permissions.GET_ORGANIGRAMME_INFO, Permissions.GET_FULL_USER_INFO, Permissions.AUDIT_GLOBAL_READ,
                 Permissions.VIEW_FOLDER, Permissions.VIEW_ECRITURE, Permissions.VIEW_ETATS_FINANCIERS, Permissions.VIEW_FISCALITE,
                 Permissions.GET_FULL_BANK_INFO, Permissions.GET_FULL_COMPTE_INFO,
                 Permissions.GET_FULL_JOURNAL_INFO, Permissions.GET_FULL_TIERS_INFO, Permissions.LIST_ALL_BANKS,
@@ -834,13 +834,14 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
 
         // Cellule Informatique : prépare les fiches du référentiel MDM sans jamais
         // en décider (RG-REF-027) et supervise les envois de notifications ; son chef
-        // administre le référentiel (familles, modèles, réversibilité) et les notifications.
+        // administre le référentiel (familles, modèles, réversibilité) et les notifications, et lit les journaux d'audit globaux (assistance aux enquêtes de la DCAI).
         Set<Permissions> ciPermissions = new HashSet<>(dpdPermissions);
         ciPermissions.addAll(Set.of(Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM,
                 Permissions.SUPERVISE_NOTIFICATIONS));
         Set<Permissions> chefCiPermissions = new HashSet<>(ciPermissions);
         chefCiPermissions.addAll(Set.of(Permissions.MANAGE_REFERENTIEL_MDM,
-                Permissions.CONFIGURE_NOTIFICATIONS, Permissions.SEND_NOTIFICATIONS));
+                Permissions.CONFIGURE_NOTIFICATIONS, Permissions.SEND_NOTIFICATIONS,
+                Permissions.AUDIT_GLOBAL_READ));
 
         PosteEntity posteChefCi = createPoste("POSTE_CHEF_CI", "Chef de Cellule Informatique", unites.get("CI"), posteChefDpd,
                 CategorieConvention.CADRE_SUPERIEUR, chefCiPermissions);

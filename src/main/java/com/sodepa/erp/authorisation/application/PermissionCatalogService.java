@@ -1,5 +1,6 @@
 package com.sodepa.erp.authorisation.application;
 
+import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.utils.Permissions;
 import org.springframework.stereotype.Service;
 
@@ -59,7 +60,7 @@ public class PermissionCatalogService {
     );
 
     private static final Map<Permissions, String> CUSTOM_DESCRIPTIONS = Map.ofEntries(
-            Map.entry(Permissions.SYSTEM_CONFIG, "Modifier les paramètres système globaux et purger le cache applicatif."),
+            Map.entry(Permissions.SYSTEM_CONFIG, "Consulter et modifier les paramètres système, purger leur cache."),
             Map.entry(Permissions.SYSTEM_MONITORING, "Consulter les sondes de santé et métriques techniques (/actuator/**)."),
             Map.entry(Permissions.AUDIT_GLOBAL_READ, "Consulter les journaux globaux d'audit et d'activités ClickHouse."),
             Map.entry(Permissions.WORKFLOW_CONFIG, "Créer, modifier et publier les circuits de workflow."),
@@ -113,14 +114,21 @@ public class PermissionCatalogService {
     );
 
     private final List<PermissionDescriptor> catalog;
+    private final UtilsService utilsService;
 
-    public PermissionCatalogService() {
+    public PermissionCatalogService(UtilsService utilsService) {
+        this.utilsService = utilsService;
         this.catalog = Arrays.stream(Permissions.values())
                 .map(this::toDescriptor)
                 .toList();
     }
 
+    /**
+     * Le catalogue sert à l'attribution des habilitations : le lire relève de la
+     * consultation des droits des utilisateurs, pas de n'importe quelle session.
+     */
     public List<PermissionDescriptor> listAll(String domaineFilter) {
+        utilsService.hasPermission(Permissions.GET_FULL_USER_INFO);
         if (domaineFilter == null || domaineFilter.isBlank()) {
             return catalog;
         }
@@ -131,6 +139,7 @@ public class PermissionCatalogService {
     }
 
     public List<PermissionDomainGroup> listGroupedByDomain() {
+        utilsService.hasPermission(Permissions.GET_FULL_USER_INFO);
         Map<String, List<PermissionDescriptor>> grouped = catalog.stream()
                 .collect(Collectors.groupingBy(
                         PermissionDescriptor::domaine,

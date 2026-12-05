@@ -401,10 +401,14 @@ public enum Permissions {
     WORKFLOW_SUBSTITUTION,
 
     // Administration système, supervision & audit global
-    /** Modifier les paramètres système et purger le cache applicatif. */
+    /** Consulter et modifier les paramètres système, purger leur cache. */
     SYSTEM_CONFIG,
     /** Accéder aux sondes et métriques techniques (/actuator/**). */
     SYSTEM_MONITORING,
-    /** Consulter les journaux globaux d'audit ClickHouse (transactions et activités). */
+    /**
+     * Consulter les journaux globaux d'audit archivés dans ClickHouse (transactions
+     * et activités de tous les utilisateurs). S'ouvrait aussi avec la supervision
+     * ou le paramétrage du workflow, ou la lecture des fiches utilisateur.
+     */
     AUDIT_GLOBAL_READ
 }

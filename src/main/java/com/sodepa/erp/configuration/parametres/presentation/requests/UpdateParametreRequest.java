@@ -16,8 +16,4 @@ public class UpdateParametreRequest {
     @NotBlank(message = "La nouvelle valeur est obligatoire")
     private String valeur;
 
-    /**
-     * Champ modifiePar : modifie par utilisé pour le pilotage et le suivi dans UpdateParametreRequest.
-     */
-    private String modifiePar;
 }

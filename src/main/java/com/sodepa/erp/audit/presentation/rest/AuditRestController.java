@@ -1,15 +1,11 @@
 package com.sodepa.erp.audit.presentation.rest;
 
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
-import com.sodepa.erp.audit.infrastructure.repo.DuckDbAuditManager;
-import com.sodepa.erp.utils.Permissions;
-import com.sodepa.erp.share.UserData;
-import com.sodepa.erp.share.UtilsService;
-import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.audit.application.AuditConsultationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -31,9 +27,7 @@ import java.util.Map;
 @Tag(name = "Audit & Logs Analytiques", description = "Consultation des historiques d'activité utilisateurs et des transactions archivées dans ClickHouse/DuckDB")
 public class AuditRestController {
 
-    private final DuckDbAuditManager duckDbAuditManager;
-    private final ClickHouseManager clickHouseManager;
-    private final UtilsService utilsService;
+    private final AuditConsultationService auditConsultationService;
 
     /**
      * Restitue l'ensemble des actions et operations recentes effectuees par l'utilisateur connecte.
@@ -46,33 +40,21 @@ public class AuditRestController {
     @GetMapping("/activities")
     @Operation(summary = "Consulter mon historique d'activité personnel")
     public ResponseEntity<List<Map<String, Object>>> getMyActivities() {
-        UserData userData = utilsService.getCurrentUserData();
-        String userId = (userData.userId() != null && !userData.userId().isBlank())
-                ? userData.userId()
-                : userData.iamId();
-        List<Map<String, Object>> activities = clickHouseManager.listActivitiesForUser(userId, 100);
-        if (activities.isEmpty()) {
-            activities = duckDbAuditManager.listActivities(userId);
-        }
-        return ResponseEntity.ok(activities);
+        return ResponseEntity.ok(auditConsultationService.mesActivites());
     }
 
     /**
      * Recherche et affiche les transactions financieres et comptables archivees dans le lac de donnees analytique.
-     * <p>
-     * Utilise les vues federees de DuckDB pour interroger directement le stockage haute performance ClickHouse,
-     * garantissant une vitesse d'analyse elevee meme sur des millions d'ecritures comptables.
      *
-     * @param limit nombre maximal de lignes a retourner (100 par defaut)
+     * @param limit nombre maximal de lignes a retourner (100 par defaut, 500 au plus)
      * @return la liste des ecritures financieres archivees
      */
     @GetMapping("/clickhouse/transactions")
+    @PreAuthorize("hasAuthority('AUDIT_GLOBAL_READ')")
     @Operation(summary = "Consulter les transactions financières archivées dans le lac de données")
     public ResponseEntity<List<Map<String, Object>>> getClickHouseTransactions(
             @RequestParam(defaultValue = "100") int limit) {
-        verifierHabilitationAuditClickHouse();
-        int safeLimit = Math.max(1, Math.min(limit, 500));
-        return ResponseEntity.ok(clickHouseManager.listTransactions(safeLimit));
+        return ResponseEntity.ok(auditConsultationService.transactionsArchivees(limit));
     }
 
     /**
@@ -80,24 +62,14 @@ public class AuditRestController {
      * <p>
      * Outil privilegie des equipes de controle et de la Cellule Informatique pour les investigations d'audit forensique.
      *
-     * @param limit nombre maximal d'enregistrements a restituer (100 par defaut)
+     * @param limit nombre maximal d'enregistrements a restituer (100 par defaut, 500 au plus)
      * @return la chronologie des evenements d'activite archivés
      */
     @GetMapping("/clickhouse/activities")
+    @PreAuthorize("hasAuthority('AUDIT_GLOBAL_READ')")
     @Operation(summary = "Consulter les journaux d'activité transverses archivés")
     public ResponseEntity<List<Map<String, Object>>> getClickHouseActivities(
             @RequestParam(defaultValue = "100") int limit) {
-        verifierHabilitationAuditClickHouse();
-        int safeLimit = Math.max(1, Math.min(limit, 500));
-        return ResponseEntity.ok(clickHouseManager.listActivities(safeLimit));
-    }
-
-    private void verifierHabilitationAuditClickHouse() {
-        utilsService.hasAnyPermission(
-                Permissions.AUDIT_GLOBAL_READ,
-                Permissions.WORKFLOW_SUPERVISION,
-                Permissions.WORKFLOW_CONFIG,
-                Permissions.GET_FULL_USER_INFO
-        );
+        return ResponseEntity.ok(auditConsultationService.activitesArchivees(limit));
     }
 }

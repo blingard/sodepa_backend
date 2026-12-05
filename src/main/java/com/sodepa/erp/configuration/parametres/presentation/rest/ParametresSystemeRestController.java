@@ -26,6 +26,7 @@ public class ParametresSystemeRestController {
     private final ParametreConfigurationService configurationService;
 
     @GetMapping
+    @PreAuthorize("hasAuthority('SYSTEM_CONFIG')")
     @Operation(summary = "Lister tous les paramètres système")
     public ResponseEntity<List<ParametreSystemeEntity>> listerTous(
             @RequestParam(required = false) String categorie) {
@@ -41,7 +42,7 @@ public class ParametresSystemeRestController {
     public ResponseEntity<ParametreSystemeEntity> modifierParametre(
             @PathVariable String cle,
             @Valid @RequestBody UpdateParametreRequest request) {
-        return ResponseEntity.ok(configurationService.modifierParametre(cle, request.getValeur(), request.getModifiePar()));
+        return ResponseEntity.ok(configurationService.modifierParametre(cle, request.getValeur()));
     }
 
     @PostMapping("/cache/purge")
