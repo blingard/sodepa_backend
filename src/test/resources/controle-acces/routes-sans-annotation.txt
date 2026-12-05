@@ -1,0 +1,456 @@
+# Écarts, liste qui ne peut que diminuer : routes sans @PreAuthorize. Leur contrôle,
+# s'il existe, est dans le service ou l'adaptateur (hasPermission) et n'a pas encore
+# été vérifié route par route. Lot 3 : chaque PR de domaine vérifie ses routes, leur
+# donne une seule permission et retire leurs lignes.
+
+# AchatsRestController (44)
+GET /api/achats/dossiers  # listerDossiers
+GET /api/achats/dossiers/{id}  # obtenirDossier
+GET /api/achats/expressions-besoin  # listerExpressionsBesoin
+GET /api/achats/expressions-besoin/{id}  # obtenirExpressionBesoin
+GET /api/achats/fournisseurs  # listerFournisseurs
+GET /api/achats/fournisseurs/{id}  # obtenirFournisseur
+GET /api/achats/receptions  # listerReceptions
+GET /api/v1/achats/dossiers  # listerDossiers
+GET /api/v1/achats/dossiers/{id}  # obtenirDossier
+GET /api/v1/achats/expressions-besoin  # listerExpressionsBesoin
+GET /api/v1/achats/expressions-besoin/{id}  # obtenirExpressionBesoin
+GET /api/v1/achats/fournisseurs  # listerFournisseurs
+GET /api/v1/achats/fournisseurs/{id}  # obtenirFournisseur
+GET /api/v1/achats/receptions  # listerReceptions
+POST /api/achats/dossiers  # creerDossier
+POST /api/achats/dossiers/{id}/engager-budget  # engagerBudget
+POST /api/achats/dossiers/{id}/notifier  # notifierFournisseur
+POST /api/achats/dossiers/{id}/proformas  # enregistrerProformas
+POST /api/achats/expressions-besoin  # creerExpressionBesoin
+POST /api/achats/fournisseurs  # creerFournisseur
+POST /api/achats/receptions  # enregistrerPvReception
+POST /api/achats/receptions/{id}/liquider  # liquiderFacture
+POST /api/v1/achats/dossiers  # creerDossier
+POST /api/v1/achats/dossiers/{id}/engager-budget  # engagerBudget
+POST /api/v1/achats/dossiers/{id}/notifier  # notifierFournisseur
+POST /api/v1/achats/dossiers/{id}/proformas  # enregistrerProformas
+POST /api/v1/achats/expressions-besoin  # creerExpressionBesoin
+POST /api/v1/achats/fournisseurs  # creerFournisseur
+POST /api/v1/achats/receptions  # enregistrerPvReception
+POST /api/v1/achats/receptions/{id}/liquider  # liquiderFacture
+PUT /api/achats/dossiers/validate_or_reject/{id}  # validateOrRejectMarcheDossier
+PUT /api/achats/expressions-besoin/validate_or_reject/{id}  # validateOrRejectExpressionBesoin
+PUT /api/achats/expressions-besoin/{id}  # modifierExpressionBesoin
+PUT /api/achats/fournisseurs/validate_or_reject/{id}  # validateOrRejectFournisseur
+PUT /api/achats/fournisseurs/{id}  # modifierFournisseur
+PUT /api/achats/liquidations/validate_or_reject/{id}  # validateOrRejectLiquidationFacture
+PUT /api/achats/receptions/validate_or_reject/{id}  # validateOrRejectPvReception
+PUT /api/v1/achats/dossiers/validate_or_reject/{id}  # validateOrRejectMarcheDossier
+PUT /api/v1/achats/expressions-besoin/validate_or_reject/{id}  # validateOrRejectExpressionBesoin
+PUT /api/v1/achats/expressions-besoin/{id}  # modifierExpressionBesoin
+PUT /api/v1/achats/fournisseurs/validate_or_reject/{id}  # validateOrRejectFournisseur
+PUT /api/v1/achats/fournisseurs/{id}  # modifierFournisseur
+PUT /api/v1/achats/liquidations/validate_or_reject/{id}  # validateOrRejectLiquidationFacture
+PUT /api/v1/achats/receptions/validate_or_reject/{id}  # validateOrRejectPvReception
+
+# AuditRestController (3)
+GET /api/auth/audit/activities  # getMyActivities
+GET /api/auth/audit/clickhouse/activities  # getClickHouseActivities
+GET /api/auth/audit/clickhouse/transactions  # getClickHouseTransactions
+
+# BanqueRestController (9)
+GET /api/v1/caccounting/bank  # getBankPage
+GET /api/v1/caccounting/bank/active_by_id/{id}  # getActiveBankSmart
+GET /api/v1/caccounting/bank/list  # getBankPage
+GET /api/v1/caccounting/bank/{id}  # getBankSmart
+POST /api/v1/caccounting/bank/init_create [application/json]  # createBankJson
+POST /api/v1/caccounting/bank/init_create [multipart/form-data]  # createBank
+PUT /api/v1/caccounting/bank/init_update/{id}  # update
+PUT /api/v1/caccounting/bank/init_update_image/{id}  # updateLogo
+PUT /api/v1/caccounting/bank/validate_or_reject/{id}  # validateOrRejectUpdate
+
+# CheptelRestController (28)
+GET /api/pastoral/bovins  # listerBovins
+GET /api/pastoral/bovins/{id}  # obtenirBovin
+GET /api/pastoral/categories  # listerCategories
+GET /api/pastoral/herd-compositions  # listerHerdCompositions
+GET /api/pastoral/ranches  # listerRanches
+GET /api/pastoral/tableau-bord  # obtenirTableauBord
+GET /api/v1/pastoral/bovins  # listerBovins
+GET /api/v1/pastoral/bovins/{id}  # obtenirBovin
+GET /api/v1/pastoral/categories  # listerCategories
+GET /api/v1/pastoral/herd-compositions  # listerHerdCompositions
+GET /api/v1/pastoral/ranches  # listerRanches
+GET /api/v1/pastoral/tableau-bord  # obtenirTableauBord
+POST /api/pastoral/bovins/naissance  # enregistrerNaissance
+POST /api/pastoral/bovins/{id}/changement-categorie  # enregistrerChangementCategorie
+POST /api/pastoral/bovins/{id}/pesee  # enregistrerPesee
+POST /api/pastoral/bovins/{id}/sortie  # enregistrerSortie
+POST /api/pastoral/bovins/{id}/transfert-ranch  # enregistrerTransfertRanch
+POST /api/pastoral/herd-compositions/generer  # genererHerdComposition
+POST /api/v1/pastoral/bovins/naissance  # enregistrerNaissance
+POST /api/v1/pastoral/bovins/{id}/changement-categorie  # enregistrerChangementCategorie
+POST /api/v1/pastoral/bovins/{id}/pesee  # enregistrerPesee
+POST /api/v1/pastoral/bovins/{id}/sortie  # enregistrerSortie
+POST /api/v1/pastoral/bovins/{id}/transfert-ranch  # enregistrerTransfertRanch
+POST /api/v1/pastoral/herd-compositions/generer  # genererHerdComposition
+PUT /api/pastoral/bovins/validate_or_reject/{id}  # validateOrRejectBovin
+PUT /api/pastoral/herd-compositions/validate_or_reject/{id}  # validateOrRejectHerdComposition
+PUT /api/v1/pastoral/bovins/validate_or_reject/{id}  # validateOrRejectBovin
+PUT /api/v1/pastoral/herd-compositions/validate_or_reject/{id}  # validateOrRejectHerdComposition
+
+# CompteRestController (8)
+DELETE /api/v1/caccounting/compte/{id}  # deleteCompte
+GET /api/v1/caccounting/compte  # getComptePage
+GET /api/v1/caccounting/compte/active_by_id/{id}  # getActiveCompteSmart
+GET /api/v1/caccounting/compte/list  # getCompteList
+GET /api/v1/caccounting/compte/{id}  # getCompte
+POST /api/v1/caccounting/compte/init_create  # createCompte
+PUT /api/v1/caccounting/compte/init_update/{id}  # updateCompte
+PUT /api/v1/caccounting/compte/validate_or_reject/{id}  # validateOrRejectUpdate
+
+# EcritureRestController (7)
+GET /api/comptabilite/ecritures  # listerEcritures
+GET /api/comptabilite/ecritures/{id}  # getEcritureById
+POST /api/comptabilite/ecritures  # saisirEcriture
+POST /api/comptabilite/ecritures/simuler-tva  # simulerTva
+POST /api/comptabilite/ecritures/{id}/rejeter  # rejeterEcriture
+POST /api/comptabilite/ecritures/{id}/soumettre  # soumettrePourValidation
+POST /api/comptabilite/ecritures/{id}/valider  # validerEcriture
+
+# ExerciceBudgetaireRestController (5)
+GET /api/budget/exercices  # lister
+GET /api/budget/exercices/pending  # demandesEnAttente
+GET /api/budget/exercices/{annee}  # consulter
+POST /api/budget/exercices/init_create  # initCreer
+POST /api/budget/exercices/validate_or_reject/{requestId}  # decider
+
+# ExerciceComptableRestController (8)
+GET /api/comptabilite/exercices  # listerExercices
+GET /api/comptabilite/exercices/schemas-ecritures  # listerSchemasEcritures
+GET /api/comptabilite/exercices/{annee}  # obtenirExercice
+GET /api/comptabilite/exercices/{annee}/periodes  # listerPeriodes
+GET /api/v1/comptabilite/exercices  # listerExercices
+GET /api/v1/comptabilite/exercices/schemas-ecritures  # listerSchemasEcritures
+GET /api/v1/comptabilite/exercices/{annee}  # obtenirExercice
+GET /api/v1/comptabilite/exercices/{annee}/periodes  # listerPeriodes
+
+# FiscaliteRestController (18)
+GET /api/fiscalite/regimes  # listerRegimes
+GET /api/fiscalite/seuils  # listerSeuils
+GET /api/fiscalite/seuils/resoudre-montant  # resoudreSeuilPourDomaineEtMontant
+GET /api/fiscalite/seuils/{code}/applicable  # resoudreSeuilParCodeEtDate
+GET /api/fiscalite/seuils/{code}/historique  # consulterHistoriqueSeuil
+GET /api/fiscalite/simuler  # simulerCalculFiscal
+GET /api/fiscalite/taxes  # listerTaxes
+GET /api/fiscalite/taxes/{code}/applicable  # resoudreTaxeApplicable
+GET /api/fiscalite/taxes/{code}/historique  # consulterHistoriqueTaxe
+GET /api/v1/fiscalite/regimes  # listerRegimes
+GET /api/v1/fiscalite/seuils  # listerSeuils
+GET /api/v1/fiscalite/seuils/resoudre-montant  # resoudreSeuilPourDomaineEtMontant
+GET /api/v1/fiscalite/seuils/{code}/applicable  # resoudreSeuilParCodeEtDate
+GET /api/v1/fiscalite/seuils/{code}/historique  # consulterHistoriqueSeuil
+GET /api/v1/fiscalite/simuler  # simulerCalculFiscal
+GET /api/v1/fiscalite/taxes  # listerTaxes
+GET /api/v1/fiscalite/taxes/{code}/applicable  # resoudreTaxeApplicable
+GET /api/v1/fiscalite/taxes/{code}/historique  # consulterHistoriqueTaxe
+
+# FormationRestController (8)
+GET /api/formation/plans  # listerPlans
+GET /api/formation/plans/{id}  # obtenirPlan
+GET /api/formation/reclassements  # listerReclassements
+GET /api/formation/stages  # listerStages
+GET /api/v1/formation/plans  # listerPlans
+GET /api/v1/formation/plans/{id}  # obtenirPlan
+GET /api/v1/formation/reclassements  # listerReclassements
+GET /api/v1/formation/stages  # listerStages
+
+# GouvernanceMdmRestController (14)
+GET /api/gouvernance-mdm/dashboard  # getTableauDeBordGouvernance
+GET /api/gouvernance-mdm/doublons/detecter  # detecterDoublons
+GET /api/gouvernance-mdm/familles  # listerFamilles
+GET /api/gouvernance-mdm/fiches  # rechercherFiches
+GET /api/gouvernance-mdm/fiches/a-date  # consulterFicheADate
+GET /api/gouvernance-mdm/modeles-documents  # listerModelesDocuments
+GET /api/gouvernance-mdm/organigramme-evolutions  # listerEvolutionsStructure
+GET /api/v1/gouvernance-mdm/dashboard  # getTableauDeBordGouvernance
+GET /api/v1/gouvernance-mdm/doublons/detecter  # detecterDoublons
+GET /api/v1/gouvernance-mdm/familles  # listerFamilles
+GET /api/v1/gouvernance-mdm/fiches  # rechercherFiches
+GET /api/v1/gouvernance-mdm/fiches/a-date  # consulterFicheADate
+GET /api/v1/gouvernance-mdm/modeles-documents  # listerModelesDocuments
+GET /api/v1/gouvernance-mdm/organigramme-evolutions  # listerEvolutionsStructure
+
+# ImmobilisationRestController (8)
+GET /api/v1/immobilisations  # getImmobilisations
+GET /api/v1/immobilisations/pending  # getPending
+GET /api/v1/immobilisations/{id}  # getImmoById
+GET /api/v1/immobilisations/{id}/plan  # getPlanAmortissement
+POST /api/v1/immobilisations/init_amortir  # initAmortir
+POST /api/v1/immobilisations/init_create  # initCreateImmo
+PUT /api/v1/immobilisations/init_update/{id}  # initUpdateImmo
+PUT /api/v1/immobilisations/validate_or_reject/{id}  # validateOrRejectImmo
+
+# JournalRestController (8)
+GET /api/comptabilite/journaux  # getByPage
+GET /api/comptabilite/journaux/active_by_id/{id}  # getActiveById
+GET /api/comptabilite/journaux/list  # listAll
+GET /api/comptabilite/journaux/{id}  # getById
+POST /api/comptabilite/journaux/init_create  # initCreate
+PUT /api/comptabilite/journaux/init_update/{id}  # initUpdate
+PUT /api/comptabilite/journaux/validate_or_reject/{id}  # validateOrReject
+PUT /api/comptabilite/journaux/{id}/toggle  # toggleActive
+
+# LigneBudgetaireRestController (8)
+GET /api/budget/lignes  # lister
+GET /api/budget/lignes/pending  # demandesEnAttente
+GET /api/budget/lignes/totaux  # totaliser
+GET /api/budget/lignes/{id}  # consulter
+POST /api/budget/lignes/init_create  # initCreer
+POST /api/budget/lignes/validate_or_reject/{requestId}  # decider
+POST /api/budget/lignes/{id}/init_delete  # initSupprimer
+POST /api/budget/lignes/{id}/init_update  # initModifier
+
+# NatureBudgetaireRestController (8)
+GET /api/budget/natures  # lister
+GET /api/budget/natures/pending  # demandesEnAttente
+GET /api/budget/natures/{id}  # consulter
+POST /api/budget/natures/init_create  # initCreer
+POST /api/budget/natures/validate_or_reject/{requestId}  # decider
+POST /api/budget/natures/{id}/init_deactivate  # initDesactiver
+POST /api/budget/natures/{id}/init_reactivate  # initReactiver
+POST /api/budget/natures/{id}/init_update  # initModifier
+
+# NomenclatureRestController (8)
+GET /api/budget/nomenclature/arbre  # arbre
+GET /api/budget/nomenclature/pending  # demandesEnAttente
+GET /api/budget/nomenclature/{id}  # consulter
+POST /api/budget/nomenclature/init_create  # initCreer
+POST /api/budget/nomenclature/validate_or_reject/{requestId}  # decider
+POST /api/budget/nomenclature/{id}/init_deactivate  # initDesactiver
+POST /api/budget/nomenclature/{id}/init_reactivate  # initReactiver
+POST /api/budget/nomenclature/{id}/init_update  # initModifier
+
+# NotificationRestController (14)
+GET /api/notifications  # listerNotifications
+GET /api/notifications/page  # listerNotificationsPaginees
+GET /api/v1/notifications  # listerNotifications
+GET /api/v1/notifications/page  # listerNotificationsPaginees
+PATCH /api/notifications/{id}/lue  # marquerCommeLue
+PATCH /api/v1/notifications/{id}/lue  # marquerCommeLue
+POST /api/notifications/dispatch  # dispatchMultiChannel
+POST /api/notifications/email  # envoyerEmail
+POST /api/notifications/sms  # envoyerSms
+POST /api/notifications/whatsapp  # envoyerWhatsApp
+POST /api/v1/notifications/dispatch  # dispatchMultiChannel
+POST /api/v1/notifications/email  # envoyerEmail
+POST /api/v1/notifications/sms  # envoyerSms
+POST /api/v1/notifications/whatsapp  # envoyerWhatsApp
+
+# OrganigrammeRestController (40)
+GET /api/organigramme/arborescence  # getArborescenceComplete
+GET /api/organigramme/collaborateurs/{id}/hierarchie  # getChaineHierarchique
+GET /api/organigramme/delegations  # listerDelegations
+GET /api/organigramme/postes  # listerPostes
+GET /api/organigramme/types-structures  # listerTypesStructures
+GET /api/organigramme/types-structures/{id}  # getTypeStructure
+GET /api/organigramme/unites  # listerUnites
+GET /api/organigramme/unites/{id}/sous-arbre  # getSousArbreUnite
+GET /api/organigramme/unites/{uniteId}/objectifs  # listerObjectifsUnite
+GET /api/organigramme/versions  # listerVersions
+GET /api/v1/organigramme/arborescence  # getArborescenceComplete
+GET /api/v1/organigramme/collaborateurs/{id}/hierarchie  # getChaineHierarchique
+GET /api/v1/organigramme/delegations  # listerDelegations
+GET /api/v1/organigramme/postes  # listerPostes
+GET /api/v1/organigramme/types-structures  # listerTypesStructures
+GET /api/v1/organigramme/types-structures/{id}  # getTypeStructure
+GET /api/v1/organigramme/unites  # listerUnites
+GET /api/v1/organigramme/unites/{id}/sous-arbre  # getSousArbreUnite
+GET /api/v1/organigramme/unites/{uniteId}/objectifs  # listerObjectifsUnite
+GET /api/v1/organigramme/versions  # listerVersions
+POST /api/organigramme/affectations  # affecterCollaborateur
+POST /api/organigramme/affectations/{id}/cloturer  # cloturerAffectation
+POST /api/organigramme/delegations  # creerDelegation
+POST /api/organigramme/postes  # creerPoste
+POST /api/organigramme/unites  # creerUnite
+POST /api/v1/organigramme/affectations  # affecterCollaborateur
+POST /api/v1/organigramme/affectations/{id}/cloturer  # cloturerAffectation
+POST /api/v1/organigramme/delegations  # creerDelegation
+POST /api/v1/organigramme/postes  # creerPoste
+POST /api/v1/organigramme/unites  # creerUnite
+PUT /api/organigramme/affectations/validate_or_reject/{id}  # validateOrRejectAffectation
+PUT /api/organigramme/delegations/validate_or_reject/{id}  # validateOrRejectDelegation
+PUT /api/organigramme/postes/validate_or_reject/{id}  # validateOrRejectPoste
+PUT /api/organigramme/unites/validate_or_reject/{id}  # validateOrRejectUnite
+PUT /api/organigramme/unites/{id}/deplacer  # deplacerUnite
+PUT /api/v1/organigramme/affectations/validate_or_reject/{id}  # validateOrRejectAffectation
+PUT /api/v1/organigramme/delegations/validate_or_reject/{id}  # validateOrRejectDelegation
+PUT /api/v1/organigramme/postes/validate_or_reject/{id}  # validateOrRejectPoste
+PUT /api/v1/organigramme/unites/validate_or_reject/{id}  # validateOrRejectUnite
+PUT /api/v1/organigramme/unites/{id}/deplacer  # deplacerUnite
+
+# PaieRestController (4)
+GET /api/paie/bulletins/{bulletinId}  # getBulletinById
+GET /api/paie/periodes/{id}/bulletins  # getBulletins
+GET /api/v1/paie/bulletins/{bulletinId}  # getBulletinById
+GET /api/v1/paie/periodes/{id}/bulletins  # getBulletins
+
+# ParametreBudgetaireRestController (8)
+GET /api/budget/parametres  # lister
+GET /api/budget/parametres/pending  # demandesEnAttente
+GET /api/budget/parametres/procedure-achat  # procedureAchat
+GET /api/budget/parametres/tranches-achat  # tranchesAchat
+GET /api/budget/parametres/{code}  # consulter
+POST /api/budget/parametres/validate_or_reject/{requestId}  # decider
+POST /api/budget/parametres/{code}/init_programmer  # initProgrammer
+POST /api/budget/parametres/{code}/valeurs/{valeurId}/init_annuler  # initAnnuler
+
+# ParametresSystemeRestController (1)
+GET /api/parametres  # listerTous
+
+# PermissionCatalogRestController (4)
+GET /api/permissions  # listerPermissions
+GET /api/permissions/groupes  # listerPermissionsParDomaine
+GET /api/v1/permissions  # listerPermissions
+GET /api/v1/permissions/groupes  # listerPermissionsParDomaine
+
+# ReferentielTechniqueMetierRestController (20)
+GET /api/referentiel-technique/abattage  # listerNormesAbattage
+GET /api/referentiel-technique/conversions  # listerReglesConversion
+GET /api/referentiel-technique/conversions/calculer  # convertirQuantite
+GET /api/referentiel-technique/especes  # listerEspeces
+GET /api/referentiel-technique/localites  # listerLocalites
+GET /api/referentiel-technique/produits  # listerProduits
+GET /api/referentiel-technique/races  # listerRaces
+GET /api/referentiel-technique/sanitaire  # listerElementsSanitaires
+GET /api/referentiel-technique/sites  # listerSites
+GET /api/referentiel-technique/unites-mesure  # listerUnitesMesure
+GET /api/v1/referentiel-technique/abattage  # listerNormesAbattage
+GET /api/v1/referentiel-technique/conversions  # listerReglesConversion
+GET /api/v1/referentiel-technique/conversions/calculer  # convertirQuantite
+GET /api/v1/referentiel-technique/especes  # listerEspeces
+GET /api/v1/referentiel-technique/localites  # listerLocalites
+GET /api/v1/referentiel-technique/produits  # listerProduits
+GET /api/v1/referentiel-technique/races  # listerRaces
+GET /api/v1/referentiel-technique/sanitaire  # listerElementsSanitaires
+GET /api/v1/referentiel-technique/sites  # listerSites
+GET /api/v1/referentiel-technique/unites-mesure  # listerUnitesMesure
+
+# RegiesTresorerieRestController (8)
+POST /api/tresorerie/regies/approvisionnements  # creerDemandeApprovisionnement
+POST /api/tresorerie/regies/depenses  # enregistrerDepense
+POST /api/v1/tresorerie/regies/approvisionnements  # creerDemandeApprovisionnement
+POST /api/v1/tresorerie/regies/depenses  # enregistrerDepense
+PUT /api/tresorerie/regies/approvisionnements/validate_or_reject/{id}  # validateOrRejectApprovisionnement
+PUT /api/tresorerie/regies/depenses/validate_or_reject/{id}  # validateOrRejectDepense
+PUT /api/v1/tresorerie/regies/approvisionnements/validate_or_reject/{id}  # validateOrRejectApprovisionnement
+PUT /api/v1/tresorerie/regies/depenses/validate_or_reject/{id}  # validateOrRejectDepense
+
+# RhRestController (30)
+DELETE /api/rh/employes/{id}  # supprimerEmploye
+DELETE /api/v1/rh/employes/{id}  # supprimerEmploye
+GET /api/rh/contrats  # listerContrats
+GET /api/rh/contrats/{id}  # getContratById
+GET /api/rh/derogations  # listerDerogations
+GET /api/rh/employes  # listerEmployes
+GET /api/rh/employes/matricule/{matricule}  # getEmployeByMatricule
+GET /api/rh/employes/{id}  # getEmployeById
+GET /api/rh/grille-salariale  # getGrilleSalariale
+GET /api/v1/rh/contrats  # listerContrats
+GET /api/v1/rh/contrats/{id}  # getContratById
+GET /api/v1/rh/derogations  # listerDerogations
+GET /api/v1/rh/employes  # listerEmployes
+GET /api/v1/rh/employes/matricule/{matricule}  # getEmployeByMatricule
+GET /api/v1/rh/employes/{id}  # getEmployeById
+GET /api/v1/rh/grille-salariale  # getGrilleSalariale
+POST /api/rh/contrats/{id}/approuver-dg  # approuverContratDg
+POST /api/rh/derogations  # accorderDerogation
+POST /api/rh/derogations/{id}/revoquer  # revoquerDerogation
+POST /api/rh/employes  # creerEmploye
+POST /api/v1/rh/contrats/{id}/approuver-dg  # approuverContratDg
+POST /api/v1/rh/derogations  # accorderDerogation
+POST /api/v1/rh/derogations/{id}/revoquer  # revoquerDerogation
+POST /api/v1/rh/employes  # creerEmploye
+PUT /api/rh/derogations/validate_or_reject/{id}  # validateOrRejectDerogation
+PUT /api/rh/employes/validate_or_reject/{id}  # validateOrRejectEmploye
+PUT /api/rh/employes/{id}  # modifierEmploye
+PUT /api/v1/rh/derogations/validate_or_reject/{id}  # validateOrRejectDerogation
+PUT /api/v1/rh/employes/validate_or_reject/{id}  # validateOrRejectEmploye
+PUT /api/v1/rh/employes/{id}  # modifierEmploye
+
+# SourceFinancementRestController (8)
+GET /api/budget/sources-financement  # lister
+GET /api/budget/sources-financement/pending  # demandesEnAttente
+GET /api/budget/sources-financement/{id}  # consulter
+POST /api/budget/sources-financement/init_create  # initCreer
+POST /api/budget/sources-financement/validate_or_reject/{requestId}  # decider
+POST /api/budget/sources-financement/{id}/init_deactivate  # initDesactiver
+POST /api/budget/sources-financement/{id}/init_reactivate  # initReactiver
+POST /api/budget/sources-financement/{id}/init_update  # initModifier
+
+# StructureBudgetaireRestController (8)
+GET /api/budget/structures  # lister
+GET /api/budget/structures/pending  # demandesEnAttente
+GET /api/budget/structures/{id}  # consulter
+POST /api/budget/structures/init_create  # initCreer
+POST /api/budget/structures/validate_or_reject/{requestId}  # decider
+POST /api/budget/structures/{id}/init_deactivate  # initDesactiver
+POST /api/budget/structures/{id}/init_reactivate  # initReactiver
+POST /api/budget/structures/{id}/init_update  # initModifier
+
+# TiersRestController (7)
+GET /api/v1/caccounting/tiers  # getTiersByPage
+GET /api/v1/caccounting/tiers/active_by_id/{id}  # getActiveTiersById
+GET /api/v1/caccounting/tiers/list  # listAllActiveTiers
+GET /api/v1/caccounting/tiers/{id}  # getTiersById
+POST /api/v1/caccounting/tiers/init_create  # createTiers
+PUT /api/v1/caccounting/tiers/init_update/{id}  # updateTiers
+PUT /api/v1/caccounting/tiers/validate_or_reject/{id}  # validateOrReject
+
+# UserRestController (10)
+GET /api/v1/users  # getPage
+GET /api/v1/users/annuaire  # annuaire
+GET /api/v1/users/pending  # getPending
+GET /api/v1/users/search  # search
+GET /api/v1/users/{id}  # getById
+POST /api/v1/users/init_create  # initCreate
+PUT /api/v1/users/init_change_photo/{id}  # initChangePhoto
+PUT /api/v1/users/init_update/{id}  # initUpdate
+PUT /api/v1/users/init_update_permissions/{id}  # initUpdatePermissions
+PUT /api/v1/users/validate_or_reject/{id}  # validateOrReject
+
+# WorkflowRestController (38)
+GET /api/v1/workflows/definitions  # listerDefinitions
+GET /api/v1/workflows/instances/entite/{entityName}/{entityId}  # getInstanceParEntite
+GET /api/v1/workflows/instances/{id}  # getInstanceById
+GET /api/v1/workflows/instances/{id}/current-data  # getInstanceCurrentData
+GET /api/v1/workflows/instances/{id}/states  # getInstanceStates
+GET /api/v1/workflows/metiers  # listerMetiers
+GET /api/v1/workflows/metiers/active  # listerActiveMetiers
+GET /api/v1/workflows/taches/my-tasks  # getMesTaches
+GET /api/v1/workflows/verifier-maker  # verifierMaker
+GET /api/workflows/definitions  # listerDefinitions
+GET /api/workflows/instances/entite/{entityName}/{entityId}  # getInstanceParEntite
+GET /api/workflows/instances/{id}  # getInstanceById
+GET /api/workflows/instances/{id}/current-data  # getInstanceCurrentData
+GET /api/workflows/instances/{id}/states  # getInstanceStates
+GET /api/workflows/metiers  # listerMetiers
+GET /api/workflows/metiers/active  # listerActiveMetiers
+GET /api/workflows/taches/my-tasks  # getMesTaches
+GET /api/workflows/verifier-maker  # verifierMaker
+PATCH /api/v1/workflows/definitions/{definitionId}/etapes/{etapeId}/acteurs/{acteurId}/statut  # changerStatutActeur
+PATCH /api/v1/workflows/definitions/{definitionId}/etapes/{etapeId}/statut  # changerStatutEtape
+PATCH /api/v1/workflows/metiers/{id}/statut  # changerStatutMetier
+PATCH /api/workflows/definitions/{definitionId}/etapes/{etapeId}/acteurs/{acteurId}/statut  # changerStatutActeur
+PATCH /api/workflows/definitions/{definitionId}/etapes/{etapeId}/statut  # changerStatutEtape
+PATCH /api/workflows/metiers/{id}/statut  # changerStatutMetier
+POST /api/v1/workflows/definitions  # creerDefinition
+POST /api/v1/workflows/instances  # demarrerWorkflow
+POST /api/v1/workflows/metiers/demarrer  # demarrerWorkflowMetier
+POST /api/v1/workflows/task/decision [application/json]  # traiterTache
+POST /api/v1/workflows/task/decision [multipart/form-data]  # traiterTacheMultipart
+POST /api/v1/workflows/task/decision/multipart [multipart/form-data]  # traiterTacheMultipart
+POST /api/workflows/definitions  # creerDefinition
+POST /api/workflows/instances  # demarrerWorkflow
+POST /api/workflows/metiers/demarrer  # demarrerWorkflowMetier
+POST /api/workflows/task/decision [application/json]  # traiterTache
+POST /api/workflows/task/decision [multipart/form-data]  # traiterTacheMultipart
+POST /api/workflows/task/decision/multipart [multipart/form-data]  # traiterTacheMultipart
+PUT /api/v1/workflows/definitions/{id}  # modifierDefinition
+PUT /api/workflows/definitions/{id}  # modifierDefinition

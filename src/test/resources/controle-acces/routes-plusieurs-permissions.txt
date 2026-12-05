@@ -1,0 +1,137 @@
+# Écarts, liste qui ne peut que diminuer : routes dont @PreAuthorize accepte
+# plusieurs permissions (« A ou B »). Lot 3 du plan de contrôle d'accès : chaque
+# PR de domaine donne à ses routes une seule permission et retire leurs lignes.
+# Recensé par CouvertureDesRoutesTest (état complet : target/controle-acces/).
+
+# ClotureRestController (2)
+POST /api/comptabilite/cloture/reevaluer  # reevaluerDevises
+POST /api/comptabilite/cloture/{annee}  # cloturerExercice
+
+# ExerciceComptableRestController (6)
+PATCH /api/comptabilite/exercices/periodes/{codePeriode}/statut  # changerStatutPeriode
+PATCH /api/v1/comptabilite/exercices/periodes/{codePeriode}/statut  # changerStatutPeriode
+POST /api/comptabilite/exercices/ouvrir  # ouvrirExercice
+POST /api/comptabilite/exercices/schemas-ecritures  # creerSchemaEcriture
+POST /api/v1/comptabilite/exercices/ouvrir  # ouvrirExercice
+POST /api/v1/comptabilite/exercices/schemas-ecritures  # creerSchemaEcriture
+
+# FiscaliteRestController (4)
+POST /api/fiscalite/regimes  # creerRegime
+POST /api/fiscalite/taxes  # enregistréerTaxe
+POST /api/v1/fiscalite/regimes  # creerRegime
+POST /api/v1/fiscalite/taxes  # enregistréerTaxe
+
+# FormationRestController (14)
+POST /api/formation/inscriptions  # inscrireEmploye
+POST /api/formation/plans  # creerPlan
+POST /api/formation/plans/{id}/actions  # ajouterAction
+POST /api/formation/reclassements  # proposerReclassement
+POST /api/formation/stages  # enregistrerStagiaire
+POST /api/formation/stages/{id}/cloturer  # cloturerStage
+POST /api/formation/stages/{id}/demander-rallonge  # demanderRallonge
+POST /api/v1/formation/inscriptions  # inscrireEmploye
+POST /api/v1/formation/plans  # creerPlan
+POST /api/v1/formation/plans/{id}/actions  # ajouterAction
+POST /api/v1/formation/reclassements  # proposerReclassement
+POST /api/v1/formation/stages  # enregistrerStagiaire
+POST /api/v1/formation/stages/{id}/cloturer  # cloturerStage
+POST /api/v1/formation/stages/{id}/demander-rallonge  # demanderRallonge
+
+# GouvernanceMdmRestController (26)
+DELETE /api/gouvernance-mdm/fiches/{ficheId}/brouillon  # suppriméerFicheBrouillon
+DELETE /api/v1/gouvernance-mdm/fiches/{ficheId}/brouillon  # suppriméerFicheBrouillon
+GET /api/gouvernance-mdm/export-csv/{codeFamille}  # exporterCsv
+GET /api/gouvernance-mdm/mode-degrade/pack-unite/{codeUnite}  # exporterPackModeDegrade
+GET /api/gouvernance-mdm/reversibilite/export-integral  # exporterReversibiliteIntegrale
+GET /api/v1/gouvernance-mdm/export-csv/{codeFamille}  # exporterCsv
+GET /api/v1/gouvernance-mdm/mode-degrade/pack-unite/{codeUnite}  # exporterPackModeDegrade
+GET /api/v1/gouvernance-mdm/reversibilite/export-integral  # exporterReversibiliteIntegrale
+PATCH /api/gouvernance-mdm/fiches/{codeFamille}/{codeFiche}/statut  # suspendreOuArchiverFiche
+PATCH /api/v1/gouvernance-mdm/fiches/{codeFamille}/{codeFiche}/statut  # suspendreOuArchiverFiche
+POST /api/gouvernance-mdm/doublons/fusionner  # fusionnerDoublons
+POST /api/gouvernance-mdm/familles  # creerFamille
+POST /api/gouvernance-mdm/familles/{codeFamille}/generer-code  # genererProchainCode
+POST /api/gouvernance-mdm/fiches  # soumettreOuVersionnerFiche
+POST /api/gouvernance-mdm/fiches/{ficheId}/decision-metier  # validerOuRejeterFicheMetier
+POST /api/gouvernance-mdm/import-masse/{codeFamille}  # importerEnMasse
+POST /api/gouvernance-mdm/modeles-documents/{codeModele}/numeroter  # genererNumeroDocument
+POST /api/gouvernance-mdm/organigramme-evolutions  # enregistréerFicheOuEvolutionUnite
+POST /api/v1/gouvernance-mdm/doublons/fusionner  # fusionnerDoublons
+POST /api/v1/gouvernance-mdm/familles  # creerFamille
+POST /api/v1/gouvernance-mdm/familles/{codeFamille}/generer-code  # genererProchainCode
+POST /api/v1/gouvernance-mdm/fiches  # soumettreOuVersionnerFiche
+POST /api/v1/gouvernance-mdm/fiches/{ficheId}/decision-metier  # validerOuRejeterFicheMetier
+POST /api/v1/gouvernance-mdm/import-masse/{codeFamille}  # importerEnMasse
+POST /api/v1/gouvernance-mdm/modeles-documents/{codeModele}/numeroter  # genererNumeroDocument
+POST /api/v1/gouvernance-mdm/organigramme-evolutions  # enregistréerFicheOuEvolutionUnite
+
+# IamGouvernanceRestController (14)
+GET /api/iam/profils  # listerProfils
+GET /api/iam/sod/audit-conflits  # auditerConflitsSod
+GET /api/iam/sod/regles  # listerReglesSod
+GET /api/iam/utilisateurs/{utilisateurId}/profils  # listerProfilsUtilisateur
+GET /api/v1/iam/profils  # listerProfils
+GET /api/v1/iam/sod/audit-conflits  # auditerConflitsSod
+GET /api/v1/iam/sod/regles  # listerReglesSod
+GET /api/v1/iam/utilisateurs/{utilisateurId}/profils  # listerProfilsUtilisateur
+POST /api/iam/comptes/executer-desactivation-rh  # executerDesactivationRh
+POST /api/iam/profils  # creerOuModifierProfil
+POST /api/iam/utilisateurs/{utilisateurId}/affecter-profil  # affecterProfil
+POST /api/v1/iam/comptes/executer-desactivation-rh  # executerDesactivationRh
+POST /api/v1/iam/profils  # creerOuModifierProfil
+POST /api/v1/iam/utilisateurs/{utilisateurId}/affecter-profil  # affecterProfil
+
+# NotificationAdminController (16)
+GET /api/admin/notifications/outbox/stats  # outboxStats
+GET /api/admin/notifications/rules  # listRules
+GET /api/admin/notifications/rules/{typeEvenement}  # getRulesForEvent
+GET /api/admin/notifications/templates  # listTemplates
+GET /api/v1/admin/notifications/outbox/stats  # outboxStats
+GET /api/v1/admin/notifications/rules  # listRules
+GET /api/v1/admin/notifications/rules/{typeEvenement}  # getRulesForEvent
+GET /api/v1/admin/notifications/templates  # listTemplates
+POST /api/admin/notifications/outbox/{outboxId}/retry  # retryOutbox
+POST /api/admin/notifications/templates/preview  # previewTemplate
+POST /api/v1/admin/notifications/outbox/{outboxId}/retry  # retryOutbox
+POST /api/v1/admin/notifications/templates/preview  # previewTemplate
+PUT /api/admin/notifications/rules  # upsertRule
+PUT /api/admin/notifications/templates  # upsertTemplate
+PUT /api/v1/admin/notifications/rules  # upsertRule
+PUT /api/v1/admin/notifications/templates  # upsertTemplate
+
+# OrganigrammeRestController (10)
+DELETE /api/organigramme/types-structures/{id}  # supprimerTypeStructure
+DELETE /api/v1/organigramme/types-structures/{id}  # supprimerTypeStructure
+POST /api/organigramme/types-structures  # creerTypeStructure
+POST /api/organigramme/versions  # creerVersion
+POST /api/organigramme/versions/{id}/activer  # activerVersion
+POST /api/v1/organigramme/types-structures  # creerTypeStructure
+POST /api/v1/organigramme/versions  # creerVersion
+POST /api/v1/organigramme/versions/{id}/activer  # activerVersion
+PUT /api/organigramme/types-structures/{id}  # modifierTypeStructure
+PUT /api/v1/organigramme/types-structures/{id}  # modifierTypeStructure
+
+# PaieRestController (6)
+GET /api/paie/periodes  # listerPeriodes
+GET /api/paie/periodes/{id}  # getPeriodeById
+GET /api/paie/periodes/{id}/dipe  # genererDipe
+GET /api/v1/paie/periodes  # listerPeriodes
+GET /api/v1/paie/periodes/{id}  # getPeriodeById
+GET /api/v1/paie/periodes/{id}/dipe  # genererDipe
+
+# RapprochementRestController (5)
+GET /api/comptabilite/rapprochement/releves  # listerReleves
+GET /api/comptabilite/rapprochement/releves/{releveId}  # getReleve
+POST /api/comptabilite/rapprochement/manuel  # saisirReleveManuel
+POST /api/comptabilite/rapprochement/synchroniser  # synchroniserReleveAutomatique
+POST /api/comptabilite/rapprochement/{releveId}/rapprocher  # effectuerRapprochementAutomatique
+
+# ReportingRestController (8)
+GET /api/comptabilite/reporting/balance  # getBalance
+GET /api/comptabilite/reporting/bilan  # getBilan
+GET /api/comptabilite/reporting/compte-resultat  # getCompteResultat
+GET /api/comptabilite/reporting/fec  # downloadFec
+GET /api/comptabilite/reporting/grand-livre  # getGrandLivre
+GET /api/comptabilite/reporting/livre-journal  # getLivreJournal
+GET /api/comptabilite/reporting/tft  # getTft
+GET /api/comptabilite/reporting/tva  # getTvaDeclaration
