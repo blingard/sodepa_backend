@@ -966,8 +966,11 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 CategorieConvention.AGENT_DE_MAITRISE, rhPerms);
         map.put("POSTE_CHEF_SOLDE", posteChefSolde);
 
+        // Chef Service Formation : conduit plans, stages et reclassements (procédures de la formation).
+        Set<Permissions> formationPerms = new HashSet<>(rhPerms);
+        formationPerms.addAll(Set.of(Permissions.VIEW_FORMATION, Permissions.MANAGE_FORMATION));
         PosteEntity posteChefForm = createPoste("POSTE_CHEF_FORM", "Chef Service Formation", unites.get("SERV_FORM"), posteSdRh,
-                CategorieConvention.AGENT_DE_MAITRISE, rhPerms);
+                CategorieConvention.AGENT_DE_MAITRISE, formationPerms);
         map.put("POSTE_CHEF_FORM", posteChefForm);
 
         // Sous-Direction Finances, Budget & Matériel & Services

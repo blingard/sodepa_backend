@@ -37,26 +37,28 @@ public class FormationRestController {
     // ==========================================
 
     @GetMapping("/plans")
+    @PreAuthorize("hasAuthority('VIEW_FORMATION')")
     @Operation(summary = "Lister les plans annuels de formation")
     public ResponseEntity<List<FormationPlanResponse>> listerPlans() {
         return ResponseEntity.ok(formationService.listerPlans());
     }
 
     @PostMapping("/plans")
-    @PreAuthorize("hasAnyAuthority('CREATE_EMPLOYE', 'UPDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
     @Operation(summary = "Créer un nouveau plan de formation pour l'exercice N+1")
     public ResponseEntity<FormationPlanResponse> creerPlan(@Valid @RequestBody CreerPlanFormationRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(formationService.creerPlan(request));
     }
 
     @GetMapping("/plans/{id}")
+    @PreAuthorize("hasAuthority('VIEW_FORMATION')")
     @Operation(summary = "Consulter le détail d'un plan de formation et ses actions")
     public ResponseEntity<FormationPlanResponse> obtenirPlan(@PathVariable UUID id) {
         return ResponseEntity.ok(formationService.obtenirPlan(id));
     }
 
     @PostMapping("/plans/{id}/actions")
-    @PreAuthorize("hasAnyAuthority('CREATE_EMPLOYE', 'UPDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
     @Operation(summary = "Ajouter une action de formation au plan annuel")
     public ResponseEntity<FormationActionResponse> ajouterAction(
             @PathVariable UUID id,
@@ -87,7 +89,7 @@ public class FormationRestController {
     }
 
     @PostMapping("/inscriptions")
-    @PreAuthorize("hasAnyAuthority('CREATE_EMPLOYE', 'UPDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
     @Operation(summary = "Inscrire un employé à une action de formation")
     public ResponseEntity<Void> inscrireEmploye(@Valid @RequestBody InscrireEmployeFormationRequest request) {
         formationService.inscrireEmploye(request);
@@ -99,6 +101,7 @@ public class FormationRestController {
     // ==========================================
 
     @GetMapping("/stages")
+    @PreAuthorize("hasAuthority('VIEW_FORMATION')")
     @Operation(summary = "Lister les stagiaires de la SODEPA")
     public ResponseEntity<Page<StageResponse>> listerStages(
             @RequestParam(required = false) StatutStage statut,
@@ -107,14 +110,14 @@ public class FormationRestController {
     }
 
     @PostMapping("/stages")
-    @PreAuthorize("hasAnyAuthority('CREATE_EMPLOYE', 'UPDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
     @Operation(summary = "Enregistrer l'admission d'un stagiaire")
     public ResponseEntity<StageResponse> enregistrerStagiaire(@Valid @RequestBody EnregistrerStagiaireRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(formationService.enregistrerStagiaire(request));
     }
 
     @PostMapping("/stages/{id}/demander-rallonge")
-    @PreAuthorize("hasAnyAuthority('CREATE_EMPLOYE', 'UPDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
     @Operation(summary = "Demande de rallonge de stage (soumise au strict respect de la règle des ≥ 2 semaines)")
     public ResponseEntity<StageResponse> demanderRallonge(
             @PathVariable UUID id,
@@ -124,7 +127,7 @@ public class FormationRestController {
     }
 
     @PostMapping("/stages/{id}/valider-rallonge")
-    @PreAuthorize("hasAuthority('VALIDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('ACCORDER_RALLONGE_STAGE_DG')")
     @Operation(summary = "Décision de la Direction Générale sur la rallonge de stage")
     public ResponseEntity<StageResponse> validerRallonge(
             @PathVariable UUID id,
@@ -134,7 +137,7 @@ public class FormationRestController {
     }
 
     @PostMapping("/stages/{id}/cloturer")
-    @PreAuthorize("hasAnyAuthority('UPDATE_EMPLOYE', 'VALIDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
     @Operation(summary = "Notification de fin de stage et remise de l'attestation")
     public ResponseEntity<StageResponse> cloturerStage(@PathVariable UUID id) {
         return ResponseEntity.ok(formationService.cloturerStage(id));
@@ -145,13 +148,14 @@ public class FormationRestController {
     // ==========================================
 
     @GetMapping("/reclassements")
+    @PreAuthorize("hasAuthority('VIEW_FORMATION')")
     @Operation(summary = "Lister les dossiers de reclassement indiciaire post-formation")
     public ResponseEntity<List<FormationReclassementResponse>> listerReclassements() {
         return ResponseEntity.ok(formationService.listerReclassements());
     }
 
     @PostMapping("/reclassements")
-    @PreAuthorize("hasAnyAuthority('UPDATE_EMPLOYE', 'CREATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
     @Operation(summary = "Proposer un reclassement d'échelon/catégorie (vérifie ancienneté ≥ 5 ans & durée ≥ 18 mois)")
     public ResponseEntity<FormationReclassementResponse> proposerReclassement(
             @Valid @RequestBody ProposerReclassementRequest request) {
@@ -159,7 +163,7 @@ public class FormationRestController {
     }
 
     @PostMapping("/reclassements/{id}/valider-dg")
-    @PreAuthorize("hasAuthority('VALIDATE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('VALIDER_RECLASSEMENT_DG')")
     @Operation(summary = "Validation finale par le DG et mise à jour automatique de la grille salariale de l'employé")
     public ResponseEntity<FormationReclassementResponse> validerReclassementDg(@PathVariable UUID id) {
         return ResponseEntity.ok(formationService.validerReclassementDg(id));

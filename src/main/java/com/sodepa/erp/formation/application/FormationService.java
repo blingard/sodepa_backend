@@ -20,7 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,20 +49,10 @@ public class FormationService {
     private final GrilleSalarialeRepository grilleSalarialeRepository;
     private final ParametreConfigurationService configService;
 
-    @Autowired(required = false)
-    private UtilsService utilsService;
+    private final UtilsService utilsService;
 
     @Autowired(required = false)
     private CodeSequenceService codeSequenceService;
-
-    private void requireFormationAccess(boolean allowDaf, boolean allowDg, Permissions... required) {
-        if (utilsService == null || SecurityContextHolder.getContext().getAuthentication() == null) {
-            return;
-        }
-        if (required != null && required.length > 0) {
-            utilsService.hasAnyPermission(required);
-        }
-    }
 
     // ==========================================
     // 1. PLANS ANNUELS DE FORMATION N+1
@@ -71,6 +60,7 @@ public class FormationService {
 
     @Transactional(readOnly = true)
     public List<FormationPlanResponse> listerPlans() {
+        utilsService.hasPermission(Permissions.VIEW_FORMATION);
         return planRepository.findAll(Sort.by(Sort.Direction.DESC, "anneeExercice"))
                 .stream()
                 .map(FormationPlanResponse::fromEntity)
@@ -79,6 +69,7 @@ public class FormationService {
 
     @Transactional(readOnly = true)
     public FormationPlanResponse obtenirPlan(UUID id) {
+        utilsService.hasPermission(Permissions.VIEW_FORMATION);
         return planRepository.findById(id)
                 .map(FormationPlanResponse::fromEntity)
                 .orElseThrow(() -> new IllegalArgumentException("Plan de formation introuvable: " + id));
@@ -86,7 +77,7 @@ public class FormationService {
 
     @Transactional
     public FormationPlanResponse creerPlan(CreerPlanFormationRequest request) {
-        requireFormationAccess(false, true, Permissions.CREATE_EMPLOYE, Permissions.UPDATE_EMPLOYE);
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         if (planRepository.findByAnneeExercice(request.getAnneeExercice()).isPresent()) {
             throw new IllegalArgumentException("Un plan de formation existe déjà pour l'exercice " + request.getAnneeExercice());
         }
@@ -109,7 +100,7 @@ public class FormationService {
 
     @Transactional
     public FormationActionResponse ajouterAction(CreerActionFormationRequest request) {
-        requireFormationAccess(false, true, Permissions.CREATE_EMPLOYE, Permissions.UPDATE_EMPLOYE);
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         FormationPlanEntity plan = planRepository.findById(request.getPlanId())
                 .orElseThrow(() -> new IllegalArgumentException("Plan de formation introuvable: " + request.getPlanId()));
 
@@ -151,7 +142,7 @@ public class FormationService {
 
     @Transactional
     public FormationPlanResponse viserSdrh(UUID planId) {
-        requireFormationAccess(false, true, Permissions.VISER_PLAN_FORMATION_SDRH);
+        utilsService.hasPermission(Permissions.VISER_PLAN_FORMATION_SDRH);
         FormationPlanEntity plan = getPlanOrThrow(planId);
         if (plan.isVisaSdrh()) {
             throw new ConflitMetierException("VISA_DEJA_APPOSE", "Le plan de formation porte déjà le visa du SDRH.");
@@ -164,7 +155,7 @@ public class FormationService {
 
     @Transactional
     public FormationPlanResponse viserDaf(UUID planId) {
-        requireFormationAccess(true, true, Permissions.VISER_PLAN_FORMATION_DAF);
+        utilsService.hasPermission(Permissions.VISER_PLAN_FORMATION_DAF);
         FormationPlanEntity plan = getPlanOrThrow(planId);
         if (plan.isVisaDaf()) {
             throw new ConflitMetierException("VISA_DEJA_APPOSE", "Le plan de formation porte déjà le visa du DAF.");
@@ -182,7 +173,7 @@ public class FormationService {
 
     @Transactional
     public FormationPlanResponse approuverDg(UUID planId) {
-        requireFormationAccess(false, true, Permissions.APPROUVER_PLAN_FORMATION_DG);
+        utilsService.hasPermission(Permissions.APPROUVER_PLAN_FORMATION_DG);
         FormationPlanEntity plan = getPlanOrThrow(planId);
         if (plan.isApprobationDg()) {
             throw new ConflitMetierException("VISA_DEJA_APPOSE", "Le plan de formation est déjà approuvé par le DG.");
@@ -220,7 +211,7 @@ public class FormationService {
 
     /** Utilisateur qui appose le visa ; absent hors requête authentifiée (démarrage, tests). */
     private UUID signataire() {
-        return utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
+        return utilsService.getCurrentUserIdOrNull();
     }
 
     private static void exigerSignataireDistinct(UUID signataire, UUID auteurPrecedent, String visaPrecedent) {
@@ -237,7 +228,7 @@ public class FormationService {
 
     @Transactional
     public void inscrireEmploye(InscrireEmployeFormationRequest request) {
-        requireFormationAccess(false, true, Permissions.CREATE_EMPLOYE, Permissions.UPDATE_EMPLOYE);
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         FormationActionEntity action = actionRepository.findById(request.getActionId())
                 .orElseThrow(() -> new IllegalArgumentException("Action de formation introuvable: " + request.getActionId()));
 
@@ -262,6 +253,7 @@ public class FormationService {
 
     @Transactional(readOnly = true)
     public Page<StageResponse> listerStages(StatutStage statut, Pageable pageable) {
+        utilsService.hasPermission(Permissions.VIEW_FORMATION);
         Page<StageEntity> page = statut != null
                 ? stageRepository.findByStatut(statut, pageable)
                 : stageRepository.findAll(pageable);
@@ -270,7 +262,7 @@ public class FormationService {
 
     @Transactional
     public StageResponse enregistrerStagiaire(EnregistrerStagiaireRequest request) {
-        requireFormationAccess(false, true, Permissions.CREATE_EMPLOYE, Permissions.UPDATE_EMPLOYE);
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_stage", stageRepository::count);
         int annee = request.getDateDebut().getYear();
         String code = String.format("STG-%d-%04d", annee, count);
@@ -296,7 +288,7 @@ public class FormationService {
 
     @Transactional
     public StageResponse demanderRallongeStage(DemanderRallongeStageRequest request) {
-        requireFormationAccess(false, true, Permissions.CREATE_EMPLOYE, Permissions.UPDATE_EMPLOYE);
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         StageEntity stage = stageRepository.findById(request.getStageId())
                 .orElseThrow(() -> new IllegalArgumentException("Stage introuvable: " + request.getStageId()));
 
@@ -321,7 +313,7 @@ public class FormationService {
 
     @Transactional
     public StageResponse validerRallonge(UUID stageId, boolean accord, LocalDate nouvelleDateFin) {
-        requireFormationAccess(false, true, Permissions.VALIDATE_EMPLOYE);
+        utilsService.hasPermission(Permissions.ACCORDER_RALLONGE_STAGE_DG);
         StageEntity stage = stageRepository.findById(stageId)
                 .orElseThrow(() -> new IllegalArgumentException("Stage introuvable: " + stageId));
 
@@ -341,7 +333,7 @@ public class FormationService {
 
     @Transactional
     public StageResponse cloturerStage(UUID stageId) {
-        requireFormationAccess(false, true, Permissions.UPDATE_EMPLOYE, Permissions.VALIDATE_EMPLOYE);
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         StageEntity stage = stageRepository.findById(stageId)
                 .orElseThrow(() -> new IllegalArgumentException("Stage introuvable: " + stageId));
 
@@ -355,6 +347,7 @@ public class FormationService {
 
     @Transactional(readOnly = true)
     public List<FormationReclassementResponse> listerReclassements() {
+        utilsService.hasPermission(Permissions.VIEW_FORMATION);
         return reclassementRepository.findAll(Sort.by(Sort.Direction.DESC, "dateEffet"))
                 .stream()
                 .map(FormationReclassementResponse::fromEntity)
@@ -363,7 +356,7 @@ public class FormationService {
 
     @Transactional
     public FormationReclassementResponse proposerReclassement(ProposerReclassementRequest request) {
-        requireFormationAccess(false, true, Permissions.UPDATE_EMPLOYE, Permissions.CREATE_EMPLOYE);
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         EmployeEntity employe = employeRepository.findById(request.getEmployeId())
                 .orElseThrow(() -> new IllegalArgumentException("Employé introuvable: " + request.getEmployeId()));
 
@@ -408,7 +401,7 @@ public class FormationService {
 
     @Transactional
     public FormationReclassementResponse validerReclassementDg(UUID reclassementId) {
-        requireFormationAccess(false, true, Permissions.VALIDATE_EMPLOYE);
+        utilsService.hasPermission(Permissions.VALIDER_RECLASSEMENT_DG);
         FormationReclassementEntity reclassement = reclassementRepository.findById(reclassementId)
                 .orElseThrow(() -> new IllegalArgumentException("Dossier de reclassement introuvable: " + reclassementId));
 

@@ -3,22 +3,6 @@
 # PR de domaine donne à ses routes une seule permission et retire leurs lignes.
 # Recensé par CouvertureDesRoutesTest (état complet : target/controle-acces/).
 
-# FormationRestController (14)
-POST /api/formation/inscriptions  # inscrireEmploye
-POST /api/formation/plans  # creerPlan
-POST /api/formation/plans/{id}/actions  # ajouterAction
-POST /api/formation/reclassements  # proposerReclassement
-POST /api/formation/stages  # enregistrerStagiaire
-POST /api/formation/stages/{id}/cloturer  # cloturerStage
-POST /api/formation/stages/{id}/demander-rallonge  # demanderRallonge
-POST /api/v1/formation/inscriptions  # inscrireEmploye
-POST /api/v1/formation/plans  # creerPlan
-POST /api/v1/formation/plans/{id}/actions  # ajouterAction
-POST /api/v1/formation/reclassements  # proposerReclassement
-POST /api/v1/formation/stages  # enregistrerStagiaire
-POST /api/v1/formation/stages/{id}/cloturer  # cloturerStage
-POST /api/v1/formation/stages/{id}/demander-rallonge  # demanderRallonge
-
 # IamGouvernanceRestController (14)
 GET /api/iam/profils  # listerProfils
 GET /api/iam/sod/audit-conflits  # auditerConflitsSod
