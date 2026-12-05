@@ -69,22 +69,13 @@ public class IamGouvernanceService {
     @Autowired(required = false)
     private UserManagementEnginePort userManagementEnginePort;
 
-    private void requireGovernancePermission(boolean writeOperation) {
-        if (utilsService == null || SecurityContextHolder.getContext().getAuthentication() == null) {
-            return;
-        }
-        if (writeOperation) {
-            utilsService.hasAnyPermission(Permissions.INIT_CREATE_USER, Permissions.INIT_UPDATE_USER, Permissions.VALIDATE_OR_REJECT_USER);
-        } else {
-            utilsService.hasAnyPermission(Permissions.GET_FULL_USER_INFO, Permissions.INIT_CREATE_USER, Permissions.INIT_UPDATE_USER);
-        }
-    }
-
     /**
-     * Exige une permission précise de l'appelant, la même que celle de la route.
+     * Exige une permission précise de l'appelant, la même que celle de la route :
+     * {@code GET_FULL_USER_INFO} pour lire (profils, affectations, règles et
+     * conflits de séparation des tâches), {@code INIT_UPDATE_USER} pour écrire.
      * <p>
-     * Comme {@link #requireGovernancePermission(boolean)}, ne contrôle rien hors
-     * requête authentifiée : les seeders appellent ce service au démarrage.
+     * Ne contrôle rien hors requête authentifiée : le seeder des profils et la
+     * revue nocturne des comptes appellent ce service sans session.
      * </p>
      */
     private void exigerPermission(Permissions permission) {
@@ -111,6 +102,7 @@ public class IamGouvernanceService {
      */
     @Transactional(readOnly = true)
     public List<ProfilFonctionnelEntity> listerProfilsFonctionnels() {
+        exigerPermission(Permissions.GET_FULL_USER_INFO);
         return profilRepository.findByActifTrueOrderByCodeAsc();
     }
 
@@ -124,7 +116,7 @@ public class IamGouvernanceService {
      */
     @Transactional
     public ProfilFonctionnelEntity creerOuMettreAJourProfil(ProfilFonctionnelEntity input) {
-        requireGovernancePermission(true);
+        exigerPermission(Permissions.INIT_UPDATE_USER);
         if (input == null || input.getCode() == null || input.getCode().isBlank()) {
             throw new IllegalArgumentException("Le code du profil fonctionnel est obligatoire.");
         }
@@ -185,7 +177,7 @@ public class IamGouvernanceService {
             String codeMagasinOuSite,
             Integer exerciceAutorise,
             LocalDate dateFin) {
-        requireGovernancePermission(true);
+        exigerPermission(Permissions.INIT_UPDATE_USER);
 
         UUID actorId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
         if (actorId != null && actorId.equals(utilisateurId) && !utilsService.isAdmin()) {
@@ -254,6 +246,7 @@ public class IamGouvernanceService {
      */
     @Transactional(readOnly = true)
     public List<AffectationProfilUtilisateurEntity> listerAffectationsUtilisateur(UUID utilisateurId) {
+        exigerPermission(Permissions.GET_FULL_USER_INFO);
         return affectationProfilRepository.findByUtilisateurIdAndActifTrue(utilisateurId);
     }
 
@@ -473,6 +466,7 @@ public class IamGouvernanceService {
      */
     @Transactional(readOnly = true)
     public List<RegleSodEntity> listerReglesSod() {
+        exigerPermission(Permissions.GET_FULL_USER_INFO);
         return regleSodRepository.findByActifTrueOrderByCodeRegleAsc();
     }
 
@@ -484,7 +478,7 @@ public class IamGouvernanceService {
      */
     @Transactional
     public RegleSodEntity creerRegleSod(RegleSodEntity input) {
-        requireGovernancePermission(true);
+        exigerPermission(Permissions.INIT_UPDATE_USER);
         if (input == null || input.getCodeRegle() == null || input.getCodeRegle().isBlank()) {
             throw new IllegalArgumentException("Le code de règle SoD est obligatoire.");
         }
@@ -553,7 +547,7 @@ public class IamGouvernanceService {
      */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> auditerConflitsSodUtilisateurs() {
-        requireGovernancePermission(false);
+        exigerPermission(Permissions.GET_FULL_USER_INFO);
         List<RegleSodEntity> regles = regleSodRepository.findByActifTrueOrderByCodeRegleAsc();
         List<UtilisateurEntity> users = userRepository.findAll();
         List<Map<String, Object>> anomalies = new ArrayList<>();
@@ -610,7 +604,7 @@ public class IamGouvernanceService {
     @net.javacrumbs.shedlock.spring.annotation.SchedulerLock(name = "iamRevueAutomatiqueSortiesRh", lockAtMostFor = "PT10M", lockAtLeastFor = "PT2S")
     @Transactional
     public Map<String, Object> executerRevueAutomatiqueComptesEtSortiesRh() {
-        requireGovernancePermission(true);
+        exigerPermission(Permissions.INIT_UPDATE_USER);
         LocalDate today = LocalDate.now();
         List<String> comptesDesactives = new ArrayList<>();
 

@@ -40,7 +40,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping({"/api/iam", "/api/v1/iam"})
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyAuthority('INIT_CREATE_USER', 'INIT_UPDATE_USER', 'GET_FULL_USER_INFO', 'VALIDATE_OR_REJECT_USER')")
 @Tag(name = "Gouvernance IAM, Profils Fonctionnels & Matrice SoD (REF-06)",
      description = "Administration des profils métiers SODEPA, affectations par périmètre, contrôle SoD bloquant et désactivation automatique sur sortie RH")
 public class IamGouvernanceRestController {
@@ -55,6 +54,7 @@ public class IamGouvernanceRestController {
      * @return la liste des profils fonctionnels enregistres
      */
     @GetMapping("/profils")
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
     @Operation(summary = "Lister les profils fonctionnels réutilisables SODEPA")
     public ResponseEntity<List<ProfilFonctionnelEntity>> listerProfils() {
         return ResponseEntity.ok(iamService.listerProfilsFonctionnels());
@@ -70,7 +70,7 @@ public class IamGouvernanceRestController {
      * @return le profil fonctionnel sauvegarde
      */
     @PostMapping("/profils")
-    @PreAuthorize("hasAnyAuthority('INIT_CREATE_USER', 'INIT_UPDATE_USER')")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
     @Operation(summary = "Créer ou mettre à jour un profil fonctionnel (résolution dynamique)")
     public ResponseEntity<ProfilFonctionnelEntity> creerOuModifierProfil(@Valid @RequestBody ProfilFonctionnelEntity request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(iamService.creerOuMettreAJourProfil(request));
@@ -91,7 +91,7 @@ public class IamGouvernanceRestController {
      * @return l'affectation formalisee
      */
     @PostMapping("/utilisateurs/{utilisateurId}/affecter-profil")
-    @PreAuthorize("hasAnyAuthority('INIT_UPDATE_USER', 'VALIDATE_OR_REJECT_USER')")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
     @Operation(summary = "Attribuer un profil fonctionnel avec périmètre et vérification SoD bloquante")
     public ResponseEntity<AffectationProfilUtilisateurEntity> affecterProfil(
             @PathVariable UUID utilisateurId,
@@ -112,6 +112,7 @@ public class IamGouvernanceRestController {
      * @return la liste de ses affectations de droits actives
      */
     @GetMapping("/utilisateurs/{utilisateurId}/profils")
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
     @Operation(summary = "Consulter les profils fonctionnels et périmètres actifs d'un utilisateur")
     public ResponseEntity<List<AffectationProfilUtilisateurEntity>> listerProfilsUtilisateur(@PathVariable UUID utilisateurId) {
         return ResponseEntity.ok(iamService.listerAffectationsUtilisateur(utilisateurId));
@@ -173,6 +174,7 @@ public class IamGouvernanceRestController {
      * @return la liste des regles d'incompatibilite actives
      */
     @GetMapping("/sod/regles")
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
     @Operation(summary = "Consulter la matrice des règles d'incompatibilité de Séparation des Tâches (SoD)")
     public ResponseEntity<List<RegleSodEntity>> listerReglesSod() {
         return ResponseEntity.ok(iamService.listerReglesSod());
@@ -202,6 +204,7 @@ public class IamGouvernanceRestController {
      * @return la liste des anomalies et cumuls de droits suspects detectes
      */
     @GetMapping("/sod/audit-conflits")
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
     @Operation(summary = "Générer le rapport d'audit des conflits SoD sur les comptes actifs")
     public ResponseEntity<List<Map<String, Object>>> auditerConflitsSod() {
         return ResponseEntity.ok(iamService.auditerConflitsSodUtilisateurs());
@@ -218,7 +221,7 @@ public class IamGouvernanceRestController {
      * @return le bilan de la revue automatique (nombre de comptes controles, desactives ou suspendus)
      */
     @PostMapping("/comptes/executer-desactivation-rh")
-    @PreAuthorize("hasAnyAuthority('INIT_UPDATE_USER', 'DELETE_EMPLOYE')")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
     @Operation(summary = "Exécuter la désactivation automatique des comptes d'agents sortis du personnel RH")
     public ResponseEntity<Map<String, Object>> executerDesactivationRh() {
         return ResponseEntity.ok(iamService.executerRevueAutomatiqueComptesEtSortiesRh());

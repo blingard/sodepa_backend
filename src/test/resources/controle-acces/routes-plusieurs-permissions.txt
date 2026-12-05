@@ -3,22 +3,6 @@
 # PR de domaine donne à ses routes une seule permission et retire leurs lignes.
 # Recensé par CouvertureDesRoutesTest (état complet : target/controle-acces/).
 
-# IamGouvernanceRestController (14)
-GET /api/iam/profils  # listerProfils
-GET /api/iam/sod/audit-conflits  # auditerConflitsSod
-GET /api/iam/sod/regles  # listerReglesSod
-GET /api/iam/utilisateurs/{utilisateurId}/profils  # listerProfilsUtilisateur
-GET /api/v1/iam/profils  # listerProfils
-GET /api/v1/iam/sod/audit-conflits  # auditerConflitsSod
-GET /api/v1/iam/sod/regles  # listerReglesSod
-GET /api/v1/iam/utilisateurs/{utilisateurId}/profils  # listerProfilsUtilisateur
-POST /api/iam/comptes/executer-desactivation-rh  # executerDesactivationRh
-POST /api/iam/profils  # creerOuModifierProfil
-POST /api/iam/utilisateurs/{utilisateurId}/affecter-profil  # affecterProfil
-POST /api/v1/iam/comptes/executer-desactivation-rh  # executerDesactivationRh
-POST /api/v1/iam/profils  # creerOuModifierProfil
-POST /api/v1/iam/utilisateurs/{utilisateurId}/affecter-profil  # affecterProfil
-
 # OrganigrammeRestController (10)
 DELETE /api/organigramme/types-structures/{id}  # supprimerTypeStructure
 DELETE /api/v1/organigramme/types-structures/{id}  # supprimerTypeStructure
