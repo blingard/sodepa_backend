@@ -864,7 +864,9 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.CREATE_RECEPTION, Permissions.VALIDATE_RECEPTION,
                 Permissions.ENGAGE_BUDGET, Permissions.LIST_PROVIDERS,
                 Permissions.WORKFLOW_DECISION,
-                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED, Permissions.SIGN_DOCUMENT_GED
+                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED, Permissions.SIGN_DOCUMENT_GED,
+                // Production animale : sites, espèces, races, normes d'abattage.
+                Permissions.VIEW_REFERENTIEL_TECHNIQUE
         );
 
         PosteEntity posteDirecteurDpc = createPoste("POSTE_DIRECTEUR_DPC", "Directeur DPC", unites.get("DPC"), posteDg,
@@ -1043,7 +1045,9 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION,
                 Permissions.ENGAGE_BUDGET,
                 Permissions.WORKFLOW_DECISION,
-                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
+                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
+                // Ranches, abattoirs, station : le référentiel technique est leur outil.
+                Permissions.VIEW_REFERENTIEL_TECHNIQUE
         );
 
         PosteEntity dirAbatDla = createPoste("POSTE_DIR_ABAT_DLA", "Directeur Abattoir Frigorifique de Douala", unites.get("ABAT_DLA"), posteDg,

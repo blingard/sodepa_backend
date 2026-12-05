@@ -290,6 +290,13 @@ public enum Permissions {
 
     // Référentiel technique (sites, zootechnie, sanitaire, abattage, unités de mesure)
     /**
+     * Consulter le référentiel technique : localités, sites d'exploitation,
+     * espèces, races, produits animaux, éléments sanitaires, normes d'abattage,
+     * unités de mesure et conversions. Ces lectures étaient ouvertes à toute
+     * session.
+     */
+    VIEW_REFERENTIEL_TECHNIQUE,
+    /**
      * Proposer un site d'exploitation. Le site reste inactif tant qu'il n'est
      * pas validé centralement, sauf si son auteur détient aussi
      * {@link #VALIDATE_SITE_EXPLOITATION}.

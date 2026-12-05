@@ -183,7 +183,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.WORKFLOW_SUPERVISION,
                                 Permissions.WORKFLOW_DECISION, Permissions.AUDIT_GLOBAL_READ,
                                 Permissions.VIEW_REGIE, Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VALIDATE_SITE_EXPLOITATION,
-                                Permissions.CREATE_REFERENTIEL_TECHNIQUE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
+                                Permissions.VIEW_REFERENTIEL_TECHNIQUE, Permissions.CREATE_REFERENTIEL_TECHNIQUE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.SIGN_DOCUMENT_GED,
                                 Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.APPROUVER_PLAN_FORMATION_DG,
                                 Permissions.VIEW_FORMATION, Permissions.ACCORDER_RALLONGE_STAGE_DG,

@@ -121,28 +121,6 @@ PUT /api/v1/organigramme/postes/validate_or_reject/{id}  # validateOrRejectPoste
 PUT /api/v1/organigramme/unites/validate_or_reject/{id}  # validateOrRejectUnite
 PUT /api/v1/organigramme/unites/{id}/deplacer  # deplacerUnite
 
-# ReferentielTechniqueMetierRestController (20)
-GET /api/referentiel-technique/abattage  # listerNormesAbattage
-GET /api/referentiel-technique/conversions  # listerReglesConversion
-GET /api/referentiel-technique/conversions/calculer  # convertirQuantite
-GET /api/referentiel-technique/especes  # listerEspeces
-GET /api/referentiel-technique/localites  # listerLocalites
-GET /api/referentiel-technique/produits  # listerProduits
-GET /api/referentiel-technique/races  # listerRaces
-GET /api/referentiel-technique/sanitaire  # listerElementsSanitaires
-GET /api/referentiel-technique/sites  # listerSites
-GET /api/referentiel-technique/unites-mesure  # listerUnitesMesure
-GET /api/v1/referentiel-technique/abattage  # listerNormesAbattage
-GET /api/v1/referentiel-technique/conversions  # listerReglesConversion
-GET /api/v1/referentiel-technique/conversions/calculer  # convertirQuantite
-GET /api/v1/referentiel-technique/especes  # listerEspeces
-GET /api/v1/referentiel-technique/localites  # listerLocalites
-GET /api/v1/referentiel-technique/produits  # listerProduits
-GET /api/v1/referentiel-technique/races  # listerRaces
-GET /api/v1/referentiel-technique/sanitaire  # listerElementsSanitaires
-GET /api/v1/referentiel-technique/sites  # listerSites
-GET /api/v1/referentiel-technique/unites-mesure  # listerUnitesMesure
-
 # RhRestController (30)
 DELETE /api/rh/employes/{id}  # supprimerEmploye
 DELETE /api/v1/rh/employes/{id}  # supprimerEmploye

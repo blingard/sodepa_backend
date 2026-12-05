@@ -29,6 +29,7 @@ class PermissionCatalogDomainesTest {
         assertEquals("REFERENTIELS", domaines.get("CREATE_SITE_EXPLOITATION"));
         assertEquals("REFERENTIELS", domaines.get("VALIDATE_SITE_EXPLOITATION"));
         assertEquals("REFERENTIELS", domaines.get("CREATE_REFERENTIEL_TECHNIQUE"));
+        assertEquals("REFERENTIELS", domaines.get("VIEW_REFERENTIEL_TECHNIQUE"));
         for (String ged : List.of("VIEW_DOCUMENT_GED", "ARCHIVE_DOCUMENT_GED", "SIGN_DOCUMENT_GED", "DELETE_DOCUMENT_GED")) {
             assertEquals("GED", domaines.get(ged), ged);
         }
