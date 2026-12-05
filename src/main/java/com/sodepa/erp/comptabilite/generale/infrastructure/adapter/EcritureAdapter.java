@@ -342,7 +342,7 @@ public class EcritureAdapter {
      */
     @Transactional
     public void validateOrReject(ValidateOrRejectSubmissionInput input) {
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.ECRITURE);
         if (checkerOutput.status() != MakerCheckerStatus.PENDING) {
             throw new IllegalArgumentException("La requête d'écriture n'est pas en attente.");
         }
