@@ -481,7 +481,7 @@ class SecurityResilienceHardeningTest {
                 mock(com.sodepa.erp.workflow.application.WorkflowService.class);
 
         com.sodepa.erp.pastoral.application.CheptelService cheptel = new com.sodepa.erp.pastoral.application.CheptelService(
-                ranchRepo, catRepo, bovinRepo, mvtRepo, herdRepo, cfgSvc, wfSvc, new UtilsService(), new ObjectMapper(), clickHouseManager);
+                ranchRepo, catRepo, bovinRepo, mvtRepo, herdRepo, cfgSvc, wfSvc, mock(UtilsService.class), new ObjectMapper(), clickHouseManager);
 
         when(bovinRepo.countByStatut(com.sodepa.erp.pastoral.infrastructure.entities.StatutBovin.VIVANT_AU_RANCH)).thenReturn(25L);
         when(bovinRepo.sumValeurComptableByStatut(com.sodepa.erp.pastoral.infrastructure.entities.StatutBovin.VIVANT_AU_RANCH))

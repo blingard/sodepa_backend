@@ -49,36 +49,6 @@ PUT /api/v1/achats/fournisseurs/{id}  # modifierFournisseur
 PUT /api/v1/achats/liquidations/validate_or_reject/{id}  # validateOrRejectLiquidationFacture
 PUT /api/v1/achats/receptions/validate_or_reject/{id}  # validateOrRejectPvReception
 
-# CheptelRestController (28)
-GET /api/pastoral/bovins  # listerBovins
-GET /api/pastoral/bovins/{id}  # obtenirBovin
-GET /api/pastoral/categories  # listerCategories
-GET /api/pastoral/herd-compositions  # listerHerdCompositions
-GET /api/pastoral/ranches  # listerRanches
-GET /api/pastoral/tableau-bord  # obtenirTableauBord
-GET /api/v1/pastoral/bovins  # listerBovins
-GET /api/v1/pastoral/bovins/{id}  # obtenirBovin
-GET /api/v1/pastoral/categories  # listerCategories
-GET /api/v1/pastoral/herd-compositions  # listerHerdCompositions
-GET /api/v1/pastoral/ranches  # listerRanches
-GET /api/v1/pastoral/tableau-bord  # obtenirTableauBord
-POST /api/pastoral/bovins/naissance  # enregistrerNaissance
-POST /api/pastoral/bovins/{id}/changement-categorie  # enregistrerChangementCategorie
-POST /api/pastoral/bovins/{id}/pesee  # enregistrerPesee
-POST /api/pastoral/bovins/{id}/sortie  # enregistrerSortie
-POST /api/pastoral/bovins/{id}/transfert-ranch  # enregistrerTransfertRanch
-POST /api/pastoral/herd-compositions/generer  # genererHerdComposition
-POST /api/v1/pastoral/bovins/naissance  # enregistrerNaissance
-POST /api/v1/pastoral/bovins/{id}/changement-categorie  # enregistrerChangementCategorie
-POST /api/v1/pastoral/bovins/{id}/pesee  # enregistrerPesee
-POST /api/v1/pastoral/bovins/{id}/sortie  # enregistrerSortie
-POST /api/v1/pastoral/bovins/{id}/transfert-ranch  # enregistrerTransfertRanch
-POST /api/v1/pastoral/herd-compositions/generer  # genererHerdComposition
-PUT /api/pastoral/bovins/validate_or_reject/{id}  # validateOrRejectBovin
-PUT /api/pastoral/herd-compositions/validate_or_reject/{id}  # validateOrRejectHerdComposition
-PUT /api/v1/pastoral/bovins/validate_or_reject/{id}  # validateOrRejectBovin
-PUT /api/v1/pastoral/herd-compositions/validate_or_reject/{id}  # validateOrRejectHerdComposition
-
 # OrganigrammeRestController (40)
 GET /api/organigramme/arborescence  # getArborescenceComplete
 GET /api/organigramme/collaborateurs/{id}/hierarchie  # getChaineHierarchique

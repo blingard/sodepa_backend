@@ -166,7 +166,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.VALIDATE_EMPLOYE, Permissions.VALIDATE_DEROGATION,
                                 Permissions.VALIDATE_APPROVISIONNEMENT, Permissions.VALIDATE_DEPENSE_REGIE,
                                 Permissions.SIGNER_DG_APPROVISIONNEMENT,
-                                Permissions.VALIDATE_BOVIN,
+                                Permissions.VIEW_CHEPTEL, Permissions.VALIDATE_BOVIN,
                                 Permissions.VALIDATE_HERD_COMPOSITION,
                                 Permissions.VIEW_PAIE, Permissions.VALIDATE_PERIODE_PAIE, Permissions.VALIDATE_VARIABLE_PAIE,
                                 Permissions.CLOSE_PERIODE_PAIE,

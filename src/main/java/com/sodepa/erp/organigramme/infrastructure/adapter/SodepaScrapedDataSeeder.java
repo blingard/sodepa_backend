@@ -865,8 +865,8 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.ENGAGE_BUDGET, Permissions.LIST_PROVIDERS,
                 Permissions.WORKFLOW_DECISION,
                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED, Permissions.SIGN_DOCUMENT_GED,
-                // Production animale : sites, espèces, races, normes d'abattage.
-                Permissions.VIEW_REFERENTIEL_TECHNIQUE
+                // Production animale : sites, espèces, races, normes d'abattage ; suivi du cheptel.
+                Permissions.VIEW_REFERENTIEL_TECHNIQUE, Permissions.VIEW_CHEPTEL
         );
 
         PosteEntity posteDirecteurDpc = createPoste("POSTE_DIRECTEUR_DPC", "Directeur DPC", unites.get("DPC"), posteDg,
@@ -1050,6 +1050,14 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.VIEW_REFERENTIEL_TECHNIQUE
         );
 
+        // Ranches et station d'élevage : ils tiennent le registre de leur cheptel (naissances,
+        // pesées, reclassements, transferts, sorties) et en dressent l'inventaire annuel. La
+        // validation reste au siège (VALIDATE_BOVIN, VALIDATE_HERD_COMPOSITION).
+        Set<Permissions> ranchDirecteurPerms = new HashSet<>(regionalDirecteurPerms);
+        ranchDirecteurPerms.addAll(Set.of(Permissions.VIEW_CHEPTEL, Permissions.CREATE_BOVIN,
+                Permissions.UPDATE_BOVIN, Permissions.CREATE_MOUVEMENT_CHEPTEL, Permissions.CREATE_SORTIE_CHEPTEL,
+                Permissions.GENERATE_HERD_COMPOSITION));
+
         PosteEntity dirAbatDla = createPoste("POSTE_DIR_ABAT_DLA", "Directeur Abattoir Frigorifique de Douala", unites.get("ABAT_DLA"), posteDg,
                 CategorieConvention.CADRE_DIRIGEANT, regionalDirecteurPerms);
         map.put("POSTE_DIR_ABAT_DLA", dirAbatDla);
@@ -1063,19 +1071,19 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         map.put("POSTE_DIR_ABAT_NGAO", dirAbatNgao);
 
         PosteEntity dirRanchFaro = createPoste("POSTE_DIR_RANCH_FARO", "Directeur Ranch Pastoral de Faro", unites.get("RANCH_FARO"), posteDg,
-                CategorieConvention.CADRE_DIRIGEANT, regionalDirecteurPerms);
+                CategorieConvention.CADRE_DIRIGEANT, ranchDirecteurPerms);
         map.put("POSTE_DIR_RANCH_FARO", dirRanchFaro);
 
         PosteEntity dirRanchNdokayo = createPoste("POSTE_DIR_RANCH_NDOKAYO", "Directeur Ranch Pastoral de Ndokayo", unites.get("RANCH_NDOKAYO"), posteDg,
-                CategorieConvention.CADRE_DIRIGEANT, regionalDirecteurPerms);
+                CategorieConvention.CADRE_DIRIGEANT, ranchDirecteurPerms);
         map.put("POSTE_DIR_RANCH_NDOKAYO", dirRanchNdokayo);
 
         PosteEntity chefStatJakiri = createPoste("POSTE_CHEF_STAT_JAKIRI", "Chef Station d'Élevage et Laiterie de Jakiri", unites.get("STAT_JAKIRI"), posteDg,
-                CategorieConvention.CADRE_SUPERIEUR, regionalDirecteurPerms);
+                CategorieConvention.CADRE_SUPERIEUR, ranchDirecteurPerms);
         map.put("POSTE_CHEF_STAT_JAKIRI", chefStatJakiri);
 
         PosteEntity dirRanchDumbo = createPoste("POSTE_DIR_RANCH_DUMBO", "Directeur Ranch Pastoral de Dumbo", unites.get("RANCH_DUMBO"), posteDg,
-                CategorieConvention.CADRE_DIRIGEANT, regionalDirecteurPerms);
+                CategorieConvention.CADRE_DIRIGEANT, ranchDirecteurPerms);
         map.put("POSTE_DIR_RANCH_DUMBO", dirRanchDumbo);
 
         return map;
