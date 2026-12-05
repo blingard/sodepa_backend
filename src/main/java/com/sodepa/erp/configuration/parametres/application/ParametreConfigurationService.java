@@ -2,6 +2,8 @@ package com.sodepa.erp.configuration.parametres.application;
 
 import com.sodepa.erp.configuration.parametres.infrastructure.entities.ParametreSystemeEntity;
 import com.sodepa.erp.configuration.parametres.infrastructure.repo.ParametreSystemeRepository;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ParametreConfigurationService {
 
     private final ParametreSystemeRepository repository;
+    private final UtilsService utilsService;
 
     // Cache local synchronisé en mémoire pour des lectures instantanées (< 0.1ms)
     private final Map<String, String> cacheLocal = new ConcurrentHashMap<>();
@@ -91,10 +94,13 @@ public class ParametreConfigurationService {
     }
 
     /**
-     * Liste tous les paramètres enregistrés en base.
+     * Liste tous les paramètres enregistrés en base. Les lectures internes
+     * ({@code getDecimal}, {@code getInt}…) ne contrôlent rien : les modules s'en
+     * servent au fil de leurs calculs ; seule l'administration exige SYSTEM_CONFIG.
      */
     @Transactional(readOnly = true)
     public List<ParametreSystemeEntity> listerTous() {
+        utilsService.hasPermission(Permissions.SYSTEM_CONFIG);
         return repository.findAll();
     }
 
@@ -103,14 +109,18 @@ public class ParametreConfigurationService {
      */
     @Transactional(readOnly = true)
     public List<ParametreSystemeEntity> listerParCategorie(String categorie) {
+        utilsService.hasPermission(Permissions.SYSTEM_CONFIG);
         return repository.findByCategorie(categorie);
     }
 
     /**
      * Met à jour à chaud un paramètre système sans redémarrage de l'ERP.
+     * L'auteur est la personne connectée : il était lu dans la requête, donc au choix de l'appelant.
      */
     @Transactional
-    public ParametreSystemeEntity modifierParametre(String cle, String nouvelleValeur, String modifiePar) {
+    public ParametreSystemeEntity modifierParametre(String cle, String nouvelleValeur) {
+        utilsService.hasPermission(Permissions.SYSTEM_CONFIG);
+        String modifiePar = utilsService.getCurrentUserData().username();
         ParametreSystemeEntity param = repository.findById(cle)
                 .orElseThrow(() -> new IllegalArgumentException("Paramètre système introuvable: " + cle));
 
@@ -118,7 +128,7 @@ public class ParametreConfigurationService {
 
         String ancienneValeur = param.getValeur();
         param.setValeur(nouvelleValeur.trim());
-        param.setModifiePar(modifiePar != null ? modifiePar : "SYSTEM");
+        param.setModifiePar(modifiePar);
         param.setDerniereModification(LocalDateTime.now());
 
         ParametreSystemeEntity saved = repository.save(param);
@@ -136,6 +146,7 @@ public class ParametreConfigurationService {
      * Invalide l'ensemble du cache mémoire pour forcer un rechargement depuis la BDD.
      */
     public void viderCache() {
+        utilsService.hasPermission(Permissions.SYSTEM_CONFIG);
         cacheLocal.clear();
         log.info("Cache local des paramètres système purgé.");
     }

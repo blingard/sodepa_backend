@@ -33,3 +33,7 @@ GET /api/notifications/page
 GET /api/v1/notifications/page
 PATCH /api/notifications/{id}/lue
 PATCH /api/v1/notifications/{id}/lue
+
+# Historique d'activité de la personne connectée (identifiant tiré du jeton).
+# Les journaux de tous les utilisateurs se lisent sous AUDIT_GLOBAL_READ.
+GET /api/auth/audit/activities

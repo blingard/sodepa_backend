@@ -2,6 +2,7 @@ package com.sodepa.erp.security;
 
 import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
 import com.sodepa.erp.audit.infrastructure.repo.DuckDbAuditManager;
+import com.sodepa.erp.audit.application.AuditConsultationService;
 import com.sodepa.erp.audit.presentation.rest.AuditRestController;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
@@ -173,7 +174,8 @@ class AccessControlMigrationTest {
         UtilsService utilsService = new UtilsService();
         ClickHouseManager ch = mock(ClickHouseManager.class);
         when(ch.listActivities(10)).thenReturn(List.of());
-        AuditRestController controller = new AuditRestController(mock(DuckDbAuditManager.class), ch, utilsService);
+        AuditRestController controller = new AuditRestController(
+                new AuditConsultationService(mock(DuckDbAuditManager.class), ch, utilsService));
 
         UserData adminSansDroit = new UserData(
                 "admin_maker", "Admin", UUID.randomUUID().toString(),
@@ -421,7 +423,7 @@ class AccessControlMigrationTest {
     @DisplayName("GET /api/permissions expose exhaustivement toutes les constantes de Permissions avec métadonnées")
     void permissionCatalogShouldExposeAllPermissionsWithMetadata() {
         com.sodepa.erp.authorisation.application.PermissionCatalogService service =
-                new com.sodepa.erp.authorisation.application.PermissionCatalogService();
+                new com.sodepa.erp.authorisation.application.PermissionCatalogService(mock(UtilsService.class));
         com.sodepa.erp.authorisation.presentation.rest.PermissionCatalogRestController controller =
                 new com.sodepa.erp.authorisation.presentation.rest.PermissionCatalogRestController(service);
 

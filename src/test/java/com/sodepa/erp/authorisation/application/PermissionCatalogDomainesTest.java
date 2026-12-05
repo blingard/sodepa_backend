@@ -1,5 +1,6 @@
 package com.sodepa.erp.authorisation.application;
 
+import com.sodepa.erp.share.UtilsService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -7,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.Mockito.mock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -21,7 +23,7 @@ class PermissionCatalogDomainesTest {
     @DisplayName("le catalogue range les permissions propres du lot 3 dans leur domaine")
     void domainesDuCatalogue() {
         Map<String, String> domaines = new HashMap<>();
-        new PermissionCatalogService().listAll(null).forEach(p -> domaines.put(p.code(), p.domaine()));
+        new PermissionCatalogService(mock(UtilsService.class)).listAll(null).forEach(p -> domaines.put(p.code(), p.domaine()));
         assertEquals("TRESORERIE", domaines.get("VIEW_REGIE"));
         assertEquals("ORGANIGRAMME", domaines.get("MANAGE_OBJECTIF_UNITE"));
         assertEquals("REFERENTIELS", domaines.get("CREATE_SITE_EXPLOITATION"));
