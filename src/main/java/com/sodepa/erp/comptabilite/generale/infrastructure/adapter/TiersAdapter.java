@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import com.sodepa.erp.utils.Permissions;
 
 /**
  * Service métier gérant le référentiel des tiers (clients, fournisseurs, etc.).
@@ -163,6 +164,7 @@ public class TiersAdapter {
      */
     @Transactional(readOnly = true)
     public TiersSmartOutput getActiveTiersById(UUID id) {
+        utilsService.hasPermission(Permissions.LIST_ALL_TIERS);
         TiersEntity entity = tiersRepository.findByIdAndActifIsTrue(id)
                 .orElseThrow(() -> new IllegalArgumentException("Tiers introuvable avec l'ID: " + id));
 
@@ -210,6 +212,7 @@ public class TiersAdapter {
      */
     @Transactional(readOnly = true)
     public Set<TiersSmartOutput> listAllActiveTiers() {
+        utilsService.hasPermission(Permissions.LIST_ALL_TIERS);
         return tiersRepository.findAllByActifIsTrueOrderByRaisonSocialeAsc().stream().map(this::map).collect(Collectors.toSet());
     }
 

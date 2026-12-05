@@ -32,6 +32,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 
 /**
  * Adaptateur pour la gestion et le rapprochement des relevés bancaires.
@@ -48,8 +50,10 @@ public class RapprochementAdapter {
     private final LigneEcritureRepository ligneEcritureRepository;
     private final MockBankService mockBankService;
     private final BanqueRepository banqueRepository;
+    private final UtilsService utilsService;
 
     public ReleveBancaireOutput saisirReleveManuel(ReleveManuelInput request) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_RELEVE_BANCAIRE);
         BanqueEntity banque = banqueRepository.findById(request.banqueId())
                 .orElseThrow(() -> new IllegalArgumentException("Banque introuvable avec l'ID: " + request.banqueId()));
 
@@ -76,6 +80,7 @@ public class RapprochementAdapter {
     }
 
     public ReleveBancaireOutput synchroniserReleveAutomatique(SyncInput request) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_RELEVE_BANCAIRE);
         BanqueEntity banque = banqueRepository.findById(request.banqueId())
                 .orElseThrow(() -> new IllegalArgumentException("Banque introuvable avec l'ID: " + request.banqueId()));
 
@@ -109,6 +114,7 @@ public class RapprochementAdapter {
     }
 
     public int effectuerRapprochementAutomatique(RapprochementInput request) {
+        utilsService.hasPermission(Permissions.INIT_UPDATE_RELEVE_BANCAIRE);
         ReleveBancaireEntity releve = releveBancaireRepository.findById(request.releveId())
                 .orElseThrow(() -> new IllegalArgumentException("Relevé introuvable avec l'ID: " + request.releveId()));
 
@@ -162,6 +168,7 @@ public class RapprochementAdapter {
      */
     @Transactional(readOnly = true)
     public PageRecord<ReleveBancaireOutput> getRelevesByPage(RechercheReleveInput input) {
+        utilsService.hasPermission(Permissions.LIST_RELEVE_BANCAIRE);
         Pageable pageable = input.pageable();
         if (pageable.getPageSize() > MAX_PAGE_SIZE) {
             pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
@@ -197,6 +204,7 @@ public class RapprochementAdapter {
      */
     @Transactional(readOnly = true)
     public ReleveBancaireOutput getReleveById(UUID id) {
+        utilsService.hasPermission(Permissions.LIST_RELEVE_BANCAIRE);
         ReleveBancaireEntity releve = releveBancaireRepository.findByIdAvecLignes(id)
                 .orElseThrow(() -> new IllegalArgumentException("Relevé bancaire introuvable."));
         return mapToOutput(releve);

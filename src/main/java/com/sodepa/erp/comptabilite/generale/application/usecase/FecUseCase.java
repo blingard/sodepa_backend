@@ -13,6 +13,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 
 /**
  * Service de génération du Fichier des Écritures Comptables (FEC) pour les contrôles de comptabilité informatisée.
@@ -31,6 +33,7 @@ public class FecUseCase {
      * Dépôt de données pour les comptes du plan comptable.
      */
     private final CompteRepository compteRepository;
+    private final UtilsService utilsService;
 
     /**
      * Formateur de date standardisé pour le FEC (format AAAAMMJJ, ex: 20261231).
@@ -46,6 +49,7 @@ public class FecUseCase {
      */
     @Transactional(readOnly = true)
     public String genererFec(int annee) {
+        utilsService.hasPermission(Permissions.VIEW_ETATS_FINANCIERS);
         LocalDate debut = LocalDate.of(annee, 1, 1);
         LocalDate fin = LocalDate.of(annee, 12, 31);
         List<EcritureEntity> ecritures = ecritureRepository

@@ -19,7 +19,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/comptabilite/cloture")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyAuthority('INIT_CREATE_FISCAL_YEAR_CLOSING', 'BUDGET_CLOTURE_EXERCICE', 'VALIDATE_OR_REJECT_ECRITURE')")
+@PreAuthorize("hasAuthority('INIT_CREATE_FISCAL_YEAR_CLOSING')")
 public class ClotureRestController {
 
     private final ClotureExerciceUseCase clotureExerciceUseCase;

@@ -30,7 +30,15 @@ class PermissionCatalogDomainesTest {
         for (String ged : List.of("VIEW_DOCUMENT_GED", "ARCHIVE_DOCUMENT_GED", "SIGN_DOCUMENT_GED", "DELETE_DOCUMENT_GED")) {
             assertEquals("GED", domaines.get(ged), ged);
         }
+        // Comptabilité générale : les listes de choix et les nouvelles permissions.
+        assertEquals("TIERS", domaines.get("LIST_ALL_TIERS"));
+        assertEquals("JOURNAUX", domaines.get("LIST_ALL_JOURNAUX"));
+        assertEquals("ECRITURES", domaines.get("MANAGE_SCHEMA_ECRITURE"));
+        assertEquals("ETATS_FINANCIERS", domaines.get("VIEW_ETATS_FINANCIERS"));
+        assertEquals("CLOTURE", domaines.get("MANAGE_EXERCICE_COMPTABLE"));
         // Les règles ajoutées ne déplacent pas les permissions existantes.
+        assertEquals("CLOTURE", domaines.get("INIT_CREATE_FISCAL_YEAR_CLOSING"));
+        assertEquals("JOURNAUX", domaines.get("INIT_CREATE_JOURNAL"));
         assertEquals("TRESORERIE", domaines.get("CREATE_DEPENSE_REGIE"));
         assertEquals("PASTORAL", domaines.get("CREATE_BOVIN"));
         assertEquals("ORGANIGRAMME", domaines.get("CREATE_UNITE"));

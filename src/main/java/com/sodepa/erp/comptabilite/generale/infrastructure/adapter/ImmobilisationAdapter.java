@@ -299,6 +299,7 @@ public class ImmobilisationAdapter {
      * @return la liste des lignes d'amortissement.
      */
     public List<AmortissementLineOutput> getPlanAmortissement(UUID id) {
+        utilsService.hasPermission(Permissions.GET_FULL_IMMOBILISATION_INFO);
         ImmobilisationEntity immo = immobilisationRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Immobilisation introuvable"));
 

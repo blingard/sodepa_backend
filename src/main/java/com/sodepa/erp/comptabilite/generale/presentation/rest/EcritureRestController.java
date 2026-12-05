@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * Contrôleur REST exposant les API de gestion des écritures comptables.
@@ -34,6 +35,7 @@ public class EcritureRestController {
     /**
      * Liste les écritures comptables (y compris celles en cours de validation dans ClickHouse avec `enCoursDeModification = true`).
      */
+    @PreAuthorize("hasAuthority('VIEW_ECRITURE')")
     @GetMapping
     public java.util.List<EcritureOutput> listerEcritures() {
         return ecritureAdapter.listerEcritures();
@@ -45,6 +47,7 @@ public class EcritureRestController {
      * @param request la requête de saisie
      * @return l'écriture créée
      */
+    @PreAuthorize("hasAuthority('INIT_CREATE_ECRITURE')")
     @PostMapping
     public EcritureOutput saisirEcriture(@Valid @RequestBody SaisieEcritureRequest request) {
         SaisieEcritureInput input = new SaisieEcritureInput(
@@ -71,6 +74,7 @@ public class EcritureRestController {
      * @param request la requête de simulation
      * @return la réponse de simulation
      */
+    @PreAuthorize("hasAuthority('INIT_CREATE_ECRITURE')")
     @PostMapping("/simuler-tva")
     public SimulationTvaResponse simulerTva(@Valid @RequestBody SimulationTvaRequest request) {
         SimulationTvaInput input = new SimulationTvaInput(
@@ -87,6 +91,7 @@ public class EcritureRestController {
      * @param id l'identifiant de l'écriture
      * @return l'écriture soumise
      */
+    @PreAuthorize("hasAuthority('INIT_CREATE_ECRITURE')")
     @PostMapping("/{id}/soumettre")
     public EcritureOutput soumettrePourValidation(@PathVariable UUID id) {
         return soumettreEcritureUseCase.execute(id);
@@ -98,6 +103,7 @@ public class EcritureRestController {
      * @param id l'identifiant de l'écriture
      * @return l'écriture validée
      */
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_ECRITURE')")
     @PostMapping("/{id}/valider")
     public EcritureOutput validerEcriture(@PathVariable UUID id) {
         return validerEcritureUseCase.execute(id);
@@ -109,6 +115,7 @@ public class EcritureRestController {
      * @param id l'identifiant de l'écriture
      * @return l'écriture rejetée
      */
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_ECRITURE')")
     @PostMapping("/{id}/rejeter")
     public EcritureOutput rejeterEcriture(@PathVariable UUID id) {
         return rejeterEcritureUseCase.execute(id);
@@ -120,6 +127,7 @@ public class EcritureRestController {
      * @param id l'identifiant de l'écriture
      * @return l'écriture
      */
+    @PreAuthorize("hasAuthority('VIEW_ECRITURE')")
     @GetMapping("/{id}")
     public EcritureOutput getEcritureById(@PathVariable UUID id) {
         return getEcritureByIdUseCase.execute(id);

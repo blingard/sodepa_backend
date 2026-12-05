@@ -205,6 +205,7 @@ public class EcritureAdapter {
      * @return la réponse de simulation
      */
     public SimulationTvaResponse simulerTva(SimulationTvaInput request) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_ECRITURE);
         BigDecimal montantTva = request.montantHt().multiply(request.tauxTva()).setScale(2, java.math.RoundingMode.HALF_UP);
         BigDecimal montantTtc = request.montantHt().add(montantTva);
 
@@ -257,6 +258,7 @@ public class EcritureAdapter {
      */
     @Transactional
     public EcritureOutput soumettrePourValidation(UUID id) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_ECRITURE);
         Optional<EcritureEntity> opt = ecritureRepository.findById(id);
         if (opt.isPresent()) {
             EcritureEntity ecriture = opt.get();
@@ -451,6 +453,7 @@ public class EcritureAdapter {
      */
     @Transactional
     public List<EcritureOutput> listerEcritures() {
+        utilsService.hasPermission(Permissions.VIEW_ECRITURE);
         List<EcritureEntity> list = ecritureRepository.findByOrderByDateComptableDesc(
                 org.springframework.data.domain.PageRequest.of(0, 500));
         Map<UUID, WorkflowInstanceEntity> activeById = workflowStateService.findActiveInstancesByEntityUuid(ECRITURE_WORKFLOW_ENTITY_NAMES);
@@ -479,6 +482,7 @@ public class EcritureAdapter {
      */
     @Transactional
     public EcritureOutput getEcritureById(UUID id) {
+        utilsService.hasPermission(Permissions.VIEW_ECRITURE);
         Optional<EcritureEntity> opt = ecritureRepository.findById(id);
         Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(ECRITURE_WORKFLOW_ENTITY_NAMES, id);
 

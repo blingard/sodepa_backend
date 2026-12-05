@@ -39,7 +39,8 @@ public class PermissionCatalogService {
             Map.entry("IMMOBILISATIONS", "Immobilisations"),
             Map.entry("ECRITURES", "Écritures comptables"),
             Map.entry("ANALYTIQUE", "Comptabilité analytique"),
-            Map.entry("CLOTURE", "Clôture d'exercice"),
+            Map.entry("ETATS_FINANCIERS", "États financiers & déclarations"),
+            Map.entry("CLOTURE", "Exercices comptables & clôture"),
             Map.entry("ACHATS", "Achats & Marchés"),
             Map.entry("BUDGET", "Gestion budgétaire"),
             Map.entry("RH", "Ressources humaines"),
@@ -76,6 +77,18 @@ public class PermissionCatalogService {
             Map.entry(Permissions.DELETE_DOCUMENT_GED, "Supprimer un document de la GED dont la durée de conservation est échue."),
             Map.entry(Permissions.VIEW_ANALYTIQUE, "Consulter les axes, sections et clés de répartition analytiques, et produire le reporting analytique."),
             Map.entry(Permissions.MANAGE_ANALYTIQUE, "Créer ou désactiver un axe, une section ou une clé de répartition, et ventiler une ligne d'écriture entre sections."),
+            Map.entry(Permissions.LIST_ALL_TIERS, "Lister les tiers actifs pour les choisir, à la saisie d'une écriture."),
+            Map.entry(Permissions.LIST_ALL_JOURNAUX, "Lister les journaux actifs pour les choisir, à la saisie d'une écriture."),
+            Map.entry(Permissions.LIST_ALL_COMPTE, "Lister le plan comptable pour choisir un compte (écriture, tiers, banque, TVA, nature budgétaire)."),
+            Map.entry(Permissions.LIST_ALL_BANKS, "Lister les banques actives pour les choisir."),
+            Map.entry(Permissions.INIT_CREATE_ECRITURE, "Saisir une écriture, simuler sa TVA et la soumettre à validation."),
+            Map.entry(Permissions.VIEW_ECRITURE, "Consulter les écritures, les exercices comptables, leurs périodes et les schémas d'écriture."),
+            Map.entry(Permissions.MANAGE_SCHEMA_ECRITURE, "Créer un schéma d'écriture (modèle de saisie)."),
+            Map.entry(Permissions.VIEW_ETATS_FINANCIERS, "Produire le livre-journal, le grand livre, la balance, le bilan, le compte de résultat, le TFT, la déclaration de TVA et le FEC."),
+            Map.entry(Permissions.MANAGE_EXERCICE_COMPTABLE, "Ouvrir un exercice comptable et ses douze périodes, ouvrir ou fermer une période."),
+            Map.entry(Permissions.INIT_CREATE_FISCAL_YEAR_CLOSING, "Clôturer un exercice comptable et réévaluer les soldes en devises."),
+            Map.entry(Permissions.INIT_CREATE_RELEVE_BANCAIRE, "Faire entrer un relevé bancaire : saisie manuelle ou synchronisation avec la banque."),
+            Map.entry(Permissions.INIT_UPDATE_RELEVE_BANCAIRE, "Rapprocher un relevé bancaire des écritures (lettrage), ce qui le marque validé."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_SDRH, "Apposer le premier visa du plan annuel de formation, au titre du SDRH."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_DAF, "Apposer le deuxième visa du plan annuel de formation, au titre du DAF, après celui du SDRH et par une autre personne."),
             Map.entry(Permissions.APPROUVER_PLAN_FORMATION_DG, "Approuver le plan annuel de formation, au titre du DG, après les deux visas et par une troisième personne.")
@@ -143,10 +156,11 @@ public class PermissionCatalogService {
         if (code.contains("BANK") || code.contains("RELEVE_BANCAIRE")) return "BANQUES";
         if (code.contains("TIERS")) return "TIERS";
         if (code.contains("COMPTE")) return "COMPTES";
-        if (code.contains("JOURNAL")) return "JOURNAUX";
+        if (code.contains("JOURNAL") || code.contains("JOURNAUX")) return "JOURNAUX";
         if (code.contains("IMMOBILISATION")) return "IMMOBILISATIONS";
         if (code.contains("ECRITURE")) return "ECRITURES";
-        if (code.contains("FISCAL_YEAR_CLOSING")) return "CLOTURE";
+        if (code.contains("ETATS_FINANCIERS")) return "ETATS_FINANCIERS";
+        if (code.contains("FISCAL_YEAR_CLOSING") || code.contains("EXERCICE_COMPTABLE")) return "CLOTURE";
         if (code.contains("USER")) return "UTILISATEURS";
         return "ACHATS";
     }

@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * sont plus dans l'énumération, sont écrites en SQL comme les trouverait le
  * changelog sur une base existante ; il les efface des quatre tables
  * d'attribution, puis efface les profils de l'ancien budget, sans toucher au
- * reste. Rejouable.
+ * reste. Rejouable. Même vérification pour 44.0 (comptabilité générale).
  */
 class HabilitationsObsoletesIntegrationTest extends PostgresIntegrationTest {
 
@@ -77,6 +77,40 @@ class HabilitationsObsoletesIntegrationTest extends PostgresIntegrationTest {
         assertEquals(1, compter("iam_profils_fonctionnels"));
         assertEquals(0, compter("iam_affectations_profils"));
         assertEquals(0, compter("iam_profils_postes"));
+    }
+
+    @Test
+    @DisplayName("44.0 : les permissions que la comptabilité générale n'exige plus sont effacées, les autres restent")
+    void effacementComptabiliteGenerale() throws Exception {
+        UUID uniteId = UUID.randomUUID();
+        em.persist(UniteOrganisationnelleEntity.builder().id(uniteId).code("IT_DAF").intitule("Direction administrative et financière")
+                .typeUnite(TypeUniteOrganisationnelle.DIRECTION_GENERALE).materializedPath("/IT_DAF")
+                .dateCreation(LocalDate.of(2000, 1, 1)).build());
+        PosteEntity compta = PosteEntity.builder().id(UUID.randomUUID()).codePoste("POSTE_CHEF_COMPTA")
+                .intitule("Chef Service Comptable").uniteOrganisationnelle(em.find(UniteOrganisationnelleEntity.class, uniteId))
+                .categorieConvention(CategorieConvention.CADRE_SUPERIEUR)
+                .permissions(new HashSet<>(Set.of(Permissions.VIEW_ECRITURE))).build();
+        em.persist(compta);
+        UtilisateurEntity tresorier = UtilisateurEntity.builder().id(UUID.randomUUID()).username("tresorier.it")
+                .nom("Tresorier").prenom("Test").email("tresorier@it.sodepa.cm").iam(UUID.randomUUID()).actif(true)
+                .permissions(new HashSet<>(Set.of(Permissions.INIT_UPDATE_RELEVE_BANCAIRE))).build();
+        em.persist(tresorier);
+        em.flush();
+
+        ecrire("poste_permissions", "poste_id", compta.getId(), "INIT_UPDATE_ECRITURE", "GET_FULL_ECRITURE_INFO");
+        ecrire("utilisateur_permissions", "user_id", tresorier.getId(), "VALIDATE_OR_REJECT_RELEVE_BANCAIRE");
+        jdbc.update("insert into derogations_permissions (id, utilisateur_id, permission, date_debut, date_fin, statut, date_creation) "
+                + "values (?, ?, 'GET_FULL_ECRITURE_INFO', now(), now() + interval '30 days', 'ACTIVE', now())", UUID.randomUUID(), tresorier.getId());
+        UUID daf = profil("PROFIL_DAF_VALIDATION", "VIEW_ECRITURE", "VALIDATE_OR_REJECT_RELEVE_BANCAIRE");
+
+        for (int passage = 0; passage < 2; passage++) {
+            HabilitationsObsoletesTest.requetes("44.0-01-effacer-permissions-comptabilite").forEach(jdbc::execute);
+        }
+
+        assertEquals(Set.of("VIEW_ECRITURE"), lire("poste_permissions", "poste_id", compta.getId()));
+        assertEquals(Set.of("INIT_UPDATE_RELEVE_BANCAIRE"), lire("utilisateur_permissions", "user_id", tresorier.getId()));
+        assertEquals(0, compter("derogations_permissions"));
+        assertEquals(Set.of("VIEW_ECRITURE"), lire("iam_profil_permissions", "profil_id", daf));
     }
 
     private UUID profil(String code, String... permissions) {

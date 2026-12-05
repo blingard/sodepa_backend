@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import com.sodepa.erp.utils.Permissions;
 
 /**
  * Service métier gérant le référentiel des journaux comptables.
@@ -108,6 +109,7 @@ public class JournalAdapter {
      */
     @Transactional(readOnly = true)
     public JournalSmartOutput getActiveJournalById(UUID id) {
+        utilsService.hasPermission(Permissions.LIST_ALL_JOURNAUX);
         JournalEntity entity = journalRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Journal introuvable avec l'ID: " + id));
 
@@ -174,6 +176,7 @@ public class JournalAdapter {
      */
     @Transactional(readOnly = true)
     public List<JournalSmartOutput> listAllJournaux() {
+        utilsService.hasPermission(Permissions.LIST_ALL_JOURNAUX);
         return journalRepository.findAll().stream().map(this::map).collect(Collectors.toList());
     }
 

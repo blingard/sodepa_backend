@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * Contrôleur REST exposant les points de terminaison pour `TiersRestController`.
@@ -35,6 +36,7 @@ public class TiersRestController {
     private final UpdateTiersUseCase updateTiersUseCase;
     private final TiersValidateOrRejectUseCase tiersValidateOrRejectUseCase;
 
+    @PreAuthorize("hasAuthority('INIT_CREATE_TIERS')")
     @PostMapping("/init_create")
     public com.sodepa.erp.share.SubmissionOutput createTiers(@Valid @RequestBody CreateTiersRequest request) {
         CreateTiersInput input = new CreateTiersInput(
@@ -49,26 +51,31 @@ public class TiersRestController {
         return createTiersUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('LIST_ALL_TIERS')")
     @GetMapping("/active_by_id/{id}")
     public TiersSmartOutput getActiveTiersById(@PathVariable UUID id) {
         return getActiveTiersByIdUseCase.execute(id);
     }
 
+    @PreAuthorize("hasAuthority('GET_FULL_TIERS_INFO')")
     @GetMapping("/{id}")
     public TiersOutput getTiersById(@PathVariable UUID id) {
         return getTiersByIdUseCase.execute(id);
     }
 
+    @PreAuthorize("hasAuthority('GET_FULL_TIERS_INFO')")
     @GetMapping
     public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable) {
         return getPageTiersUseCase.execute(pageable);
     }
 
+    @PreAuthorize("hasAuthority('LIST_ALL_TIERS')")
     @GetMapping("/list")
     public Set<TiersSmartOutput> listAllActiveTiers() {
         return listTiersUseCase.execute(null);
     }
 
+    @PreAuthorize("hasAuthority('INIT_UPDATE_TIERS')")
     @PutMapping("/init_update/{id}")
     public void updateTiers(@PathVariable UUID id, @Valid @RequestBody UpdateTiersRequest request) {
         UpdateTiersInput input = new UpdateTiersInput(
@@ -85,6 +92,7 @@ public class TiersRestController {
         updateTiersUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_TIERS')")
     @PutMapping("/validate_or_reject/{id}")
     public void validateOrReject(@PathVariable UUID id, @Valid @RequestBody RejectOrValidateTiersSubmitRequest request) {
         ValidateOrRejectSubmissionInput input = new ValidateOrRejectSubmissionInput(

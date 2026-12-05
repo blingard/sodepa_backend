@@ -35,6 +35,7 @@ public class ExerciceComptableRestController {
      * Exécute l'opération de lister exercices.
      * @return Résultat du traitement (ResponseEntity<List<ExerciceComptableEntity>>).
      */
+    @PreAuthorize("hasAuthority('VIEW_ECRITURE')")
     @GetMapping
     @Operation(summary = "Lister tous les exercices comptables et leurs 12 périodes mensuelles")
     public ResponseEntity<List<ExerciceComptableEntity>> listerExercices() {
@@ -46,14 +47,15 @@ public class ExerciceComptableRestController {
      * @param annee Annee dans le contexte du traitement obtenirExercice.
      * @return Résultat du traitement (ResponseEntity<ExerciceComptableEntity>).
      */
+    @PreAuthorize("hasAuthority('VIEW_ECRITURE')")
     @GetMapping("/{annee}")
     @Operation(summary = "Consulter un exercice comptable et ses 12 périodes mensuelles")
     public ResponseEntity<ExerciceComptableEntity> obtenirExercice(@PathVariable int annee) {
         return ResponseEntity.ok(exerciceService.obtenirExerciceParAnnee(annee));
     }
 
+    @PreAuthorize("hasAuthority('MANAGE_EXERCICE_COMPTABLE')")
     @PostMapping("/ouvrir")
-    @PreAuthorize("hasAnyAuthority('INIT_CREATE_FISCAL_YEAR_CLOSING', 'BUDGET_CLOTURE_EXERCICE', 'VALIDATE_OR_REJECT_ECRITURE')")
     @Operation(summary = "Ouvrir un nouvel exercice comptable et générer ses 12 périodes mensuelles (CA-REF-017-03)")
     public ResponseEntity<ExerciceComptableEntity> ouvrirExercice(
             @RequestParam int annee,
@@ -68,14 +70,15 @@ public class ExerciceComptableRestController {
      * @param annee Annee dans le contexte du traitement listerPeriodes.
      * @return Résultat du traitement (ResponseEntity<List<PeriodeComptableEntity>>).
      */
+    @PreAuthorize("hasAuthority('VIEW_ECRITURE')")
     @GetMapping("/{annee}/periodes")
     @Operation(summary = "Lister les 12 périodes mensuelles d'un exercice comptable (CA-REF-017-03)")
     public ResponseEntity<List<PeriodeComptableEntity>> listerPeriodes(@PathVariable int annee) {
         return ResponseEntity.ok(exerciceService.listerPeriodesExercice(annee));
     }
 
+    @PreAuthorize("hasAuthority('MANAGE_EXERCICE_COMPTABLE')")
     @PatchMapping("/periodes/{codePeriode}/statut")
-    @PreAuthorize("hasAnyAuthority('INIT_CREATE_FISCAL_YEAR_CLOSING', 'BUDGET_CLOTURE_EXERCICE', 'VALIDATE_OR_REJECT_ECRITURE')")
     @Operation(summary = "Verrouiller ou cleéôturer une période mensuelle (ex: 2026-01)")
     public ResponseEntity<PeriodeComptableEntity> changerStatutPeriode(
             @PathVariable String codePeriode,
@@ -87,14 +90,15 @@ public class ExerciceComptableRestController {
      * Exécute l'opération de lister schemas ecritures.
      * @return Résultat du traitement (ResponseEntity<List<SchemaEcritureComptableEntity>>).
      */
+    @PreAuthorize("hasAuthority('VIEW_ECRITURE')")
     @GetMapping("/schemas-ecritures")
     @Operation(summary = "Lister les schémas d'écritures comptables automatiques SYSCOHADA (BF-REF-025)")
     public ResponseEntity<List<SchemaEcritureComptableEntity>> listerSchemasEcritures() {
         return ResponseEntity.ok(exerciceService.listerSchemasEcritures());
     }
 
+    @PreAuthorize("hasAuthority('MANAGE_SCHEMA_ECRITURE')")
     @PostMapping("/schemas-ecritures")
-    @PreAuthorize("hasAnyAuthority('INIT_CREATE_COMPTE', 'VALIDATE_OR_REJECT_ECRITURE')")
     @Operation(summary = "Créer un schéma d'écriture comptable automatique")
     public ResponseEntity<SchemaEcritureComptableEntity> creerSchemaEcriture(
             @Valid @RequestBody SchemaEcritureComptableEntity request) {

@@ -13,6 +13,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 
 /**
  * Service applicatif de Reporting et d'Éditions Comptables Réglementaires (SYSCOHADA).
@@ -29,6 +31,7 @@ public class ReportingUseCase {
     private final EcritureRepository ecritureRepository;
     private final CompteRepository compteRepository;
     private final LigneEcritureRepository ligneEcritureRepository;
+    private final UtilsService utilsService;
 
     // ==========================================
     // DTOs POUR LE REPORTING
@@ -156,6 +159,7 @@ public class ReportingUseCase {
      */
     @Transactional(readOnly = true)
     public List<LivreJournalLine> genererLivreJournal(LocalDate debut, LocalDate fin) {
+        utilsService.hasPermission(Permissions.VIEW_ETATS_FINANCIERS);
         List<LigneEcritureEntity> lignes = ligneEcritureRepository.findValidatedLinesBetweenDates(debut, fin);
 
         List<LivreJournalLine> lignesReport = new ArrayList<>(lignes.size());
@@ -181,6 +185,7 @@ public class ReportingUseCase {
      */
     @Transactional(readOnly = true)
     public List<GrandLivreAccount> genererGrandLivre(LocalDate debut, LocalDate fin) {
+        utilsService.hasPermission(Permissions.VIEW_ETATS_FINANCIERS);
         List<CompteEntity> comptes = compteRepository.findAll();
         Map<String, BigDecimal[]> initiauxParCompte = indexMovementsByCompte(
                 ligneEcritureRepository.sumValidatedMovementsBeforeDate(debut));
@@ -260,6 +265,7 @@ public class ReportingUseCase {
      */
     @Transactional(readOnly = true)
     public List<BalanceLine> genererBalance(LocalDate debut, LocalDate fin) {
+        utilsService.hasPermission(Permissions.VIEW_ETATS_FINANCIERS);
         List<CompteEntity> comptes = compteRepository.findAll();
         Map<String, BigDecimal[]> initiauxParCompte = indexMovementsByCompte(
                 ligneEcritureRepository.sumValidatedMovementsBeforeDate(debut));
@@ -324,6 +330,7 @@ public class ReportingUseCase {
      */
     @Transactional(readOnly = true)
     public BilanReport genererBilan(LocalDate dateBilan) {
+        utilsService.hasPermission(Permissions.VIEW_ETATS_FINANCIERS);
         List<BalanceLine> balance = genererBalance(LocalDate.of(dateBilan.getYear(), 1, 1), dateBilan);
 
         List<BilanLine> actif = new ArrayList<>();
@@ -453,6 +460,7 @@ public class ReportingUseCase {
      */
     @Transactional(readOnly = true)
     public CompteResultatReport genererCompteResultat(int annee) {
+        utilsService.hasPermission(Permissions.VIEW_ETATS_FINANCIERS);
         LocalDate debut = LocalDate.of(annee, 1, 1);
         LocalDate fin = LocalDate.of(annee, 12, 31);
         List<BalanceLine> balance = genererBalance(debut, fin);
@@ -532,6 +540,7 @@ public class ReportingUseCase {
      */
     @Transactional(readOnly = true)
     public TftReport genererTft(int annee) {
+        utilsService.hasPermission(Permissions.VIEW_ETATS_FINANCIERS);
         CompteResultatReport res = genererCompteResultat(annee);
         LocalDate debut = LocalDate.of(annee, 1, 1);
         LocalDate fin = LocalDate.of(annee, 12, 31);
@@ -597,6 +606,7 @@ public class ReportingUseCase {
      */
     @Transactional(readOnly = true)
     public TvaDeclaration genererDeclarationTva(int annee, int mois) {
+        utilsService.hasPermission(Permissions.VIEW_ETATS_FINANCIERS);
         LocalDate debut = LocalDate.of(annee, mois, 1);
         LocalDate fin = debut.withDayOfMonth(debut.lengthOfMonth());
         List<BalanceLine> balance = genererBalance(debut, fin);

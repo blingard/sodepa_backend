@@ -1,0 +1,33 @@
+# Changelog 44.0 — comptabilité générale : une permission par route (lot 3).
+#
+# Les routes de la comptabilité générale n'acceptent plus qu'une permission
+# chacune. Trois permissions n'y sont plus exigées nulle part :
+# - INIT_UPDATE_ECRITURE et GET_FULL_ECRITURE_INFO n'ouvraient que les états
+#   financiers, désormais sous VIEW_ETATS_FINANCIERS ; aucune route ne modifie
+#   une écriture ;
+# - VALIDATE_OR_REJECT_RELEVE_BANCAIRE ouvrait la synchronisation et le
+#   rapprochement, désormais sous INIT_CREATE_RELEVE_BANCAIRE et
+#   INIT_UPDATE_RELEVE_BANCAIRE ; aucun circuit ne valide un relevé.
+# Elles quittent l'énumération Permissions : on les efface des quatre tables
+# d'attribution, sans reprise (projet en développement).
+databaseChangeLog:
+  - changeSet:
+      id: 44.0-01-effacer-permissions-comptabilite
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              DELETE FROM poste_permissions WHERE permission IN (
+                'INIT_UPDATE_ECRITURE', 'GET_FULL_ECRITURE_INFO', 'VALIDATE_OR_REJECT_RELEVE_BANCAIRE')
+        - sql:
+            sql: >
+              DELETE FROM utilisateur_permissions WHERE permission IN (
+                'INIT_UPDATE_ECRITURE', 'GET_FULL_ECRITURE_INFO', 'VALIDATE_OR_REJECT_RELEVE_BANCAIRE')
+        - sql:
+            sql: >
+              DELETE FROM iam_profil_permissions WHERE permission IN (
+                'INIT_UPDATE_ECRITURE', 'GET_FULL_ECRITURE_INFO', 'VALIDATE_OR_REJECT_RELEVE_BANCAIRE')
+        - sql:
+            sql: >
+              DELETE FROM derogations_permissions WHERE permission IN (
+                'INIT_UPDATE_ECRITURE', 'GET_FULL_ECRITURE_INFO', 'VALIDATE_OR_REJECT_RELEVE_BANCAIRE')

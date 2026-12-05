@@ -45,8 +45,8 @@ public class RapprochementRestController {
      * @param banqueId restreint à une banque, facultatif
      * @param valide restreint aux relevés rapprochés ou non, facultatif
      */
+    @PreAuthorize("hasAuthority('LIST_RELEVE_BANCAIRE')")
     @GetMapping("/releves")
-    @PreAuthorize("hasAnyAuthority('LIST_RELEVE_BANCAIRE', 'LIST_ALL_BANKS', 'VIEW_ECRITURE')")
     public PageRecord<ReleveBancaireOutput> listerReleves(
             @PageableDefault Pageable pageable,
             @RequestParam(required = false) UUID banqueId,
@@ -58,14 +58,14 @@ public class RapprochementRestController {
     /**
      * Consulte un relevé et ses lignes.
      */
+    @PreAuthorize("hasAuthority('LIST_RELEVE_BANCAIRE')")
     @GetMapping("/releves/{releveId}")
-    @PreAuthorize("hasAnyAuthority('LIST_RELEVE_BANCAIRE', 'LIST_ALL_BANKS', 'VIEW_ECRITURE')")
     public ReleveBancaireOutput getReleve(@PathVariable UUID releveId) {
         return getReleveByIdUseCase.execute(releveId);
     }
 
+    @PreAuthorize("hasAuthority('INIT_CREATE_RELEVE_BANCAIRE')")
     @PostMapping("/manuel")
-    @PreAuthorize("hasAnyAuthority('INIT_CREATE_RELEVE_BANCAIRE', 'INIT_CREATE_ECRITURE')")
     public ReleveBancaireOutput saisirReleveManuel(@RequestBody @Valid ReleveManuelRequest request) {
         ReleveManuelInput input = new ReleveManuelInput(
                 request.banqueId(),
@@ -79,8 +79,8 @@ public class RapprochementRestController {
         return saisirReleveManuelUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('INIT_CREATE_RELEVE_BANCAIRE')")
     @PostMapping("/synchroniser")
-    @PreAuthorize("hasAnyAuthority('INIT_CREATE_RELEVE_BANCAIRE', 'INIT_UPDATE_RELEVE_BANCAIRE', 'VALIDATE_OR_REJECT_RELEVE_BANCAIRE')")
     public ReleveBancaireOutput synchroniserReleveAutomatique(@RequestBody @Valid SyncRequest request) {
         SyncInput input = new SyncInput(
                 request.banqueId(),
@@ -90,8 +90,8 @@ public class RapprochementRestController {
         return synchroniserReleveAutomatiqueUseCase.execute(input);
     }
 
+    @PreAuthorize("hasAuthority('INIT_UPDATE_RELEVE_BANCAIRE')")
     @PostMapping("/{releveId}/rapprocher")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_OR_REJECT_RELEVE_BANCAIRE', 'INIT_UPDATE_RELEVE_BANCAIRE', 'INIT_CREATE_ECRITURE')")
     public Integer effectuerRapprochementAutomatique(
             @PathVariable UUID releveId,
             @RequestParam String compteBanqueCode) {

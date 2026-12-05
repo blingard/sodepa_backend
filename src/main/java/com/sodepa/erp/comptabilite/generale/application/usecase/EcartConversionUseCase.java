@@ -15,6 +15,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.*;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 
 /**
  * Service métier gérant les écarts de conversion en fin de période (Art. 57 SYSCOHADA).
@@ -26,10 +28,12 @@ public class EcartConversionUseCase implements UseCase<ReevaluationInput, List<R
     private final EcritureRepository ecritureRepository;
     private final CompteRepository compteRepository;
     private final JournalRepository journalRepository;
+    private final UtilsService utilsService;
 
     @Override
     @Transactional
     public List<ReevaluationLineOutput> execute(ReevaluationInput request) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_FISCAL_YEAR_CLOSING);
         LocalDate debutAnnee = LocalDate.of(request.annee(), 1, 1);
         LocalDate finAnnee = LocalDate.of(request.annee(), 12, 31);
         List<EcritureEntity> toutesEcritures = ecritureRepository.findValidatedForeignCurrencyByPeriod(

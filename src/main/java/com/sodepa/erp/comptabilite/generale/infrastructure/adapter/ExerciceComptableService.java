@@ -6,6 +6,8 @@ import com.sodepa.erp.comptabilite.generale.infrastructure.entities.SchemaEcritu
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.ExerciceComptableRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.PeriodeComptableRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.SchemaEcritureComptableRepository;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,7 @@ public class ExerciceComptableService {
     private final ExerciceComptableRepository exerciceRepository;
     private final PeriodeComptableRepository periodeRepository;
     private final SchemaEcritureComptableRepository schemaRepository;
+    private final UtilsService utilsService;
 
     /**
      * Exécute l'opération de lister exercices.
@@ -39,6 +42,7 @@ public class ExerciceComptableService {
      */
     @Transactional(readOnly = true)
     public List<ExerciceComptableEntity> listerExercices() {
+        utilsService.hasPermission(Permissions.VIEW_ECRITURE);
         return exerciceRepository.findAllByOrderByAnneeDesc();
     }
 
@@ -49,6 +53,7 @@ public class ExerciceComptableService {
      */
     @Transactional(readOnly = true)
     public ExerciceComptableEntity obtenirExerciceParAnnee(int annee) {
+        utilsService.hasPermission(Permissions.VIEW_ECRITURE);
         return exerciceRepository.findByAnnee(annee)
                 .orElseThrow(() -> new IllegalArgumentException("Exercice comptable introuvable pour l'année " + annee));
     }
@@ -58,6 +63,21 @@ public class ExerciceComptableService {
      */
     @Transactional
     public ExerciceComptableEntity ouvrirExercice(int annee, String libelle, String journauxAutorises) {
+        utilsService.hasPermission(Permissions.MANAGE_EXERCICE_COMPTABLE);
+        return creerExerciceEtPeriodes(annee, libelle, journauxAutorises);
+    }
+
+    /**
+     * Ouvre l'exercice de l'année au démarrage, pour que la saisie trouve une
+     * période ouverte. Le seeder tourne sans session, donc sans habilitation :
+     * cette méthode ne contrôle rien et aucune route ne doit l'appeler.
+     */
+    @Transactional
+    public ExerciceComptableEntity ouvrirExerciceAuDemarrage(int annee, String libelle, String journauxAutorises) {
+        return creerExerciceEtPeriodes(annee, libelle, journauxAutorises);
+    }
+
+    private ExerciceComptableEntity creerExerciceEtPeriodes(int annee, String libelle, String journauxAutorises) {
         if (exerciceRepository.findByAnnee(annee).isPresent()) {
             throw new IllegalArgumentException("L'exercice comptable " + annee + " existe déjà.");
         }
@@ -106,6 +126,7 @@ public class ExerciceComptableService {
      */
     @Transactional(readOnly = true)
     public List<PeriodeComptableEntity> listerPeriodesExercice(int annee) {
+        utilsService.hasPermission(Permissions.VIEW_ECRITURE);
         return periodeRepository.findByExerciceAnneeOrderByNumeroMoisAsc(annee);
     }
 
@@ -117,6 +138,7 @@ public class ExerciceComptableService {
      */
     @Transactional
     public PeriodeComptableEntity changerStatutPeriode(String codePeriode, String nouveauStatut) {
+        utilsService.hasPermission(Permissions.MANAGE_EXERCICE_COMPTABLE);
         PeriodeComptableEntity periode = periodeRepository.findByCodePeriode(codePeriode)
                 .orElseThrow(() -> new IllegalArgumentException("Période comptable introuvable : " + codePeriode));
         if ("CLOTUREE".equalsIgnoreCase(periode.getStatut()) && !"CLOTUREE".equalsIgnoreCase(nouveauStatut)) {
@@ -150,6 +172,7 @@ public class ExerciceComptableService {
      */
     @Transactional(readOnly = true)
     public List<SchemaEcritureComptableEntity> listerSchemasEcritures() {
+        utilsService.hasPermission(Permissions.VIEW_ECRITURE);
         return schemaRepository.findByActifTrueOrderByCodeAsc();
     }
 
@@ -160,6 +183,7 @@ public class ExerciceComptableService {
      */
     @Transactional
     public SchemaEcritureComptableEntity creerSchemaEcriture(SchemaEcritureComptableEntity schema) {
+        utilsService.hasPermission(Permissions.MANAGE_SCHEMA_ECRITURE);
         return schemaRepository.save(schema);
     }
 }

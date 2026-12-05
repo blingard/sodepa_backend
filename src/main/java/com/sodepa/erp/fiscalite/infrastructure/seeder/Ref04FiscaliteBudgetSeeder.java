@@ -144,7 +144,7 @@ public class Ref04FiscaliteBudgetSeeder implements CommandLineRunner {
     private void seedExerciceEtSchemasComptables() {
         int anneeCourante = LocalDate.now().getYear();
         if (exerciceRepository.findByAnnee(anneeCourante).isEmpty()) {
-            exerciceService.ouvrirExercice(anneeCourante, "Exercice Comptable SODEPA " + anneeCourante,
+            exerciceService.ouvrirExerciceAuDemarrage(anneeCourante, "Exercice Comptable SODEPA " + anneeCourante,
                     "ACHAT,VENTE,BANQUE,CAISSE,OD,ANOUVEAU");
         }
 

@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * Contrôleur REST pour la gestion des immobilisations et de leurs amortissements.
@@ -60,6 +61,7 @@ public class ImmobilisationRestController {
      * porte. Exige {@code VALIDATE_OR_REJECT_IMMOBILISATION}.
      * </p>
      */
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_IMMOBILISATION')")
     @GetMapping("/pending")
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<MakerCheckerSmartOutput> getPending(@PageableDefault Pageable pageable) {
@@ -75,6 +77,7 @@ public class ImmobilisationRestController {
      * client a besoin ensuite — celui de la demande, celui du bien à venir.
      * </p>
      */
+    @PreAuthorize("hasAuthority('INIT_CREATE_IMMOBILISATION')")
     @PostMapping("/init_create")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<SubmissionOutput> initCreateImmo(@Valid @RequestBody CreateImmoRequest request) {
@@ -99,6 +102,7 @@ public class ImmobilisationRestController {
      * fiche ne bouge qu'une fois la décision rendue.
      * </p>
      */
+    @PreAuthorize("hasAuthority('INIT_UPDATE_IMMOBILISATION')")
     @PutMapping("/init_update/{id}")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<SubmissionOutput> initUpdateImmo(
@@ -126,6 +130,7 @@ public class ImmobilisationRestController {
      * @param recherche fragment cherché dans le code ou la désignation, facultatif
      * @param statut restriction sur l'état du bien, facultative
      */
+    @PreAuthorize("hasAuthority('GET_FULL_IMMOBILISATION_INFO')")
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<ImmoOutput> getImmobilisations(
@@ -139,6 +144,7 @@ public class ImmobilisationRestController {
     /**
      * Récupère une immobilisation par son identifiant.
      */
+    @PreAuthorize("hasAuthority('GET_FULL_IMMOBILISATION_INFO')")
     @GetMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
     public ImmoOutput getImmoById(@PathVariable UUID id) {
@@ -148,6 +154,7 @@ public class ImmobilisationRestController {
     /**
      * Récupère le plan d'amortissement prévisionnel d'une immobilisation.
      */
+    @PreAuthorize("hasAuthority('GET_FULL_IMMOBILISATION_INFO')")
     @GetMapping("/{id}/plan")
     @ResponseStatus(HttpStatus.OK)
     public List<AmortissementLineOutput> getPlanAmortissement(@PathVariable UUID id) {
@@ -157,6 +164,7 @@ public class ImmobilisationRestController {
     /**
      * Initialise la génération des amortissements de fin d'exercice.
      */
+    @PreAuthorize("hasAuthority('INIT_UPDATE_IMMOBILISATION')")
     @PostMapping("/init_amortir")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<SubmissionOutput> initAmortir(@Valid @RequestBody GenerateAmortisationRequest request) {
@@ -170,6 +178,7 @@ public class ImmobilisationRestController {
     /**
      * Valide ou rejette une demande (Maker-Checker).
      */
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_IMMOBILISATION')")
     @PutMapping("/validate_or_reject/{id}")
     @ResponseStatus(HttpStatus.OK)
     public void validateOrRejectImmo(
