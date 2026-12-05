@@ -17,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -65,6 +66,7 @@ public class UserRestController {
      */
     @ResponseStatus(HttpStatus.ACCEPTED)
     @PostMapping("/init_create")
+    @PreAuthorize("hasAuthority('INIT_CREATE_USER')")
     @Operation(summary = "Initier une demande de création de compte collaborateur (Maker-Checker)")
     public ResponseEntity<SubmissionOutput> initCreate(
             @Valid @RequestPart("request") CreateUserRequest request,
@@ -91,6 +93,7 @@ public class UserRestController {
      * @return la page des demandes d'utilisateurs en instance
      */
     @GetMapping("/pending")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
     @Operation(summary = "Lister les demandes de comptes en attente de validation (Boîte Checker)")
     public ResponseEntity<PageRecord<MakerCheckerSmartOutput>> getPending(Pageable pageable) {
         return ResponseEntity.ok(getPendingUserRequestsUseCase.execute(pageable));
@@ -104,6 +107,7 @@ public class UserRestController {
      * @return confirmation d'enregistrement
      */
     @PutMapping("/init_update/{id}")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
     @Operation(summary = "Initier la mise à jour des coordonnées d'un collaborateur")
     public ResponseEntity<Void> initUpdate(
             @PathVariable UUID id,
@@ -129,6 +133,7 @@ public class UserRestController {
      * @return confirmation
      */
     @PutMapping("/init_change_photo/{id}")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
     @Operation(summary = "Initier le changement de photo d'un collaborateur")
     public ResponseEntity<Void> initChangePhoto(
             @PathVariable UUID id,
@@ -165,6 +170,7 @@ public class UserRestController {
      * @return confirmation
      */
     @PutMapping("/init_update_permissions/{id}")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
     @Operation(summary = "Initier la modification des permissions d'un utilisateur")
     public ResponseEntity<Void> initUpdatePermissions(
             @PathVariable UUID id,
@@ -183,6 +189,7 @@ public class UserRestController {
      * @return confirmation de prise en compte
      */
     @PutMapping("/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
     @Operation(summary = "Valider ou rejeter une demande relative à un compte utilisateur")
     public ResponseEntity<Void> validateOrReject(
             @PathVariable UUID id,
@@ -223,12 +230,14 @@ public class UserRestController {
     /**
      * Consulte la fiche detaillee d'un utilisateur a partir de son identifiant technique.
      * <p>
-     * Réservée à la gestion des comptes, sauf pour sa propre fiche.
+     * Réservée à qui consulte les comptes ({@code GET_FULL_USER_INFO}). Sa propre
+     * fiche se lit par {@code /profile}, ouverte à tous.
      *
      * @param id identifiant unique du compte
      * @return les donnees d'identite, permissions et statut du compte
      */
     @GetMapping("/{id}")
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
     @Operation(summary = "Consulter la fiche détaillée d'un utilisateur")
     public ResponseEntity<UserOutput> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(getUserByIdUseCase.execute(id));
@@ -252,6 +261,7 @@ public class UserRestController {
      * @return la page des comptes collaborateurs
      */
     @GetMapping
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
     @Operation(summary = "Lister l'ensemble des collaborateurs enregistrés avec pagination")
     public ResponseEntity<PageRecord<UserOutput>> getPage(Pageable pageable) {
         return ResponseEntity.ok(getPageUsersUseCase.execute(pageable));
@@ -270,6 +280,7 @@ public class UserRestController {
      * @return la liste paginee des collaborateurs correspondants
      */
     @GetMapping("/search")
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
     @Operation(summary = "Rechercher des collaborateurs dans l'annuaire d'entreprise")
     public ResponseEntity<PageRecord<UserOutput>> search(
             @RequestParam(required = false) String nom,

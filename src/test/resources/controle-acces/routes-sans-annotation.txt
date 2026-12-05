@@ -175,18 +175,6 @@ PUT /api/v1/rh/derogations/validate_or_reject/{id}  # validateOrRejectDerogation
 PUT /api/v1/rh/employes/validate_or_reject/{id}  # validateOrRejectEmploye
 PUT /api/v1/rh/employes/{id}  # modifierEmploye
 
-# UserRestController (10)
-GET /api/v1/users  # getPage
-GET /api/v1/users/annuaire  # annuaire
-GET /api/v1/users/pending  # getPending
-GET /api/v1/users/search  # search
-GET /api/v1/users/{id}  # getById
-POST /api/v1/users/init_create  # initCreate
-PUT /api/v1/users/init_change_photo/{id}  # initChangePhoto
-PUT /api/v1/users/init_update/{id}  # initUpdate
-PUT /api/v1/users/init_update_permissions/{id}  # initUpdatePermissions
-PUT /api/v1/users/validate_or_reject/{id}  # validateOrReject
-
 # WorkflowRestController (38)
 GET /api/v1/workflows/definitions  # listerDefinitions
 GET /api/v1/workflows/instances/entite/{entityName}/{entityId}  # getInstanceParEntite

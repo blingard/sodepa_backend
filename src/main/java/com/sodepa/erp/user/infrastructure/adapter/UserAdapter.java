@@ -68,21 +68,6 @@ public class UserAdapter implements UserAdapterInterface {
     private static final String SANS_ACCENTS = "aaaaaaceeeeiiiinooooouuuuyy";
     private static final Sort TRI_ANNUAIRE = Sort.by("nom", "prenom");
 
-    /**
-     * Habilitations qui ouvrent la lecture des fiches complètes des comptes.
-     *
-     * <p>
-     * Ce sont celles qui ouvrent l'écran des utilisateurs côté front : un
-     * contrôleur qui valide une création doit pouvoir relire la liste. Les
-     * autres écrans, qui ne font que désigner une personne, passent par
-     * l'annuaire.
-     * </p>
-     */
-    private void exigerLectureDesComptes() {
-        utilsService.hasAnyPermission(Permissions.GET_FULL_USER_INFO, Permissions.INIT_CREATE_USER,
-                Permissions.INIT_UPDATE_USER, Permissions.VALIDATE_OR_REJECT_USER);
-    }
-
     @Override
     @Transactional(readOnly = true)
     public UserRecordSmartOutput getUserById(UUID id) {
@@ -97,10 +82,12 @@ public class UserAdapter implements UserAdapterInterface {
 
     @Transactional
     public UserOutput getUserOutputById(UUID id) {
-        // Sa propre fiche reste lisible sans habilitation, comme /profile.
-        if (!id.toString().equals(utilsService.getCurrentUserData().userId())) {
-            exigerLectureDesComptes();
-        }
+        // Une seule permission, quelle que soit la fiche : sa propre fiche se
+        // lit par /profile, ouverte à tous. La lecture des fiches complètes
+        // (e-mail, téléphones, habilitations) ne s'ouvre plus avec la création,
+        // la modification ou la validation d'un compte : ceux qui les tiennent
+        // reçoivent aussi GET_FULL_USER_INFO.
+        utilsService.hasPermission(Permissions.GET_FULL_USER_INFO);
         java.util.Optional<UtilisateurEntity> opt = userRepository.findById(id);
         java.util.Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(USER_WORKFLOW_ENTITY_NAMES, id);
 
@@ -128,7 +115,7 @@ public class UserAdapter implements UserAdapterInterface {
 
     @Transactional
     public PageRecord<UserOutput> getPage(Pageable pageable) {
-        exigerLectureDesComptes();
+        utilsService.hasPermission(Permissions.GET_FULL_USER_INFO);
         if (pageable.getPageSize() > MAX_PAGE_SIZE) {
             pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
         }
@@ -276,7 +263,7 @@ public class UserAdapter implements UserAdapterInterface {
 
     @Transactional(readOnly = true)
     public PageRecord<UserOutput> search(SearchUsersInput input) {
-        exigerLectureDesComptes();
+        utilsService.hasPermission(Permissions.GET_FULL_USER_INFO);
         Pageable pageable = input.pageable();
         if (pageable.getPageSize() > MAX_PAGE_SIZE) {
             pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
@@ -500,14 +487,14 @@ public class UserAdapter implements UserAdapterInterface {
 
     @Transactional
     public void validateOrReject(ValidateOrRejectSubmissionInput input) {
+        // Avant toute lecture : sans la permission, l'existence de la demande ne se révèle pas.
+        utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_USER);
         MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.USER);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING) {
             throw new IllegalArgumentException(String.format(
                     "Transition invalide: impossible de passer de %s à %s.", currentStatus, input.decision()));
         }
-
-        utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_USER);
 
         UUID checkerId = UUID.fromString(utilsService.getCurrentUser().getUserData().get().userId());
 

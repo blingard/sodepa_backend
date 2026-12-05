@@ -16,6 +16,11 @@ DELETE /api/auth/sessions/{sessionId}
 GET /api/v1/users/profile
 PUT /api/v1/users/change_photo
 
+# Annuaire : identifiant et nom des comptes actifs, sans e-mail, téléphone ni
+# habilitation. Tout écran qui désigne une personne (responsable d'un programme,
+# d'une ligne) en a besoin ; c'est la seule entrée qui ne porte pas que sur soi.
+GET /api/v1/users/annuaire
+
 # Préférences et notifications en attente de la personne connectée.
 GET /api/notifications/preferences
 GET /api/v1/notifications/preferences
