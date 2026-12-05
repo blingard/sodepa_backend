@@ -46,6 +46,10 @@ class PermissionCatalogDomainesTest {
         assertEquals("MDM", domaines.get("VALIDATE_FICHE_MDM"));
         assertEquals("MDM", domaines.get("MANAGE_REFERENTIEL_MDM"));
         assertEquals("MDM", domaines.get("NUMEROTER_DOCUMENT_MDM"));
+        // Notifications.
+        assertEquals("NOTIFICATIONS", domaines.get("CONFIGURE_NOTIFICATIONS"));
+        assertEquals("NOTIFICATIONS", domaines.get("SUPERVISE_NOTIFICATIONS"));
+        assertEquals("NOTIFICATIONS", domaines.get("SEND_NOTIFICATIONS"));
         // Les règles ajoutées ne déplacent pas les permissions existantes.
         assertEquals("CLOTURE", domaines.get("INIT_CREATE_FISCAL_YEAR_CLOSING"));
         assertEquals("JOURNAUX", domaines.get("INIT_CREATE_JOURNAL"));

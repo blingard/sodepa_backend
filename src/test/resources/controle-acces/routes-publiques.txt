@@ -23,3 +23,13 @@ PUT /api/notifications/preferences
 PUT /api/v1/notifications/preferences
 GET /api/notifications/en-attente
 GET /api/v1/notifications/en-attente
+
+# Notifications reçues par la personne connectée, et leur acquittement (le
+# service refuse d'acquitter celle d'un autre). Celles d'un tiers se lisent
+# sur l'administration, sous SUPERVISE_NOTIFICATIONS.
+GET /api/notifications
+GET /api/v1/notifications
+GET /api/notifications/page
+GET /api/v1/notifications/page
+PATCH /api/notifications/{id}/lue
+PATCH /api/v1/notifications/{id}/lue

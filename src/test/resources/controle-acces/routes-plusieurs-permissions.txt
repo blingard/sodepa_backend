@@ -35,24 +35,6 @@ POST /api/v1/iam/comptes/executer-desactivation-rh  # executerDesactivationRh
 POST /api/v1/iam/profils  # creerOuModifierProfil
 POST /api/v1/iam/utilisateurs/{utilisateurId}/affecter-profil  # affecterProfil
 
-# NotificationAdminController (16)
-GET /api/admin/notifications/outbox/stats  # outboxStats
-GET /api/admin/notifications/rules  # listRules
-GET /api/admin/notifications/rules/{typeEvenement}  # getRulesForEvent
-GET /api/admin/notifications/templates  # listTemplates
-GET /api/v1/admin/notifications/outbox/stats  # outboxStats
-GET /api/v1/admin/notifications/rules  # listRules
-GET /api/v1/admin/notifications/rules/{typeEvenement}  # getRulesForEvent
-GET /api/v1/admin/notifications/templates  # listTemplates
-POST /api/admin/notifications/outbox/{outboxId}/retry  # retryOutbox
-POST /api/admin/notifications/templates/preview  # previewTemplate
-POST /api/v1/admin/notifications/outbox/{outboxId}/retry  # retryOutbox
-POST /api/v1/admin/notifications/templates/preview  # previewTemplate
-PUT /api/admin/notifications/rules  # upsertRule
-PUT /api/admin/notifications/templates  # upsertTemplate
-PUT /api/v1/admin/notifications/rules  # upsertRule
-PUT /api/v1/admin/notifications/templates  # upsertTemplate
-
 # OrganigrammeRestController (10)
 DELETE /api/organigramme/types-structures/{id}  # supprimerTypeStructure
 DELETE /api/v1/organigramme/types-structures/{id}  # supprimerTypeStructure

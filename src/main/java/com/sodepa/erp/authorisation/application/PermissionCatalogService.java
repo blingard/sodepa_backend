@@ -42,6 +42,7 @@ public class PermissionCatalogService {
             Map.entry("ETATS_FINANCIERS", "États financiers & déclarations"),
             Map.entry("FISCALITE", "Fiscalité & seuils de gestion"),
             Map.entry("MDM", "Gouvernance des référentiels (MDM)"),
+            Map.entry("NOTIFICATIONS", "Notifications"),
             Map.entry("CLOTURE", "Exercices comptables & clôture"),
             Map.entry("ACHATS", "Achats & Marchés"),
             Map.entry("BUDGET", "Gestion budgétaire"),
@@ -98,6 +99,9 @@ public class PermissionCatalogService {
             Map.entry(Permissions.INIT_FICHE_MDM, "Soumettre une fiche de référentiel ou une nouvelle version, générer son code, importer en masse, supprimer un brouillon."),
             Map.entry(Permissions.VALIDATE_FICHE_MDM, "Valider ou rejeter une fiche de référentiel (jamais la sienne), la suspendre ou l'archiver, fusionner des doublons, enregistrer une évolution d'organigramme."),
             Map.entry(Permissions.MANAGE_REFERENTIEL_MDM, "Créer une famille de référentiel ou un modèle de document, exporter l'intégralité du référentiel (réversibilité)."),
+            Map.entry(Permissions.CONFIGURE_NOTIFICATIONS, "Lire et modifier les règles de routage des notifications (événement × canal) et les modèles de messages."),
+            Map.entry(Permissions.SUPERVISE_NOTIFICATIONS, "Suivre l'Outbox des notifications, réinjecter un envoi échoué, lire les notifications d'un autre utilisateur."),
+            Map.entry(Permissions.SEND_NOTIFICATIONS, "Émettre à la main un message par Email, SMS, WhatsApp ou sur plusieurs canaux."),
             Map.entry(Permissions.NUMEROTER_DOCUMENT_MDM, "Attribuer un numéro à un document officiel selon le masque de son modèle."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_SDRH, "Apposer le premier visa du plan annuel de formation, au titre du SDRH."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_DAF, "Apposer le deuxième visa du plan annuel de formation, au titre du DAF, après celui du SDRH et par une autre personne."),
@@ -157,6 +161,7 @@ public class PermissionCatalogService {
         if (code.endsWith("_ANALYTIQUE")) return "ANALYTIQUE";
         if (code.endsWith("_FISCALITE") || code.endsWith("_SEUIL_GESTION")) return "FISCALITE";
         if (code.endsWith("_MDM")) return "MDM";
+        if (code.endsWith("_NOTIFICATIONS")) return "NOTIFICATIONS";
         if (code.contains("PLAN_FORMATION")) return "FORMATION";
         if (code.contains("BUDGET")) return "BUDGET";
         if (code.contains("PAIE")) return "PAIE";

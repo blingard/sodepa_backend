@@ -1,5 +1,6 @@
 package com.sodepa.erp.notification;
 
+import com.sodepa.erp.notification.application.NotificationAdministrationService;
 import com.sodepa.erp.notification.application.NotificationService;
 import com.sodepa.erp.notification.application.governance.NotificationPreferenceService;
 import com.sodepa.erp.notification.application.governance.NotificationRuleService;
@@ -78,7 +79,7 @@ class NotificationControllerAndMailTest {
     }
 
     @Test
-    @DisplayName("NotificationRestController : anti-IDOR sur /page & cloche /en-attente réservée IN_APP")
+    @DisplayName("NotificationRestController : /page ne lit que les notifications du jeton, jamais celles d'un paramètre")
     void shouldEnforceAntiIdorOnPagedEndpointAndFilterBell() throws Exception {
         NotificationService notifService = mock(NotificationService.class);
         NotificationPreferenceService prefService = mock(NotificationPreferenceService.class);
@@ -105,14 +106,16 @@ class NotificationControllerAndMailTest {
         );
         when(notifService.listerNotificationsEnAttenteUtilisateur(aliceId)).thenReturn(List.of());
 
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new NotificationRestController(notifService, prefService, utilsService))
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new NotificationRestController(
+                        notifService, prefService, mock(NotificationAdministrationService.class), utilsService))
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .setControllerAdvice(new GestionnaireErreursApi())
                 .build();
 
-        // Anti-IDOR : Alice ne peut pas consulter les notifications paginées de Bob
+        // Anti-IDOR : un utilisateurId glissé dans la requête est ignoré, Alice ne lit que les siennes
         mvc.perform(get("/api/notifications/page").param("utilisateurId", bobId.toString()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk());
+        verify(notifService, never()).listerNotificationsUtilisateur(eq(bobId), any());
 
         // Consultation propre paginée OK
         mvc.perform(get("/api/notifications/page").param("page", "0").param("size", "10"))
@@ -140,19 +143,20 @@ class NotificationControllerAndMailTest {
         UtilsService utilsService = mock(UtilsService.class);
         when(utilsService.getCurrentUserData()).thenReturn(UserData.builder()
                 .userId(UUID.randomUUID().toString())
-                .username("admin_maker")
-                .permissions(Set.of(Permissions.WORKFLOW_CONFIG))
+                .username("chef.ci")
+                .permissions(Set.of(Permissions.CONFIGURE_NOTIFICATIONS))
                 .isAdmin(true)
                 .build());
 
-        NotificationAdminController adminCtrl = new NotificationAdminController(
+        NotificationAdminController adminCtrl = new NotificationAdminController(new NotificationAdministrationService(
+                null,
                 new NotificationRuleService(ruleRepo),
                 new NotificationTemplateService(tplRepo, new SafeHtmlTemplateEngine()),
                 mock(NotificationOutboxRepository.class),
                 null,
                 mock(NotificationRepository.class),
                 utilsService
-        );
+        ));
 
         MockMvc mvc = MockMvcBuilders.standaloneSetup(adminCtrl)
                 .setControllerAdvice(new GestionnaireErreursApi())

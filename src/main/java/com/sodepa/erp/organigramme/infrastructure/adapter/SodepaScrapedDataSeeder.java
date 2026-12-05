@@ -833,11 +833,14 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         map.put("POSTE_CPE_2", posteCpe2);
 
         // Cellule Informatique : prépare les fiches du référentiel MDM sans jamais
-        // en décider (RG-REF-027) ; son chef l'administre (familles, modèles, réversibilité).
+        // en décider (RG-REF-027) et supervise les envois de notifications ; son chef
+        // administre le référentiel (familles, modèles, réversibilité) et les notifications.
         Set<Permissions> ciPermissions = new HashSet<>(dpdPermissions);
-        ciPermissions.addAll(Set.of(Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM));
+        ciPermissions.addAll(Set.of(Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM,
+                Permissions.SUPERVISE_NOTIFICATIONS));
         Set<Permissions> chefCiPermissions = new HashSet<>(ciPermissions);
-        chefCiPermissions.add(Permissions.MANAGE_REFERENTIEL_MDM);
+        chefCiPermissions.addAll(Set.of(Permissions.MANAGE_REFERENTIEL_MDM,
+                Permissions.CONFIGURE_NOTIFICATIONS, Permissions.SEND_NOTIFICATIONS));
 
         PosteEntity posteChefCi = createPoste("POSTE_CHEF_CI", "Chef de Cellule Informatique", unites.get("CI"), posteChefDpd,
                 CategorieConvention.CADRE_SUPERIEUR, chefCiPermissions);
@@ -929,7 +932,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.VIEW_EXPRESSION, Permissions.UPDATE_EXPRESSION,
                 Permissions.LIST_FOLDERS, Permissions.CREATE_FOLDER, Permissions.VIEW_FOLDER,
                 Permissions.VALIDATE_FOLDER, Permissions.UPDATE_FOLDER,
-                Permissions.NOTIFY_PROVIDER, Permissions.VALIDATE_NOTIFICATION,
+                Permissions.NOTIFY_PROVIDER,
                 Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION, Permissions.VALIDATE_RECEPTION,
                 Permissions.LIQUIDATE_INVOICE, Permissions.VALIDATE_LIQUIDATION,
                 Permissions.INIT_CREATE_FISCAL_YEAR_CLOSING,

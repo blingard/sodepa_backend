@@ -1,0 +1,26 @@
+# Changelog 45.0 — notifications : une permission par route (lot 3).
+#
+# Les routes de notifications n'acceptent plus qu'une permission chacune
+# (CONFIGURE_NOTIFICATIONS, SUPERVISE_NOTIFICATIONS, SEND_NOTIFICATIONS).
+# VALIDATE_NOTIFICATION n'y était qu'une alternative et n'est exigée nulle
+# part ailleurs : aucun circuit des achats ne valide une notification au
+# fournisseur (NOTIFY_PROVIDER suffit). Elle quitte l'énumération Permissions :
+# on l'efface des quatre tables d'attribution, sans reprise (projet en
+# développement).
+databaseChangeLog:
+  - changeSet:
+      id: 45.0-01-effacer-permission-notifications
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              DELETE FROM poste_permissions WHERE permission IN ('VALIDATE_NOTIFICATION')
+        - sql:
+            sql: >
+              DELETE FROM utilisateur_permissions WHERE permission IN ('VALIDATE_NOTIFICATION')
+        - sql:
+            sql: >
+              DELETE FROM iam_profil_permissions WHERE permission IN ('VALIDATE_NOTIFICATION')
+        - sql:
+            sql: >
+              DELETE FROM derogations_permissions WHERE permission IN ('VALIDATE_NOTIFICATION')
