@@ -254,7 +254,7 @@ public class CheptelService {
     @Transactional
     public void validateOrRejectBovin(ValidateOrRejectSubmissionInput input) {
         utilsService.hasPermission(Permissions.VALIDATE_BOVIN);
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.BOVIN_NAISSANCE);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING) {
             throw new RuntimeException(String.format(
@@ -580,7 +580,7 @@ public class CheptelService {
     @Transactional
     public void validateOrRejectHerdComposition(ValidateOrRejectSubmissionInput input) {
         utilsService.hasPermission(Permissions.VALIDATE_HERD_COMPOSITION);
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.HERD_COMPOSITION);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING) {
             throw new RuntimeException(String.format(

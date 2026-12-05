@@ -160,7 +160,7 @@ public class AchatsSecurityService {
         }
 
         try {
-            MakerCheckerOutput checkerOutput = workflowService.findById(requestId);
+            MakerCheckerOutput checkerOutput = workflowService.findById(requestId, entityName);
             if (checkerOutput == null) {
                 return;
             }

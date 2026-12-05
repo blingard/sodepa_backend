@@ -358,7 +358,7 @@ public class ImmobilisationAdapter {
     public void validateOrReject(ValidateOrRejectSubmissionInput input) {
         utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_IMMOBILISATION);
 
-        MakerCheckerOutput makerCheckerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput makerCheckerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.IMMOBILISATION);
         
         if (makerCheckerOutput.status() != MakerCheckerStatus.PENDING) {
             throw new IllegalArgumentException("La requête n'est pas en attente.");
