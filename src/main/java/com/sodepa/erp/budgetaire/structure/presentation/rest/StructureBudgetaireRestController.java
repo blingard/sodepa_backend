@@ -29,6 +29,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -67,6 +68,7 @@ public class StructureBudgetaireRestController {
 
     /** Demande la déclaration d'une unité comme structure budgétaire. */
     @Operation(summary = "Soumettre la déclaration d'une structure budgétaire")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_STRUCTURE')")
     @PostMapping("/init_create")
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerStructureRequest request) {
         return ResponseEntity.accepted().body(creerStructureUseCase.execute(new CreerStructureInput(
@@ -75,6 +77,7 @@ public class StructureBudgetaireRestController {
 
     /** Demande le changement d'ordonnateur ou de service d'engagement. */
     @Operation(summary = "Soumettre la modification d'une structure")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_STRUCTURE')")
     @PostMapping("/{id}/init_update")
     public ResponseEntity<SubmissionOutput> initModifier(@PathVariable UUID id,
                                                          @Valid @RequestBody ModifierStructureRequest request) {
@@ -84,6 +87,7 @@ public class StructureBudgetaireRestController {
 
     /** Demande la désactivation d'une structure ; le motif est obligatoire. */
     @Operation(summary = "Soumettre la désactivation d'une structure")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_STRUCTURE')")
     @PostMapping("/{id}/init_deactivate")
     public ResponseEntity<SubmissionOutput> initDesactiver(@PathVariable UUID id,
                                                            @Valid @RequestBody ChangerEtatRequest request) {
@@ -93,6 +97,7 @@ public class StructureBudgetaireRestController {
 
     /** Demande la réactivation d'une structure ; le corps et le motif sont facultatifs. */
     @Operation(summary = "Soumettre la réactivation d'une structure")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_STRUCTURE')")
     @PostMapping("/{id}/init_reactivate")
     public ResponseEntity<SubmissionOutput> initReactiver(
             @PathVariable UUID id, @Valid @RequestBody(required = false) ChangerEtatRequest request) {
@@ -106,6 +111,7 @@ public class StructureBudgetaireRestController {
      * @param requestId identifiant de la <strong>demande</strong>, pas de la structure
      */
     @Operation(summary = "Valider ou rejeter une demande portant sur une structure")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_STRUCTURE')")
     @PostMapping("/validate_or_reject/{requestId}")
     @ResponseStatus(HttpStatus.OK)
     public void decider(@PathVariable UUID requestId, @Valid @RequestBody DeciderDemandeRequest request) {
@@ -115,6 +121,7 @@ public class StructureBudgetaireRestController {
 
     /** Demandes en attente que l'appelant peut trancher (les siennes exclues). */
     @Operation(summary = "Demandes sur les structures en attente de décision")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_STRUCTURE')")
     @GetMapping("/pending")
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<DemandeBudgetaireOutput<StructureBudgetaireOutput>> demandesEnAttente(
@@ -124,6 +131,7 @@ public class StructureBudgetaireRestController {
 
     /** Structures, de la plus ancienne déclaration à la plus récente. */
     @Operation(summary = "Lister les structures budgétaires")
+    @PreAuthorize("hasAuthority('GET_BUDGET_STRUCTURE_INFO')")
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<StructureBudgetaireOutput> lister(@PageableDefault(size = 20) Pageable pageable,
@@ -133,6 +141,7 @@ public class StructureBudgetaireRestController {
 
     /** Fiche d'une structure, avec le titulaire actuel du poste d'ordonnateur. */
     @Operation(summary = "Consulter une structure budgétaire")
+    @PreAuthorize("hasAuthority('GET_BUDGET_STRUCTURE_INFO')")
     @GetMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
     public StructureBudgetaireOutput consulter(@PathVariable UUID id) {

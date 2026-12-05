@@ -32,6 +32,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -71,6 +72,7 @@ public class ParametreBudgetaireRestController {
     private final ListerDemandesParametreEnAttenteUseCase listerDemandesParametreEnAttenteUseCase;
 
     @Operation(summary = "Soumettre une nouvelle valeur datée d'un paramètre")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_PARAMETRE')")
     @PostMapping("/{code}/init_programmer")
     public ResponseEntity<SubmissionOutput> initProgrammer(@PathVariable String code,
                                                            @Valid @RequestBody ProgrammerValeurRequest request) {
@@ -79,6 +81,7 @@ public class ParametreBudgetaireRestController {
     }
 
     @Operation(summary = "Soumettre l'annulation d'une valeur programmée, pas encore en vigueur")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_PARAMETRE')")
     @PostMapping("/{code}/valeurs/{valeurId}/init_annuler")
     public ResponseEntity<SubmissionOutput> initAnnuler(@PathVariable String code, @PathVariable UUID valeurId,
                                                         @Valid @RequestBody ChangerEtatRequest request) {
@@ -87,6 +90,7 @@ public class ParametreBudgetaireRestController {
     }
 
     @Operation(summary = "Valider ou rejeter une demande portant sur un paramètre")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_PARAMETRE')")
     @PostMapping("/validate_or_reject/{requestId}")
     @ResponseStatus(HttpStatus.OK)
     public void decider(@PathVariable UUID requestId, @Valid @RequestBody DeciderDemandeRequest request) {
@@ -94,6 +98,7 @@ public class ParametreBudgetaireRestController {
     }
 
     @Operation(summary = "Demandes sur les paramètres en attente de décision")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_PARAMETRE')")
     @GetMapping("/pending")
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<DemandeBudgetaireOutput<ValeurParametreOutput>> demandesEnAttente(
@@ -102,6 +107,7 @@ public class ParametreBudgetaireRestController {
     }
 
     @Operation(summary = "Lister les paramètres avec leur valeur en vigueur à une date (aujourd'hui par défaut)")
+    @PreAuthorize("hasAuthority('GET_BUDGET_PARAMETRE_INFO')")
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
     public List<ParametreOutput> lister(
@@ -110,6 +116,7 @@ public class ParametreBudgetaireRestController {
     }
 
     @Operation(summary = "Tranches d'achat bornées par les seuils en vigueur à une date")
+    @PreAuthorize("hasAuthority('GET_BUDGET_PARAMETRE_INFO')")
     @GetMapping("/tranches-achat")
     @ResponseStatus(HttpStatus.OK)
     public List<TrancheAchatOutput> tranchesAchat(
@@ -118,6 +125,7 @@ public class ParametreBudgetaireRestController {
     }
 
     @Operation(summary = "Procédure d'achat qu'impose un montant à une date")
+    @PreAuthorize("hasAuthority('GET_BUDGET_PARAMETRE_INFO')")
     @GetMapping("/procedure-achat")
     @ResponseStatus(HttpStatus.OK)
     public ProcedureAchatOutput procedureAchat(
@@ -127,6 +135,7 @@ public class ParametreBudgetaireRestController {
     }
 
     @Operation(summary = "Consulter un paramètre et l'historique de ses valeurs")
+    @PreAuthorize("hasAuthority('GET_BUDGET_PARAMETRE_INFO')")
     @GetMapping("/{code}")
     @ResponseStatus(HttpStatus.OK)
     public FicheParametreOutput consulter(@PathVariable String code) {

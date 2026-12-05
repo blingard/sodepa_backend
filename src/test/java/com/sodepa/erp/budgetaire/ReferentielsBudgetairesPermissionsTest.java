@@ -1,0 +1,218 @@
+package com.sodepa.erp.budgetaire;
+
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.exercice.presentation.rest.ExerciceBudgetaireRestController;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.ligne.presentation.rest.LigneBudgetaireRestController;
+import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.NatureBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.nature.presentation.rest.NatureBudgetaireRestController;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
+import com.sodepa.erp.budgetaire.nomenclature.presentation.rest.NomenclatureRestController;
+import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.parametre.presentation.rest.ParametreBudgetaireRestController;
+import com.sodepa.erp.budgetaire.source.infrastructure.adapter.SourceFinancementAdapter;
+import com.sodepa.erp.budgetaire.source.presentation.rest.SourceFinancementRestController;
+import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.StructureBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.structure.presentation.rest.StructureBudgetaireRestController;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.utils.Permissions;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+
+import static com.sodepa.erp.utils.Permissions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+
+/**
+ * Référentiels budgétaires (lot 3) : chaque route exige une seule permission,
+ * celle que son adaptateur contrôle ensuite.
+ * <p>
+ * Les adaptateurs contrôlaient déjà leurs droits, mais les routes n'en
+ * déclaraient aucun. Une seule table sert ici aux deux côtés : l'annotation de
+ * chaque route, lue par réflexion, et le contrôle de la méthode d'adaptateur de
+ * même nom, appelée avec ses dépendances (hors {@link UtilsService}) et ses
+ * arguments à {@code null} : un refus obtenu prouve que le contrôle passe avant
+ * tout accès aux données. Une route ajoutée sans entrée dans la table fait
+ * échouer le test.
+ * </p>
+ */
+@ExtendWith(MockitoExtension.class)
+class ReferentielsBudgetairesPermissionsTest {
+
+    private record Referentiel(Class<?> controleur, Class<?> adaptateur, Map<String, Permissions> routes) {
+    }
+
+    private static final List<Referentiel> REFERENTIELS = List.of(
+            new Referentiel(ExerciceBudgetaireRestController.class, ExerciceBudgetaireAdapter.class, Map.of(
+                    "initCreer", INIT_CREATE_BUDGET_EXERCICE,
+                    "decider", VALIDATE_OR_REJECT_BUDGET_EXERCICE,
+                    "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_EXERCICE,
+                    "lister", GET_BUDGET_EXERCICE_INFO,
+                    "consulter", GET_BUDGET_EXERCICE_INFO)),
+            new Referentiel(LigneBudgetaireRestController.class, LigneBudgetaireAdapter.class, Map.of(
+                    "initCreer", INIT_CREATE_BUDGET_LIGNE,
+                    "initModifier", INIT_UPDATE_BUDGET_LIGNE,
+                    "initSupprimer", INIT_UPDATE_BUDGET_LIGNE,
+                    "decider", VALIDATE_OR_REJECT_BUDGET_LIGNE,
+                    "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_LIGNE,
+                    "lister", GET_BUDGET_LIGNE_INFO,
+                    "totaliser", GET_BUDGET_LIGNE_INFO,
+                    "consulter", GET_BUDGET_LIGNE_INFO)),
+            new Referentiel(NatureBudgetaireRestController.class, NatureBudgetaireAdapter.class, Map.of(
+                    "initCreer", INIT_CREATE_BUDGET_NATURE,
+                    "initModifier", INIT_UPDATE_BUDGET_NATURE,
+                    "initDesactiver", INIT_UPDATE_BUDGET_NATURE,
+                    "initReactiver", INIT_UPDATE_BUDGET_NATURE,
+                    "decider", VALIDATE_OR_REJECT_BUDGET_NATURE,
+                    "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_NATURE,
+                    "lister", GET_BUDGET_NATURE_INFO,
+                    "consulter", GET_BUDGET_NATURE_INFO)),
+            new Referentiel(NomenclatureRestController.class, NomenclatureAdapter.class, Map.of(
+                    "initCreer", INIT_CREATE_BUDGET_NOMENCLATURE,
+                    "initModifier", INIT_UPDATE_BUDGET_NOMENCLATURE,
+                    "initDesactiver", INIT_UPDATE_BUDGET_NOMENCLATURE,
+                    "initReactiver", INIT_UPDATE_BUDGET_NOMENCLATURE,
+                    "decider", VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE,
+                    "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE,
+                    "arbre", GET_BUDGET_NOMENCLATURE_INFO,
+                    "consulter", GET_BUDGET_NOMENCLATURE_INFO)),
+            new Referentiel(ParametreBudgetaireRestController.class, ParametreBudgetaireAdapter.class, Map.of(
+                    "initProgrammer", INIT_UPDATE_BUDGET_PARAMETRE,
+                    "initAnnuler", INIT_UPDATE_BUDGET_PARAMETRE,
+                    "decider", VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
+                    "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
+                    "lister", GET_BUDGET_PARAMETRE_INFO,
+                    "tranchesAchat", GET_BUDGET_PARAMETRE_INFO,
+                    "procedureAchat", GET_BUDGET_PARAMETRE_INFO,
+                    "consulter", GET_BUDGET_PARAMETRE_INFO)),
+            new Referentiel(SourceFinancementRestController.class, SourceFinancementAdapter.class, Map.of(
+                    "initCreer", INIT_CREATE_BUDGET_SOURCE_FINANCEMENT,
+                    "initModifier", INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
+                    "initDesactiver", INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
+                    "initReactiver", INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
+                    "decider", VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
+                    "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
+                    "lister", GET_BUDGET_SOURCE_FINANCEMENT_INFO,
+                    "consulter", GET_BUDGET_SOURCE_FINANCEMENT_INFO)),
+            new Referentiel(StructureBudgetaireRestController.class, StructureBudgetaireAdapter.class, Map.of(
+                    "initCreer", INIT_CREATE_BUDGET_STRUCTURE,
+                    "initModifier", INIT_UPDATE_BUDGET_STRUCTURE,
+                    "initDesactiver", INIT_UPDATE_BUDGET_STRUCTURE,
+                    "initReactiver", INIT_UPDATE_BUDGET_STRUCTURE,
+                    "decider", VALIDATE_OR_REJECT_BUDGET_STRUCTURE,
+                    "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_STRUCTURE,
+                    "lister", GET_BUDGET_STRUCTURE_INFO,
+                    "consulter", GET_BUDGET_STRUCTURE_INFO)));
+
+    @Mock
+    private UtilsService utilsService;
+
+    @Test
+    @DisplayName("chaque route exige exactement la permission de la table")
+    void chaqueRouteExigeSaPermission() {
+        List<String> ecarts = new ArrayList<>();
+        for (Referentiel r : REFERENTIELS) {
+            TreeSet<String> routes = new TreeSet<>();
+            for (Method m : r.controleur().getDeclaredMethods()) {
+                if (!AnnotatedElementUtils.hasAnnotation(m, RequestMapping.class)) {
+                    continue;
+                }
+                routes.add(m.getName());
+                Permissions attendue = r.routes().get(m.getName());
+                PreAuthorize annotation = m.getAnnotation(PreAuthorize.class);
+                String lue = annotation == null ? "aucune annotation" : annotation.value();
+                String voulue = "hasAuthority('" + attendue + "')";
+                if (!voulue.equals(lue)) {
+                    ecarts.add(r.controleur().getSimpleName() + "." + m.getName() + " : " + lue + " au lieu de " + voulue);
+                }
+            }
+            assertEquals(new TreeSet<>(r.routes().keySet()), routes,
+                    r.controleur().getSimpleName() + " : la table doit couvrir toutes ses routes, et elles seules");
+        }
+        assertEquals(List.of(), ecarts);
+    }
+
+    @Test
+    @DisplayName("sans la permission de sa route, chaque méthode d'adaptateur refuse avant de toucher aux données")
+    void chaqueAdaptateurRefuseSansLaPermissionDeSaRoute() throws Exception {
+        doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(any());
+        List<String> ecarts = new ArrayList<>();
+        for (Referentiel r : REFERENTIELS) {
+            Object adaptateur = instancier(r.adaptateur());
+            for (Map.Entry<String, Permissions> route : r.routes().entrySet()) {
+                String nom = r.adaptateur().getSimpleName() + "." + route.getKey();
+                Method methode = methodePublique(r.adaptateur(), route.getKey());
+                clearInvocations(utilsService);
+                try {
+                    methode.invoke(adaptateur, argumentsVides(methode));
+                    ecarts.add(nom + " : aucun refus");
+                    continue;
+                } catch (InvocationTargetException e) {
+                    if (!(e.getCause() instanceof AccesRefuseException)) {
+                        ecarts.add(nom + " : " + e.getCause().getClass().getSimpleName() + " au lieu d'un refus");
+                        continue;
+                    }
+                }
+                verify(utilsService).hasPermission(route.getValue());
+            }
+        }
+        assertEquals(List.of(), ecarts);
+    }
+
+    /** Construit l'adaptateur avec le seul {@link UtilsService} doublé, ses autres dépendances à {@code null}. */
+    private Object instancier(Class<?> type) throws Exception {
+        Constructor<?> constructeur = Arrays.stream(type.getConstructors())
+                .max(Comparator.comparingInt(Constructor::getParameterCount))
+                .orElseThrow();
+        Object[] arguments = Arrays.stream(constructeur.getParameterTypes())
+                .map(p -> p == UtilsService.class ? utilsService : valeurVide(p))
+                .toArray();
+        return constructeur.newInstance(arguments);
+    }
+
+    private static Method methodePublique(Class<?> type, String nom) {
+        List<Method> trouvees = Arrays.stream(type.getMethods())
+                .filter(m -> m.getName().equals(nom) && !Modifier.isStatic(m.getModifiers()))
+                .toList();
+        assertEquals(1, trouvees.size(), type.getSimpleName() + "." + nom + " doit exister, sans surcharge");
+        return trouvees.get(0);
+    }
+
+    private static Object[] argumentsVides(Method methode) {
+        return Arrays.stream(methode.getParameterTypes()).map(ReferentielsBudgetairesPermissionsTest::valeurVide).toArray();
+    }
+
+    private static Object valeurVide(Class<?> type) {
+        if (type == boolean.class) {
+            return false;
+        }
+        if (type == int.class) {
+            return 0;
+        }
+        if (type == long.class) {
+            return 0L;
+        }
+        return null;
+    }
+}

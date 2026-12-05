@@ -31,6 +31,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -66,6 +67,7 @@ public class NatureBudgetaireRestController {
 
     /** Demande la création d'une nature. */
     @Operation(summary = "Soumettre la création d'une nature")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_NATURE')")
     @PostMapping("/init_create")
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerNatureRequest request) {
         return ResponseEntity.accepted().body(creerNatureUseCase.execute(new CreerNatureInput(
@@ -74,6 +76,7 @@ public class NatureBudgetaireRestController {
 
     /** Demande le changement de libellé. */
     @Operation(summary = "Soumettre la modification d'une nature")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_NATURE')")
     @PostMapping("/{id}/init_update")
     public ResponseEntity<SubmissionOutput> initModifier(@PathVariable UUID id,
                                                          @Valid @RequestBody ModifierNatureRequest request) {
@@ -82,6 +85,7 @@ public class NatureBudgetaireRestController {
 
     /** Demande la désactivation ; le motif est obligatoire. */
     @Operation(summary = "Soumettre la désactivation d'une nature")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_NATURE')")
     @PostMapping("/{id}/init_deactivate")
     public ResponseEntity<SubmissionOutput> initDesactiver(@PathVariable UUID id,
                                                            @Valid @RequestBody ChangerEtatRequest request) {
@@ -90,6 +94,7 @@ public class NatureBudgetaireRestController {
 
     /** Demande la réactivation ; le corps et le motif sont facultatifs. */
     @Operation(summary = "Soumettre la réactivation d'une nature")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_BUDGET_NATURE')")
     @PostMapping("/{id}/init_reactivate")
     public ResponseEntity<SubmissionOutput> initReactiver(
             @PathVariable UUID id, @Valid @RequestBody(required = false) ChangerEtatRequest request) {
@@ -103,6 +108,7 @@ public class NatureBudgetaireRestController {
      * @param requestId identifiant de la <strong>demande</strong>, pas de la nature
      */
     @Operation(summary = "Valider ou rejeter une demande portant sur une nature")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_NATURE')")
     @PostMapping("/validate_or_reject/{requestId}")
     @ResponseStatus(HttpStatus.OK)
     public void decider(@PathVariable UUID requestId, @Valid @RequestBody DeciderDemandeRequest request) {
@@ -111,6 +117,7 @@ public class NatureBudgetaireRestController {
 
     /** Demandes en attente que l'appelant peut trancher (les siennes exclues). */
     @Operation(summary = "Demandes sur les natures en attente de décision")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_BUDGET_NATURE')")
     @GetMapping("/pending")
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<DemandeBudgetaireOutput<NatureBudgetaireOutput>> demandesEnAttente(
@@ -120,6 +127,7 @@ public class NatureBudgetaireRestController {
 
     /** Natures triées par code, filtrables par section et par sens. */
     @Operation(summary = "Lister les natures budgétaires")
+    @PreAuthorize("hasAuthority('GET_BUDGET_NATURE_INFO')")
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
     public PageRecord<NatureBudgetaireOutput> lister(@PageableDefault(size = 20) Pageable pageable,
@@ -131,6 +139,7 @@ public class NatureBudgetaireRestController {
 
     /** Fiche d'une nature. */
     @Operation(summary = "Consulter une nature budgétaire")
+    @PreAuthorize("hasAuthority('GET_BUDGET_NATURE_INFO')")
     @GetMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
     public NatureBudgetaireOutput consulter(@PathVariable UUID id) {
