@@ -832,16 +832,23 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 CategorieConvention.CADRE_SUPERIEUR, dpdPermissions);
         map.put("POSTE_CPE_2", posteCpe2);
 
+        // Cellule Informatique : prépare les fiches du référentiel MDM sans jamais
+        // en décider (RG-REF-027) ; son chef l'administre (familles, modèles, réversibilité).
+        Set<Permissions> ciPermissions = new HashSet<>(dpdPermissions);
+        ciPermissions.addAll(Set.of(Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM));
+        Set<Permissions> chefCiPermissions = new HashSet<>(ciPermissions);
+        chefCiPermissions.add(Permissions.MANAGE_REFERENTIEL_MDM);
+
         PosteEntity posteChefCi = createPoste("POSTE_CHEF_CI", "Chef de Cellule Informatique", unites.get("CI"), posteChefDpd,
-                CategorieConvention.CADRE_SUPERIEUR, dpdPermissions);
+                CategorieConvention.CADRE_SUPERIEUR, chefCiPermissions);
         map.put("POSTE_CHEF_CI", posteChefCi);
 
         PosteEntity posteCi1 = createPoste("POSTE_CI_1", "Chargé d'Études Assistant n°1 (Informatique)", unites.get("CI"), posteChefCi,
-                CategorieConvention.CADRE_SUPERIEUR, dpdPermissions);
+                CategorieConvention.CADRE_SUPERIEUR, ciPermissions);
         map.put("POSTE_CI_1", posteCi1);
 
         PosteEntity posteCi2 = createPoste("POSTE_CI_2", "Chargée d'Études Assistant n°2 (Informatique)", unites.get("CI"), posteChefCi,
-                CategorieConvention.CADRE_SUPERIEUR, dpdPermissions);
+                CategorieConvention.CADRE_SUPERIEUR, ciPermissions);
         map.put("POSTE_CI_2", posteCi2);
 
         // 4. Direction de la Production et de la Commercialisation (DPC)
@@ -908,6 +915,8 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.INIT_CREATE_ECRITURE, Permissions.VALIDATE_OR_REJECT_ECRITURE, Permissions.VIEW_ECRITURE,
                 Permissions.MANAGE_SCHEMA_ECRITURE, Permissions.VIEW_ETATS_FINANCIERS, Permissions.MANAGE_EXERCICE_COMPTABLE,
                 Permissions.VIEW_FISCALITE, Permissions.MANAGE_FISCALITE, Permissions.MANAGE_SEUIL_GESTION,
+                Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM, Permissions.VALIDATE_FICHE_MDM,
+                Permissions.NUMEROTER_DOCUMENT_MDM,
                 Permissions.INIT_CREATE_BANK, Permissions.INIT_UPDATE_BANK_INFO, Permissions.GET_FULL_BANK_INFO,
                 Permissions.VALIDATE_OR_REJECT_BANK_INFO, Permissions.LIST_ALL_BANKS,
                 Permissions.LIST_RELEVE_BANCAIRE, Permissions.INIT_CREATE_RELEVE_BANCAIRE, Permissions.INIT_UPDATE_RELEVE_BANCAIRE,

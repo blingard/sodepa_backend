@@ -19,34 +19,6 @@ POST /api/v1/formation/stages  # enregistrerStagiaire
 POST /api/v1/formation/stages/{id}/cloturer  # cloturerStage
 POST /api/v1/formation/stages/{id}/demander-rallonge  # demanderRallonge
 
-# GouvernanceMdmRestController (26)
-DELETE /api/gouvernance-mdm/fiches/{ficheId}/brouillon  # suppriméerFicheBrouillon
-DELETE /api/v1/gouvernance-mdm/fiches/{ficheId}/brouillon  # suppriméerFicheBrouillon
-GET /api/gouvernance-mdm/export-csv/{codeFamille}  # exporterCsv
-GET /api/gouvernance-mdm/mode-degrade/pack-unite/{codeUnite}  # exporterPackModeDegrade
-GET /api/gouvernance-mdm/reversibilite/export-integral  # exporterReversibiliteIntegrale
-GET /api/v1/gouvernance-mdm/export-csv/{codeFamille}  # exporterCsv
-GET /api/v1/gouvernance-mdm/mode-degrade/pack-unite/{codeUnite}  # exporterPackModeDegrade
-GET /api/v1/gouvernance-mdm/reversibilite/export-integral  # exporterReversibiliteIntegrale
-PATCH /api/gouvernance-mdm/fiches/{codeFamille}/{codeFiche}/statut  # suspendreOuArchiverFiche
-PATCH /api/v1/gouvernance-mdm/fiches/{codeFamille}/{codeFiche}/statut  # suspendreOuArchiverFiche
-POST /api/gouvernance-mdm/doublons/fusionner  # fusionnerDoublons
-POST /api/gouvernance-mdm/familles  # creerFamille
-POST /api/gouvernance-mdm/familles/{codeFamille}/generer-code  # genererProchainCode
-POST /api/gouvernance-mdm/fiches  # soumettreOuVersionnerFiche
-POST /api/gouvernance-mdm/fiches/{ficheId}/decision-metier  # validerOuRejeterFicheMetier
-POST /api/gouvernance-mdm/import-masse/{codeFamille}  # importerEnMasse
-POST /api/gouvernance-mdm/modeles-documents/{codeModele}/numeroter  # genererNumeroDocument
-POST /api/gouvernance-mdm/organigramme-evolutions  # enregistréerFicheOuEvolutionUnite
-POST /api/v1/gouvernance-mdm/doublons/fusionner  # fusionnerDoublons
-POST /api/v1/gouvernance-mdm/familles  # creerFamille
-POST /api/v1/gouvernance-mdm/familles/{codeFamille}/generer-code  # genererProchainCode
-POST /api/v1/gouvernance-mdm/fiches  # soumettreOuVersionnerFiche
-POST /api/v1/gouvernance-mdm/fiches/{ficheId}/decision-metier  # validerOuRejeterFicheMetier
-POST /api/v1/gouvernance-mdm/import-masse/{codeFamille}  # importerEnMasse
-POST /api/v1/gouvernance-mdm/modeles-documents/{codeModele}/numeroter  # genererNumeroDocument
-POST /api/v1/gouvernance-mdm/organigramme-evolutions  # enregistréerFicheOuEvolutionUnite
-
 # IamGouvernanceRestController (14)
 GET /api/iam/profils  # listerProfils
 GET /api/iam/sod/audit-conflits  # auditerConflitsSod
