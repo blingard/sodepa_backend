@@ -255,7 +255,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                 ProfilFonctionnelEntity.builder().code("PROFIL_CSFR").libelle("Chef Service Financier / Régisseur de Caisse")
                         .description("Gestion des caisses d'unité, menues dépenses et demandées d'approvisionnement")
                         .plafondEngagementFcfa(new BigDecimal("10000000")).mfaRequis(true)
-                        .permissions(new HashSet<>(Set.of(Permissions.GET_FULL_BANK_INFO, Permissions.LIST_ALL_BANKS)))
+                        .permissions(new HashSet<>(Set.of(Permissions.GET_FULL_BANK_INFO, Permissions.LIST_ALL_BANKS,
+                                Permissions.VIEW_REGIE, Permissions.CREATE_APPROVISIONNEMENT, Permissions.CREATE_DEPENSE_REGIE)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_GESTIONNAIRE_ACHATS").libelle("Gestionnaire des Achats & Marchés (Saisie)")
                         .description("Saisie des fournisseurs, expressions de besoins et dossiers de commande")
