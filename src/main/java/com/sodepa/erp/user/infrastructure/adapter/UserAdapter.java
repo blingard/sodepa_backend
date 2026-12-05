@@ -1,4 +1,5 @@
 package com.sodepa.erp.user.infrastructure.adapter;
+import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.WorkflowStateService;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowInstanceEntity;
@@ -499,7 +500,7 @@ public class UserAdapter implements UserAdapterInterface {
 
     @Transactional
     public void validateOrReject(ValidateOrRejectSubmissionInput input) {
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.USER);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING) {
             throw new IllegalArgumentException(String.format(

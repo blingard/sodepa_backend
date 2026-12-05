@@ -2,6 +2,7 @@ package com.sodepa.erp.comptabilite.generale.infrastructure.adapter;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.comptabilite.generale.application.inputs.CreateJournalInput;
 import com.sodepa.erp.comptabilite.generale.application.inputs.UpdateJournalInput;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
@@ -285,7 +286,7 @@ public class JournalAdapter {
      */
     @Transactional
     public void validateOrReject(ValidateOrRejectSubmissionInput input) {
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.JOURNAL);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING) {
             throw new RuntimeException(String.format("Invalid transition: Cannot transition from %s to %s.", currentStatus, input.decision()));

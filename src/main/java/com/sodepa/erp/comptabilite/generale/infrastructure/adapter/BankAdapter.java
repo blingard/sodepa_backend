@@ -2,6 +2,7 @@ package com.sodepa.erp.comptabilite.generale.infrastructure.adapter;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.comptabilite.generale.application.inputs.CreateBankInput;
 import com.sodepa.erp.comptabilite.generale.application.inputs.UpdateBankInput;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
@@ -329,7 +330,7 @@ public class BankAdapter {
      */
     @Transactional
     public void validateOrReject(ValidateOrRejectSubmissionInput input) {
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.BANQUE);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING)
             throw new RuntimeException(String.format(

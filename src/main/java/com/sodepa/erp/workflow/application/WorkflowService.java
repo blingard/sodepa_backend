@@ -2560,6 +2560,19 @@ public class WorkflowService {
         return this.mappingMakerChecker(entity);
     }
 
+    /**
+     * Demande à trancher par la route d'un type d'objet. Une demande d'un autre
+     * type est introuvable (404) : sans ce filtre, la permission de décider sur
+     * un type (une dépense de régie, un tiers…) suffisait à valider ou rejeter
+     * la demande de n'importe quel autre domaine en passant son identifiant.
+     */
+    public MakerCheckerOutput findById(UUID id, MakerCheckerEntityName attendu) {
+        MakerCheckerRequestEntity entity = makerCheckerRequestRepo.findById(id)
+                .filter(demande -> demande.getEntityName() == attendu)
+                .orElseThrow(() -> new RessourceIntrouvableException("Demande de validation introuvable : " + id));
+        return this.mappingMakerChecker(entity);
+    }
+
     public MakerCheckerOutput findByEntityIdAndEntityName(UUID id, MakerCheckerEntityName entityName) {
         return null;
     }

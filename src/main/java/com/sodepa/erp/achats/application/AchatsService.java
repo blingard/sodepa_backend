@@ -218,7 +218,7 @@ public class AchatsService {
     @Transactional
     public void validateOrRejectFournisseur(ValidateOrRejectSubmissionInput input) {
         securityService.checkPermission(Permissions.VALIDATE_PROVIDER);
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.FOURNISSEUR);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING) {
             throw new RuntimeException(String.format(
@@ -596,7 +596,7 @@ public class AchatsService {
         securityService.checkPermission(Permissions.VALIDATE_EXPRESSION);
         securityService.validateAccessToUnite(input.id(), MakerCheckerEntityName.EXPRESSION_BESOIN,
                 "Accès refusé pour validation/rejet de l'EB : hors de votre périmètre hiérarchique.");
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.EXPRESSION_BESOIN);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING) {
             throw new RuntimeException(String.format(
@@ -1118,7 +1118,7 @@ public class AchatsService {
         securityService.checkPermission(Permissions.VALIDATE_FOLDER);
         securityService.validateAccessToUnite(input.id(), MakerCheckerEntityName.MARCHE_DOSSIER,
                 "Accès refusé pour validation/rejet du dossier : hors de votre périmètre hiérarchique.");
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.MARCHE_DOSSIER);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING) {
             throw new RuntimeException(String.format(
@@ -1446,7 +1446,7 @@ public class AchatsService {
         securityService.checkPermission(Permissions.VALIDATE_RECEPTION);
         securityService.validateAccessToUnite(input.id(), MakerCheckerEntityName.MARCHE_RECEPTION_PV,
                 "Accès refusé pour validation/rejet du PV : hors de votre périmètre hiérarchique.");
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.MARCHE_RECEPTION_PV);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING) {
             throw new RuntimeException(String.format(
@@ -1543,7 +1543,7 @@ public class AchatsService {
         securityService.checkPermission(Permissions.VALIDATE_LIQUIDATION);
         securityService.validateAccessToUnite(input.id(), MakerCheckerEntityName.LIQUIDATION_FACTURE,
                 "Accès refusé pour validation/rejet de liquidation : hors de votre périmètre hiérarchique.");
-        MakerCheckerOutput checkerOutput = workflowService.findById(input.id());
+        MakerCheckerOutput checkerOutput = workflowService.findById(input.id(), MakerCheckerEntityName.LIQUIDATION_FACTURE);
         MakerCheckerStatus currentStatus = checkerOutput.status();
         if (currentStatus != MakerCheckerStatus.PENDING) {
             throw new RuntimeException(String.format(
