@@ -26,6 +26,7 @@ import static org.mockito.Mockito.*;
  * Référentiel technique (lot 3) : les sites d'exploitation et les autres
  * objets du référentiel s'ouvraient avec CREATE_BOVIN / CREATE_UNITE. Chaque
  * écriture exige désormais sa permission propre, contrôlée dans le service.
+ * Les lectures, ouvertes à toute session, exigent VIEW_REFERENTIEL_TECHNIQUE.
  */
 @ExtendWith(MockitoExtension.class)
 class ReferentielTechniquePermissionsTest {
@@ -68,6 +69,30 @@ class ReferentielTechniquePermissionsTest {
         }
         verify(utilsService, times(8)).hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
         verifyNoInteractions(localiteRepository, especeRepository, raceRepository, produitRepository,
+                sanitaireRepository, abattageRepository, uniteMesureRepository, regleConversionRepository);
+    }
+
+    @Test
+    @DisplayName("sans VIEW_REFERENTIEL_TECHNIQUE, aucune des onze lectures ne touche aux données")
+    void onzeLecturesRefusees() {
+        doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
+        List<Executable> lectures = List.of(
+                () -> service.listerLocalites(),
+                () -> service.listerSitesActifs(),
+                () -> service.listerSitesParStatutValidation("VALIDE_CENTRAL"),
+                () -> service.listerEspeces(),
+                () -> service.listerRaces("BOVIN"),
+                () -> service.listerProduits(),
+                () -> service.listerElementsSanitaires(null),
+                () -> service.listerNormesAbattage(null),
+                () -> service.listerUnitesMesure(),
+                () -> service.listerReglesConversion(),
+                () -> service.convertirQuantite(java.math.BigDecimal.ONE, "KG", "T"));
+        for (Executable lecture : lectures) {
+            assertThrows(AccesRefuseException.class, lecture);
+        }
+        verify(utilsService, times(11)).hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
+        verifyNoInteractions(localiteRepository, siteRepository, especeRepository, raceRepository, produitRepository,
                 sanitaireRepository, abattageRepository, uniteMesureRepository, regleConversionRepository);
     }
 

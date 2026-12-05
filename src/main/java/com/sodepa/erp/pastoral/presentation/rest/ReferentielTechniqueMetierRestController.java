@@ -47,6 +47,7 @@ public class ReferentielTechniqueMetierRestController {
      * @return Réponse HTTP 200 contenant les localités.
      */
     @GetMapping("/localites")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_TECHNIQUE')")
     @Operation(summary = "Lister les localités du découpage administratif camerounais (F-REF-012)")
     public ResponseEntity<List<LocaliteGeographiqueEntity>> listerLocalites() {
         return ResponseEntity.ok(service.listerLocalites());
@@ -72,6 +73,7 @@ public class ReferentielTechniqueMetierRestController {
      * @return Réponse HTTP 200 contenant les sites d'exploitation.
      */
     @GetMapping("/sites")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_TECHNIQUE')")
     @Operation(summary = "Lister les sites d'exploitation (Ranchs, Abattoirs, Frigorifiques, Points de vente — F-REF-012)")
     public ResponseEntity<List<SiteExploitationEntity>> listerSites(
             @RequestParam(required = false) String statutValidation) {
@@ -115,6 +117,7 @@ public class ReferentielTechniqueMetierRestController {
      * @return Réponse HTTP 200 contenant la liste des espèces.
      */
     @GetMapping("/especes")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_TECHNIQUE')")
     @Operation(summary = "Lister les espèces animales du référentiel zootechnique (F-REF-013)")
     public ResponseEntity<List<EspeceAnimaleEntity>> listerEspeces() {
         return ResponseEntity.ok(service.listerEspeces());
@@ -140,6 +143,7 @@ public class ReferentielTechniqueMetierRestController {
      * @return Réponse HTTP 200 contenant la liste des races.
      */
     @GetMapping("/races")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_TECHNIQUE')")
     @Operation(summary = "Lister les races animales (Goudali, Mbororo, Red Fulani, Charolaise, Brahman, etc. — F-REF-013)")
     public ResponseEntity<List<RaceAnimaleEntity>> listerRaces(@RequestParam(required = false) String codeEspece) {
         return ResponseEntity.ok(service.listerRaces(codeEspece));
@@ -166,6 +170,7 @@ public class ReferentielTechniqueMetierRestController {
      * @return Réponse HTTP 200 contenant le catalogue des produits.
      */
     @GetMapping("/produits")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_TECHNIQUE')")
     @Operation(summary = "Consulter le catalogue des produits et sous-produits animaux (F-REF-014)")
     public ResponseEntity<List<CatalogueProduitAnimalEntity>> listerProduits() {
         return ResponseEntity.ok(service.listerProduits());
@@ -193,6 +198,7 @@ public class ReferentielTechniqueMetierRestController {
      * @return Réponse HTTP 200 contenant la liste des éléments sanitaires.
      */
     @GetMapping("/sanitaire")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_TECHNIQUE')")
     @Operation(summary = "Lister les pathologies, vaccins, traitements vétérinaires et délais d'attente avant abattage (F-REF-015)")
     public ResponseEntity<List<ReferentielSanitaireVeterinaireEntity>> listerElementsSanitaires(
             @RequestParam(required = false) String typeElement) {
@@ -220,6 +226,7 @@ public class ReferentielTechniqueMetierRestController {
      * @return Réponse HTTP 200 contenant les normes d'abattage.
      */
     @GetMapping("/abattage")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_TECHNIQUE')")
     @Operation(summary = "Lister les normes d'abattage, types de découpe, grilles de cleéassement et rendements cibles (F-REF-015)")
     public ResponseEntity<List<ReferentielAbattageTransformationEntity>> listerNormesAbattage(
             @RequestParam(required = false) String typeNorme) {
@@ -248,6 +255,7 @@ public class ReferentielTechniqueMetierRestController {
      * @return Réponse HTTP 200 contenant les unités de mesure.
      */
     @GetMapping("/unites-mesure")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_TECHNIQUE')")
     @Operation(summary = "Lister les unités de mesure officielles SODEPA (F-REF-016)")
     public ResponseEntity<List<UniteMesureEntity>> listerUnitesMesure() {
         return ResponseEntity.ok(service.listerUnitesMesure());
@@ -272,6 +280,7 @@ public class ReferentielTechniqueMetierRestController {
      * @return Réponse HTTP 200 contenant les règles de conversion.
      */
     @GetMapping("/conversions")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_TECHNIQUE')")
     @Operation(summary = "Lister les règles de conversion d'unités actives (F-REF-016)")
     public ResponseEntity<List<RegleConversionUniteEntity>> listerReglesConversion() {
         return ResponseEntity.ok(service.listerReglesConversion());
@@ -300,6 +309,7 @@ public class ReferentielTechniqueMetierRestController {
      * @return Réponse HTTP 200 contenant le résultat de la conversion.
      */
     @GetMapping("/conversions/calculer")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_TECHNIQUE')")
     @Operation(summary = "Convertir une quantité entre deux unités compatibles (CA-REF-016-01 & 02)")
     public ResponseEntity<Map<String, Object>> convertirQuantite(
             @RequestParam BigDecimal quantite,

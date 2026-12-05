@@ -94,6 +94,7 @@ public class ReferentielTechniqueMetierService {
      * @return Liste triée par code des entités {@link LocaliteGeographiqueEntity}.
      */
     public List<LocaliteGeographiqueEntity> listerLocalites() {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         return localiteRepository.findByActifTrueOrderByCodeAsc();
     }
 
@@ -120,6 +121,7 @@ public class ReferentielTechniqueMetierService {
      * @return Liste des sites actifs {@link SiteExploitationEntity}.
      */
     public List<SiteExploitationEntity> listerSitesActifs() {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         return siteRepository.findByActifTrueOrderByCodeAsc();
     }
 
@@ -130,6 +132,7 @@ public class ReferentielTechniqueMetierService {
      * @return Liste des sites correspondants.
      */
     public List<SiteExploitationEntity> listerSitesParStatutValidation(String statutValidation) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         if (statutValidation == null || statutValidation.isBlank()) {
             return siteRepository.findAll();
         }
@@ -193,6 +196,7 @@ public class ReferentielTechniqueMetierService {
      * @return Liste triée par code des espèces {@link EspeceAnimaleEntity}.
      */
     public List<EspeceAnimaleEntity> listerEspeces() {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         return especeRepository.findByActifTrueOrderByCodeAsc();
     }
 
@@ -219,6 +223,7 @@ public class ReferentielTechniqueMetierService {
      * @return Liste des races {@link RaceAnimaleEntity}.
      */
     public List<RaceAnimaleEntity> listerRaces(String codeEspece) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         if (codeEspece != null && !codeEspece.isBlank()) {
             return raceRepository.findByCodeEspeceIgnoreCaseAndActifTrueOrderByCodeAsc(codeEspece.trim());
         }
@@ -254,6 +259,7 @@ public class ReferentielTechniqueMetierService {
      * @return Liste des produits {@link CatalogueProduitAnimalEntity}.
      */
     public List<CatalogueProduitAnimalEntity> listerProduits() {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         return produitRepository.findByActifTrueOrderByCodeAsc();
     }
 
@@ -299,6 +305,7 @@ public class ReferentielTechniqueMetierService {
      * @return Liste des éléments {@link ReferentielSanitaireVeterinaireEntity}.
      */
     public List<ReferentielSanitaireVeterinaireEntity> listerElementsSanitaires(String typeElement) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         if (typeElement != null && !typeElement.isBlank()) {
             return sanitaireRepository.findByTypeElementIgnoreCaseAndActifTrueOrderByCodeAsc(typeElement.trim());
         }
@@ -327,6 +334,7 @@ public class ReferentielTechniqueMetierService {
      * @return Liste des normes {@link ReferentielAbattageTransformationEntity}.
      */
     public List<ReferentielAbattageTransformationEntity> listerNormesAbattage(String typeNorme) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         if (typeNorme != null && !typeNorme.isBlank()) {
             return abattageRepository.findByTypeNormeIgnoreCaseAndActifTrueOrderByCodeAsc(typeNorme.trim());
         }
@@ -355,6 +363,7 @@ public class ReferentielTechniqueMetierService {
      * @return Liste des unités {@link UniteMesureEntity}.
      */
     public List<UniteMesureEntity> listerUnitesMesure() {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         return uniteMesureRepository.findByActifTrueOrderByCodeAsc();
     }
 
@@ -380,6 +389,7 @@ public class ReferentielTechniqueMetierService {
      * @return Liste des règles {@link RegleConversionUniteEntity}.
      */
     public List<RegleConversionUniteEntity> listerReglesConversion() {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         return regleConversionRepository.findByActifTrue();
     }
 
@@ -433,6 +443,7 @@ public class ReferentielTechniqueMetierService {
      * @throws IllegalArgumentException Si aucune règle de conversion directe ou inverse n'est définie.
      */
     public BigDecimal convertirQuantite(BigDecimal quantite, String codeUniteSource, String codeUniteCible) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_TECHNIQUE);
         if (quantite == null) {
             throw new IllegalArgumentException("La quantité à convertir est obligatoire.");
         }
