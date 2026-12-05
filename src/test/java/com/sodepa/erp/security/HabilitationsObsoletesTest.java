@@ -121,6 +121,18 @@ class HabilitationsObsoletesTest {
         }
     }
 
+    @Test
+    @DisplayName("45.0-01 efface des quatre tables la permission que les notifications n'exigent plus")
+    void effacementNotifications() throws Exception {
+        List<String> requetes = requetes("45.0-01-effacer-permission-notifications");
+        assertEquals(List.of("poste_permissions", "utilisateur_permissions", "iam_profil_permissions",
+                "derogations_permissions"), requetes.stream().map(HabilitationsObsoletesTest::table).toList());
+        for (String requete : requetes) {
+            assertEquals(Set.of("VALIDATE_NOTIFICATION"), cites(requete), requete);
+        }
+        assertThrows(IllegalArgumentException.class, () -> Permissions.valueOf("VALIDATE_NOTIFICATION"));
+    }
+
     private static String table(String requete) {
         Matcher m = Pattern.compile("DELETE FROM (\\w+)").matcher(requete);
         assertTrue(m.find(), requete);

@@ -94,22 +94,6 @@ GET /api/v1/formation/plans/{id}  # obtenirPlan
 GET /api/v1/formation/reclassements  # listerReclassements
 GET /api/v1/formation/stages  # listerStages
 
-# NotificationRestController (14)
-GET /api/notifications  # listerNotifications
-GET /api/notifications/page  # listerNotificationsPaginees
-GET /api/v1/notifications  # listerNotifications
-GET /api/v1/notifications/page  # listerNotificationsPaginees
-PATCH /api/notifications/{id}/lue  # marquerCommeLue
-PATCH /api/v1/notifications/{id}/lue  # marquerCommeLue
-POST /api/notifications/dispatch  # dispatchMultiChannel
-POST /api/notifications/email  # envoyerEmail
-POST /api/notifications/sms  # envoyerSms
-POST /api/notifications/whatsapp  # envoyerWhatsApp
-POST /api/v1/notifications/dispatch  # dispatchMultiChannel
-POST /api/v1/notifications/email  # envoyerEmail
-POST /api/v1/notifications/sms  # envoyerSms
-POST /api/v1/notifications/whatsapp  # envoyerWhatsApp
-
 # OrganigrammeRestController (40)
 GET /api/organigramme/arborescence  # getArborescenceComplete
 GET /api/organigramme/collaborateurs/{id}/hierarchie  # getChaineHierarchique

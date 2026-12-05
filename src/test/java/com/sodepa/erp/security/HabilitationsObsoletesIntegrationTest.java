@@ -25,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * sont plus dans l'énumération, sont écrites en SQL comme les trouverait le
  * changelog sur une base existante ; il les efface des quatre tables
  * d'attribution, puis efface les profils de l'ancien budget, sans toucher au
- * reste. Rejouable. Même vérification pour 44.0 (comptabilité générale).
+ * reste. Rejouable. Même vérification pour 44.0 (comptabilité générale) et
+ * 45.0 (notifications).
  */
 class HabilitationsObsoletesIntegrationTest extends PostgresIntegrationTest {
 
@@ -111,6 +112,40 @@ class HabilitationsObsoletesIntegrationTest extends PostgresIntegrationTest {
         assertEquals(Set.of("INIT_UPDATE_RELEVE_BANCAIRE"), lire("utilisateur_permissions", "user_id", tresorier.getId()));
         assertEquals(0, compter("derogations_permissions"));
         assertEquals(Set.of("VIEW_ECRITURE"), lire("iam_profil_permissions", "profil_id", daf));
+    }
+
+    @Test
+    @DisplayName("45.0 : la permission que les notifications n'exigent plus est effacée, les autres restent")
+    void effacementNotifications() throws Exception {
+        UUID uniteId = UUID.randomUUID();
+        em.persist(UniteOrganisationnelleEntity.builder().id(uniteId).code("IT_CI").intitule("Cellule Informatique")
+                .typeUnite(TypeUniteOrganisationnelle.DIRECTION_GENERALE).materializedPath("/IT_CI")
+                .dateCreation(LocalDate.of(2000, 1, 1)).build());
+        PosteEntity daf = PosteEntity.builder().id(UUID.randomUUID()).codePoste("POSTE_DIRECTEUR_DAF")
+                .intitule("Directeur DAF").uniteOrganisationnelle(em.find(UniteOrganisationnelleEntity.class, uniteId))
+                .categorieConvention(CategorieConvention.CADRE_DIRIGEANT)
+                .permissions(new HashSet<>(Set.of(Permissions.NOTIFY_PROVIDER))).build();
+        em.persist(daf);
+        UtilisateurEntity admin = UtilisateurEntity.builder().id(UUID.randomUUID()).username("admin.notif.it")
+                .nom("Admin").prenom("Test").email("admin.notif@it.sodepa.cm").iam(UUID.randomUUID()).actif(true)
+                .permissions(new HashSet<>(Set.of(Permissions.SUPERVISE_NOTIFICATIONS))).build();
+        em.persist(admin);
+        em.flush();
+
+        ecrire("poste_permissions", "poste_id", daf.getId(), "VALIDATE_NOTIFICATION");
+        ecrire("utilisateur_permissions", "user_id", admin.getId(), "VALIDATE_NOTIFICATION");
+        jdbc.update("insert into derogations_permissions (id, utilisateur_id, permission, date_debut, date_fin, statut, date_creation) "
+                + "values (?, ?, 'VALIDATE_NOTIFICATION', now(), now() + interval '30 days', 'ACTIVE', now())", UUID.randomUUID(), admin.getId());
+        UUID ci = profil("PROFIL_ADMIN_TECHNIQUE_CI", "CONFIGURE_NOTIFICATIONS", "VALIDATE_NOTIFICATION");
+
+        for (int passage = 0; passage < 2; passage++) {
+            HabilitationsObsoletesTest.requetes("45.0-01-effacer-permission-notifications").forEach(jdbc::execute);
+        }
+
+        assertEquals(Set.of("NOTIFY_PROVIDER"), lire("poste_permissions", "poste_id", daf.getId()));
+        assertEquals(Set.of("SUPERVISE_NOTIFICATIONS"), lire("utilisateur_permissions", "user_id", admin.getId()));
+        assertEquals(0, compter("derogations_permissions"));
+        assertEquals(Set.of("CONFIGURE_NOTIFICATIONS"), lire("iam_profil_permissions", "profil_id", ci));
     }
 
     private UUID profil(String code, String... permissions) {

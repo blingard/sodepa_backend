@@ -140,6 +140,21 @@ public enum Permissions {
     /** Attribuer un numéro à un document officiel selon le masque de son modèle. */
     NUMEROTER_DOCUMENT_MDM,
 
+    // Notifications : paramétrage, supervision, émission à la main
+    /**
+     * Lire et modifier les règles de routage événement × canal et les modèles
+     * de messages, prévisualiser un modèle.
+     */
+    CONFIGURE_NOTIFICATIONS,
+    /**
+     * Suivre l'Outbox (compteurs, réinjection d'une entrée échouée) et lire
+     * les notifications reçues par un autre utilisateur. Les siennes, chacun
+     * les lit sans permission.
+     */
+    SUPERVISE_NOTIFICATIONS,
+    /** Émettre à la main un message (Email, SMS, WhatsApp ou multi-canal). */
+    SEND_NOTIFICATIONS,
+
     // Exercices comptables et clôture
     /** Ouvrir un exercice comptable (et ses douze périodes), ouvrir ou fermer une période. */
     MANAGE_EXERCICE_COMPTABLE,
@@ -170,7 +185,6 @@ public enum Permissions {
 
     // Achats - Notification
     NOTIFY_PROVIDER,
-    VALIDATE_NOTIFICATION,
 
     // Achats - Réceptions Techniques
     LIST_RECEPTIONS,

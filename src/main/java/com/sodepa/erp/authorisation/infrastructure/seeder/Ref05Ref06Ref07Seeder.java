@@ -285,7 +285,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.INIT_CREATE_USER, Permissions.INIT_UPDATE_USER,
                                 Permissions.GET_FULL_USER_INFO, Permissions.VALIDATE_OR_REJECT_USER,
                                 Permissions.WORKFLOW_CONFIG, Permissions.WORKFLOW_SUPERVISION,
-                                Permissions.VALIDATE_NOTIFICATION,
+                                Permissions.CONFIGURE_NOTIFICATIONS, Permissions.SUPERVISE_NOTIFICATIONS, Permissions.SEND_NOTIFICATIONS,
                                 Permissions.SYSTEM_CONFIG, Permissions.SYSTEM_MONITORING, Permissions.AUDIT_GLOBAL_READ,
                                 Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM, Permissions.MANAGE_REFERENTIEL_MDM,
                                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED)))
