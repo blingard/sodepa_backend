@@ -58,6 +58,7 @@ public class RegiesTresorerieRestController {
     }
 
     @PostMapping("/approvisionnements")
+    @PreAuthorize("hasAuthority('CREATE_APPROVISIONNEMENT')")
     @Operation(summary = "Initier une demande de réapprovisionnement avec état des dépenses")
     public ResponseEntity<TresorerieRegieApprovisionnementResponse> creerDemandeApprovisionnement(
             @Valid @RequestBody CreerDemandeApprovisionnementRequest request) {
@@ -81,6 +82,7 @@ public class RegiesTresorerieRestController {
     }
 
     @PutMapping("/approvisionnements/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_APPROVISIONNEMENT')")
     @Operation(summary = "Valider ou rejeter une demande d'approvisionnement de régie (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectApprovisionnement(
             @PathVariable UUID id,
@@ -105,6 +107,7 @@ public class RegiesTresorerieRestController {
     }
 
     @PostMapping("/depenses")
+    @PreAuthorize("hasAuthority('CREATE_DEPENSE_REGIE')")
     @Operation(summary = "Enregistrer une menue dépense locale sur bon de caisse (≤ 100 000 FCFA)")
     public ResponseEntity<TresorerieRegieDepenseResponse> enregistrerDepense(
             @Valid @RequestBody EnregistrerDepenseRegieRequest request) {
@@ -112,6 +115,7 @@ public class RegiesTresorerieRestController {
     }
 
     @PutMapping("/depenses/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_DEPENSE_REGIE')")
     @Operation(summary = "Valider ou rejeter une dépense de régie (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectDepense(
             @PathVariable UUID id,

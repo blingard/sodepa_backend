@@ -149,16 +149,6 @@ GET /api/v1/referentiel-technique/sanitaire  # listerElementsSanitaires
 GET /api/v1/referentiel-technique/sites  # listerSites
 GET /api/v1/referentiel-technique/unites-mesure  # listerUnitesMesure
 
-# RegiesTresorerieRestController (8)
-POST /api/tresorerie/regies/approvisionnements  # creerDemandeApprovisionnement
-POST /api/tresorerie/regies/depenses  # enregistrerDepense
-POST /api/v1/tresorerie/regies/approvisionnements  # creerDemandeApprovisionnement
-POST /api/v1/tresorerie/regies/depenses  # enregistrerDepense
-PUT /api/tresorerie/regies/approvisionnements/validate_or_reject/{id}  # validateOrRejectApprovisionnement
-PUT /api/tresorerie/regies/depenses/validate_or_reject/{id}  # validateOrRejectDepense
-PUT /api/v1/tresorerie/regies/approvisionnements/validate_or_reject/{id}  # validateOrRejectApprovisionnement
-PUT /api/v1/tresorerie/regies/depenses/validate_or_reject/{id}  # validateOrRejectDepense
-
 # RhRestController (30)
 DELETE /api/rh/employes/{id}  # supprimerEmploye
 DELETE /api/v1/rh/employes/{id}  # supprimerEmploye

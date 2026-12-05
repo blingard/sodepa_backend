@@ -986,7 +986,10 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                         Permissions.LIST_RELEVE_BANCAIRE, Permissions.INIT_CREATE_RELEVE_BANCAIRE,
                         Permissions.INIT_UPDATE_RELEVE_BANCAIRE, Permissions.LIQUIDATE_INVOICE,
                         Permissions.WORKFLOW_DECISION,
-                        Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
+                        Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
+                        // Régisseur : demande l'approvisionnement et saisit les menues dépenses ;
+                        // le DAF et le DG les valident, jamais lui (quatre yeux).
+                        Permissions.VIEW_REGIE, Permissions.CREATE_APPROVISIONNEMENT, Permissions.CREATE_DEPENSE_REGIE
                 ));
         map.put("POSTE_CHEF_FIN", posteChefFin);
 
