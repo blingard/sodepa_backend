@@ -186,6 +186,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.CREATE_REFERENTIEL_TECHNIQUE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.SIGN_DOCUMENT_GED,
                                 Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.APPROUVER_PLAN_FORMATION_DG,
+                                Permissions.VIEW_FORMATION, Permissions.ACCORDER_RALLONGE_STAGE_DG,
+                                Permissions.VALIDER_RECLASSEMENT_DG,
                                 Permissions.VIEW_ETATS_FINANCIERS, Permissions.VIEW_FISCALITE,
                                 Permissions.VIEW_REFERENTIEL_MDM, Permissions.VALIDATE_FICHE_MDM)))
                         .actif(true).build(),
@@ -215,7 +217,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_DECISION,
                                 Permissions.VIEW_REGIE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.SIGN_DOCUMENT_GED,
-                                Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.VISER_PLAN_FORMATION_DAF,
+                                Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.VISER_PLAN_FORMATION_DAF, Permissions.VIEW_FORMATION,
                                 Permissions.VIEW_ANALYTIQUE,
                                 Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM, Permissions.VALIDATE_FICHE_MDM,
                                 Permissions.NUMEROTER_DOCUMENT_MDM)))
@@ -237,6 +239,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.SIGN_DOCUMENT_GED,
                                 Permissions.VISER_PLAN_FORMATION_SDRH,
+                                Permissions.VIEW_FORMATION, Permissions.MANAGE_FORMATION,
                                 Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM, Permissions.VALIDATE_FICHE_MDM,
                                 Permissions.NUMEROTER_DOCUMENT_MDM)))
                         .actif(true).build(),

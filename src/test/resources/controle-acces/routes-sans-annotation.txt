@@ -84,16 +84,6 @@ PUT /api/pastoral/herd-compositions/validate_or_reject/{id}  # validateOrRejectH
 PUT /api/v1/pastoral/bovins/validate_or_reject/{id}  # validateOrRejectBovin
 PUT /api/v1/pastoral/herd-compositions/validate_or_reject/{id}  # validateOrRejectHerdComposition
 
-# FormationRestController (8)
-GET /api/formation/plans  # listerPlans
-GET /api/formation/plans/{id}  # obtenirPlan
-GET /api/formation/reclassements  # listerReclassements
-GET /api/formation/stages  # listerStages
-GET /api/v1/formation/plans  # listerPlans
-GET /api/v1/formation/plans/{id}  # obtenirPlan
-GET /api/v1/formation/reclassements  # listerReclassements
-GET /api/v1/formation/stages  # listerStages
-
 # OrganigrammeRestController (40)
 GET /api/organigramme/arborescence  # getArborescenceComplete
 GET /api/organigramme/collaborateurs/{id}/hierarchie  # getChaineHierarchique

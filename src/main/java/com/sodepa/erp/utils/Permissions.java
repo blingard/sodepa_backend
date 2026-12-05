@@ -206,6 +206,17 @@ public enum Permissions {
     VALIDATE_DEROGATION,
     UPDATE_DEROGATION,
 
+    // Formation du personnel, stages et reclassements (Service de la formation)
+    /** Consulter les plans de formation, les stages et les dossiers de reclassement. */
+    VIEW_FORMATION,
+    /**
+     * Travail du Chef Service Formation : créer un plan et ses actions, inscrire
+     * un employé, enregistrer un stagiaire, demander une rallonge, clôturer un
+     * stage, proposer un reclassement. Ces routes s'ouvraient avec la création
+     * ou la modification d'une fiche d'employé.
+     */
+    MANAGE_FORMATION,
+
     // Formation : trois visas du plan annuel, dans l'ordre et par trois personnes distinctes
     /** Apposer le premier visa du plan de formation, au titre du SDRH. */
     VISER_PLAN_FORMATION_SDRH,
@@ -213,6 +224,17 @@ public enum Permissions {
     VISER_PLAN_FORMATION_DAF,
     /** Approuver le plan de formation, au titre du DG, après les deux visas. */
     APPROUVER_PLAN_FORMATION_DG,
+    /**
+     * Accorder ou refuser la rallonge d'un stage, au titre du DG (demande reçue
+     * au moins deux semaines avant la fin du stage). S'ouvrait avec la
+     * validation d'une fiche d'employé.
+     */
+    ACCORDER_RALLONGE_STAGE_DG,
+    /**
+     * Valider un reclassement indiciaire après formation, au titre du DG.
+     * S'ouvrait avec la validation d'une fiche d'employé.
+     */
+    VALIDER_RECLASSEMENT_DG,
 
     // Organigramme - Structures, Postes, Affectations, Délégations
     CREATE_UNITE,

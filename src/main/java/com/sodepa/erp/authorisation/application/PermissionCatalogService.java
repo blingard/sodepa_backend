@@ -103,6 +103,10 @@ public class PermissionCatalogService {
             Map.entry(Permissions.SUPERVISE_NOTIFICATIONS, "Suivre l'Outbox des notifications, réinjecter un envoi échoué, lire les notifications d'un autre utilisateur."),
             Map.entry(Permissions.SEND_NOTIFICATIONS, "Émettre à la main un message par Email, SMS, WhatsApp ou sur plusieurs canaux."),
             Map.entry(Permissions.NUMEROTER_DOCUMENT_MDM, "Attribuer un numéro à un document officiel selon le masque de son modèle."),
+            Map.entry(Permissions.VIEW_FORMATION, "Consulter les plans de formation, les stages et les dossiers de reclassement."),
+            Map.entry(Permissions.MANAGE_FORMATION, "Créer un plan de formation et ses actions, inscrire un employé, enregistrer un stagiaire, demander une rallonge, clôturer un stage, proposer un reclassement."),
+            Map.entry(Permissions.ACCORDER_RALLONGE_STAGE_DG, "Accorder ou refuser la rallonge d'un stage, au titre du DG."),
+            Map.entry(Permissions.VALIDER_RECLASSEMENT_DG, "Valider un reclassement indiciaire après formation, au titre du DG."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_SDRH, "Apposer le premier visa du plan annuel de formation, au titre du SDRH."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_DAF, "Apposer le deuxième visa du plan annuel de formation, au titre du DAF, après celui du SDRH et par une autre personne."),
             Map.entry(Permissions.APPROUVER_PLAN_FORMATION_DG, "Approuver le plan annuel de formation, au titre du DG, après les deux visas et par une troisième personne.")
@@ -162,7 +166,8 @@ public class PermissionCatalogService {
         if (code.endsWith("_FISCALITE") || code.endsWith("_SEUIL_GESTION")) return "FISCALITE";
         if (code.endsWith("_MDM")) return "MDM";
         if (code.endsWith("_NOTIFICATIONS")) return "NOTIFICATIONS";
-        if (code.contains("PLAN_FORMATION")) return "FORMATION";
+        if (code.endsWith("_FORMATION") || code.contains("PLAN_FORMATION")
+                || code.contains("RALLONGE_STAGE") || code.contains("RECLASSEMENT")) return "FORMATION";
         if (code.contains("BUDGET")) return "BUDGET";
         if (code.contains("PAIE")) return "PAIE";
         if (code.contains("EMPLOYE") || code.contains("DEROGATION")) return "RH";

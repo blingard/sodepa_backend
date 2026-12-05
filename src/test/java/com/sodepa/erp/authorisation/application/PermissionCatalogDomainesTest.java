@@ -50,6 +50,12 @@ class PermissionCatalogDomainesTest {
         assertEquals("NOTIFICATIONS", domaines.get("CONFIGURE_NOTIFICATIONS"));
         assertEquals("NOTIFICATIONS", domaines.get("SUPERVISE_NOTIFICATIONS"));
         assertEquals("NOTIFICATIONS", domaines.get("SEND_NOTIFICATIONS"));
+        // Formation : plans, stages, reclassements.
+        for (String formation : List.of("VIEW_FORMATION", "MANAGE_FORMATION", "VISER_PLAN_FORMATION_SDRH",
+                "VISER_PLAN_FORMATION_DAF", "APPROUVER_PLAN_FORMATION_DG", "ACCORDER_RALLONGE_STAGE_DG",
+                "VALIDER_RECLASSEMENT_DG")) {
+            assertEquals("FORMATION", domaines.get(formation), formation);
+        }
         // Les règles ajoutées ne déplacent pas les permissions existantes.
         assertEquals("CLOTURE", domaines.get("INIT_CREATE_FISCAL_YEAR_CLOSING"));
         assertEquals("JOURNAUX", domaines.get("INIT_CREATE_JOURNAL"));
