@@ -186,7 +186,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.CREATE_REFERENTIEL_TECHNIQUE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.SIGN_DOCUMENT_GED,
                                 Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.APPROUVER_PLAN_FORMATION_DG,
-                                Permissions.VIEW_ETATS_FINANCIERS, Permissions.VIEW_FISCALITE)))
+                                Permissions.VIEW_ETATS_FINANCIERS, Permissions.VIEW_FISCALITE,
+                                Permissions.VIEW_REFERENTIEL_MDM, Permissions.VALIDATE_FICHE_MDM)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_DAF_VALIDATION").libelle("Directeur Administratif et Financier (DAF)")
                         .description("Supervision comptable, financière, budgétaire, fiscale et validation des référentiels financiers")
@@ -215,7 +216,9 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.VIEW_REGIE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.SIGN_DOCUMENT_GED,
                                 Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.VISER_PLAN_FORMATION_DAF,
-                                Permissions.VIEW_ANALYTIQUE)))
+                                Permissions.VIEW_ANALYTIQUE,
+                                Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM, Permissions.VALIDATE_FICHE_MDM,
+                                Permissions.NUMEROTER_DOCUMENT_MDM)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_DRH").libelle("Sous-Directeur des Ressources Humaines (SDRH / DRH)")
                         .description("Pilotage des dossiers du personnel, paie, formation, organigramme et paramétrage RH")
@@ -233,7 +236,9 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_DECISION,
                                 Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.SIGN_DOCUMENT_GED,
-                                Permissions.VISER_PLAN_FORMATION_SDRH)))
+                                Permissions.VISER_PLAN_FORMATION_SDRH,
+                                Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM, Permissions.VALIDATE_FICHE_MDM,
+                                Permissions.NUMEROTER_DOCUMENT_MDM)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_COMPTABLE_SAISIE").libelle("Comptable (Saisie & Préparation)")
                         .description("Préparation des comptes, tiers et écritures comptables (soumis à validation)")
@@ -282,6 +287,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.WORKFLOW_CONFIG, Permissions.WORKFLOW_SUPERVISION,
                                 Permissions.VALIDATE_NOTIFICATION,
                                 Permissions.SYSTEM_CONFIG, Permissions.SYSTEM_MONITORING, Permissions.AUDIT_GLOBAL_READ,
+                                Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM, Permissions.MANAGE_REFERENTIEL_MDM,
                                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED)))
                         .actif(true).build()
         );

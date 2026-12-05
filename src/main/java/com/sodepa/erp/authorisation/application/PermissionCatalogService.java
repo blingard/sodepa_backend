@@ -41,6 +41,7 @@ public class PermissionCatalogService {
             Map.entry("ANALYTIQUE", "Comptabilité analytique"),
             Map.entry("ETATS_FINANCIERS", "États financiers & déclarations"),
             Map.entry("FISCALITE", "Fiscalité & seuils de gestion"),
+            Map.entry("MDM", "Gouvernance des référentiels (MDM)"),
             Map.entry("CLOTURE", "Exercices comptables & clôture"),
             Map.entry("ACHATS", "Achats & Marchés"),
             Map.entry("BUDGET", "Gestion budgétaire"),
@@ -93,6 +94,11 @@ public class PermissionCatalogService {
             Map.entry(Permissions.VIEW_FISCALITE, "Consulter les taxes, les régimes fiscaux et les seuils de gestion, et simuler un calcul fiscal."),
             Map.entry(Permissions.MANAGE_FISCALITE, "Enregistrer ou réviser une taxe, créer un régime fiscal."),
             Map.entry(Permissions.MANAGE_SEUIL_GESTION, "Enregistrer ou réviser un seuil de gestion (plafonds par domaine)."),
+            Map.entry(Permissions.VIEW_REFERENTIEL_MDM, "Consulter les familles et fiches de référentiels (à date), les doublons, les modèles de documents et le tableau de bord MDM ; exporter en CSV."),
+            Map.entry(Permissions.INIT_FICHE_MDM, "Soumettre une fiche de référentiel ou une nouvelle version, générer son code, importer en masse, supprimer un brouillon."),
+            Map.entry(Permissions.VALIDATE_FICHE_MDM, "Valider ou rejeter une fiche de référentiel (jamais la sienne), la suspendre ou l'archiver, fusionner des doublons, enregistrer une évolution d'organigramme."),
+            Map.entry(Permissions.MANAGE_REFERENTIEL_MDM, "Créer une famille de référentiel ou un modèle de document, exporter l'intégralité du référentiel (réversibilité)."),
+            Map.entry(Permissions.NUMEROTER_DOCUMENT_MDM, "Attribuer un numéro à un document officiel selon le masque de son modèle."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_SDRH, "Apposer le premier visa du plan annuel de formation, au titre du SDRH."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_DAF, "Apposer le deuxième visa du plan annuel de formation, au titre du DAF, après celui du SDRH et par une autre personne."),
             Map.entry(Permissions.APPROUVER_PLAN_FORMATION_DG, "Approuver le plan annuel de formation, au titre du DG, après les deux visas et par une troisième personne.")
@@ -150,6 +156,7 @@ public class PermissionCatalogService {
         if (code.endsWith("_REGIE")) return "TRESORERIE";
         if (code.endsWith("_ANALYTIQUE")) return "ANALYTIQUE";
         if (code.endsWith("_FISCALITE") || code.endsWith("_SEUIL_GESTION")) return "FISCALITE";
+        if (code.endsWith("_MDM")) return "MDM";
         if (code.contains("PLAN_FORMATION")) return "FORMATION";
         if (code.contains("BUDGET")) return "BUDGET";
         if (code.contains("PAIE")) return "PAIE";

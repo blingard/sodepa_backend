@@ -113,6 +113,33 @@ public enum Permissions {
      */
     MANAGE_SEUIL_GESTION,
 
+    // Gouvernance des référentiels (MDM : REF-01, REF-02, REF-07, EP-REF-08)
+    /**
+     * Consulter les familles, les fiches (à date), les doublons potentiels,
+     * les modèles de documents et le tableau de bord ; exporter une famille en
+     * CSV ou le pack hors ligne d'une unité. L'historique des évolutions
+     * d'organigramme se lit avec GET_ORGANIGRAMME_INFO.
+     */
+    VIEW_REFERENTIEL_MDM,
+    /**
+     * Soumettre une fiche ou une nouvelle version, générer son code, importer
+     * en masse (en brouillon), supprimer un brouillon.
+     */
+    INIT_FICHE_MDM,
+    /**
+     * Décider d'une fiche (propriétaire métier, jamais son auteur ni la
+     * Cellule Informatique), la suspendre ou l'archiver, fusionner des
+     * doublons, enregistrer une évolution d'organigramme (effet immédiat).
+     */
+    VALIDATE_FICHE_MDM,
+    /**
+     * Administrer le référentiel : créer une famille ou un modèle de document,
+     * exporter l'intégralité du référentiel (réversibilité).
+     */
+    MANAGE_REFERENTIEL_MDM,
+    /** Attribuer un numéro à un document officiel selon le masque de son modèle. */
+    NUMEROTER_DOCUMENT_MDM,
+
     // Exercices comptables et clôture
     /** Ouvrir un exercice comptable (et ses douze périodes), ouvrir ou fermer une période. */
     MANAGE_EXERCICE_COMPTABLE,

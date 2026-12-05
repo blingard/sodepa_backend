@@ -12,9 +12,9 @@ import com.sodepa.erp.organigramme.infrastructure.repo.EvolutionStructureOrganig
 import com.sodepa.erp.pastoral.infrastructure.repo.SiteExploitationRepository;
 import com.sodepa.erp.pastoral.infrastructure.repo.UniteMesureRepository;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.utils.StatutCycleVieReferentiel;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,8 +54,7 @@ public class GouvernanceMdmService {
     private final UniteMesureRepository uniteMesureRepository;
     private final NotificationService notificationService;
 
-    @Autowired(required = false)
-    private UtilsService utilsService;
+    private final UtilsService utilsService;
 
     private String resolveActorUsername(String fallback) {
         if (utilsService != null) {
@@ -100,6 +99,7 @@ public class GouvernanceMdmService {
      * @param siteExploitationRepository   Dépôt des sites d'exploitation.
      * @param uniteMesureRepository        Dépôt des unités de mesure.
      * @param notificationService          Service central de notifications Email et SMS.
+     * @param utilsService                 Session courante : habilitations et identité de l'acteur.
      */
     public GouvernanceMdmService(
             FamilleReferentielRepository familleRepository,
@@ -108,7 +108,8 @@ public class GouvernanceMdmService {
             EvolutionStructureOrganigrammeRepository evolutionStructureRepository,
             SiteExploitationRepository siteExploitationRepository,
             UniteMesureRepository uniteMesureRepository,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            UtilsService utilsService) {
         this.familleRepository = familleRepository;
         this.ficheVersionRepository = ficheVersionRepository;
         this.modeleDocumentRepository = modeleDocumentRepository;
@@ -116,6 +117,7 @@ public class GouvernanceMdmService {
         this.siteExploitationRepository = siteExploitationRepository;
         this.uniteMesureRepository = uniteMesureRepository;
         this.notificationService = notificationService;
+        this.utilsService = utilsService;
     }
 
     // =========================================================================
@@ -129,6 +131,7 @@ public class GouvernanceMdmService {
      * @return Liste des familles de référentiels correspondantes.
      */
     public List<FamilleReferentielEntity> listerFamilles(String proprietaireMetier) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_MDM);
         if (proprietaireMetier != null && !proprietaireMetier.isBlank()) {
             return familleRepository.findByProprietaireMetierIgnoreCaseOrderByCodeAsc(proprietaireMetier.trim());
         }
@@ -145,6 +148,7 @@ public class GouvernanceMdmService {
      */
     @Transactional
     public FamilleReferentielEntity creerFamille(FamilleReferentielEntity famille) {
+        utilsService.hasPermission(Permissions.MANAGE_REFERENTIEL_MDM);
         if (famille.getProprietaireMetier() == null || famille.getProprietaireMetier().isBlank()) {
             throw new IllegalArgumentException(
                     "Création refusée (CA-REF-001-02 / RG-REF-014) : le Propriétaire métier est obligatoire pour toute famille de référentiel.");
@@ -171,6 +175,7 @@ public class GouvernanceMdmService {
      */
     @Transactional
     public String genererProchainCodeFiche(String codeFamille) {
+        utilsService.hasPermission(Permissions.INIT_FICHE_MDM);
         FamilleReferentielEntity famille = familleRepository.findByCodeIgnoreCase(codeFamille.trim())
                 .orElseThrow(() -> new IllegalArgumentException("Famille de référentiel introuvable : " + codeFamille));
         long prochain = (famille.getCompteurCourant() == null ? 0L : famille.getCompteurCourant()) + 1L;
@@ -201,6 +206,7 @@ public class GouvernanceMdmService {
      */
     @Transactional
     public FicheReferentielVersionEntity soumettreOuVersionnerFiche(FicheReferentielVersionEntity fiche) {
+        utilsService.hasPermission(Permissions.INIT_FICHE_MDM);
         FamilleReferentielEntity famille = familleRepository.findByCodeIgnoreCase(fiche.getCodeFamille().trim())
                 .orElseThrow(() -> new IllegalArgumentException("Famille de référentiel introuvable : " + fiche.getCodeFamille()));
 
@@ -251,6 +257,7 @@ public class GouvernanceMdmService {
     @Transactional
     public FicheReferentielVersionEntity validerOuRejeterFicheMetier(
             UUID ficheId, String valideurUsername, String roleValideur, boolean approuver, String motif) {
+        utilsService.hasPermission(Permissions.VALIDATE_FICHE_MDM);
         FicheReferentielVersionEntity fiche = ficheVersionRepository.findById(ficheId)
                 .orElseThrow(() -> new IllegalArgumentException("Fiche de référentiel introuvable : " + ficheId));
 
@@ -314,6 +321,7 @@ public class GouvernanceMdmService {
     @Transactional
     public FicheReferentielVersionEntity suspendreOuArchiverFiche(
             String codeFamille, String codeFiche, StatutCycleVieReferentiel cible, String motif) {
+        utilsService.hasPermission(Permissions.VALIDATE_FICHE_MDM);
         FicheReferentielVersionEntity fiche = ficheVersionRepository
                 .findFirstByCodeFamilleIgnoreCaseAndCodeFicheIgnoreCaseOrderByNumeroVersionDesc(codeFamille, codeFiche)
                 .orElseThrow(() -> new IllegalArgumentException("Fiche introuvable : " + codeFamille + " / " + codeFiche));
@@ -338,6 +346,7 @@ public class GouvernanceMdmService {
      */
     @Transactional
     public void suppriméerFicheBrouillon(UUID ficheId) {
+        utilsService.hasPermission(Permissions.INIT_FICHE_MDM);
         FicheReferentielVersionEntity fiche = ficheVersionRepository.findById(ficheId)
                 .orElseThrow(() -> new IllegalArgumentException("Fiche introuvable : " + ficheId));
         if (fiche.getStatutCycleVie() != StatutCycleVieReferentiel.BROUILLON) {
@@ -360,6 +369,7 @@ public class GouvernanceMdmService {
      * @return Liste des fiches existantes présentant une proximité lexicale avec le libellé candidat.
      */
     public List<FicheReferentielVersionEntity> detecterDoublonsPotentiels(String codeFamille, String libelleCandidat) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_MDM);
         String cibleNormalisee = normaliserTexte(libelleCandidat);
         return ficheVersionRepository.findByCodeFamilleIgnoreCaseOrderByCodeFicheAscNumeroVersionDesc(codeFamille)
                 .stream()
@@ -384,6 +394,7 @@ public class GouvernanceMdmService {
     @Transactional
     public Map<String, Object> fusionnerFichesDoublons(
             String codeFamille, String codeFicheMaitre, String codeFicheSecondaire, String operateurUsername) {
+        utilsService.hasPermission(Permissions.VALIDATE_FICHE_MDM);
         String effectiveOperateur = resolveActorUsername(operateurUsername);
         if (codeFicheMaitre.trim().equalsIgnoreCase(codeFicheSecondaire.trim())) {
             throw new IllegalArgumentException("Les deux codes de fiches à fusionner doivent être distincts.");
@@ -448,6 +459,7 @@ public class GouvernanceMdmService {
      */
     public List<FicheReferentielVersionEntity> rechercherFiches(
             String codeFamille, StatutCycleVieReferentiel statut, String motCle, String codeUnitePerimetre) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_MDM);
         return ficheVersionRepository.findByCodeFamilleIgnoreCaseOrderByCodeFicheAscNumeroVersionDesc(codeFamille)
                 .stream()
                 .filter(f -> statut == null || f.getStatutCycleVie() == statut)
@@ -470,6 +482,7 @@ public class GouvernanceMdmService {
      * @throws IllegalArgumentException Si aucune version n'était en vigueur à cette date.
      */
     public FicheReferentielVersionEntity consulterFicheADate(String codeFamille, String codeFiche, LocalDate asOfDate) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_MDM);
         LocalDate cible = asOfDate != null ? asOfDate : LocalDate.now();
         return ficheVersionRepository
                 .findByCodeFamilleIgnoreCaseAndCodeFicheIgnoreCaseOrderByNumeroVersionDesc(codeFamille, codeFiche)
@@ -497,6 +510,7 @@ public class GouvernanceMdmService {
     @Transactional
     public Map<String, Object> importerFichesEnMasse(
             String codeFamille, List<Map<String, String>> lignes, String auteurUsername) {
+        utilsService.hasPermission(Permissions.INIT_FICHE_MDM);
         List<String> fichesCrees = new ArrayList<>();
         List<Map<String, Object>> erreursParLigne = new ArrayList<>();
 
@@ -548,6 +562,7 @@ public class GouvernanceMdmService {
      * @return Contenu CSV formaté avec séparateur point-virgule.
      */
     public String exporterFichesCsv(String codeFamille, StatutCycleVieReferentiel statut, String codeUnitePerimetre) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_MDM);
         List<FicheReferentielVersionEntity> fiches = rechercherFiches(codeFamille, statut, null, codeUnitePerimetre);
         StringBuilder sb = new StringBuilder("CODE_FAMILLE;CODE_FICHE;VERSION;LIBELLE;STATUT;DATE_EFFET_DEBUT;PERIMETRE_UNITE\n");
         for (FicheReferentielVersionEntity f : fiches) {
@@ -574,6 +589,7 @@ public class GouvernanceMdmService {
      * @return Liste des évolutions de structure triées par date d'effet décroissante.
      */
     public List<EvolutionStructureOrganigrammeEntity> listerEvolutionsStructure(String codeUnite) {
+        utilsService.hasPermission(Permissions.GET_ORGANIGRAMME_INFO);
         if (codeUnite != null && !codeUnite.isBlank()) {
             return evolutionStructureRepository.findByCodeUniteIgnoreCaseOrderByDateEffetDesc(codeUnite.trim());
         }
@@ -591,6 +607,7 @@ public class GouvernanceMdmService {
      */
     @Transactional
     public EvolutionStructureOrganigrammeEntity enregistréerFicheOuEvolutionUnite(EvolutionStructureOrganigrammeEntity evolution) {
+        utilsService.hasPermission(Permissions.VALIDATE_FICHE_MDM);
         if (evolution.getResponsableUsername() == null || evolution.getResponsableUsername().isBlank()) {
             throw new IllegalArgumentException(
                     "Enregistrement refusé (CA-REF-010-02) : toute unité opérationnelle doit obligatoirement avoir un responsable désigné.");
@@ -634,6 +651,7 @@ public class GouvernanceMdmService {
      * @return Liste des modèles actifs.
      */
     public List<ModeleDocumentNumMasqueEntity> listerModelesDocuments() {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_MDM);
         return modeleDocumentRepository.findByActifTrueOrderByCodeModeleAsc();
     }
 
@@ -645,6 +663,7 @@ public class GouvernanceMdmService {
      */
     @Transactional
     public ModeleDocumentNumMasqueEntity creerModeleDocument(ModeleDocumentNumMasqueEntity modele) {
+        utilsService.hasPermission(Permissions.MANAGE_REFERENTIEL_MDM);
         return modeleDocumentRepository.save(modele);
     }
 
@@ -659,6 +678,7 @@ public class GouvernanceMdmService {
      */
     @Transactional
     public Map<String, Object> genererNumeroDocumentOfficiel(String codeModele, String codeUnite, int anneeExercice) {
+        utilsService.hasPermission(Permissions.NUMEROTER_DOCUMENT_MDM);
         ModeleDocumentNumMasqueEntity modele = modeleDocumentRepository.findByCodeModeleIgnoreCase(codeModele.trim())
                 .orElseThrow(() -> new IllegalArgumentException("Modèle de document introuvable : " + codeModele));
         long prochain = (modele.getCompteurCourant() == null ? 0L : modele.getCompteurCourant()) + 1L;
@@ -692,6 +712,7 @@ public class GouvernanceMdmService {
      * @return Pack JSON autonome contenant les référentiels critiques de l'unité.
      */
     public Map<String, Object> exporterPackModeDegradeUnite(String codeUnite) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_MDM);
         return Map.of(
                 "codeUnite", codeUnite.toUpperCase(),
                 "dateGenerationPackOffline", LocalDateTime.now().toString(),
@@ -709,6 +730,7 @@ public class GouvernanceMdmService {
      * @return Archive structurée de réversibilité intégrale.
      */
     public Map<String, Object> exporterReversibiliteIntegrale() {
+        utilsService.hasPermission(Permissions.MANAGE_REFERENTIEL_MDM);
         return Map.of(
                 "dateExportReversibilite", LocalDateTime.now().toString(),
                 "normeConformite", "RG-REF-015 / CA-REF-033-02",
@@ -726,6 +748,7 @@ public class GouvernanceMdmService {
      * @return Tableau de bord synthétique de gouvernance MDM.
      */
     public Map<String, Object> calculerTableauDeBordGouvernance(String proprietaireMetier) {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_MDM);
         List<FamilleReferentielEntity> familles = listerFamilles(proprietaireMetier);
         List<FicheReferentielVersionEntity> toutesFiches = ficheVersionRepository.findAll();
 

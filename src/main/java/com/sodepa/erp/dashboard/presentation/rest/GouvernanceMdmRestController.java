@@ -56,6 +56,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant la liste des familles.
      */
     @GetMapping("/familles")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_MDM')")
     @Operation(summary = "Lister les familles de référentiels et leurs propriétaires métiers (F-REF-001)")
     public ResponseEntity<List<FamilleReferentielEntity>> listerFamilles(
             @RequestParam(required = false) String proprietaireMetier) {
@@ -69,7 +70,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 201 contenant la famille crée.
      */
     @PostMapping("/familles")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_UNITE', 'VALIDATE_OR_REJECT_COMPTE')")
+    @PreAuthorize("hasAuthority('MANAGE_REFERENTIEL_MDM')")
     @Operation(summary = "Créer une famille de référentiel avec masque et propriétaire métier obligatoire (CA-REF-001-02 & 04)")
     public ResponseEntity<FamilleReferentielEntity> creerFamille(@Valid @RequestBody FamilleReferentielEntity famille) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.creerFamille(famille));
@@ -82,7 +83,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant le code généré.
      */
     @PostMapping("/familles/{codeFamille}/generer-code")
-    @PreAuthorize("hasAnyAuthority('CREATE_UNITE', 'UPDATE_UNITE', 'INIT_CREATE_COMPTE', 'INIT_CREATE_TIERS', 'WORKFLOW_CONFIG')")
+    @PreAuthorize("hasAuthority('INIT_FICHE_MDM')")
     @Operation(summary = "Générer le prochain code séquentiel d'une famille selon son masque (F-REF-003)")
     public ResponseEntity<Map<String, String>> genererProchainCode(@PathVariable String codeFamille) {
         return ResponseEntity.ok(Map.of(
@@ -103,6 +104,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant les fiches correspondantes.
      */
     @GetMapping("/fiches")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_MDM')")
     @Operation(summary = "Rechercher des fiches de référentiels par famille, statut, mot-cleé et périmètre (F-REF-005)")
     public ResponseEntity<List<FicheReferentielVersionEntity>> rechercherFiches(
             @RequestParam String codeFamille,
@@ -121,6 +123,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant la version active à la date indiquée.
      */
     @GetMapping("/fiches/a-date")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_MDM')")
     @Operation(summary = "Consulter l'état d'une fiche de référentiel à une date d'effet passée ou future (F-REF-006)")
     public ResponseEntity<FicheReferentielVersionEntity> consulterFicheADate(
             @RequestParam String codeFamille,
@@ -136,7 +139,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 201 contenant la version crée.
      */
     @PostMapping("/fiches")
-    @PreAuthorize("hasAnyAuthority('CREATE_UNITE', 'UPDATE_UNITE', 'INIT_CREATE_COMPTE', 'INIT_CREATE_TIERS', 'WORKFLOW_CONFIG')")
+    @PreAuthorize("hasAuthority('INIT_FICHE_MDM')")
     @Operation(summary = "Soumettre ou créer une nouvelle version datée d'une fiche de référentiel (F-REF-002 & F-REF-006)")
     public ResponseEntity<FicheReferentielVersionEntity> soumettreOuVersionnerFiche(
             @Valid @RequestBody FicheReferentielVersionEntity fiche) {
@@ -154,7 +157,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant la fiche mise à jour.
      */
     @PostMapping("/fiches/{ficheId}/decision-metier")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_UNITE', 'VALIDATE_OR_REJECT_COMPTE', 'VALIDATE_OR_REJECT_TIERS')")
+    @PreAuthorize("hasAuthority('VALIDATE_FICHE_MDM')")
     @Operation(summary = "Valider ou rejeter une fiche de référentiel avec séparation des tâches et notification Email+SMS (CA-REF-002-07)")
     public ResponseEntity<FicheReferentielVersionEntity> validerOuRejeterFicheMetier(
             @PathVariable UUID ficheId,
@@ -175,7 +178,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant la fiche mise à jour.
      */
     @PatchMapping("/fiches/{codeFamille}/{codeFiche}/statut")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_UNITE', 'VALIDATE_OR_REJECT_COMPTE')")
+    @PreAuthorize("hasAuthority('VALIDATE_FICHE_MDM')")
     @Operation(summary = "Suspendre ou archiver une fiche de référentiel sans transactions non soldées (CA-REF-002-03)")
     public ResponseEntity<FicheReferentielVersionEntity> suspendreOuArchiverFiche(
             @PathVariable String codeFamille,
@@ -192,7 +195,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 204 après suppression.
      */
     @DeleteMapping("/fiches/{ficheId}/brouillon")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_UNITE', 'DELETE_UNITE')")
+    @PreAuthorize("hasAuthority('INIT_FICHE_MDM')")
     @Operation(summary = "Supprimer physiquement une fiche à l'état BROUILLON jamais utilisée (CA-REF-002-04 & 05)")
     public ResponseEntity<Void> suppriméerFicheBrouillon(@PathVariable UUID ficheId) {
         service.suppriméerFicheBrouillon(ficheId);
@@ -209,6 +212,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant les doublons potentiels détectés.
      */
     @GetMapping("/doublons/detecter")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_MDM')")
     @Operation(summary = "Détecter les doublons potentiels par similarité normalisée (F-REF-004)")
     public ResponseEntity<List<FicheReferentielVersionEntity>> detecterDoublons(
             @RequestParam String codeFamille,
@@ -226,7 +230,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant le rapport de fusion.
      */
     @PostMapping("/doublons/fusionner")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_UNITE', 'VALIDATE_OR_REJECT_TIERS')")
+    @PreAuthorize("hasAuthority('VALIDATE_FICHE_MDM')")
     @Operation(summary = "Fusionner deux fiches doublons avec réaffectation des transactions et archivage tracé (CA-REF-004-02)")
     public ResponseEntity<Map<String, Object>> fusionnerDoublons(
             @RequestParam String codeFamille,
@@ -248,7 +252,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant le rapport d'importation.
      */
     @PostMapping("/import-masse/{codeFamille}")
-    @PreAuthorize("hasAnyAuthority('CREATE_UNITE', 'INIT_CREATE_TIERS')")
+    @PreAuthorize("hasAuthority('INIT_FICHE_MDM')")
     @Operation(summary = "Importer en masse des fiches en BROUILLON avec rapport d'erreurs ligne par ligne (F-REF-007)")
     public ResponseEntity<Map<String, Object>> importerEnMasse(
             @PathVariable String codeFamille,
@@ -266,7 +270,7 @@ public class GouvernanceMdmRestController {
      * @return Fichier CSV en téléchargement.
      */
     @GetMapping("/export-csv/{codeFamille}")
-    @PreAuthorize("hasAnyAuthority('GET_ORGANIGRAMME_INFO', 'LIST_ALL_COMPTE', 'WORKFLOW_SUPERVISION')")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_MDM')")
     @Operation(summary = "Exporter les fiches d'une famille au format CSV (F-REF-007 / CT-REF-08)")
     public ResponseEntity<String> exporterCsv(
             @PathVariable String codeFamille,
@@ -288,6 +292,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant l'historique des évolutions.
      */
     @GetMapping("/organigramme-evolutions")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Consulter les fiches d'unités opérationnelles et l'historique des évolutions d'organigramme (F-REF-008 à 011)")
     public ResponseEntity<List<EvolutionStructureOrganigrammeEntity>> listerEvolutionsStructure(
             @RequestParam(required = false) String codeUnite) {
@@ -301,7 +306,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 201 contenant l'enregistréement cré.
      */
     @PostMapping("/organigramme-evolutions")
-    @PreAuthorize("hasAnyAuthority('CREATE_UNITE', 'UPDATE_UNITE', 'VALIDATE_UNITE')")
+    @PreAuthorize("hasAuthority('VALIDATE_FICHE_MDM')")
     @Operation(summary = "Enregistrer une fiche d'unité ou une évolution d'organigramme avec texte organique obligatoire (RG-REF-017)")
     public ResponseEntity<EvolutionStructureOrganigrammeEntity> enregistréerFicheOuEvolutionUnite(
             @Valid @RequestBody EvolutionStructureOrganigrammeEntity evolution) {
@@ -316,6 +321,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant la liste des modèles.
      */
     @GetMapping("/modeles-documents")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_MDM')")
     @Operation(summary = "Lister les modèles de documents officiels SODEPA et leurs masques de numérotation (F-REF-029)")
     public ResponseEntity<List<ModeleDocumentNumMasqueEntity>> listerModelesDocuments() {
         return ResponseEntity.ok(service.listerModelesDocuments());
@@ -328,7 +334,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 201 contenant le modèle cré.
      */
     @PostMapping("/modeles-documents")
-    @PreAuthorize("hasAuthority('INIT_CREATE_USER')")
+    @PreAuthorize("hasAuthority('MANAGE_REFERENTIEL_MDM')")
     @Operation(summary = "Créer un modèle de document officiel SODEPA avec son masque de numérotation (F-REF-029)")
     public ResponseEntity<ModeleDocumentNumMasqueEntity> creerModeleDocument(
             @Valid @RequestBody ModeleDocumentNumMasqueEntity modele) {
@@ -344,7 +350,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant le numéro généré.
      */
     @PostMapping("/modeles-documents/{codeModele}/numeroter")
-    @PreAuthorize("hasAnyAuthority('CREATE_UNITE', 'UPDATE_UNITE', 'INIT_CREATE_USER', 'WORKFLOW_CONFIG')")
+    @PreAuthorize("hasAuthority('NUMEROTER_DOCUMENT_MDM')")
     @Operation(summary = "Générer un numéro séquentiel continu sans trou ni doublon pour un document officiel (CA-REF-029-01 & 02)")
     public ResponseEntity<Map<String, Object>> genererNumeroDocument(
             @PathVariable String codeModele,
@@ -362,7 +368,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant le pack JSON autonome.
      */
     @GetMapping("/mode-degrade/pack-unite/{codeUnite}")
-    @PreAuthorize("hasAnyAuthority('GET_ORGANIGRAMME_INFO', 'WORKFLOW_SUPERVISION')")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_MDM')")
     @Operation(summary = "Exporter le pack de consultation hors ligne (mode dégradé) pour une unité distante (CA-REF-032-03)")
     public ResponseEntity<Map<String, Object>> exporterPackModeDegrade(@PathVariable String codeUnite) {
         return ResponseEntity.ok(service.exporterPackModeDegradeUnite(codeUnite));
@@ -374,7 +380,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant l'archive complète de réversibilité.
      */
     @GetMapping("/reversibilite/export-integral")
-    @PreAuthorize("hasAnyAuthority('WORKFLOW_SUPERVISION', 'GET_FULL_USER_INFO')")
+    @PreAuthorize("hasAuthority('MANAGE_REFERENTIEL_MDM')")
     @Operation(summary = "Exporter l'intégralité du Référentiel et de ses historiques pour réversibilité sans perte (F-REF-033 / RG-REF-015)")
     public ResponseEntity<Map<String, Object>> exporterReversibiliteIntegrale() {
         return ResponseEntity.ok(service.exporterReversibiliteIntegrale());
@@ -387,6 +393,7 @@ public class GouvernanceMdmRestController {
      * @return Réponse HTTP 200 contenant les indicateurs du tableau de bord.
      */
     @GetMapping("/dashboard")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_MDM')")
     @Operation(summary = "Consulter le tableau de bord de gouvernance et qualité du Référentiel MDM (F-REF-034)")
     public ResponseEntity<Map<String, Object>> getTableauDeBordGouvernance(
             @RequestParam(required = false) String proprietaireMetier) {

@@ -40,6 +40,12 @@ class PermissionCatalogDomainesTest {
         assertEquals("FISCALITE", domaines.get("VIEW_FISCALITE"));
         assertEquals("FISCALITE", domaines.get("MANAGE_FISCALITE"));
         assertEquals("FISCALITE", domaines.get("MANAGE_SEUIL_GESTION"));
+        // Gouvernance des référentiels (MDM).
+        assertEquals("MDM", domaines.get("VIEW_REFERENTIEL_MDM"));
+        assertEquals("MDM", domaines.get("INIT_FICHE_MDM"));
+        assertEquals("MDM", domaines.get("VALIDATE_FICHE_MDM"));
+        assertEquals("MDM", domaines.get("MANAGE_REFERENTIEL_MDM"));
+        assertEquals("MDM", domaines.get("NUMEROTER_DOCUMENT_MDM"));
         // Les règles ajoutées ne déplacent pas les permissions existantes.
         assertEquals("CLOTURE", domaines.get("INIT_CREATE_FISCAL_YEAR_CLOSING"));
         assertEquals("JOURNAUX", domaines.get("INIT_CREATE_JOURNAL"));

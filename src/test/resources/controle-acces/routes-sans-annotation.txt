@@ -94,22 +94,6 @@ GET /api/v1/formation/plans/{id}  # obtenirPlan
 GET /api/v1/formation/reclassements  # listerReclassements
 GET /api/v1/formation/stages  # listerStages
 
-# GouvernanceMdmRestController (14)
-GET /api/gouvernance-mdm/dashboard  # getTableauDeBordGouvernance
-GET /api/gouvernance-mdm/doublons/detecter  # detecterDoublons
-GET /api/gouvernance-mdm/familles  # listerFamilles
-GET /api/gouvernance-mdm/fiches  # rechercherFiches
-GET /api/gouvernance-mdm/fiches/a-date  # consulterFicheADate
-GET /api/gouvernance-mdm/modeles-documents  # listerModelesDocuments
-GET /api/gouvernance-mdm/organigramme-evolutions  # listerEvolutionsStructure
-GET /api/v1/gouvernance-mdm/dashboard  # getTableauDeBordGouvernance
-GET /api/v1/gouvernance-mdm/doublons/detecter  # detecterDoublons
-GET /api/v1/gouvernance-mdm/familles  # listerFamilles
-GET /api/v1/gouvernance-mdm/fiches  # rechercherFiches
-GET /api/v1/gouvernance-mdm/fiches/a-date  # consulterFicheADate
-GET /api/v1/gouvernance-mdm/modeles-documents  # listerModelesDocuments
-GET /api/v1/gouvernance-mdm/organigramme-evolutions  # listerEvolutionsStructure
-
 # NotificationRestController (14)
 GET /api/notifications  # listerNotifications
 GET /api/notifications/page  # listerNotificationsPaginees
