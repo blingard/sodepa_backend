@@ -36,6 +36,10 @@ class PermissionCatalogDomainesTest {
         assertEquals("ECRITURES", domaines.get("MANAGE_SCHEMA_ECRITURE"));
         assertEquals("ETATS_FINANCIERS", domaines.get("VIEW_ETATS_FINANCIERS"));
         assertEquals("CLOTURE", domaines.get("MANAGE_EXERCICE_COMPTABLE"));
+        // Fiscalité et seuils de gestion.
+        assertEquals("FISCALITE", domaines.get("VIEW_FISCALITE"));
+        assertEquals("FISCALITE", domaines.get("MANAGE_FISCALITE"));
+        assertEquals("FISCALITE", domaines.get("MANAGE_SEUIL_GESTION"));
         // Les règles ajoutées ne déplacent pas les permissions existantes.
         assertEquals("CLOTURE", domaines.get("INIT_CREATE_FISCAL_YEAR_CLOSING"));
         assertEquals("JOURNAUX", domaines.get("INIT_CREATE_JOURNAL"));

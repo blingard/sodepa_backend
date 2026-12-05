@@ -40,6 +40,7 @@ public class PermissionCatalogService {
             Map.entry("ECRITURES", "Écritures comptables"),
             Map.entry("ANALYTIQUE", "Comptabilité analytique"),
             Map.entry("ETATS_FINANCIERS", "États financiers & déclarations"),
+            Map.entry("FISCALITE", "Fiscalité & seuils de gestion"),
             Map.entry("CLOTURE", "Exercices comptables & clôture"),
             Map.entry("ACHATS", "Achats & Marchés"),
             Map.entry("BUDGET", "Gestion budgétaire"),
@@ -89,6 +90,9 @@ public class PermissionCatalogService {
             Map.entry(Permissions.INIT_CREATE_FISCAL_YEAR_CLOSING, "Clôturer un exercice comptable et réévaluer les soldes en devises."),
             Map.entry(Permissions.INIT_CREATE_RELEVE_BANCAIRE, "Faire entrer un relevé bancaire : saisie manuelle ou synchronisation avec la banque."),
             Map.entry(Permissions.INIT_UPDATE_RELEVE_BANCAIRE, "Rapprocher un relevé bancaire des écritures (lettrage), ce qui le marque validé."),
+            Map.entry(Permissions.VIEW_FISCALITE, "Consulter les taxes, les régimes fiscaux et les seuils de gestion, et simuler un calcul fiscal."),
+            Map.entry(Permissions.MANAGE_FISCALITE, "Enregistrer ou réviser une taxe, créer un régime fiscal."),
+            Map.entry(Permissions.MANAGE_SEUIL_GESTION, "Enregistrer ou réviser un seuil de gestion (plafonds par domaine)."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_SDRH, "Apposer le premier visa du plan annuel de formation, au titre du SDRH."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_DAF, "Apposer le deuxième visa du plan annuel de formation, au titre du DAF, après celui du SDRH et par une autre personne."),
             Map.entry(Permissions.APPROUVER_PLAN_FORMATION_DG, "Approuver le plan annuel de formation, au titre du DG, après les deux visas et par une troisième personne.")
@@ -145,6 +149,7 @@ public class PermissionCatalogService {
         if (code.endsWith("_SITE_EXPLOITATION") || code.endsWith("_REFERENTIEL_TECHNIQUE")) return "REFERENTIELS";
         if (code.endsWith("_REGIE")) return "TRESORERIE";
         if (code.endsWith("_ANALYTIQUE")) return "ANALYTIQUE";
+        if (code.endsWith("_FISCALITE") || code.endsWith("_SEUIL_GESTION")) return "FISCALITE";
         if (code.contains("PLAN_FORMATION")) return "FORMATION";
         if (code.contains("BUDGET")) return "BUDGET";
         if (code.contains("PAIE")) return "PAIE";

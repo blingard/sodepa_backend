@@ -99,6 +99,20 @@ public enum Permissions {
     INIT_UPDATE_ORGANIGRAMME,
     VALIDATE_OR_REJECT_ORGANIGRAMME,
 
+    // Fiscalité et seuils de gestion (REF-04)
+    /**
+     * Consulter les taxes, les régimes fiscaux et les seuils de gestion, et
+     * simuler un calcul fiscal.
+     */
+    VIEW_FISCALITE,
+    /** Enregistrer ou réviser une taxe, créer un régime fiscal. */
+    MANAGE_FISCALITE,
+    /**
+     * Enregistrer ou réviser un seuil de gestion (plafonds par domaine). Ces
+     * routes s'ouvraient avec BUDGET_CLOTURE_EXERCICE, sans rapport.
+     */
+    MANAGE_SEUIL_GESTION,
+
     // Exercices comptables et clôture
     /** Ouvrir un exercice comptable (et ses douze périodes), ouvrir ou fermer une période. */
     MANAGE_EXERCICE_COMPTABLE,
