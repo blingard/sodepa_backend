@@ -1,6 +1,7 @@
 package com.sodepa.erp.paie.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
 import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
@@ -90,6 +91,7 @@ public class PaieService {
 
     @Transactional(readOnly = true)
     public List<PeriodePaieResponse> listerPeriodes() {
+        utilsService.hasPermission(Permissions.VIEW_PAIE);
         return periodeRepository.findAll().stream()
                 .sorted(Comparator.comparing(PeriodePaieEntity::getAnnee).reversed()
                         .thenComparing(Comparator.comparing(PeriodePaieEntity::getMois).reversed()))
@@ -99,6 +101,7 @@ public class PaieService {
 
     @Transactional(readOnly = true)
     public PeriodePaieResponse getPeriodeById(UUID id) {
+        utilsService.hasPermission(Permissions.VIEW_PAIE);
         PeriodePaieEntity p = periodeRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Période de paie introuvable: " + id));
         return mapToPeriodeResponse(p);
@@ -646,59 +649,57 @@ public class PaieService {
         return mapToPeriodeResponse(saved);
     }
 
-    private boolean hasPaiePrivileges() {
-        try {
-            com.sodepa.erp.share.UserData actor = utilsService.getCurrentUserData();
-            Set<Permissions> perms = actor.permissions() != null ? actor.permissions() : Set.of();
-            return perms.contains(Permissions.CALCULATE_PAIE)
-                    || perms.contains(Permissions.VALIDATE_PERIODE_PAIE)
-                    || perms.contains(Permissions.CLOSE_PERIODE_PAIE)
-                    || perms.contains(Permissions.CREATE_PERIODE_PAIE)
-                    || perms.contains(Permissions.VALIDATE_VARIABLE_PAIE)
-                    || perms.contains(Permissions.LIST_EMPLOYE)
-                    || perms.contains(Permissions.VIEW_EMPLOYE);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
+    /** Bulletins d'une période, de tous les employés. */
     @Transactional(readOnly = true)
     public Page<BulletinPaieResponse> getBulletins(UUID periodeId, Pageable pageable) {
-        if (hasPaiePrivileges()) {
-            return bulletinRepository.findByPeriodeId(periodeId, pageable)
-                    .map(this::mapToBulletinResponse);
-        }
-        com.sodepa.erp.share.UserData actor = utilsService.getCurrentUserData();
-        if (actor.userId() == null) {
-            return Page.empty(pageable);
-        }
-        return employeRepository.findByUtilisateurId(UUID.fromString(actor.userId()))
-                .map(emp -> bulletinRepository.findByPeriodeIdAndEmployeId(periodeId, emp.getId(), pageable)
+        utilsService.hasPermission(Permissions.VIEW_PAIE);
+        return bulletinRepository.findByPeriodeId(periodeId, pageable)
+                .map(this::mapToBulletinResponse);
+    }
+
+    /** Un bulletin, quel que soit l'employé. */
+    @Transactional(readOnly = true)
+    public BulletinPaieResponse getBulletinById(UUID bulletinId) {
+        utilsService.hasPermission(Permissions.VIEW_PAIE);
+        BulletinPaieEntity b = bulletinRepository.findById(bulletinId)
+                .orElseThrow(() -> new IllegalArgumentException("Bulletin de paie introuvable: " + bulletinId));
+        return mapToBulletinResponse(b);
+    }
+
+    /**
+     * Bulletins de la personne connectée, toutes périodes, du plus récent au plus
+     * ancien. L'employé est tiré du jeton, jamais d'un paramètre : sans fiche
+     * d'employé rattachée, la page est vide.
+     */
+    @Transactional(readOnly = true)
+    public Page<BulletinPaieResponse> mesBulletins(Pageable pageable) {
+        return employeConnecte()
+                .map(emp -> bulletinRepository.findByEmployeIdOrderByPeriodeDateDebutDesc(emp.getId(), pageable)
                         .map(this::mapToBulletinResponse))
                 .orElseGet(() -> Page.empty(pageable));
     }
 
+    /**
+     * Un bulletin de la personne connectée. Celui d'un autre est introuvable
+     * (404) : la réponse ne révèle pas qu'il existe.
+     */
     @Transactional(readOnly = true)
-    public BulletinPaieResponse getBulletinById(UUID bulletinId) {
-        BulletinPaieEntity b = bulletinRepository.findById(bulletinId)
-                .orElseThrow(() -> new IllegalArgumentException("Bulletin de paie introuvable: " + bulletinId));
-        if (!hasPaiePrivileges()) {
-            com.sodepa.erp.share.UserData actor = utilsService.getCurrentUserData();
-            UUID bulletinOwnerUserId = (b.getEmploye() != null && b.getEmploye().getUtilisateur() != null)
-                    ? b.getEmploye().getUtilisateur().getId()
-                    : null;
-            if (actor.userId() == null || bulletinOwnerUserId == null
-                    || !actor.userId().equals(bulletinOwnerUserId.toString())) {
-                throw new com.sodepa.erp.share.erreurs.AccesRefuseException(
-                        "Accès refusé : vous ne pouvez consulter que vos propres bulletins de paie.");
-            }
-        }
-        return mapToBulletinResponse(b);
+    public BulletinPaieResponse monBulletin(UUID bulletinId) {
+        UUID employeId = employeConnecte().map(EmployeEntity::getId).orElse(null);
+        return bulletinRepository.findById(bulletinId)
+                .filter(b -> b.getEmploye() != null && b.getEmploye().getId().equals(employeId))
+                .map(this::mapToBulletinResponse)
+                .orElseThrow(() -> new RessourceIntrouvableException("Bulletin de paie introuvable."));
+    }
+
+    private Optional<EmployeEntity> employeConnecte() {
+        String userId = utilsService.getCurrentUserData().userId();
+        return userId == null ? Optional.empty() : employeRepository.findByUtilisateurId(UUID.fromString(userId));
     }
 
     @Transactional(readOnly = true)
     public DipeDeclarationResponse genererDipe(UUID periodeId) {
-        utilsService.hasAnyPermission(Permissions.CALCULATE_PAIE, Permissions.VALIDATE_PERIODE_PAIE, Permissions.CLOSE_PERIODE_PAIE);
+        utilsService.hasPermission(Permissions.VIEW_PAIE);
         PeriodePaieEntity p = periodeRepository.findById(periodeId)
                 .orElseThrow(() -> new IllegalArgumentException("Période introuvable: " + periodeId));
 

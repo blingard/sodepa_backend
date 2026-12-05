@@ -20,4 +20,5 @@ public interface BulletinPaieRepository extends JpaRepository<BulletinPaieEntity
     Optional<BulletinPaieEntity> findByPeriodeIdAndEmployeId(UUID periodeId, UUID employeId);
     Page<BulletinPaieEntity> findByPeriodeIdAndEmployeId(UUID periodeId, UUID employeId, Pageable pageable);
     List<BulletinPaieEntity> findByEmployeIdOrderByPeriodeDateDebutDesc(UUID employeId);
+    Page<BulletinPaieEntity> findByEmployeIdOrderByPeriodeDateDebutDesc(UUID employeId, Pageable pageable);
 }

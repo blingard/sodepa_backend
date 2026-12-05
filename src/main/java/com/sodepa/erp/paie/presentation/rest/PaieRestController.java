@@ -36,7 +36,7 @@ public class PaieRestController {
     private final PaieService paieService;
 
     @GetMapping("/periodes")
-    @PreAuthorize("hasAnyAuthority('CREATE_PERIODE_PAIE', 'VALIDATE_PERIODE_PAIE', 'CALCULATE_PAIE', 'CLOSE_PERIODE_PAIE', 'CREATE_VARIABLE_PAIE', 'VALIDATE_VARIABLE_PAIE', 'LIST_EMPLOYE', 'VIEW_EMPLOYE')")
+    @PreAuthorize("hasAuthority('VIEW_PAIE')")
     @Operation(summary = "Lister les périodes de paie mensuelles SODEPA")
     public ResponseEntity<List<PeriodePaieResponse>> listerPeriodes() {
         return ResponseEntity.ok(paieService.listerPeriodes());
@@ -66,7 +66,7 @@ public class PaieRestController {
     }
 
     @GetMapping("/periodes/{id}")
-    @PreAuthorize("hasAnyAuthority('CREATE_PERIODE_PAIE', 'VALIDATE_PERIODE_PAIE', 'CALCULATE_PAIE', 'CLOSE_PERIODE_PAIE', 'CREATE_VARIABLE_PAIE', 'VALIDATE_VARIABLE_PAIE', 'LIST_EMPLOYE', 'VIEW_EMPLOYE')")
+    @PreAuthorize("hasAuthority('VIEW_PAIE')")
     @Operation(summary = "Consulter le récapitulatif d'une période de paie")
     public ResponseEntity<PeriodePaieResponse> getPeriodeById(@PathVariable UUID id) {
         return ResponseEntity.ok(paieService.getPeriodeById(id));
@@ -120,6 +120,7 @@ public class PaieRestController {
     }
 
     @GetMapping("/periodes/{id}/bulletins")
+    @PreAuthorize("hasAuthority('VIEW_PAIE')")
     @Operation(summary = "Consulter la liste paginée des bulletins de paie de la période")
     public ResponseEntity<Page<BulletinPaieResponse>> getBulletins(
             @PathVariable UUID id,
@@ -128,15 +129,28 @@ public class PaieRestController {
     }
 
     @GetMapping("/bulletins/{bulletinId}")
+    @PreAuthorize("hasAuthority('VIEW_PAIE')")
     @Operation(summary = "Consulter le détail complet d'un bulletin de paie avec toutes ses rubriques")
     public ResponseEntity<BulletinPaieResponse> getBulletinById(@PathVariable UUID bulletinId) {
         return ResponseEntity.ok(paieService.getBulletinById(bulletinId));
     }
 
     @GetMapping("/periodes/{id}/dipe")
-    @PreAuthorize("hasAnyAuthority('CALCULATE_PAIE', 'VALIDATE_PERIODE_PAIE', 'CLOSE_PERIODE_PAIE')")
+    @PreAuthorize("hasAuthority('VIEW_PAIE')")
     @Operation(summary = "Générer la liasse officielle DIPE (Document d'Information sur le Personnel Employé - format DGI & CNPS Cameroun)")
     public ResponseEntity<DipeDeclarationResponse> genererDipe(@PathVariable UUID id) {
         return ResponseEntity.ok(paieService.genererDipe(id));
+    }
+
+    @GetMapping("/mes-bulletins")
+    @Operation(summary = "Consulter mes bulletins de paie, toutes périodes, du plus récent au plus ancien")
+    public ResponseEntity<Page<BulletinPaieResponse>> mesBulletins(@PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(paieService.mesBulletins(pageable));
+    }
+
+    @GetMapping("/mes-bulletins/{bulletinId}")
+    @Operation(summary = "Consulter le détail de l'un de mes bulletins de paie")
+    public ResponseEntity<BulletinPaieResponse> monBulletin(@PathVariable UUID bulletinId) {
+        return ResponseEntity.ok(paieService.monBulletin(bulletinId));
     }
 }

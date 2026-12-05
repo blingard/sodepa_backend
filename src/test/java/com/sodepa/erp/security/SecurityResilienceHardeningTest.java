@@ -338,7 +338,7 @@ class SecurityResilienceHardeningTest {
     }
 
     @Test
-    @DisplayName("P0 Sécurité IDOR Paie : PaieService bloque la lecture des bulletins d'un collègue et filtre sur soi-même")
+    @DisplayName("P0 Sécurité IDOR Paie : sans VIEW_PAIE, ni les bulletins des autres ni ceux d'une période ; « mes bulletins » ne rend que les siens")
     void shouldEnforcePayrollConfidentialityAndBlockIdor() {
         PeriodePaieRepository periodeRepo = mock(PeriodePaieRepository.class);
         PrimeConfigRepository primeRepo = mock(PrimeConfigRepository.class);
@@ -366,19 +366,23 @@ class SecurityResilienceHardeningTest {
                 "alice", "jwt", List.of(),
                 UserData.builder().userId(aliceUserId.toString()).username("alice").permissions(Set.of()).build()));
 
-        // Tentative d'accès au bulletin d'un collègue -> 403 AccesRefuseException
-        assertThrows(AccesRefuseException.class, () -> paieService.getBulletinById(bulletinBobId));
-
-        // Listing des bulletins sans privilège Paie -> limité strictement à son propre employeId
+        // Routes de gestion : refusées sans VIEW_PAIE, avant toute lecture.
         UUID periodeId = UUID.randomUUID();
+        assertThrows(AccesRefuseException.class, () -> paieService.getBulletinById(bulletinBobId));
+        assertThrows(AccesRefuseException.class,
+                () -> paieService.getBulletins(periodeId, org.springframework.data.domain.PageRequest.of(0, 20)));
+        verify(bulletinRepo, never()).findById(any());
+        verify(bulletinRepo, never()).findByPeriodeId(any(), any());
+
+        // « Mes bulletins » : celui d'un collègue est introuvable, la liste ne porte que sur soi.
         EmployeEntity aliceEmp = EmployeEntity.builder().id(aliceEmpId).build();
         when(employeRepo.findByUtilisateurId(aliceUserId)).thenReturn(Optional.of(aliceEmp));
-        when(bulletinRepo.findByPeriodeIdAndEmployeId(eq(periodeId), eq(aliceEmpId), any()))
+        assertThrows(com.sodepa.erp.share.erreurs.RessourceIntrouvableException.class,
+                () -> paieService.monBulletin(bulletinBobId));
+        when(bulletinRepo.findByEmployeIdOrderByPeriodeDateDebutDesc(eq(aliceEmpId), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(org.springframework.data.domain.Page.empty());
-
-        paieService.getBulletins(periodeId, org.springframework.data.domain.PageRequest.of(0, 20));
-        verify(bulletinRepo).findByPeriodeIdAndEmployeId(eq(periodeId), eq(aliceEmpId), any());
-        verify(bulletinRepo, never()).findByPeriodeId(eq(periodeId), any());
+        paieService.mesBulletins(org.springframework.data.domain.PageRequest.of(0, 20));
+        verify(bulletinRepo).findByEmployeIdOrderByPeriodeDateDebutDesc(eq(aliceEmpId), any(org.springframework.data.domain.Pageable.class));
     }
 
     @Test

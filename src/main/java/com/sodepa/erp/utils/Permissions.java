@@ -307,6 +307,13 @@ public enum Permissions {
     CREATE_REFERENTIEL_TECHNIQUE,
 
     // Paie
+    /**
+     * Consulter les périodes de paie, les bulletins de tous les employés et la
+     * DIPE. Les bulletins s'ouvraient aussi avec la lecture des fiches d'employé
+     * ou n'importe quelle permission de paie ; chacun lit les siens sans elle
+     * ({@code /paie/mes-bulletins}).
+     */
+    VIEW_PAIE,
     CREATE_PERIODE_PAIE,
     VALIDATE_PERIODE_PAIE,
     CALCULATE_PAIE,

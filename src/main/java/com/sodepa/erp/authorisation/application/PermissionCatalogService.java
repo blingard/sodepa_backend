@@ -104,6 +104,7 @@ public class PermissionCatalogService {
             Map.entry(Permissions.SUPERVISE_NOTIFICATIONS, "Suivre l'Outbox des notifications, réinjecter un envoi échoué, lire les notifications d'un autre utilisateur."),
             Map.entry(Permissions.SEND_NOTIFICATIONS, "Émettre à la main un message par Email, SMS, WhatsApp ou sur plusieurs canaux."),
             Map.entry(Permissions.NUMEROTER_DOCUMENT_MDM, "Attribuer un numéro à un document officiel selon le masque de son modèle."),
+            Map.entry(Permissions.VIEW_PAIE, "Consulter les périodes de paie, les bulletins de tous les employés et la DIPE."),
             Map.entry(Permissions.VIEW_FORMATION, "Consulter les plans de formation, les stages et les dossiers de reclassement."),
             Map.entry(Permissions.MANAGE_FORMATION, "Créer un plan de formation et ses actions, inscrire un employé, enregistrer un stagiaire, demander une rallonge, clôturer un stage, proposer un reclassement."),
             Map.entry(Permissions.ACCORDER_RALLONGE_STAGE_DG, "Accorder ou refuser la rallonge d'un stage, au titre du DG."),

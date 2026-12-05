@@ -30,11 +30,3 @@ POST /api/v1/organigramme/versions  # creerVersion
 POST /api/v1/organigramme/versions/{id}/activer  # activerVersion
 PUT /api/organigramme/types-structures/{id}  # modifierTypeStructure
 PUT /api/v1/organigramme/types-structures/{id}  # modifierTypeStructure
-
-# PaieRestController (6)
-GET /api/paie/periodes  # listerPeriodes
-GET /api/paie/periodes/{id}  # getPeriodeById
-GET /api/paie/periodes/{id}/dipe  # genererDipe
-GET /api/v1/paie/periodes  # listerPeriodes
-GET /api/v1/paie/periodes/{id}  # getPeriodeById
-GET /api/v1/paie/periodes/{id}/dipe  # genererDipe
