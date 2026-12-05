@@ -963,8 +963,13 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 CategorieConvention.CADRE_SUPERIEUR, rhPerms);
         map.put("POSTE_CHEF_PERS", posteChefPers);
 
+        // Chef Service de la Solde : prépare la paie (période, variables, calcul) ;
+        // la validation et la clôture reviennent au SDRH, au DAF et au DG.
+        Set<Permissions> soldePerms = new HashSet<>(rhPerms);
+        soldePerms.addAll(Set.of(Permissions.VIEW_PAIE, Permissions.CREATE_PERIODE_PAIE,
+                Permissions.CREATE_VARIABLE_PAIE, Permissions.CALCULATE_PAIE));
         PosteEntity posteChefSolde = createPoste("POSTE_CHEF_SOLDE", "Chef Service de la Solde et des Pensions", unites.get("SERV_SOLDE"), posteSdRh,
-                CategorieConvention.AGENT_DE_MAITRISE, rhPerms);
+                CategorieConvention.AGENT_DE_MAITRISE, soldePerms);
         map.put("POSTE_CHEF_SOLDE", posteChefSolde);
 
         // Chef Service Formation : conduit plans, stages et reclassements (procédures de la formation).

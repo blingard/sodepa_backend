@@ -37,3 +37,10 @@ PATCH /api/v1/notifications/{id}/lue
 # Historique d'activité de la personne connectée (identifiant tiré du jeton).
 # Les journaux de tous les utilisateurs se lisent sous AUDIT_GLOBAL_READ.
 GET /api/auth/audit/activities
+
+# Bulletins de paie de la personne connectée (employé tiré du jeton ; celui
+# d'un autre est introuvable). Ceux de tous se lisent sous VIEW_PAIE.
+GET /api/paie/mes-bulletins
+GET /api/v1/paie/mes-bulletins
+GET /api/paie/mes-bulletins/{bulletinId}
+GET /api/v1/paie/mes-bulletins/{bulletinId}

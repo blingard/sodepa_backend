@@ -121,12 +121,6 @@ PUT /api/v1/organigramme/postes/validate_or_reject/{id}  # validateOrRejectPoste
 PUT /api/v1/organigramme/unites/validate_or_reject/{id}  # validateOrRejectUnite
 PUT /api/v1/organigramme/unites/{id}/deplacer  # deplacerUnite
 
-# PaieRestController (4)
-GET /api/paie/bulletins/{bulletinId}  # getBulletinById
-GET /api/paie/periodes/{id}/bulletins  # getBulletins
-GET /api/v1/paie/bulletins/{bulletinId}  # getBulletinById
-GET /api/v1/paie/periodes/{id}/bulletins  # getBulletins
-
 # ReferentielTechniqueMetierRestController (20)
 GET /api/referentiel-technique/abattage  # listerNormesAbattage
 GET /api/referentiel-technique/conversions  # listerReglesConversion
