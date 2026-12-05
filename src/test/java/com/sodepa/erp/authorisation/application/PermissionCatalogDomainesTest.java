@@ -65,6 +65,7 @@ class PermissionCatalogDomainesTest {
         assertEquals("JOURNAUX", domaines.get("INIT_CREATE_JOURNAL"));
         assertEquals("TRESORERIE", domaines.get("CREATE_DEPENSE_REGIE"));
         assertEquals("PASTORAL", domaines.get("CREATE_BOVIN"));
+        assertEquals("PASTORAL", domaines.get("VIEW_CHEPTEL"));
         assertEquals("ORGANIGRAMME", domaines.get("CREATE_UNITE"));
     }
 }

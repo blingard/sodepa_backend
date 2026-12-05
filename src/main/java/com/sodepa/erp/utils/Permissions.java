@@ -280,6 +280,12 @@ public enum Permissions {
     VIEW_REGIE,
 
     // Pastoral & Cheptel
+    /**
+     * Consulter le cheptel : ranches, catégories, bovins, inventaires annuels
+     * (herd compositions) et tableau de bord. Ces lectures étaient ouvertes à
+     * toute session.
+     */
+    VIEW_CHEPTEL,
     CREATE_BOVIN,
     VALIDATE_BOVIN,
     UPDATE_BOVIN,

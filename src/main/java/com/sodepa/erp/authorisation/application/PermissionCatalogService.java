@@ -72,6 +72,7 @@ public class PermissionCatalogService {
             Map.entry(Permissions.SIGNER_DG_APPROVISIONNEMENT, "Signer, au titre du DG, le déblocage d'un approvisionnement de régie (seconde signature, par une autre personne que le DAF)."),
             Map.entry(Permissions.VIEW_REGIE, "Consulter les régies, leurs approvisionnements et leurs dépenses."),
             Map.entry(Permissions.MANAGE_OBJECTIF_UNITE, "Ajouter, mettre à jour ou supprimer les objectifs opérationnels d'une unité."),
+            Map.entry(Permissions.VIEW_CHEPTEL, "Consulter le cheptel : ranches, catégories, bovins, inventaires annuels et tableau de bord."),
             Map.entry(Permissions.VIEW_REFERENTIEL_TECHNIQUE, "Consulter le référentiel technique : localités, sites d'exploitation, espèces, races, produits, sanitaire, abattage, unités de mesure, conversions."),
             Map.entry(Permissions.CREATE_SITE_EXPLOITATION, "Proposer un site d'exploitation (inactif jusqu'à sa validation centrale)."),
             Map.entry(Permissions.VALIDATE_SITE_EXPLOITATION, "Valider centralement un site d'exploitation proposé, ce qui l'active."),

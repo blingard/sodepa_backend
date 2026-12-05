@@ -95,6 +95,7 @@ public class CheptelService {
 
     @Transactional(readOnly = true)
     public List<PastoralRanchResponse> listerRanches() {
+        utilsService.hasPermission(Permissions.VIEW_CHEPTEL);
         return ranchRepository.findAll(Sort.by(Sort.Direction.ASC, "nom"))
                 .stream()
                 .map(PastoralRanchResponse::fromEntity)
@@ -103,6 +104,7 @@ public class CheptelService {
 
     @Transactional(readOnly = true)
     public List<PastoralCategorieCheptelResponse> listerCategories() {
+        utilsService.hasPermission(Permissions.VIEW_CHEPTEL);
         return categorieRepository.findAll()
                 .stream()
                 .map(PastoralCategorieCheptelResponse::fromEntity)
@@ -115,6 +117,7 @@ public class CheptelService {
 
     @Transactional(readOnly = true)
     public Page<PastoralBovinResponse> listerBovins(UUID ranchId, StatutBovin statut, Pageable pageable) {
+        utilsService.hasPermission(Permissions.VIEW_CHEPTEL);
         Page<PastoralBovinEntity> page;
         if (ranchId != null) {
             page = bovinRepository.findByRanchId(ranchId, pageable);
@@ -128,6 +131,7 @@ public class CheptelService {
 
     @Transactional(readOnly = true)
     public PastoralBovinResponse obtenirBovin(UUID id) {
+        utilsService.hasPermission(Permissions.VIEW_CHEPTEL);
         return bovinRepository.findById(id)
                 .map(PastoralBovinResponse::fromEntity)
                 .orElseThrow(() -> new IllegalArgumentException("Bovin introuvable: " + id));
@@ -482,6 +486,7 @@ public class CheptelService {
 
     @Transactional(readOnly = true)
     public List<PastoralHerdCompositionResponse> listerHerdCompositions(Integer annee) {
+        utilsService.hasPermission(Permissions.VIEW_CHEPTEL);
         int an = annee != null ? annee : LocalDate.now().getYear();
         return herdCompositionRepository.findByAnneeExerciceOrderByDateInventaireDesc(an)
                 .stream()
@@ -616,6 +621,7 @@ public class CheptelService {
 
     @Transactional(readOnly = true)
     public PastoralTableauBordResponse obtenirTableauBord() {
+        utilsService.hasPermission(Permissions.VIEW_CHEPTEL);
         long vivantsTotal = bovinRepository.countByStatut(StatutBovin.VIVANT_AU_RANCH);
         long decedesTotal = bovinRepository.countByStatut(StatutBovin.DECEDE);
         long abattusTotal = bovinRepository.countByStatut(StatutBovin.ABATTU) + bovinRepository.countByStatut(StatutBovin.VENDU);

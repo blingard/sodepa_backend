@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -51,6 +52,7 @@ public class CheptelRestController {
      * @return la liste des ranches pastoraux en activité
      */
     @GetMapping("/ranches")
+    @PreAuthorize("hasAuthority('VIEW_CHEPTEL')")
     @Operation(summary = "Lister les ranches pastoraux de la SODEPA (Dumbo, Jakiri, Faro)")
     public ResponseEntity<List<PastoralRanchResponse>> listerRanches() {
         return ResponseEntity.ok(cheptelService.listerRanches());
@@ -62,6 +64,7 @@ public class CheptelRestController {
      * @return la liste des catégories zootechniques du plan comptable pastoral
      */
     @GetMapping("/categories")
+    @PreAuthorize("hasAuthority('VIEW_CHEPTEL')")
     @Operation(summary = "Lister les catégories zootechniques et comptes SYSCOHADA associés")
     public ResponseEntity<List<PastoralCategorieCheptelResponse>> listerCategories() {
         return ResponseEntity.ok(cheptelService.listerCategories());
@@ -80,6 +83,7 @@ public class CheptelRestController {
      * @return la page des fiches bovines correspondantes
      */
     @GetMapping("/bovins")
+    @PreAuthorize("hasAuthority('VIEW_CHEPTEL')")
     @Operation(summary = "Lister les têtes de bétail avec filtres par ranch et statut")
     public ResponseEntity<Page<PastoralBovinResponse>> listerBovins(
             @RequestParam(required = false) UUID ranchId,
@@ -95,6 +99,7 @@ public class CheptelRestController {
      * @return le dossier zootechnique (numéro de boucle, filiation, historique des pesées et traitements)
      */
     @GetMapping("/bovins/{id}")
+    @PreAuthorize("hasAuthority('VIEW_CHEPTEL')")
     @Operation(summary = "Consulter la fiche zootechnique d'un bovin")
     public ResponseEntity<PastoralBovinResponse> obtenirBovin(@PathVariable UUID id) {
         return ResponseEntity.ok(cheptelService.obtenirBovin(id));
@@ -110,6 +115,7 @@ public class CheptelRestController {
      * @return la fiche du veau créé
      */
     @PostMapping("/bovins/naissance")
+    @PreAuthorize("hasAuthority('CREATE_BOVIN')")
     @Operation(summary = "Enregistrer une naissance au ranch (Débit 2191 / Crédit 7217 SYSCOHADA)")
     public ResponseEntity<PastoralBovinResponse> enregistrerNaissance(@Valid @RequestBody EnregistrerNaissanceRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(cheptelService.enregistrerNaissance(request));
@@ -125,6 +131,7 @@ public class CheptelRestController {
      * @return la fiche de l'animal mise à jour
      */
     @PostMapping("/bovins/{id}/pesee")
+    @PreAuthorize("hasAuthority('UPDATE_BOVIN')")
     @Operation(summary = "Enregistrer une pesée de croissance et contrôle sanitaire")
     public ResponseEntity<PastoralBovinResponse> enregistrerPesee(
             @PathVariable UUID id,
@@ -143,6 +150,7 @@ public class CheptelRestController {
      * @return la fiche mise à jour
      */
     @PostMapping("/bovins/{id}/changement-categorie")
+    @PreAuthorize("hasAuthority('CREATE_MOUVEMENT_CHEPTEL')")
     @Operation(summary = "Reclassement de catégorie zootechnique (Transfer-Out / Transfer-In SYSCOHADA)")
     public ResponseEntity<PastoralBovinResponse> enregistrerChangementCategorie(
             @PathVariable UUID id,
@@ -159,6 +167,7 @@ public class CheptelRestController {
      * @return la fiche actualisée avec sa nouvelle localisation
      */
     @PostMapping("/bovins/{id}/transfert-ranch")
+    @PreAuthorize("hasAuthority('CREATE_MOUVEMENT_CHEPTEL')")
     @Operation(summary = "Enregistrer un transfert inter-ranches ou vers abattoir")
     public ResponseEntity<PastoralBovinResponse> enregistrerTransfertRanch(
             @PathVariable UUID id,
@@ -178,6 +187,7 @@ public class CheptelRestController {
      * @return la fiche de l'animal clôturée
      */
     @PostMapping("/bovins/{id}/sortie")
+    @PreAuthorize("hasAuthority('CREATE_SORTIE_CHEPTEL')")
     @Operation(summary = "Enregistrer une sortie de cheptel (Mortalité 8310, Vente/Abattage 7360, Réforme 3880)")
     public ResponseEntity<PastoralBovinResponse> enregistrerSortie(
             @PathVariable UUID id,
@@ -194,6 +204,7 @@ public class CheptelRestController {
      * @return confirmation
      */
     @PutMapping("/bovins/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_BOVIN')")
     @Operation(summary = "Valider ou rejeter une opération sur bovin (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectBovin(
             @PathVariable UUID id,
@@ -219,6 +230,7 @@ public class CheptelRestController {
      * @return la liste des synthèses d'inventaire
      */
     @GetMapping("/herd-compositions")
+    @PreAuthorize("hasAuthority('VIEW_CHEPTEL')")
     @Operation(summary = "Consulter les fiches d'inventaire Herd Composition de fin d'exercice")
     public ResponseEntity<List<PastoralHerdCompositionResponse>> listerHerdCompositions(
             @RequestParam(required = false) Integer annee) {
@@ -235,6 +247,7 @@ public class CheptelRestController {
      * @return le Herd Composition certifié
      */
     @PostMapping("/herd-compositions/generer")
+    @PreAuthorize("hasAuthority('GENERATE_HERD_COMPOSITION')")
     @Operation(summary = "Générer et clôturer le Herd Composition d'un ranch pour un exercice")
     public ResponseEntity<PastoralHerdCompositionResponse> genererHerdComposition(
             @RequestParam UUID ranchId,
@@ -250,6 +263,7 @@ public class CheptelRestController {
      * @return confirmation
      */
     @PutMapping("/herd-compositions/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_HERD_COMPOSITION')")
     @Operation(summary = "Valider ou rejeter un inventaire Herd Composition (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectHerdComposition(
             @PathVariable UUID id,
@@ -272,6 +286,7 @@ public class CheptelRestController {
      * @return les indicateurs zootechniques consolidés de la SODEPA
      */
     @GetMapping("/tableau-bord")
+    @PreAuthorize("hasAuthority('VIEW_CHEPTEL')")
     @Operation(summary = "Tableau de bord de synthèse du cheptel pastoral SODEPA")
     public ResponseEntity<PastoralTableauBordResponse> obtenirTableauBord() {
         return ResponseEntity.ok(cheptelService.obtenirTableauBord());
