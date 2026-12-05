@@ -742,7 +742,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         PosteEntity posteCscg = createPoste("POSTE_CSCG", "Chargé du Suivi et Contrôle de Gestion", unites.get("DG"), posteDg,
                 CategorieConvention.CADRE_SUPERIEUR, Set.of(
                         Permissions.GET_ORGANIGRAMME_INFO, Permissions.VIEW_FOLDER,
-                        Permissions.VIEW_ECRITURE, Permissions.LIST_ALL_COMPTE, Permissions.VIEW_ETATS_FINANCIERS,
+                        Permissions.VIEW_ECRITURE, Permissions.LIST_ALL_COMPTE, Permissions.VIEW_ETATS_FINANCIERS, Permissions.VIEW_FISCALITE,
                         Permissions.WORKFLOW_DECISION,
                         Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                         Permissions.VIEW_ANALYTIQUE
@@ -773,7 +773,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         // 2. Division Contrôle et Audit Interne (DCAI)
         Set<Permissions> dcaiPermissions = Set.of(
                 Permissions.GET_ORGANIGRAMME_INFO, Permissions.GET_FULL_USER_INFO,
-                Permissions.VIEW_FOLDER, Permissions.VIEW_ECRITURE, Permissions.VIEW_ETATS_FINANCIERS,
+                Permissions.VIEW_FOLDER, Permissions.VIEW_ECRITURE, Permissions.VIEW_ETATS_FINANCIERS, Permissions.VIEW_FISCALITE,
                 Permissions.GET_FULL_BANK_INFO, Permissions.GET_FULL_COMPTE_INFO,
                 Permissions.GET_FULL_JOURNAL_INFO, Permissions.GET_FULL_TIERS_INFO, Permissions.LIST_ALL_BANKS,
                 Permissions.LIST_ALL_COMPTE, Permissions.LIST_RELEVE_BANCAIRE,
@@ -907,6 +907,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.VALIDATE_OR_REJECT_JOURNAL, Permissions.LIST_ALL_JOURNAUX,
                 Permissions.INIT_CREATE_ECRITURE, Permissions.VALIDATE_OR_REJECT_ECRITURE, Permissions.VIEW_ECRITURE,
                 Permissions.MANAGE_SCHEMA_ECRITURE, Permissions.VIEW_ETATS_FINANCIERS, Permissions.MANAGE_EXERCICE_COMPTABLE,
+                Permissions.VIEW_FISCALITE, Permissions.MANAGE_FISCALITE, Permissions.MANAGE_SEUIL_GESTION,
                 Permissions.INIT_CREATE_BANK, Permissions.INIT_UPDATE_BANK_INFO, Permissions.GET_FULL_BANK_INFO,
                 Permissions.VALIDATE_OR_REJECT_BANK_INFO, Permissions.LIST_ALL_BANKS,
                 Permissions.LIST_RELEVE_BANCAIRE, Permissions.INIT_CREATE_RELEVE_BANCAIRE, Permissions.INIT_UPDATE_RELEVE_BANCAIRE,
@@ -979,6 +980,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                         Permissions.GET_FULL_COMPTE_INFO, Permissions.LIST_ALL_COMPTE, Permissions.INIT_CREATE_JOURNAL,
                         Permissions.INIT_UPDATE_JOURNAL, Permissions.GET_FULL_JOURNAL_INFO, Permissions.LIST_ALL_JOURNAUX, Permissions.LIST_ALL_TIERS,
                         Permissions.INIT_CREATE_ECRITURE, Permissions.MANAGE_SCHEMA_ECRITURE, Permissions.VIEW_ETATS_FINANCIERS,
+                        Permissions.VIEW_FISCALITE, Permissions.MANAGE_FISCALITE,
                         Permissions.MANAGE_EXERCICE_COMPTABLE,
                         Permissions.VIEW_ECRITURE, Permissions.INIT_CREATE_IMMOBILISATION, Permissions.INIT_UPDATE_IMMOBILISATION,
                         Permissions.GET_FULL_IMMOBILISATION_INFO,
@@ -993,6 +995,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 CategorieConvention.AGENT_DE_MAITRISE, Set.of(
                         Permissions.GET_ORGANIGRAMME_INFO,
                         Permissions.ENGAGE_BUDGET, Permissions.LIST_EXPRESSIONS, Permissions.VIEW_EXPRESSION,
+                        Permissions.VIEW_FISCALITE,
                         Permissions.WORKFLOW_DECISION,
                         Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
                 ));

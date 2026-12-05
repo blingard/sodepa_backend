@@ -17,6 +17,8 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.utils.Permissions;
 
 /**
  * Service applicatif du Référentiel Fiscal et de la Table Unique des Seuils de Gestion (REF-04 / F-REF-020).
@@ -37,6 +39,7 @@ public class FiscaliteService {
     private final TaxeImpotsRepository taxeRepository;
     private final RegimeFiscalRepository regimeRepository;
     private final SeuilGestionRepository seuilRepository;
+    private final UtilsService utilsService;
 
     // ==========================================
     // TAXES & IMPÔTS (CA-REF-020-01)
@@ -49,6 +52,7 @@ public class FiscaliteService {
      */
     @Transactional(readOnly = true)
     public List<TaxeImpotsEntity> listerTaxesActives() {
+        utilsService.hasPermission(Permissions.VIEW_FISCALITE);
         return taxeRepository.findByActifTrueOrderByCodeAscDateEffetDesc();
     }
 
@@ -60,6 +64,7 @@ public class FiscaliteService {
      */
     @Transactional(readOnly = true)
     public List<TaxeImpotsEntity> consulterHistoriqueTaxe(String code) {
+        utilsService.hasPermission(Permissions.VIEW_FISCALITE);
         return taxeRepository.findByCodeIgnoreCaseOrderByDateEffetDesc(code);
     }
 
@@ -73,6 +78,7 @@ public class FiscaliteService {
      */
     @Transactional(readOnly = true)
     public TaxeImpotsEntity resoudreTaxeApplicable(String code, LocalDate dateOperation) {
+        utilsService.hasPermission(Permissions.VIEW_FISCALITE);
         LocalDate dateRef = dateOperation != null ? dateOperation : LocalDate.now();
         return taxeRepository.findApplicableAtDate(code, dateRef).stream()
                 .findFirst()
@@ -89,6 +95,7 @@ public class FiscaliteService {
      */
     @Transactional
     public TaxeImpotsEntity enregistréerOuRevisionnerTaxe(TaxeImpotsEntity nouvelleTaxe) {
+        utilsService.hasPermission(Permissions.MANAGE_FISCALITE);
         if (nouvelleTaxe.getTauxPourcentage() != null && (nouvelleTaxe.getTauxPourcentage().compareTo(BigDecimal.ZERO) < 0
                 || nouvelleTaxe.getTauxPourcentage().compareTo(BigDecimal.valueOf(100)) > 0)) {
             throw new IllegalArgumentException("Le taux fiscal doit être compris entre 0 et 100 %.");
@@ -120,6 +127,7 @@ public class FiscaliteService {
      */
     @Transactional(readOnly = true)
     public Map<String, Object> simulerCalculFiscal(BigDecimal montantHt, String codeRegimeFiscal, LocalDate dateOperation) {
+        utilsService.hasPermission(Permissions.VIEW_FISCALITE);
         LocalDate dateRef = dateOperation != null ? dateOperation : LocalDate.now();
         TaxeImpotsEntity tva = taxeRepository.findApplicableAtDate("TVA_STD", dateRef).stream()
                 .findFirst()
@@ -163,6 +171,7 @@ public class FiscaliteService {
      */
     @Transactional(readOnly = true)
     public List<RegimeFiscalEntity> listerRegimesFiscaux() {
+        utilsService.hasPermission(Permissions.VIEW_FISCALITE);
         return regimeRepository.findByActifTrueOrderByCodeAsc();
     }
 
@@ -174,6 +183,7 @@ public class FiscaliteService {
      */
     @Transactional
     public RegimeFiscalEntity creerRegimeFiscal(RegimeFiscalEntity regime) {
+        utilsService.hasPermission(Permissions.MANAGE_FISCALITE);
         if (regime.getTauxAirApplicable() != null && (regime.getTauxAirApplicable().compareTo(BigDecimal.ZERO) < 0
                 || regime.getTauxAirApplicable().compareTo(BigDecimal.valueOf(100)) > 0)) {
             throw new IllegalArgumentException("Le taux AIR applicable doit être compris entre 0 et 100 %.");
@@ -194,6 +204,7 @@ public class FiscaliteService {
      */
     @Transactional(readOnly = true)
     public List<SeuilGestionEntity> listerSeuilsActifs(String domaine) {
+        utilsService.hasPermission(Permissions.VIEW_FISCALITE);
         if (domaine != null && !domaine.isBlank()) {
             return seuilRepository.findByDomaineIgnoreCaseAndActifTrueOrderByMontantMinFcfaAsc(domaine.trim());
         }
@@ -208,6 +219,7 @@ public class FiscaliteService {
      */
     @Transactional(readOnly = true)
     public List<SeuilGestionEntity> consulterHistoriqueSeuil(String code) {
+        utilsService.hasPermission(Permissions.VIEW_FISCALITE);
         return seuilRepository.findByCodeIgnoreCaseOrderByDateEffetDesc(code);
     }
 
@@ -220,6 +232,7 @@ public class FiscaliteService {
      */
     @Transactional(readOnly = true)
     public SeuilGestionEntity resoudreSeuilParCodeEtDate(String code, LocalDate dateOperation) {
+        utilsService.hasPermission(Permissions.VIEW_FISCALITE);
         LocalDate dateRef = dateOperation != null ? dateOperation : LocalDate.now();
         return seuilRepository.findSeuilApplicableParCodeEtDate(code, dateRef).stream()
                 .findFirst()
@@ -237,6 +250,7 @@ public class FiscaliteService {
      */
     @Transactional(readOnly = true)
     public SeuilGestionEntity resoudreSeuilPourDomaineEtMontant(String domaine, BigDecimal montantFcfa, LocalDate dateOperation) {
+        utilsService.hasPermission(Permissions.VIEW_FISCALITE);
         LocalDate dateRef = dateOperation != null ? dateOperation : LocalDate.now();
         return seuilRepository.findSeuilPourDomaineMontantEtDate(domaine, montantFcfa, dateRef).stream()
                 .findFirst()
@@ -254,6 +268,7 @@ public class FiscaliteService {
      */
     @Transactional
     public SeuilGestionEntity enregistréerOuRevisionnerSeuil(SeuilGestionEntity nouveauSeuil) {
+        utilsService.hasPermission(Permissions.MANAGE_SEUIL_GESTION);
         if (nouveauSeuil.getMontantMinFcfa() != null && nouveauSeuil.getMontantMinFcfa().compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Le montant plancher d'un seuil ne peut pas être négatif.");
         }

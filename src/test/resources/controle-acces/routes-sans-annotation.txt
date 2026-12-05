@@ -91,26 +91,6 @@ GET /api/budget/exercices/{annee}  # consulter
 POST /api/budget/exercices/init_create  # initCreer
 POST /api/budget/exercices/validate_or_reject/{requestId}  # decider
 
-# FiscaliteRestController (18)
-GET /api/fiscalite/regimes  # listerRegimes
-GET /api/fiscalite/seuils  # listerSeuils
-GET /api/fiscalite/seuils/resoudre-montant  # resoudreSeuilPourDomaineEtMontant
-GET /api/fiscalite/seuils/{code}/applicable  # resoudreSeuilParCodeEtDate
-GET /api/fiscalite/seuils/{code}/historique  # consulterHistoriqueSeuil
-GET /api/fiscalite/simuler  # simulerCalculFiscal
-GET /api/fiscalite/taxes  # listerTaxes
-GET /api/fiscalite/taxes/{code}/applicable  # resoudreTaxeApplicable
-GET /api/fiscalite/taxes/{code}/historique  # consulterHistoriqueTaxe
-GET /api/v1/fiscalite/regimes  # listerRegimes
-GET /api/v1/fiscalite/seuils  # listerSeuils
-GET /api/v1/fiscalite/seuils/resoudre-montant  # resoudreSeuilPourDomaineEtMontant
-GET /api/v1/fiscalite/seuils/{code}/applicable  # resoudreSeuilParCodeEtDate
-GET /api/v1/fiscalite/seuils/{code}/historique  # consulterHistoriqueSeuil
-GET /api/v1/fiscalite/simuler  # simulerCalculFiscal
-GET /api/v1/fiscalite/taxes  # listerTaxes
-GET /api/v1/fiscalite/taxes/{code}/applicable  # resoudreTaxeApplicable
-GET /api/v1/fiscalite/taxes/{code}/historique  # consulterHistoriqueTaxe
-
 # FormationRestController (8)
 GET /api/formation/plans  # listerPlans
 GET /api/formation/plans/{id}  # obtenirPlan

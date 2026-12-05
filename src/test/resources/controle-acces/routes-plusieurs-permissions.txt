@@ -3,12 +3,6 @@
 # PR de domaine donne à ses routes une seule permission et retire leurs lignes.
 # Recensé par CouvertureDesRoutesTest (état complet : target/controle-acces/).
 
-# FiscaliteRestController (4)
-POST /api/fiscalite/regimes  # creerRegime
-POST /api/fiscalite/taxes  # enregistréerTaxe
-POST /api/v1/fiscalite/regimes  # creerRegime
-POST /api/v1/fiscalite/taxes  # enregistréerTaxe
-
 # FormationRestController (14)
 POST /api/formation/inscriptions  # inscrireEmploye
 POST /api/formation/plans  # creerPlan

@@ -42,6 +42,7 @@ public class FiscaliteRestController {
      *
      * @return Réponse HTTP 200 contenant la liste des taxes.
      */
+    @PreAuthorize("hasAuthority('VIEW_FISCALITE')")
     @GetMapping("/taxes")
     @Operation(summary = "Lister les taxes, impôts et retenues à la source actifs (CA-REF-020-01)")
     public ResponseEntity<List<TaxeImpotsEntity>> listerTaxes() {
@@ -55,6 +56,7 @@ public class FiscaliteRestController {
      * @param dateOperation Date de référence (optionnelle).
      * @return Réponse HTTP 200 contenant la règle fiscale applicable.
      */
+    @PreAuthorize("hasAuthority('VIEW_FISCALITE')")
     @GetMapping("/taxes/{code}/applicable")
     @Operation(summary = "Résoudre le taux fiscal en vigueur à une date d'opération donnée (CA-REF-020-01 / RG-REF-007)")
     public ResponseEntity<TaxeImpotsEntity> resoudreTaxeApplicable(
@@ -69,6 +71,7 @@ public class FiscaliteRestController {
      * @param code Code de la taxe.
      * @return Réponse HTTP 200 contenant l'historique de la taxe.
      */
+    @PreAuthorize("hasAuthority('VIEW_FISCALITE')")
     @GetMapping("/taxes/{code}/historique")
     @Operation(summary = "Consulter l'historique complet des versions d'une taxe par date d'effet")
     public ResponseEntity<List<TaxeImpotsEntity>> consulterHistoriqueTaxe(@PathVariable String code) {
@@ -81,8 +84,8 @@ public class FiscaliteRestController {
      * @param request Données de la taxe.
      * @return Réponse HTTP 201 contenant la taxe enregistrée.
      */
+    @PreAuthorize("hasAuthority('MANAGE_FISCALITE')")
     @PostMapping("/taxes")
-    @PreAuthorize("hasAnyAuthority('INIT_CREATE_COMPTE', 'VALIDATE_OR_REJECT_COMPTE', 'BUDGET_CLOTURE_EXERCICE')")
     @Operation(summary = "Créer ou réviser un taux fiscal avec date d'effet et historisation automatique (CA-REF-020-01)")
     public ResponseEntity<TaxeImpotsEntity> enregistréerTaxe(@Valid @RequestBody TaxeImpotsEntity request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(fiscaliteService.enregistréerOuRevisionnerTaxe(request));
@@ -96,6 +99,7 @@ public class FiscaliteRestController {
      * @param dateOperation    Date de l'opération.
      * @return Réponse HTTP 200 contenant le détail du calcul fiscal.
      */
+    @PreAuthorize("hasAuthority('VIEW_FISCALITE')")
     @GetMapping("/simuler")
     @Operation(summary = "Simuler le calcul TVA + Retenue à la source (AIR) selon le régime fiscal et la date d'opération")
     public ResponseEntity<Map<String, Object>> simulerCalculFiscal(
@@ -112,6 +116,7 @@ public class FiscaliteRestController {
      *
      * @return Réponse HTTP 200 contenant les régimes fiscaux.
      */
+    @PreAuthorize("hasAuthority('VIEW_FISCALITE')")
     @GetMapping("/regimes")
     @Operation(summary = "Lister les régimes fiscaux DGI (Réel, Simplifié, Libératoire, Exonéré)")
     public ResponseEntity<List<RegimeFiscalEntity>> listerRegimes() {
@@ -124,8 +129,8 @@ public class FiscaliteRestController {
      * @param request Données du régime fiscal.
      * @return Réponse HTTP 201 contenant le régime cré.
      */
+    @PreAuthorize("hasAuthority('MANAGE_FISCALITE')")
     @PostMapping("/regimes")
-    @PreAuthorize("hasAnyAuthority('INIT_CREATE_COMPTE', 'VALIDATE_OR_REJECT_COMPTE')")
     @Operation(summary = "Créer un régime fiscal")
     public ResponseEntity<RegimeFiscalEntity> creerRegime(@Valid @RequestBody RegimeFiscalEntity request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(fiscaliteService.creerRegimeFiscal(request));
@@ -139,6 +144,7 @@ public class FiscaliteRestController {
      * @param domaine Filtre optionnel par domaine fonctionnel.
      * @return Réponse HTTP 200 contenant la liste des seuils.
      */
+    @PreAuthorize("hasAuthority('VIEW_FISCALITE')")
     @GetMapping("/seuils")
     @Operation(summary = "Consulter la table unique transversale des seuils de gestion (Budget, Achats, Trésorerie/Caisses)")
     public ResponseEntity<List<SeuilGestionEntity>> listerSeuils(@RequestParam(required = false) String domaine) {
@@ -152,6 +158,7 @@ public class FiscaliteRestController {
      * @param dateOperation Date de référence.
      * @return Réponse HTTP 200 contenant le seuil applicable.
      */
+    @PreAuthorize("hasAuthority('VIEW_FISCALITE')")
     @GetMapping("/seuils/{code}/applicable")
     @Operation(summary = "Résoudre un seuil de gestion par son code et sa date d'effet (CA-REF-020-03)")
     public ResponseEntity<SeuilGestionEntity> resoudreSeuilParCodeEtDate(
@@ -168,6 +175,7 @@ public class FiscaliteRestController {
      * @param dateOperation Date de l'opération.
      * @return Réponse HTTP 200 contenant le seuil applicable.
      */
+    @PreAuthorize("hasAuthority('VIEW_FISCALITE')")
     @GetMapping("/seuils/resoudre-montant")
     @Operation(summary = "Déterminer la procédure et l'autorité de validation applicables pour un domaine, un montant et une date (CA-REF-020-02 & 03)")
     public ResponseEntity<SeuilGestionEntity> resoudreSeuilPourDomaineEtMontant(
@@ -183,6 +191,7 @@ public class FiscaliteRestController {
      * @param code Code du seuil.
      * @return Réponse HTTP 200 contenant l'historique des versions du seuil.
      */
+    @PreAuthorize("hasAuthority('VIEW_FISCALITE')")
     @GetMapping("/seuils/{code}/historique")
     @Operation(summary = "Consulter l'historique des révisions d'un seuil de gestion")
     public ResponseEntity<List<SeuilGestionEntity>> consulterHistoriqueSeuil(@PathVariable String code) {
@@ -195,8 +204,8 @@ public class FiscaliteRestController {
      * @param request Données du seuil de gestion.
      * @return Réponse HTTP 201 contenant le seuil enregistré.
      */
+    @PreAuthorize("hasAuthority('MANAGE_SEUIL_GESTION')")
     @PostMapping("/seuils")
-    @PreAuthorize("hasAuthority('BUDGET_CLOTURE_EXERCICE')")
     @Operation(summary = "Créer ou réviser un seuil de gestion avec date d'effet sans écrasement rétroactif (CA-REF-020-03)")
     public ResponseEntity<SeuilGestionEntity> enregistréerSeuil(@Valid @RequestBody SeuilGestionEntity request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(fiscaliteService.enregistréerOuRevisionnerSeuil(request));
