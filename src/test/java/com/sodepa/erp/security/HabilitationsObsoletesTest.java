@@ -133,6 +133,18 @@ class HabilitationsObsoletesTest {
         assertThrows(IllegalArgumentException.class, () -> Permissions.valueOf("VALIDATE_NOTIFICATION"));
     }
 
+    @Test
+    @DisplayName("46.0-01 efface des quatre tables la permission que l'organigramme n'exige plus")
+    void effacementOrganigramme() throws Exception {
+        List<String> requetes = requetes("46.0-01-effacer-permission-organigramme");
+        assertEquals(List.of("poste_permissions", "utilisateur_permissions", "iam_profil_permissions",
+                "derogations_permissions"), requetes.stream().map(HabilitationsObsoletesTest::table).toList());
+        for (String requete : requetes) {
+            assertEquals(Set.of("DELETE_UNITE"), cites(requete), requete);
+        }
+        assertThrows(IllegalArgumentException.class, () -> Permissions.valueOf("DELETE_UNITE"));
+    }
+
     private static String table(String requete) {
         Matcher m = Pattern.compile("DELETE FROM (\\w+)").matcher(requete);
         assertTrue(m.find(), requete);

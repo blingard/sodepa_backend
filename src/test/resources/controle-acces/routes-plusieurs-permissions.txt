@@ -2,15 +2,3 @@
 # plusieurs permissions (« A ou B »). Lot 3 du plan de contrôle d'accès : chaque
 # PR de domaine donne à ses routes une seule permission et retire leurs lignes.
 # Recensé par CouvertureDesRoutesTest (état complet : target/controle-acces/).
-
-# OrganigrammeRestController (10)
-DELETE /api/organigramme/types-structures/{id}  # supprimerTypeStructure
-DELETE /api/v1/organigramme/types-structures/{id}  # supprimerTypeStructure
-POST /api/organigramme/types-structures  # creerTypeStructure
-POST /api/organigramme/versions  # creerVersion
-POST /api/organigramme/versions/{id}/activer  # activerVersion
-POST /api/v1/organigramme/types-structures  # creerTypeStructure
-POST /api/v1/organigramme/versions  # creerVersion
-POST /api/v1/organigramme/versions/{id}/activer  # activerVersion
-PUT /api/organigramme/types-structures/{id}  # modifierTypeStructure
-PUT /api/v1/organigramme/types-structures/{id}  # modifierTypeStructure

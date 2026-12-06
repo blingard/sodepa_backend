@@ -44,7 +44,8 @@ public interface OrganigrammePort {
 
     OrganigrammeVersionOutput creerVersion(CreerVersionOrganigrammeInput input);
 
-    OrganigrammeVersionOutput activerVersion(UUID versionId, UUID approuvePar);
+    /** Met la version en vigueur ; l'approbateur enregistré est la personne connectée. */
+    OrganigrammeVersionOutput activerVersion(UUID versionId);
 
     List<OrganigrammeVersionOutput> listerVersions();
 

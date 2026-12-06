@@ -301,6 +301,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional(readOnly = true)
     public List<UniteOrganisationnelleOutput> listerUnites() {
+        utilsService.hasPermission(Permissions.GET_ORGANIGRAMME_INFO);
         return uniteRepository.findAll().stream()
                 .map(this::mapToUniteOutput)
                 .toList();
@@ -319,6 +320,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional(readOnly = true)
     public ArborescenceNoeudOutput getSousArbreUnite(UUID uniteId) {
+        utilsService.hasPermission(Permissions.GET_ORGANIGRAMME_INFO);
         UniteOrganisationnelleEntity unite = uniteRepository.findById(uniteId)
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Unité introuvable : " + uniteId));
         return construireSousArbre(unite);
@@ -437,6 +439,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional(readOnly = true)
     public List<PosteOutput> listerPostes(UUID uniteId) {
+        utilsService.hasPermission(Permissions.GET_ORGANIGRAMME_INFO);
         List<PosteEntity> postes = (uniteId != null)
                 ? posteRepository.findByUniteOrganisationnelleId(uniteId)
                 : posteRepository.findAll();
@@ -739,6 +742,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional(readOnly = true)
     public List<DelegationOutput> listerDelegationsActives() {
+        utilsService.hasPermission(Permissions.GET_ORGANIGRAMME_INFO);
         return delegationRepository.findAll().stream()
                 .filter(d -> d.getStatut() == StatutDelegation.ACTIVE)
                 .map(this::mapToDelegationOutput)
@@ -748,6 +752,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional
     public OrganigrammeVersionOutput creerVersion(CreerVersionOrganigrammeInput input) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_ORGANIGRAMME);
         if (versionRepository.existsByNumeroVersion(input.numeroVersion())) {
             throw new IllegalArgumentException("La version " + input.numeroVersion() + " existe déjà.");
         }
@@ -767,7 +772,9 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
 
     @Override
     @Transactional
-    public OrganigrammeVersionOutput activerVersion(UUID versionId, UUID approuvePar) {
+    public OrganigrammeVersionOutput activerVersion(UUID versionId) {
+        utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME);
+        UUID approuvePar = utilsService.getCurrentUserIdOrNull();
         OrganigrammeVersionEntity version = versionRepository.findById(versionId)
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Version d'organigramme introuvable : " + versionId));
 
@@ -790,6 +797,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional(readOnly = true)
     public List<OrganigrammeVersionOutput> listerVersions() {
+        utilsService.hasPermission(Permissions.GET_ORGANIGRAMME_INFO);
         return versionRepository.findAll().stream()
                 .map(this::mapToVersionOutput)
                 .toList();
@@ -851,6 +859,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional(readOnly = true)
     public ChaineHierarchiqueOutput getChaineHierarchiqueDetaillee(UUID utilisateurId, int maxNiveaux) {
+        utilsService.hasPermission(Permissions.GET_ORGANIGRAMME_INFO);
         UtilisateurEntity user = userRepository.findById(utilisateurId)
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Utilisateur introuvable : " + utilisateurId));
 
@@ -996,6 +1005,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     public TypeStructureOutput creerTypeStructure(CreerTypeStructureInput input) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_ORGANIGRAMME);
         String code = input.code();
         if (code == null || code.trim().isEmpty()) {
             code = genererCodeTypeStructure(input.libelle());
@@ -1057,6 +1067,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     public TypeStructureOutput modifierTypeStructure(ModifierTypeStructureInput input) {
+        utilsService.hasPermission(Permissions.INIT_UPDATE_ORGANIGRAMME);
         TypeStructureEntity entity = typeStructureRepository.findById(input.id())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Type de structure introuvable : " + input.id()));
 
@@ -1095,6 +1106,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     public void supprimerTypeStructure(UUID id) {
+        utilsService.hasPermission(Permissions.INIT_UPDATE_ORGANIGRAMME);
         TypeStructureEntity entity = typeStructureRepository.findById(id)
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Type de structure introuvable : " + id));
         entity.setActif(false);
@@ -1105,6 +1117,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional(readOnly = true)
     public List<TypeStructureOutput> listerTypesStructures() {
+        utilsService.hasPermission(Permissions.GET_ORGANIGRAMME_INFO);
         return typeStructureRepository.findAllByOrderByNiveauHierarchiqueAscLibelleAsc().stream()
                 .map(this::mapToTypeStructureOutput)
                 .toList();
@@ -1113,6 +1126,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional(readOnly = true)
     public TypeStructureOutput getTypeStructure(UUID id) {
+        utilsService.hasPermission(Permissions.GET_ORGANIGRAMME_INFO);
         TypeStructureEntity entity = typeStructureRepository.findById(id)
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Type de structure introuvable : " + id));
         return mapToTypeStructureOutput(entity);
@@ -1176,6 +1190,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional(readOnly = true)
     public List<ObjectifUniteOutput> listerObjectifsUnite(UUID uniteId, Integer anneeExercice) {
+        utilsService.hasPermission(Permissions.GET_ORGANIGRAMME_INFO);
         List<ObjectifUniteEntity> list;
         if (anneeExercice != null) {
             list = objectifRepository.findByUnite_IdAndAnneeExerciceOrderByCreatedAtDesc(uniteId, anneeExercice);
