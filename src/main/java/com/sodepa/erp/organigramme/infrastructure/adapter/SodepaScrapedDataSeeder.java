@@ -783,6 +783,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.VALIDATE_OR_REJECT_TIERS, Permissions.VALIDATE_OR_REJECT_IMMOBILISATION,
                 Permissions.VALIDATE_FOLDER,
                 Permissions.VALIDATE_RECEPTION, Permissions.VALIDATE_LIQUIDATION,
+                Permissions.ACHATS_TOUTES_STRUCTURES,
                 Permissions.WORKFLOW_DECISION,
                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED, Permissions.SIGN_DOCUMENT_GED,
                 Permissions.VIEW_ANALYTIQUE
@@ -938,6 +939,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.NOTIFY_PROVIDER,
                 Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION, Permissions.VALIDATE_RECEPTION,
                 Permissions.LIQUIDATE_INVOICE, Permissions.VALIDATE_LIQUIDATION,
+                Permissions.ACHATS_TOUTES_STRUCTURES,
                 Permissions.INIT_CREATE_FISCAL_YEAR_CLOSING,
                 Permissions.WORKFLOW_DECISION,
                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED, Permissions.SIGN_DOCUMENT_GED,
@@ -1021,6 +1023,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 CategorieConvention.AGENT_DE_MAITRISE, Set.of(
                         Permissions.GET_ORGANIGRAMME_INFO,
                         Permissions.ENGAGE_BUDGET, Permissions.LIST_EXPRESSIONS, Permissions.VIEW_EXPRESSION,
+                        Permissions.ACHATS_TOUTES_STRUCTURES,
                         Permissions.VIEW_FISCALITE,
                         Permissions.WORKFLOW_DECISION,
                         Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
@@ -1033,6 +1036,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                         Permissions.LIST_FOLDERS, Permissions.CREATE_FOLDER, Permissions.VIEW_FOLDER,
                         Permissions.UPDATE_FOLDER, Permissions.NOTIFY_PROVIDER,
                         Permissions.LIST_RECEPTIONS, Permissions.CREATE_RECEPTION,
+                        Permissions.ACHATS_TOUTES_STRUCTURES,
                         Permissions.WORKFLOW_DECISION,
                         Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED
                 ));

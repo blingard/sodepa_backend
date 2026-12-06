@@ -195,6 +195,14 @@ public enum Permissions {
     LIQUIDATE_INVOICE,
     VALIDATE_LIQUIDATION,
 
+    /**
+     * Agir sur les achats de toutes les structures (fonctions centrales : DG, DAF, marchés,
+     * budget, audit interne). Sans elle, on n'agit que dans le sous-arbre de son unité
+     * d'affectation. Remplace le passe-droit du code de poste {@code POSTE_DG} et de
+     * {@code WORKFLOW_SUPERVISION}.
+     */
+    ACHATS_TOUTES_STRUCTURES,
+
     // RH - Gestion du Personnel & Dérogations
     /** Lister les dossiers du personnel et les contrats de travail (son propre dossier se lit par /rh/mon-dossier). */
     LIST_EMPLOYE,

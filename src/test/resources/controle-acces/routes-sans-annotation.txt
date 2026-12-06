@@ -3,52 +3,6 @@
 # été vérifié route par route. Lot 3 : chaque PR de domaine vérifie ses routes, leur
 # donne une seule permission et retire leurs lignes.
 
-# AchatsRestController (44)
-GET /api/achats/dossiers  # listerDossiers
-GET /api/achats/dossiers/{id}  # obtenirDossier
-GET /api/achats/expressions-besoin  # listerExpressionsBesoin
-GET /api/achats/expressions-besoin/{id}  # obtenirExpressionBesoin
-GET /api/achats/fournisseurs  # listerFournisseurs
-GET /api/achats/fournisseurs/{id}  # obtenirFournisseur
-GET /api/achats/receptions  # listerReceptions
-GET /api/v1/achats/dossiers  # listerDossiers
-GET /api/v1/achats/dossiers/{id}  # obtenirDossier
-GET /api/v1/achats/expressions-besoin  # listerExpressionsBesoin
-GET /api/v1/achats/expressions-besoin/{id}  # obtenirExpressionBesoin
-GET /api/v1/achats/fournisseurs  # listerFournisseurs
-GET /api/v1/achats/fournisseurs/{id}  # obtenirFournisseur
-GET /api/v1/achats/receptions  # listerReceptions
-POST /api/achats/dossiers  # creerDossier
-POST /api/achats/dossiers/{id}/engager-budget  # engagerBudget
-POST /api/achats/dossiers/{id}/notifier  # notifierFournisseur
-POST /api/achats/dossiers/{id}/proformas  # enregistrerProformas
-POST /api/achats/expressions-besoin  # creerExpressionBesoin
-POST /api/achats/fournisseurs  # creerFournisseur
-POST /api/achats/receptions  # enregistrerPvReception
-POST /api/achats/receptions/{id}/liquider  # liquiderFacture
-POST /api/v1/achats/dossiers  # creerDossier
-POST /api/v1/achats/dossiers/{id}/engager-budget  # engagerBudget
-POST /api/v1/achats/dossiers/{id}/notifier  # notifierFournisseur
-POST /api/v1/achats/dossiers/{id}/proformas  # enregistrerProformas
-POST /api/v1/achats/expressions-besoin  # creerExpressionBesoin
-POST /api/v1/achats/fournisseurs  # creerFournisseur
-POST /api/v1/achats/receptions  # enregistrerPvReception
-POST /api/v1/achats/receptions/{id}/liquider  # liquiderFacture
-PUT /api/achats/dossiers/validate_or_reject/{id}  # validateOrRejectMarcheDossier
-PUT /api/achats/expressions-besoin/validate_or_reject/{id}  # validateOrRejectExpressionBesoin
-PUT /api/achats/expressions-besoin/{id}  # modifierExpressionBesoin
-PUT /api/achats/fournisseurs/validate_or_reject/{id}  # validateOrRejectFournisseur
-PUT /api/achats/fournisseurs/{id}  # modifierFournisseur
-PUT /api/achats/liquidations/validate_or_reject/{id}  # validateOrRejectLiquidationFacture
-PUT /api/achats/receptions/validate_or_reject/{id}  # validateOrRejectPvReception
-PUT /api/v1/achats/dossiers/validate_or_reject/{id}  # validateOrRejectMarcheDossier
-PUT /api/v1/achats/expressions-besoin/validate_or_reject/{id}  # validateOrRejectExpressionBesoin
-PUT /api/v1/achats/expressions-besoin/{id}  # modifierExpressionBesoin
-PUT /api/v1/achats/fournisseurs/validate_or_reject/{id}  # validateOrRejectFournisseur
-PUT /api/v1/achats/fournisseurs/{id}  # modifierFournisseur
-PUT /api/v1/achats/liquidations/validate_or_reject/{id}  # validateOrRejectLiquidationFacture
-PUT /api/v1/achats/receptions/validate_or_reject/{id}  # validateOrRejectPvReception
-
 # WorkflowRestController (4)
 POST /api/v1/workflows/instances  # demarrerWorkflow
 POST /api/v1/workflows/metiers/demarrer  # demarrerWorkflowMetier

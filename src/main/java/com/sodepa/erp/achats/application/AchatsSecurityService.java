@@ -32,6 +32,12 @@ import java.util.UUID;
  * Service de sécurité pour le module Achats & Marchés Publics.
  * Gère le filtrage hiérarchique selon la structure d'affectation de l'utilisateur connecté (materializedPath)
  * et le contrôle strict des habilitations par poste.
+ * <p>
+ * Le périmètre est la seconde question, après la permission : « sur cette structure-là ? ».
+ * Il se décide en base, par {@link Permissions#ACHATS_TOUTES_STRUCTURES} pour les fonctions
+ * centrales, et par l'unité d'affectation pour les autres. Aucun code de poste ni aucun
+ * chemin d'organigramme n'est écrit ici.
+ * </p>
  */
 @Service
 @RequiredArgsConstructor
@@ -90,59 +96,64 @@ public class AchatsSecurityService {
                 .map(PosteEntity::getUniteOrganisationnelle);
     }
 
-    @Transactional(readOnly = true)
-    public boolean isGlobalScope() {
-        UserData user = getCurrentUserData();
-        if (user.permissions() != null && user.permissions().contains(com.sodepa.erp.utils.Permissions.WORKFLOW_SUPERVISION)) {
-            return true;
+    /**
+     * Périmètre d'un utilisateur sur les achats : toutes les structures, le sous-arbre
+     * de son unité d'affectation ({@code chemin}), ou rien.
+     */
+    public record Perimetre(boolean global, String chemin) {
+
+        static final Perimetre TOUTES_STRUCTURES = new Perimetre(true, null);
+        static final Perimetre AUCUN = new Perimetre(false, null);
+
+        /** Ni portée globale ni unité d'affectation : aucune structure n'est accessible. */
+        public boolean aucun() {
+            return !global && chemin == null;
         }
 
-        Optional<AffectationPosteEntity> aff = getActiveAffectation();
-
-        if (aff.isEmpty()) {
-            return false;
+        public boolean couvre(UniteOrganisationnelleEntity unite) {
+            if (global) {
+                return true;
+            }
+            String cible = unite != null ? unite.getMaterializedPath() : null;
+            return chemin != null && cible != null && cible.startsWith(chemin);
         }
-
-        PosteEntity poste = aff.get().getPoste();
-        if (poste == null) {
-            return false;
-        }
-
-        // Le Directeur Général (POSTE_DG) a une portée globale sur toute la SODEPA
-        if ("POSTE_DG".equalsIgnoreCase(poste.getCodePoste())) {
-            return true;
-        }
-
-        UniteOrganisationnelleEntity unite = poste.getUniteOrganisationnelle();
-        if (unite == null) {
-            return false;
-        }
-
-        String path = unite.getMaterializedPath();
-        return path == null || "/DG/".equals(path) || "/".equals(path);
     }
 
+    /**
+     * Portée sur toutes les structures : seulement avec {@link Permissions#ACHATS_TOUTES_STRUCTURES}.
+     * Elle venait auparavant de {@code WORKFLOW_SUPERVISION} (une permission de lecture des
+     * circuits) et du code de poste {@code POSTE_DG}, écrit en dur.
+     */
+    public boolean isGlobalScope() {
+        UserData user = getCurrentUserData();
+        return user != null && user.permissions() != null
+                && user.permissions().contains(Permissions.ACHATS_TOUTES_STRUCTURES);
+    }
+
+    /**
+     * Périmètre de l'utilisateur connecté. Sans portée globale ni affectation active, il est
+     * vide : auparavant, l'absence d'unité valait « aucun filtre » et ouvrait toutes les
+     * structures.
+     */
     @Transactional(readOnly = true)
-    public String getScopeMaterializedPath() {
+    public Perimetre perimetre() {
         if (isGlobalScope()) {
-            return null; // Null signifie portée illimitée (pas de filtrage WHERE LIKE)
+            return Perimetre.TOUTES_STRUCTURES;
         }
         return getCurrentUserUnite()
                 .map(UniteOrganisationnelleEntity::getMaterializedPath)
-                .orElse(null);
+                .filter(chemin -> !chemin.isBlank())
+                .map(chemin -> new Perimetre(false, chemin))
+                .orElse(Perimetre.AUCUN);
     }
 
+    /**
+     * Une ressource sans unité de rattachement reste accessible (comportement inchangé) ;
+     * sinon, l'unité doit être dans le périmètre.
+     */
     @Transactional(readOnly = true)
     public boolean hasAccessToUnite(UniteOrganisationnelleEntity targetUnite) {
-        if (isGlobalScope() || targetUnite == null) {
-            return true;
-        }
-        String scopePath = getScopeMaterializedPath();
-        if (scopePath == null) {
-            return true;
-        }
-        String targetPath = targetUnite.getMaterializedPath();
-        return targetPath != null && targetPath.startsWith(scopePath);
+        return targetUnite == null || perimetre().couvre(targetUnite);
     }
 
     @Transactional(readOnly = true)
