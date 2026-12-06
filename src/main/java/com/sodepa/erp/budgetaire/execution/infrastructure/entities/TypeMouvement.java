@@ -13,20 +13,27 @@ package com.sodepa.erp.budgetaire.execution.infrastructure.entities;
  * </p>
  */
 public enum TypeMouvement {
-    OUVERTURE(Compteur.CREDIT_OUVERT),
-    REALLOCATION(Compteur.CREDIT_OUVERT),
-    MISE_DE_COTE(Compteur.MIS_DE_COTE),
-    LIBERATION(Compteur.MIS_DE_COTE),
-    ENGAGEMENT(Compteur.ENGAGE),
-    DESENGAGEMENT(Compteur.ENGAGE),
-    LIQUIDATION(Compteur.LIQUIDE),
-    PAIEMENT(Compteur.PAYE),
-    RECETTE(Compteur.REALISE);
+    OUVERTURE(Compteur.CREDIT_OUVERT, "Ouverture"),
+    REALLOCATION(Compteur.CREDIT_OUVERT, "Réallocation"),
+    MISE_DE_COTE(Compteur.MIS_DE_COTE, "Mise de côté"),
+    LIBERATION(Compteur.MIS_DE_COTE, "Libération"),
+    ENGAGEMENT(Compteur.ENGAGE, "Engagement"),
+    DESENGAGEMENT(Compteur.ENGAGE, "Désengagement"),
+    LIQUIDATION(Compteur.LIQUIDE, "Liquidation"),
+    PAIEMENT(Compteur.PAYE, "Paiement"),
+    RECETTE(Compteur.REALISE, "Recette");
 
     private final Compteur compteur;
+    private final String libelle;
 
-    TypeMouvement(Compteur compteur) {
+    TypeMouvement(Compteur compteur, String libelle) {
         this.compteur = compteur;
+        this.libelle = libelle;
+    }
+
+    /** Libellé français, celui des exports (US-BUD-114). */
+    public String libelle() {
+        return libelle;
     }
 
     public Compteur compteur() {

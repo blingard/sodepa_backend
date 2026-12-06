@@ -1,0 +1,28 @@
+# Changelog 49.0 — numéro d'ordre des opérations budgétaires (US-BUD-114).
+#
+# L'historique d'une ligne se lit du plus récent au plus ancien. L'instant
+# d'enregistrement ne suffit pas à ordonner : il vient de l'horloge de
+# l'application, et deux opérations peuvent le partager. Le numéro, attribué
+# par la base à l'insertion, ne se répète jamais et ne recule pas : c'est le
+# numéro d'ordre du journal. GENERATED ALWAYS : l'application ne peut pas le
+# choisir. Remplir les opérations existantes réécrit la table sans déclencher
+# tg_budget_operation_immuable, qui ne surveille que UPDATE et DELETE.
+databaseChangeLog:
+  - changeSet:
+      id: 49.0-01-numero-operation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: budget_operation
+                columnName: numero
+      changes:
+        - sql:
+            sql: >
+              ALTER TABLE budget_operation
+              ADD COLUMN numero BIGINT GENERATED ALWAYS AS IDENTITY
+        - addUniqueConstraint:
+            tableName: budget_operation
+            columnNames: numero
+            constraintName: uk_budget_operation_numero

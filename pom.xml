@@ -98,6 +98,20 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- ═══════════════ Exports (US-BUD-114) ═══════════════ -->
+        <!-- Classeurs Excel (.xlsx) des exports du budget : historique d'une ligne, puis les états. -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>6.0.0</version>
+        </dependency>
+        <!-- PDF des mêmes exports : tableaux de haut niveau, là où PDFBox les dessine à la main.
+             3.0.x et non 4.x : la 4 est compilée pour Java 25, le projet est en Java 21. -->
+        <dependency>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>3.0.7</version>
+        </dependency>
         <!-- ═══════════════ Chatbot / RAG Dependencies ═══════════════ -->
         <!-- PDF text extraction (for knowledge base ingestion) -->
         <dependency>

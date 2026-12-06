@@ -376,6 +376,18 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # Export de l'historique d'une ligne (US-BUD-114) : jusqu'à 20 000
+      # mouvements mis en page, plus coûteux qu'une lecture. Avant la règle de
+      # lecture, la première règle qui correspond l'emportant.
+      - name: sodepa-budget-lignes-export
+        path-patterns:
+          - /api/budget/lignes/*/mouvements/export
+        methods:
+          - GET
+        limit: 10
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       - name: sodepa-budget-lignes-read
         path-patterns:
           - /api/budget/lignes
