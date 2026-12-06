@@ -4,13 +4,17 @@ import com.sodepa.erp.rh.infrastructure.entities.*;
 import com.sodepa.erp.support.PostgresIntegrationTest;
 import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
+import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,6 +32,9 @@ class NatureCompteIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private UserRepository users;
 
     private UtilisateurEntity compte(String username, NatureCompte nature) {
         UtilisateurEntity compte = UtilisateurEntity.builder().id(UUID.randomUUID()).username(username).nom("Nom").prenom("Prénom")
@@ -99,6 +106,19 @@ class NatureCompteIntegrationTest extends PostgresIntegrationTest {
         Exception refus = assertThrows(Exception.class,
                 () -> jdbc.update("update rh_employes set utilisateur_id = ? where id = ?", autre.getId(), dossier.getId()));
         assertTrue(messages(refus).contains("Le compte d'un employé ne change pas"), messages(refus));
+    }
+
+    @Test
+    @DisplayName("la recherche filtre par nature, ou n'en filtre aucune quand elle est absente")
+    void rechercheParNature() {
+        compte("recherche.employe", NatureCompte.EMPLOYE);
+        compte("recherche.consultant", NatureCompte.HORS_EMPLOYE);
+        em.flush();
+
+        Pageable page = PageRequest.of(0, 10);
+        assertEquals(List.of("recherche.consultant"), users.searchUsers(null, null, "recherche.", null,
+                NatureCompte.HORS_EMPLOYE, page).map(UtilisateurEntity::getUsername).getContent());
+        assertEquals(2, users.searchUsers(null, null, "recherche.", null, null, page).getTotalElements());
     }
 
     @Test

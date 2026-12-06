@@ -309,9 +309,10 @@ public class UserRestController {
             @RequestParam(required = false) String prenom,
             @RequestParam(required = false) String email,
             @RequestParam(required = false) String telephone,
+            @RequestParam(required = false) NatureCompte nature,
             Pageable pageable
     ) {
-        SearchUsersInput input = new SearchUsersInput(nom, prenom, email, telephone, pageable);
+        SearchUsersInput input = new SearchUsersInput(nom, prenom, email, telephone, nature, pageable);
         return ResponseEntity.ok(searchUsersUseCase.execute(input));
     }
 }

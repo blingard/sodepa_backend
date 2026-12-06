@@ -282,7 +282,7 @@ public class UserAdapter implements UserAdapterInterface {
             pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
         }
         Page<UtilisateurEntity> page = userRepository.searchUsers(
-                input.nom(), input.prenom(), input.email(), input.telephone(), pageable
+                input.nom(), input.prenom(), input.email(), input.telephone(), input.nature(), pageable
         );
         return versPageRecord(page.map(this::toOutput));
     }

@@ -68,12 +68,14 @@ public interface UserRepository extends JpaRepository<UtilisateurEntity, UUID> {
            "(:nom IS NULL OR LOWER(u.nom) LIKE LOWER(CONCAT('%', CAST(:nom AS String), '%'))) AND " +
            "(:prenom IS NULL OR LOWER(u.prenom) LIKE LOWER(CONCAT('%', CAST(:prenom AS String), '%'))) AND " +
            "(:email IS NULL OR LOWER(u.email) LIKE LOWER(CONCAT('%', CAST(:email AS String), '%'))) AND " +
-           "(:telephone IS NULL OR t LIKE CONCAT('%', CAST(:telephone AS String), '%'))")
+           "(:telephone IS NULL OR t LIKE CONCAT('%', CAST(:telephone AS String), '%')) AND " +
+           "(:nature IS NULL OR u.natureCompte = :nature)")
     Page<UtilisateurEntity> searchUsers(
             @Param("nom") String nom,
             @Param("prenom") String prenom,
             @Param("email") String email,
             @Param("telephone") String telephone,
+            @Param("nature") NatureCompte nature,
             Pageable pageable
     );
 }
