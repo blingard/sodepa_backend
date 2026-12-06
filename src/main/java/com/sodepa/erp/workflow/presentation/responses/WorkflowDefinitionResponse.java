@@ -1,5 +1,6 @@
 package com.sodepa.erp.workflow.presentation.responses;
 
+import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDomaine;
 import lombok.*;
 
@@ -53,11 +54,8 @@ public class WorkflowDefinitionResponse {
     /** Indicateur d'état actif ou inactif. */
     private boolean actif;
 
-    /** Rôles Keycloak habilités à initier le circuit (Maker). */
-    private String rolesInitiateurs;
-
-    /** Postes organisationnels habilités à initier le circuit (Maker). */
-    private String postesInitiateurs;
+    /** Permission exigée pour initier le circuit (Maker) ; absente, tout compte actif peut l'initier. */
+    private Permissions permissionInitiatrice;
 
     /** Liste ordonnée des étapes constitutives de ce workflow. */
     private List<WorkflowEtapeResponse> etapes;

@@ -2,9 +2,3 @@
 # s'il existe, est dans le service ou l'adaptateur (hasPermission) et n'a pas encore
 # été vérifié route par route. Lot 3 : chaque PR de domaine vérifie ses routes, leur
 # donne une seule permission et retire leurs lignes.
-
-# WorkflowRestController (4)
-POST /api/v1/workflows/instances  # demarrerWorkflow
-POST /api/v1/workflows/metiers/demarrer  # demarrerWorkflowMetier
-POST /api/workflows/instances  # demarrerWorkflow
-POST /api/workflows/metiers/demarrer  # demarrerWorkflowMetier

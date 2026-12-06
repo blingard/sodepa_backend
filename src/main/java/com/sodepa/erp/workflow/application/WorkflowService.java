@@ -680,7 +680,6 @@ public class WorkflowService {
         }
 
         UserData userData = utilsService.getCurrentUserData();
-        EmployeEntity employe = employeRepository.findByUtilisateurId(UUID.fromString(userData.userId())).orElse(null);
 
         // Aucune exemption : superviser un circuit ne donne pas le droit de l'initier.
 
@@ -691,47 +690,14 @@ public class WorkflowService {
             throw new AccesRefuseException("Le compte utilisateur " + utilisateur.getUsername() + " est inactif");
         }
 
-        boolean hasRolesRestriction = def.getRolesInitiateurs() != null && !def.getRolesInitiateurs().isBlank();
-        boolean hasPostesRestriction = def.getPostesInitiateurs() != null && !def.getPostesInitiateurs().isBlank();
-
-        if (!hasRolesRestriction && !hasPostesRestriction) {
-            return;
-        }
-
-        boolean roleAutorise = false;
-        if (hasRolesRestriction) {
-            List<String> rolesAttendus = Arrays.stream(def.getRolesInitiateurs().split(","))
-                    .map(String::trim)
-                    .map(String::toLowerCase)
-                    .collect(Collectors.toList());
-
-            roleAutorise = rolesAttendus.stream().anyMatch(role ->
-                    utilisateur.getUsername().toLowerCase().contains(role)
-                            || utilisateur.getPermissions().stream().anyMatch(p -> p.name().equalsIgnoreCase(role))
-            );
-        }
-
-        boolean posteAutorise = false;
-        if (hasPostesRestriction) {
-            List<String> postesAttendus = Arrays.stream(def.getPostesInitiateurs().split(","))
-                    .map(String::trim)
-                    .map(String::toLowerCase)
-                    .collect(Collectors.toList());
-
-            String monPoste = (employe != null && employe.getPoste() != null)
-                    ? (employe.getPoste().getCodePoste() + " " + employe.getPoste().getIntitule()).toLowerCase()
-                    : "";
-
-            posteAutorise = postesAttendus.stream().anyMatch(poste ->
-                    monPoste.contains(poste) || utilisateur.getUsername().toLowerCase().contains(poste)
-            );
-        }
-
-        if (!roleAutorise && !posteAutorise) {
-            throw new AccesRefuseException("L'employé / utilisateur " + utilisateur.getUsername()
-                    + " n'est pas habilité à initier le circuit [" + workflowCode + "]. Rôles/postes requis : "
-                    + (hasRolesRestriction ? def.getRolesInitiateurs() : "") + " "
-                    + (hasPostesRestriction ? def.getPostesInitiateurs() : ""));
+        // Une permission par circuit, lue dans les habilitations effectives (poste, profils,
+        // délégations), comme partout ailleurs. Les anciennes listes de rôles et de postes
+        // étaient comparées par sous-chaînes au nom d'utilisateur et à l'intitulé du poste, et
+        // ne lisaient que les permissions attribuées en direct au compte.
+        Permissions exigee = def.getPermissionInitiatrice();
+        if (exigee != null && !aLaPermission(userData, exigee)) {
+            throw new AccesRefuseException("Initier le circuit [" + workflowCode + "] exige la permission "
+                    + exigee.name() + ".");
         }
     }
 
@@ -1986,8 +1952,7 @@ public class WorkflowService {
                 .domaine(request.getDomaine())
                 .metier(metier)
                 .uniteOrganisationnelle(unite)
-                .rolesInitiateurs(request.getRolesInitiateurs())
-                .postesInitiateurs(request.getPostesInitiateurs())
+                .permissionInitiatrice(request.getPermissionInitiatrice())
                 .version(1)
                 .actif(request.isActif())
                 .dateCreation(Instant.now())
@@ -2023,8 +1988,7 @@ public class WorkflowService {
         def.setIntitule(request.getIntitule());
         def.setDescription(request.getDescription());
         def.setDomaine(request.getDomaine());
-        def.setRolesInitiateurs(request.getRolesInitiateurs());
-        def.setPostesInitiateurs(request.getPostesInitiateurs());
+        def.setPermissionInitiatrice(request.getPermissionInitiatrice());
         if (request.getActif() != null) {
             def.setActif(request.getActif());
         }
@@ -2379,8 +2343,7 @@ public class WorkflowService {
                 .domaine(def.getDomaine())
                 .version(def.getVersion())
                 .actif(def.isActif())
-                .rolesInitiateurs(def.getRolesInitiateurs())
-                .postesInitiateurs(def.getPostesInitiateurs())
+                .permissionInitiatrice(def.getPermissionInitiatrice())
                 .etapes(etapes)
                 .build();
     }

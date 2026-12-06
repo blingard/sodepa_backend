@@ -1,5 +1,6 @@
 package com.sodepa.erp.workflow.infrastructure.seeder;
 
+import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.infrastructure.entities.*;
 import com.sodepa.erp.workflow.infrastructure.repo.WorkflowDefinitionRepository;
 import com.sodepa.erp.workflow.infrastructure.repo.WorkflowMetierRepository;
@@ -105,7 +106,7 @@ public class WorkflowSeeder implements CommandLineRunner {
             WorkflowDomaine domaine,
             List<EtapeSeed> etapes
     ) {
-        seedWorkflowIfNotExists(code, intitule, description, domaine, null, null, etapes);
+        seedWorkflowIfNotExists(code, intitule, description, domaine, null, etapes);
     }
 
     /**
@@ -116,8 +117,7 @@ public class WorkflowSeeder implements CommandLineRunner {
             String intitule,
             String description,
             WorkflowDomaine domaine,
-            String rolesInitiateurs,
-            String postesInitiateurs,
+            Permissions permissionInitiatrice,
             List<EtapeSeed> etapes
     ) {
         if (workflowDefinitionRepository.existsByCode(code)) {
@@ -131,8 +131,7 @@ public class WorkflowSeeder implements CommandLineRunner {
                 .intitule(intitule)
                 .description(description)
                 .domaine(domaine)
-                .rolesInitiateurs(rolesInitiateurs)
-                .postesInitiateurs(postesInitiateurs)
+                .permissionInitiatrice(permissionInitiatrice)
                 .version(1)
                 .actif(true)
                 .etapes(new ArrayList<>())
@@ -279,8 +278,8 @@ public class WorkflowSeeder implements CommandLineRunner {
                 "Recrutement, Intégration et Contrat de Travail d'un Salarié",
                 "Circuit officiel d'embauche et d'intégration : création du compte utilisateur, dossier employé, classification indiciaire et approbation finale du Directeur Général par Note de Service ou Circulaire (Maker-Checker)",
                 WorkflowDomaine.RH,
-                "ROLE_DRH,ROLE_GESTIONNAIRE_RH,ROLE_RH",
-                "SOUS_DIRECTEUR_RH,GESTIONNAIRE_RH",
+                // Même permission que la création du dossier employé (RhService.creerEmploye).
+                Permissions.CREATE_EMPLOYE,
                 List.of(
                         new EtapeSeed("RH_01_INSTRUCTION_DRH", "Instruction du dossier et classification indiciaire (DRH / SDRH)", TypeEtapeWorkflow.VALIDATION_HUMAINE, PolitiqueValidation.ONLY_ONE_CAN_VALIDATE, StrategieAssignation.POSTE_SPECIFIQUE, "SOUS_DIRECTEUR_RH", 48, ActionDepassementSla.RELANCE_EMAIL),
                         new EtapeSeed("RH_02_VISA_BUDGETAIRE_DAF", "Validation de la soutenabilité budgétaire DAF", TypeEtapeWorkflow.VALIDATION_HUMAINE, PolitiqueValidation.ONLY_ONE_CAN_VALIDATE, StrategieAssignation.POSTE_SPECIFIQUE, "DIRECTEUR_DAF", 24, ActionDepassementSla.RELANCE_EMAIL),
