@@ -91,38 +91,6 @@ PUT /api/v1/organigramme/postes/validate_or_reject/{id}  # validateOrRejectPoste
 PUT /api/v1/organigramme/unites/validate_or_reject/{id}  # validateOrRejectUnite
 PUT /api/v1/organigramme/unites/{id}/deplacer  # deplacerUnite
 
-# RhRestController (30)
-DELETE /api/rh/employes/{id}  # supprimerEmploye
-DELETE /api/v1/rh/employes/{id}  # supprimerEmploye
-GET /api/rh/contrats  # listerContrats
-GET /api/rh/contrats/{id}  # getContratById
-GET /api/rh/derogations  # listerDerogations
-GET /api/rh/employes  # listerEmployes
-GET /api/rh/employes/matricule/{matricule}  # getEmployeByMatricule
-GET /api/rh/employes/{id}  # getEmployeById
-GET /api/rh/grille-salariale  # getGrilleSalariale
-GET /api/v1/rh/contrats  # listerContrats
-GET /api/v1/rh/contrats/{id}  # getContratById
-GET /api/v1/rh/derogations  # listerDerogations
-GET /api/v1/rh/employes  # listerEmployes
-GET /api/v1/rh/employes/matricule/{matricule}  # getEmployeByMatricule
-GET /api/v1/rh/employes/{id}  # getEmployeById
-GET /api/v1/rh/grille-salariale  # getGrilleSalariale
-POST /api/rh/contrats/{id}/approuver-dg  # approuverContratDg
-POST /api/rh/derogations  # accorderDerogation
-POST /api/rh/derogations/{id}/revoquer  # revoquerDerogation
-POST /api/rh/employes  # creerEmploye
-POST /api/v1/rh/contrats/{id}/approuver-dg  # approuverContratDg
-POST /api/v1/rh/derogations  # accorderDerogation
-POST /api/v1/rh/derogations/{id}/revoquer  # revoquerDerogation
-POST /api/v1/rh/employes  # creerEmploye
-PUT /api/rh/derogations/validate_or_reject/{id}  # validateOrRejectDerogation
-PUT /api/rh/employes/validate_or_reject/{id}  # validateOrRejectEmploye
-PUT /api/rh/employes/{id}  # modifierEmploye
-PUT /api/v1/rh/derogations/validate_or_reject/{id}  # validateOrRejectDerogation
-PUT /api/v1/rh/employes/validate_or_reject/{id}  # validateOrRejectEmploye
-PUT /api/v1/rh/employes/{id}  # modifierEmploye
-
 # WorkflowRestController (38)
 GET /api/v1/workflows/definitions  # listerDefinitions
 GET /api/v1/workflows/instances/entite/{entityName}/{entityId}  # getInstanceParEntite

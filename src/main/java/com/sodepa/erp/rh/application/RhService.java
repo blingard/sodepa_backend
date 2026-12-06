@@ -35,6 +35,7 @@ import com.sodepa.erp.share.CodeSequenceService;
 import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -165,52 +166,22 @@ public class RhService {
 
     @Transactional(readOnly = true)
     public List<GrilleSalarialeResponse> getGrilleSalariale() {
+        utilsService.hasPermission(Permissions.VIEW_EMPLOYE);
         return grilleSalarialeRepository.findByOrderByCategorieAscEchelonAsc().stream()
                 .map(this::mapToGrilleResponse)
                 .collect(Collectors.toList());
     }
 
-    private boolean hasRhReadPrivileges() {
-        if (utilsService == null || org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() == null) {
-            return true;
-        }
-        return utilsService.detientUnePermission(
-                Permissions.LIST_EMPLOYE,
-                Permissions.VIEW_EMPLOYE,
-                Permissions.CREATE_EMPLOYE,
-                Permissions.UPDATE_EMPLOYE,
-                Permissions.VALIDATE_EMPLOYE,
-                Permissions.DELETE_EMPLOYE
-        );
-    }
-
-    private void assertCanReadEmploye(EmployeEntity employe) {
-        if (hasRhReadPrivileges()) {
-            return;
-        }
-        UUID currentUserId = utilsService.getCurrentUserIdOrNull();
-        UUID ownerUserId = (employe != null && employe.getUtilisateur() != null) ? employe.getUtilisateur().getId() : null;
-        if (currentUserId != null && currentUserId.equals(ownerUserId)) {
-            return;
-        }
-        throw new AccesRefuseException("Accès refusé aux données RH confidentielles (RIB/CNPS/salaire) d'un autre collaborateur.");
-    }
-
     @Transactional
     public List<EmployeResponse> listerEmployes(UUID uniteId, StatutActivite statut, String recherche) {
-        boolean privileged = hasRhReadPrivileges();
-        UUID currentUserId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
+        utilsService.hasPermission(Permissions.LIST_EMPLOYE);
 
         Map<UUID, WorkflowInstanceEntity> activeById = workflowStateService.findActiveInstancesByEntityUuid(EMPLOYE_WORKFLOW_ENTITY_NAMES);
         java.util.Set<UUID> materializedIds = new java.util.HashSet<>();
         List<EmployeResponse> responses = new java.util.ArrayList<>();
 
         List<EmployeEntity> sourceList;
-        if (!privileged) {
-            sourceList = currentUserId != null
-                    ? employeRepository.findByUtilisateurId(currentUserId).map(List::of).orElseGet(List::of)
-                    : List.of();
-        } else if (uniteId != null) {
+        if (uniteId != null) {
             sourceList = employeRepository.findByUniteOrganisationnelleId(uniteId);
         } else if (statut != null) {
             sourceList = employeRepository.findByStatutActivite(statut);
@@ -240,9 +211,6 @@ public class RhService {
                 continue;
             }
             WorkflowInstanceEntity wf = entry.getValue();
-            if (!privileged && (currentUserId == null || wf.getInitiateur() == null || !currentUserId.equals(wf.getInitiateur().getId()))) {
-                continue;
-            }
             WorkflowCurrentDataResponse current = workflowStateService.getCachedCurrentData(wf);
             Map<String, Object> data = current.getData() != null ? current.getData() : new java.util.LinkedHashMap<>();
             EmployeResponse draft = buildDraftEmployeFromWorkflow(entry.getKey(), wf, data, current);
@@ -259,22 +227,16 @@ public class RhService {
 
     @Transactional
     public EmployeResponse getEmployeById(UUID id) {
+        utilsService.hasPermission(Permissions.VIEW_EMPLOYE);
         java.util.Optional<EmployeEntity> opt = employeRepository.findById(id);
         java.util.Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(EMPLOYE_WORKFLOW_ENTITY_NAMES, id);
         if (opt.isPresent()) {
-            assertCanReadEmploye(opt.get());
             EmployeResponse res = mapToEmployeResponse(opt.get());
             activeWfOpt.ifPresent(wf -> enrichirEmployeAvecWorkflow(res, wf));
             return res;
         }
         if (activeWfOpt.isPresent()) {
             WorkflowInstanceEntity wf = activeWfOpt.get();
-            if (!hasRhReadPrivileges()) {
-                UUID currentUserId = utilsService.getCurrentUserIdOrNull();
-                if (currentUserId == null || wf.getInitiateur() == null || !currentUserId.equals(wf.getInitiateur().getId())) {
-                    throw new AccesRefuseException("Accès refusé aux données RH d'un recrutement en cours.");
-                }
-            }
             WorkflowCurrentDataResponse current = workflowStateService.getCurrentData(wf);
             Map<String, Object> data = current.getData() != null ? current.getData() : new java.util.LinkedHashMap<>();
             return buildDraftEmployeFromWorkflow(id, wf, data, current);
@@ -284,32 +246,53 @@ public class RhService {
 
     @Transactional
     public EmployeResponse getEmployeByMatricule(String matricule) {
+        utilsService.hasPermission(Permissions.VIEW_EMPLOYE);
         java.util.Optional<EmployeEntity> opt = employeRepository.findByMatricule(matricule);
         if (opt.isPresent()) {
             EmployeEntity e = opt.get();
-            assertCanReadEmploye(e);
             EmployeResponse res = mapToEmployeResponse(e);
             workflowStateService.findActiveInstanceForEntity(EMPLOYE_WORKFLOW_ENTITY_NAMES, e.getId())
                     .ifPresent(wf -> enrichirEmployeAvecWorkflow(res, wf));
             return res;
         }
         if (matricule != null && !matricule.isBlank()) {
-            boolean privileged = hasRhReadPrivileges();
-            UUID currentUserId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
             Map<UUID, WorkflowInstanceEntity> activeById = workflowStateService.findActiveInstancesByEntityUuid(EMPLOYE_WORKFLOW_ENTITY_NAMES);
             for (Map.Entry<UUID, WorkflowInstanceEntity> entry : activeById.entrySet()) {
                 WorkflowCurrentDataResponse current = workflowStateService.getCachedCurrentData(entry.getValue());
                 Map<String, Object> data = current.getData() != null ? current.getData() : new java.util.LinkedHashMap<>();
                 if (matricule.equalsIgnoreCase(asString(data.get("matricule")))) {
-                    WorkflowInstanceEntity wf = entry.getValue();
-                    if (!privileged && (currentUserId == null || wf.getInitiateur() == null || !currentUserId.equals(wf.getInitiateur().getId()))) {
-                        throw new AccesRefuseException("Accès refusé aux données RH confidentielles.");
-                    }
                     return buildDraftEmployeFromWorkflow(entry.getKey(), entry.getValue(), data, current);
                 }
             }
         }
         throw new IllegalArgumentException("Employé introuvable avec le matricule: " + matricule);
+    }
+
+    /**
+     * Dossier de la personne connectée. Lire son propre dossier ne demande aucune
+     * habilitation : c'est le pendant de {@code /paie/mes-bulletins}, et la seule
+     * façon de le lire sans {@code VIEW_EMPLOYE}, qui ouvre tous les dossiers.
+     */
+    @Transactional(readOnly = true)
+    public EmployeResponse monDossier() {
+        return mapToEmployeResponse(employeDeLaSession());
+    }
+
+    /** Contrats de travail de la personne connectée, même raison que {@link #monDossier()}. */
+    @Transactional(readOnly = true)
+    public List<ContratTravailResponse> mesContrats() {
+        return contratTravailRepository.findByEmployeId(employeDeLaSession().getId()).stream()
+                .map(this::mapToContratResponse)
+                .collect(Collectors.toList());
+    }
+
+    /** Employé rattaché au compte du jeton ; 404 pour un compte sans dossier (administrateurs racines). */
+    private EmployeEntity employeDeLaSession() {
+        UUID utilisateurId = utilsService.getCurrentUserIdOrNull();
+        return (utilisateurId == null ? java.util.Optional.<EmployeEntity>empty()
+                : employeRepository.findByUtilisateurId(utilisateurId))
+                .orElseThrow(() -> new RessourceIntrouvableException(
+                        "Aucun dossier du personnel n'est rattaché à votre compte."));
     }
 
     @Transactional
@@ -886,6 +869,7 @@ public class RhService {
 
     @Transactional(readOnly = true)
     public List<DerogationPermissionResponse> listerDerogations(UUID utilisateurId) {
+        utilsService.hasPermission(Permissions.VIEW_DEROGATION);
         List<DerogationPermissionEntity> list = (utilisateurId != null)
                 ? derogationPermissionRepository.findByUtilisateurId(utilisateurId)
                 : derogationPermissionRepository.findAll();
@@ -1252,19 +1236,9 @@ public class RhService {
 
     @Transactional(readOnly = true)
     public List<ContratTravailResponse> listerContrats(UUID employeId, StatutContrat statut) {
-        boolean privileged = hasRhReadPrivileges();
-        UUID currentUserId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
+        utilsService.hasPermission(Permissions.LIST_EMPLOYE);
         List<ContratTravailEntity> baseList;
-        if (!privileged) {
-            EmployeEntity self = currentUserId != null ? employeRepository.findByUtilisateurId(currentUserId).orElse(null) : null;
-            if (self == null) {
-                return List.of();
-            }
-            if (employeId != null && !employeId.equals(self.getId())) {
-                throw new AccesRefuseException("Accès refusé aux contrats de travail d'un autre collaborateur.");
-            }
-            baseList = contratTravailRepository.findByEmployeId(self.getId());
-        } else if (employeId != null) {
+        if (employeId != null) {
             baseList = contratTravailRepository.findByEmployeId(employeId);
         } else if (statut != null) {
             baseList = contratTravailRepository.findByStatut(statut);
@@ -1279,9 +1253,9 @@ public class RhService {
 
     @Transactional(readOnly = true)
     public ContratTravailResponse getContratById(UUID id) {
+        utilsService.hasPermission(Permissions.VIEW_EMPLOYE);
         ContratTravailEntity contrat = contratTravailRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Contrat introuvable avec l'ID: " + id));
-        assertCanReadEmploye(contrat.getEmploye());
         return mapToContratResponse(contrat);
     }
 

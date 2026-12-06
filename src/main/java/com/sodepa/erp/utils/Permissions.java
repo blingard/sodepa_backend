@@ -196,7 +196,9 @@ public enum Permissions {
     VALIDATE_LIQUIDATION,
 
     // RH - Gestion du Personnel & Dérogations
+    /** Lister les dossiers du personnel et les contrats de travail (son propre dossier se lit par /rh/mon-dossier). */
     LIST_EMPLOYE,
+    /** Ouvrir un dossier du personnel ou un contrat de travail, consulter la grille salariale. */
     VIEW_EMPLOYE,
     CREATE_EMPLOYE,
     VALIDATE_EMPLOYE,
@@ -205,6 +207,12 @@ public enum Permissions {
     CREATE_DEROGATION,
     VALIDATE_DEROGATION,
     UPDATE_DEROGATION,
+    /**
+     * Consulter les dérogations d'habilitation, en cours ou closes. La liste
+     * s'ouvrait à toute session, alors qu'elle dit qui détient quel droit hors
+     * de son poste.
+     */
+    VIEW_DEROGATION,
 
     // Formation du personnel, stages et reclassements (Service de la formation)
     /** Consulter les plans de formation, les stages et les dossiers de reclassement. */

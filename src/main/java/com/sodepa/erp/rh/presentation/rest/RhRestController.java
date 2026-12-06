@@ -19,6 +19,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -51,6 +52,7 @@ public class RhRestController {
      * @return la liste des echelons indiciaires en vigueur
      */
     @GetMapping("/grille-salariale")
+    @PreAuthorize("hasAuthority('VIEW_EMPLOYE')")
     @Operation(summary = "Consulter la grille indiciaire de rémunération SODEPA (Catégories 1-12, Échelons A-F)")
     public ResponseEntity<List<GrilleSalarialeResponse>> getGrilleSalariale() {
         return ResponseEntity.ok(rhService.getGrilleSalariale());
@@ -65,6 +67,7 @@ public class RhRestController {
      * @return la liste des employes correspondants
      */
     @GetMapping("/employes")
+    @PreAuthorize("hasAuthority('LIST_EMPLOYE')")
     @Operation(summary = "Lister les employés SODEPA avec filtres (unité, statut, recherche)")
     public ResponseEntity<List<EmployeResponse>> listerEmployes(
             @RequestParam(required = false) UUID uniteId,
@@ -80,6 +83,7 @@ public class RhRestController {
      * @return le dossier individuel complet de l'agent
      */
     @GetMapping("/employes/{id}")
+    @PreAuthorize("hasAuthority('VIEW_EMPLOYE')")
     @Operation(summary = "Consulter le dossier complet d'un employé par son ID")
     public ResponseEntity<EmployeResponse> getEmployeById(@PathVariable UUID id) {
         return ResponseEntity.ok(rhService.getEmployeById(id));
@@ -92,6 +96,7 @@ public class RhRestController {
      * @return le dossier individuel
      */
     @GetMapping("/employes/matricule/{matricule}")
+    @PreAuthorize("hasAuthority('VIEW_EMPLOYE')")
     @Operation(summary = "Consulter le dossier d'un employé par son matricule")
     public ResponseEntity<EmployeResponse> getEmployeByMatricule(@PathVariable String matricule) {
         return ResponseEntity.ok(rhService.getEmployeByMatricule(matricule));
@@ -107,6 +112,7 @@ public class RhRestController {
      * @return le dossier employe initialise
      */
     @PostMapping("/employes")
+    @PreAuthorize("hasAuthority('CREATE_EMPLOYE')")
     @Operation(summary = "Créer un nouvel employé SODEPA (avec matricule automatique et attribution de grille)")
     public ResponseEntity<EmployeResponse> creerEmploye(@Valid @RequestBody CreerEmployeRequest request) {
         EmployeResponse response = rhService.creerEmploye(request);
@@ -121,6 +127,7 @@ public class RhRestController {
      * @return le dossier actualise
      */
     @PutMapping("/employes/{id}")
+    @PreAuthorize("hasAuthority('UPDATE_EMPLOYE')")
     @Operation(summary = "Mettre à jour le dossier administratif d'un employé")
     public ResponseEntity<EmployeResponse> modifierEmploye(
             @PathVariable UUID id,
@@ -135,6 +142,7 @@ public class RhRestController {
      * @return confirmation de suppression sans contenu
      */
     @DeleteMapping("/employes/{id}")
+    @PreAuthorize("hasAuthority('DELETE_EMPLOYE')")
     @Operation(summary = "Supprimer un dossier employé")
     public ResponseEntity<Void> supprimerEmploye(@PathVariable UUID id) {
         rhService.supprimerEmploye(id);
@@ -149,6 +157,7 @@ public class RhRestController {
      * @return confirmation
      */
     @PutMapping("/employes/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_EMPLOYE')")
     @Operation(summary = "Valider ou rejeter la création/modification/suppression d'un employé (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectEmploye(
             @PathVariable UUID id,
@@ -164,6 +173,35 @@ public class RhRestController {
     }
 
     // ==========================================
+    // DOSSIER PERSONNEL
+    // ==========================================
+
+    /**
+     * Dossier du personnel de la personne connectée.
+     * <p>
+     * Sans habilitation : chacun lit son propre dossier, jamais celui d'un autre.
+     * Les routes {@code /employes} exigent {@code LIST_EMPLOYE} ou {@code VIEW_EMPLOYE}.
+     *
+     * @return le dossier rattaché au compte du jeton (404 si aucun)
+     */
+    @GetMapping("/mon-dossier")
+    @Operation(summary = "Consulter son propre dossier du personnel")
+    public ResponseEntity<EmployeResponse> monDossier() {
+        return ResponseEntity.ok(rhService.monDossier());
+    }
+
+    /**
+     * Contrats de travail de la personne connectée.
+     *
+     * @return ses contrats, du plus ancien au plus récent selon la base
+     */
+    @GetMapping("/mon-dossier/contrats")
+    @Operation(summary = "Consulter ses propres contrats de travail")
+    public ResponseEntity<List<ContratTravailResponse>> mesContrats() {
+        return ResponseEntity.ok(rhService.mesContrats());
+    }
+
+    // ==========================================
     // DÉROGATIONS D'HABILITATION
     // ==========================================
 
@@ -176,6 +214,7 @@ public class RhRestController {
      * @return la derogation enregistree
      */
     @PostMapping("/derogations")
+    @PreAuthorize("hasAuthority('CREATE_DEROGATION')")
     @Operation(summary = "Accorder une dérogation temporaire d'habilitation à un collaborateur")
     public ResponseEntity<DerogationPermissionResponse> accorderDerogation(@Valid @RequestBody AccorderDerogationRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(rhService.accorderDerogation(request));
@@ -188,6 +227,7 @@ public class RhRestController {
      * @return la derogation mise a jour a l'etat revoque
      */
     @PostMapping("/derogations/{id}/revoquer")
+    @PreAuthorize("hasAuthority('UPDATE_DEROGATION')")
     @Operation(summary = "Révoquer immédiatement une dérogation d'habilitation")
     public ResponseEntity<DerogationPermissionResponse> revoquerDerogation(@PathVariable UUID id) {
         return ResponseEntity.ok(rhService.revoquerDerogation(id));
@@ -201,6 +241,7 @@ public class RhRestController {
      * @return confirmation
      */
     @PutMapping("/derogations/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_DEROGATION')")
     @Operation(summary = "Valider ou rejeter une demande d'octroi ou de révocation de dérogation (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectDerogation(
             @PathVariable UUID id,
@@ -222,6 +263,7 @@ public class RhRestController {
      * @return la liste des derogations
      */
     @GetMapping("/derogations")
+    @PreAuthorize("hasAuthority('VIEW_DEROGATION')")
     @Operation(summary = "Lister les dérogations d'habilitations (filtrables par utilisateur)")
     public ResponseEntity<List<DerogationPermissionResponse>> listerDerogations(
             @RequestParam(required = false) UUID utilisateurId) {
@@ -240,6 +282,7 @@ public class RhRestController {
      * @return la liste des contrats de travail
      */
     @GetMapping("/contrats")
+    @PreAuthorize("hasAuthority('LIST_EMPLOYE')")
     @Operation(summary = "Lister les contrats de travail du personnel SODEPA")
     public ResponseEntity<List<ContratTravailResponse>> listerContrats(
             @RequestParam(required = false) UUID employeId,
@@ -254,6 +297,7 @@ public class RhRestController {
      * @return les donnees contractuelles detaillees
      */
     @GetMapping("/contrats/{id}")
+    @PreAuthorize("hasAuthority('VIEW_EMPLOYE')")
     @Operation(summary = "Consulter les détails d'un contrat de travail par son ID")
     public ResponseEntity<ContratTravailResponse> getContratById(@PathVariable UUID id) {
         return ResponseEntity.ok(rhService.getContratById(id));
@@ -270,6 +314,7 @@ public class RhRestController {
      * @return le contrat de travail approuve et promulgue
      */
     @PostMapping("/contrats/{id}/approuver-dg")
+    @PreAuthorize("hasAuthority('VALIDATE_EMPLOYE')")
     @Operation(summary = "Approbation définitive du contrat par le Directeur Général (avec Note de Service ou Circulaire)")
     public ResponseEntity<ContratTravailResponse> approuverContratDg(
             @PathVariable UUID id,
