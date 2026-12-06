@@ -5,6 +5,10 @@ import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
+import com.sodepa.erp.user.infrastructure.repo.UserRepository;
+import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDefinitionEntity;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowDefinitionRepository;
 import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.presentation.requests.DemarrerWorkflowMetierRequest;
 import com.sodepa.erp.workflow.presentation.requests.TraitTaskWorkflowRequest;
@@ -27,6 +31,7 @@ import java.util.UUID;
 
 import static com.sodepa.erp.utils.Permissions.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
@@ -50,6 +55,12 @@ class WorkflowPermissionsTest {
 
     @Mock
     private EmployeRepository employes;
+
+    @Mock
+    private WorkflowDefinitionRepository definitions;
+
+    @Mock
+    private UserRepository utilisateurs;
 
     @InjectMocks
     private WorkflowService service;
@@ -99,6 +110,40 @@ class WorkflowPermissionsTest {
 
         assertThrows(ConflitMetierException.class, () -> service.demarrerWorkflowMetier(requete));
         verify(employes, never()).findById(any());
+    }
+
+    @Test
+    @DisplayName("initier un circuit exige la permission que sa définition désigne")
+    void initiationSousLaPermissionDuCircuit() {
+        circuit("WF-RH-RECRUTEMENT", CREATE_EMPLOYE);
+
+        connecte("gestionnaire_rh_drh", Set.of(WORKFLOW_DECISION));
+        assertThrows(AccesRefuseException.class, () -> service.verifierEligibiliteMaker("WF-RH-RECRUTEMENT"));
+
+        connecte("gustave.dooh", Set.of(CREATE_EMPLOYE));
+        assertDoesNotThrow(() -> service.verifierEligibiliteMaker("WF-RH-RECRUTEMENT"));
+    }
+
+    @Test
+    @DisplayName("un circuit sans permission initiatrice est ouvert à tout compte actif")
+    void circuitOuvertSansPermission() {
+        circuit("WF-CONGES", null);
+        connecte("agent", Set.of());
+
+        assertDoesNotThrow(() -> service.verifierEligibiliteMaker("WF-CONGES"));
+    }
+
+    private void circuit(String code, Permissions permissionInitiatrice) {
+        when(definitions.findByCode(code)).thenReturn(Optional.of(WorkflowDefinitionEntity.builder()
+                .id(UUID.randomUUID()).code(code).actif(true).permissionInitiatrice(permissionInitiatrice).build()));
+    }
+
+    /** Le nom d'utilisateur contenait parfois le rôle attendu : il ne compte plus. */
+    private void connecte(String username, Set<Permissions> permissions) {
+        UUID id = UUID.randomUUID();
+        when(utilsService.getCurrentUserData()).thenReturn(new UserData(username, username, id.toString(), Set.of(),
+                username + "@sodepa.cm", permissions, "s", "j", UUID.randomUUID().toString(), Set.of()));
+        when(utilisateurs.findById(id)).thenReturn(Optional.of(UtilisateurEntity.builder().id(id).username(username).actif(true).build()));
     }
 
     private record Cas(Executable appel, Permissions permission) {

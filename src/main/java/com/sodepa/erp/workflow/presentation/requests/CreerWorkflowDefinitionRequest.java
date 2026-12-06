@@ -1,5 +1,6 @@
 package com.sodepa.erp.workflow.presentation.requests;
 
+import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.infrastructure.entities.ActionDepassementSla;
 import com.sodepa.erp.workflow.infrastructure.entities.ValidationStepActionMode;
 import com.sodepa.erp.workflow.infrastructure.entities.PolitiqueValidation;
@@ -56,13 +57,9 @@ public class CreerWorkflowDefinitionRequest {
     private UUID uniteOrganisationnelleId;
 
     /**
-     * Champ rolesInitiateurs : roles initiateurs utilisé pour le pilotage et le suivi dans CreerWorkflowDefinitionRequest.
+     * Permission exigée pour initier le circuit ; absente, tout compte actif peut l'initier.
      */
-    private String rolesInitiateurs;
-    /**
-     * Champ postesInitiateurs : postes initiateurs utilisé pour le pilotage et le suivi dans CreerWorkflowDefinitionRequest.
-     */
-    private String postesInitiateurs;
+    private Permissions permissionInitiatrice;
 
     /**
      * Indicateur d'activation opérationnelle (true si actif, false si archivé/désactivé) dans le cadre des opérations SODEPA.

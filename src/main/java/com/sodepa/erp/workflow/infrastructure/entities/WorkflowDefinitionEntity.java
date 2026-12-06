@@ -1,6 +1,7 @@
 package com.sodepa.erp.workflow.infrastructure.entities;
 
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
+import com.sodepa.erp.utils.Permissions;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -104,16 +105,14 @@ public class WorkflowDefinitionEntity {
     private boolean actif = true;
 
     /**
-     * Rôles Keycloak habilités à initier ce workflow en tant que Maker (ex: "ROLE_DRH,ROLE_GESTIONNAIRE_RH").
+     * Permission exigée pour initier ce circuit en tant que Maker (ex. {@code CREATE_EMPLOYE}
+     * pour le recrutement). Vide : tout compte actif peut l'initier (demande de congé, note de
+     * frais). Elle remplace les listes de rôles et de postes, comparées par sous-chaînes au nom
+     * d'utilisateur et à l'intitulé du poste : les droits se décident en base, par permission.
      */
-    @Column(name = "roles_initiateurs", length = 500)
-    private String rolesInitiateurs;
-
-    /**
-     * Postes organisationnels habilités à initier ce workflow en tant que Maker (ex: "SOUS_DIRECTEUR_RH,GESTIONNAIRE_RH").
-     */
-    @Column(name = "postes_initiateurs", length = 500)
-    private String postesInitiateurs;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "permission_initiatrice", length = 100)
+    private Permissions permissionInitiatrice;
 
     /**
      * Liste ordonnée des étapes constitutives du circuit de validation.

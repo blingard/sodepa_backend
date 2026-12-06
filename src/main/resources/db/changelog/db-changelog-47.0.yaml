@@ -1,0 +1,58 @@
+# Changelog 47.0 — circuits de validation : une permission initiatrice par circuit (lot 3).
+#
+# Qui peut initier un circuit se décidait par deux listes libres, roles_initiateurs
+# et postes_initiateurs, comparées par sous-chaînes au nom d'utilisateur et à
+# l'intitulé du poste. Les codes semés (SOUS_DIRECTEUR_RH, ROLE_DRH) n'existaient
+# pas dans l'organigramme : personne ne pouvait recruter. Une seule permission par
+# circuit les remplace, lue dans les habilitations effectives. Vide, le circuit est
+# ouvert à tout compte actif. Les deux colonnes, créées par ddl-auto sans changelog,
+# sont supprimées (projet en développement, sans reprise).
+databaseChangeLog:
+  - changeSet:
+      id: 47.0-01-permission-initiatrice
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: workflows_definitions
+                columnName: permission_initiatrice
+      changes:
+        - addColumn:
+            tableName: workflows_definitions
+            columns:
+              - column:
+                  name: permission_initiatrice
+                  type: VARCHAR(100)
+  - changeSet:
+      id: 47.0-02-recrutement-sous-create-employe
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              UPDATE workflows_definitions SET permission_initiatrice = 'CREATE_EMPLOYE'
+              WHERE code = 'WF-RH-RECRUTEMENT'
+  - changeSet:
+      id: 47.0-03-supprimer-roles-initiateurs
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: workflows_definitions
+            columnName: roles_initiateurs
+      changes:
+        - dropColumn:
+            tableName: workflows_definitions
+            columnName: roles_initiateurs
+  - changeSet:
+      id: 47.0-04-supprimer-postes-initiateurs
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: workflows_definitions
+            columnName: postes_initiateurs
+      changes:
+        - dropColumn:
+            tableName: workflows_definitions
+            columnName: postes_initiateurs
