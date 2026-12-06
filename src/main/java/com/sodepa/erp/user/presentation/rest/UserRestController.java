@@ -6,8 +6,11 @@ import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.user.application.inputs.*;
 import com.sodepa.erp.user.application.outputs.AnnuaireUtilisateurOutput;
+import com.sodepa.erp.user.application.outputs.FinInitialisationOutput;
+import com.sodepa.erp.user.application.outputs.HabilitationOutput;
 import com.sodepa.erp.user.application.outputs.UserOutput;
 import com.sodepa.erp.user.application.usecase.*;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.presentation.requests.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,7 +33,7 @@ import java.util.UUID;
  * <ul>
  *   <li><b>Creation securisee en double controle (Maker-Checker)</b> : L'ouverture d'un compte utilisateur fait l'objet d'une demande prealable par un initiateur, validee ensuite par un responsable habilite.</li>
  *   <li><b>Mise a jour des donnees signaletiques</b> : Modification de l'identite, contacts, adresses email et numeros de telephone professionnels.</li>
- *   <li><b>Gestion des permissions individuelles</b> : Ajustement des privileges d'acces en conformite avec les profils fonctionnels attribues.</li>
+ *   <li><b>Habilitations</b> : lecture des habilitations effectives d'un compte et de leur provenance. Un compte ne porte aucune permission propre : celles d'un employé viennent de son poste, celles d'un compte hors employé de ses profils (US-HAB-001).</li>
  *   <li><b>Gestion de l'avatar et photo de profil</b> : Mise a jour par l'agent de sa propre photo sans necessiter de validation hierarchique.</li>
  *   <li><b>Recherche et annuaire d'entreprise</b> : Consultation de la fiche profil connectee et recherche multicritere dans l'annuaire des employes SODEPA.</li>
  * </ul>
@@ -45,7 +48,8 @@ public class UserRestController {
     private final UpdateUserUseCase updateUserUseCase;
     private final ChangePhotoUseCase changePhotoUseCase;
     private final ChangeOwnPhotoUseCase changeOwnPhotoUseCase;
-    private final UpdateUserPermissionsUseCase updateUserPermissionsUseCase;
+    private final GetHabilitationsUtilisateurUseCase getHabilitationsUtilisateurUseCase;
+    private final TerminerInitialisationUseCase terminerInitialisationUseCase;
     private final UserValidateOrRejectUseCase userValidateOrRejectUseCase;
     private final GetUserByIdUseCase getUserByIdUseCase;
     private final GetUserProfileUseCase getUserProfileUseCase;
@@ -55,19 +59,21 @@ public class UserRestController {
     private final RechercherAnnuaireUseCase rechercherAnnuaireUseCase;
 
     /**
-     * Initie une demande de creation de compte utilisateur dans le circuit a 4 yeux (Maker-Checker).
+     * Initie une demande de creation de compte hors employe (consultant, auditeur) dans le circuit a 4 yeux.
      * <p>
+     * Le compte d'un employe nait de son recrutement, jamais d'ici. Le compte cree n'a aucun droit
+     * avant qu'un profil lui soit attribue ; sa fin d'acces est obligatoire.
      * Ne cree pas immediatement le compte dans la base, mais depose un ticket d'approbation.
      * La reponse fournit le numero de ticket ainsi que l'identifiant pre-reserve pour le futur utilisateur.
      *
-     * @param request donnees d'identite du collaborateur (nom, prenom, email, telephone, permissions souhaitees)
+     * @param request donnees d'identite du titulaire (nom, prenom, email, telephone) et fin d'acces
      * @param file photo d'identite optionnelle du collaborateur
      * @return la confirmation de soumission HTTP 202 (ACCEPTED) avec les identifiants de suivi
      */
     @ResponseStatus(HttpStatus.ACCEPTED)
     @PostMapping("/init_create")
     @PreAuthorize("hasAuthority('INIT_CREATE_USER')")
-    @Operation(summary = "Initier une demande de création de compte collaborateur (Maker-Checker)")
+    @Operation(summary = "Initier la création d'un compte hors employé (Maker-Checker)")
     public ResponseEntity<SubmissionOutput> initCreate(
             @Valid @RequestPart("request") CreateUserRequest request,
             @RequestPart(name = "file", required = false) MultipartFile file
@@ -78,7 +84,7 @@ public class UserRestController {
                 request.prenom(),
                 request.email(),
                 request.telephones(),
-                request.permissions(),
+                request.finAcces(),
                 file
         );
         return ResponseEntity.accepted().body(createUserUseCase.execute(input));
@@ -119,7 +125,8 @@ public class UserRestController {
                 request.prenom(),
                 request.email(),
                 request.telephones(),
-                request.actif()
+                request.actif(),
+                request.finAcces()
         );
         updateUserUseCase.execute(input);
         return ResponseEntity.ok().build();
@@ -159,25 +166,6 @@ public class UserRestController {
     ) {
         ChangePhotoInput input = new ChangePhotoInput(null, file);
         changeOwnPhotoUseCase.execute(input);
-        return ResponseEntity.ok().build();
-    }
-
-    /**
-     * Initie la mise a jour des permissions unitaires affectees a un compte utilisateur.
-     *
-     * @param id identifiant du collaborateur
-     * @param request nouvelle liste des privileges fonctionnels
-     * @return confirmation
-     */
-    @PutMapping("/init_update_permissions/{id}")
-    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
-    @Operation(summary = "Initier la modification des permissions d'un utilisateur")
-    public ResponseEntity<Void> initUpdatePermissions(
-            @PathVariable UUID id,
-            @Valid @RequestBody UpdatePermissionsRequest request
-    ) {
-        UpdatePermissionsInput input = new UpdatePermissionsInput(id, request.permissions());
-        updateUserPermissionsUseCase.execute(input);
         return ResponseEntity.ok().build();
     }
 
@@ -248,6 +236,37 @@ public class UserRestController {
      *
      * @return les informations d'identite et d'habilitations de l'agent connecte
      */
+    /**
+     * Habilitations effectives d'un compte, chacune avec sa provenance : poste,
+     * profil du poste, delegation, derogation ou profil attribue.
+     *
+     * @param id identifiant du compte
+     * @return les habilitations, triees par code
+     */
+    @GetMapping("/{id}/habilitations")
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
+    @Operation(summary = "Habilitations effectives d'un compte et leur provenance")
+    public ResponseEntity<java.util.List<HabilitationOutput>> habilitations(@PathVariable UUID id) {
+        return ResponseEntity.ok(getHabilitationsUtilisateurUseCase.execute(id));
+    }
+
+    /**
+     * Termine le demarrage d'une base : desactive admin_maker et admin_checker.
+     * <p>
+     * Reservee aux comptes racines. Refusee (409) tant que deux employes actifs et
+     * distincts ne peuvent pas, par leur poste, soumettre et valider la creation et la
+     * modification des comptes et l'affectation aux postes : sans eux, plus personne
+     * ne pourrait administrer les acces.
+     *
+     * @return les comptes desactives
+     */
+    @PostMapping("/initialisation/terminer")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
+    @Operation(summary = "Terminer l'initialisation : désactiver les comptes racines")
+    public ResponseEntity<FinInitialisationOutput> terminerInitialisation() {
+        return ResponseEntity.ok(terminerInitialisationUseCase.execute(null));
+    }
+
     @GetMapping("/profile")
     @Operation(summary = "Consulter mon profil utilisateur connecté")
     public ResponseEntity<UserOutput> getUserProfile() {
@@ -257,14 +276,17 @@ public class UserRestController {
     /**
      * Restitue la liste paginee de l'ensemble des utilisateurs enregistres dans l'ERP SODEPA.
      *
+     * @param nature filtre facultatif : comptes d'employe ou comptes hors employe
      * @param pageable parametres de pagination et de tri
      * @return la page des comptes collaborateurs
      */
     @GetMapping
     @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
     @Operation(summary = "Lister l'ensemble des collaborateurs enregistrés avec pagination")
-    public ResponseEntity<PageRecord<UserOutput>> getPage(Pageable pageable) {
-        return ResponseEntity.ok(getPageUsersUseCase.execute(pageable));
+    public ResponseEntity<PageRecord<UserOutput>> getPage(
+            @RequestParam(required = false) NatureCompte nature,
+            Pageable pageable) {
+        return ResponseEntity.ok(getPageUsersUseCase.execute(new PageUsersInput(pageable, nature)));
     }
 
     /**

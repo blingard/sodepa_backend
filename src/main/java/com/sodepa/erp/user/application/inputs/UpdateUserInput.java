@@ -1,5 +1,6 @@
 package com.sodepa.erp.user.application.inputs;
 
+import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
@@ -12,6 +13,7 @@ public record UpdateUserInput(
         String prenom,
         String email,
         Set<String> telephones,
-        boolean actif
+        boolean actif,
+        LocalDate finAcces
 ) {
 }

@@ -1,0 +1,198 @@
+# Changelog 50.0 — comptes d'employé et comptes hors employé (US-HAB-001, #206).
+#
+# Chaque compte a désormais une nature, EMPLOYE ou HORS_EMPLOYE, fixée à sa
+# création. Les droits d'un employé viennent de son poste ; seuls les comptes hors
+# employé reçoivent des profils, et ils ont une fin d'accès. Plus aucun compte ne
+# porte de permission directe : les comptes racines reçoivent le profil
+# « Administration initiale », semé au démarrage (ComptesRacines).
+#
+# Projet en développement : aucune reprise d'accès. Les permissions directes, les
+# profils attribués à des comptes d'employé et les délégations qui touchent un
+# compte hors employé sont effacés.
+databaseChangeLog:
+  - changeSet:
+      id: 50.0-01-fin-acces
+      author: sodepa-erp
+      comment: date_expiration devient fin_acces, le terme de la spécification.
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: utilisateurs
+            columnName: date_expiration
+      changes:
+        - renameColumn:
+            tableName: utilisateurs
+            oldColumnName: date_expiration
+            newColumnName: fin_acces
+            columnDataType: DATE
+
+  - changeSet:
+      id: 50.0-02-nature-compte
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: utilisateurs
+                columnName: nature_compte
+      changes:
+        - addColumn:
+            tableName: utilisateurs
+            columns:
+              - column:
+                  name: nature_compte
+                  type: VARCHAR(20)
+        - sql:
+            sql: >
+              UPDATE utilisateurs u SET nature_compte = CASE
+                WHEN EXISTS (SELECT 1 FROM rh_employes e WHERE e.utilisateur_id = u.id) THEN 'EMPLOYE'
+                ELSE 'HORS_EMPLOYE' END
+        - addNotNullConstraint:
+            tableName: utilisateurs
+            columnName: nature_compte
+            columnDataType: VARCHAR(20)
+        - sql:
+            sql: >
+              ALTER TABLE utilisateurs ADD CONSTRAINT ck_utilisateurs_nature_compte
+              CHECK (nature_compte IN ('EMPLOYE', 'HORS_EMPLOYE'))
+
+  - changeSet:
+      id: 50.0-03-nature-immuable
+      author: sodepa-erp
+      comment: >
+        La nature ne change par aucun chemin, pas même une requête SQL d'une autre
+        couche que JPA (où elle n'est déjà pas modifiable).
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE OR REPLACE FUNCTION utilisateurs_nature_immuable() RETURNS trigger AS $$
+              BEGIN
+                IF NEW.nature_compte IS DISTINCT FROM OLD.nature_compte THEN
+                  RAISE EXCEPTION 'La nature d''un compte ne se modifie pas (compte %).', OLD.username
+                    USING ERRCODE = 'check_violation';
+                END IF;
+                RETURN NEW;
+              END;
+              $$ LANGUAGE plpgsql;
+        - sql:
+            sql: >
+              CREATE TRIGGER trg_utilisateurs_nature_immuable
+              BEFORE UPDATE OF nature_compte ON utilisateurs
+              FOR EACH ROW EXECUTE FUNCTION utilisateurs_nature_immuable()
+
+  - changeSet:
+      id: 50.0-04-compte-de-l-employe
+      author: sodepa-erp
+      comment: >
+        Un employé n'est lié qu'à un compte de nature EMPLOYE, et ce lien ne change
+        plus une fois posé : un compte hors employé ne devient jamais celui d'un
+        employé, et un employé ne reprend pas le compte d'un autre.
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE OR REPLACE FUNCTION rh_employes_compte_employe() RETURNS trigger AS $$
+              DECLARE
+                nature VARCHAR(20);
+              BEGIN
+                IF TG_OP = 'UPDATE' AND OLD.utilisateur_id IS NOT NULL
+                   AND NEW.utilisateur_id IS DISTINCT FROM OLD.utilisateur_id THEN
+                  RAISE EXCEPTION 'Le compte d''un employé ne change pas (employé %).', OLD.matricule
+                    USING ERRCODE = 'check_violation';
+                END IF;
+                IF NEW.utilisateur_id IS NOT NULL
+                   AND (TG_OP = 'INSERT' OR NEW.utilisateur_id IS DISTINCT FROM OLD.utilisateur_id) THEN
+                  SELECT nature_compte INTO nature FROM utilisateurs WHERE id = NEW.utilisateur_id;
+                  IF nature IS DISTINCT FROM 'EMPLOYE' THEN
+                    RAISE EXCEPTION 'Seul un compte de nature EMPLOYE se lie à un employé (employé %).', NEW.matricule
+                      USING ERRCODE = 'check_violation';
+                  END IF;
+                END IF;
+                RETURN NEW;
+              END;
+              $$ LANGUAGE plpgsql;
+        - sql:
+            sql: >
+              CREATE TRIGGER trg_rh_employes_compte_employe
+              BEFORE INSERT OR UPDATE OF utilisateur_id ON rh_employes
+              FOR EACH ROW EXECUTE FUNCTION rh_employes_compte_employe()
+
+  - changeSet:
+      id: 50.0-05-fin-acces-hors-employe
+      author: sodepa-erp
+      comment: >
+        Un compte hors employé a une fin d'accès (RG-HAB-010). Ceux qui n'en ont
+        pas, comptes racines exceptés, reçoivent 90 jours.
+      changes:
+        - sql:
+            sql: >
+              UPDATE utilisateurs SET fin_acces = CURRENT_DATE + 90
+              WHERE nature_compte = 'HORS_EMPLOYE' AND fin_acces IS NULL
+              AND lower(username) NOT IN ('admin_maker', 'admin_checker')
+        - sql:
+            sql: >
+              UPDATE utilisateurs SET fin_acces = NULL WHERE nature_compte = 'EMPLOYE'
+
+  - changeSet:
+      id: 50.0-06-droits-hors-modele
+      author: sodepa-erp
+      comment: >
+        Profils attribués à un compte d'employé (ses droits viennent de son poste),
+        délégations qui touchent un compte hors employé, affectations de postes d'un
+        compte hors employé : effacés ou clos, sans reprise.
+      changes:
+        - sql:
+            sql: >
+              DELETE FROM iam_affectations_profils a USING utilisateurs u
+              WHERE u.id = a.utilisateur_id AND u.nature_compte = 'EMPLOYE'
+        - sql:
+            sql: >
+              DELETE FROM delegations_pouvoir d
+              WHERE EXISTS (SELECT 1 FROM utilisateurs u
+                            WHERE u.id IN (d.delegant_id, d.delegataire_id) AND u.nature_compte = 'HORS_EMPLOYE')
+        - sql:
+            sql: >
+              UPDATE affectations_postes a SET statut = 'CLOTURE', date_fin = CURRENT_DATE,
+              motif_fin = 'Compte hors employé : il n''occupe aucun poste (US-HAB-001)'
+              FROM utilisateurs u
+              WHERE u.id = a.utilisateur_id AND u.nature_compte = 'HORS_EMPLOYE' AND a.statut = 'ACTIF'
+
+  - changeSet:
+      id: 50.0-07-supprimer-permissions-directes
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: utilisateur_permissions
+      changes:
+        - dropTable:
+            tableName: utilisateur_permissions
+
+  - changeSet:
+      id: 50.0-08-supprimer-matricule-du-compte
+      author: sodepa-erp
+      comment: Jamais rempli ; le matricule est celui du dossier employé.
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: utilisateurs
+            columnName: matricule
+      changes:
+        - dropColumn:
+            tableName: utilisateurs
+            columnName: matricule
+
+  - changeSet:
+      id: 50.0-09-supprimer-user-id-employe
+      author: sodepa-erp
+      comment: Colonne résiduelle, vide ; le lien est rh_employes.utilisateur_id.
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: rh_employes
+            columnName: user_id
+      changes:
+        - dropColumn:
+            tableName: rh_employes
+            columnName: user_id

@@ -20,6 +20,7 @@ import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -454,6 +455,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
         UtilisateurEntity utilisateur = userRepository.findById(input.utilisateurId())
                 .or(() -> employeRepository.findById(input.utilisateurId()).map(EmployeEntity::getUtilisateur))
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Utilisateur ou Collaborateur introuvable : " + input.utilisateurId()));
+        exigerCompteEmploye(utilisateur);
 
         PosteEntity poste = posteRepository.findById(input.posteId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Poste introuvable : " + input.posteId()));
@@ -516,11 +518,34 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                         .build());
     }
 
+    /**
+     * Seul le compte d'un employé occupe un poste (RG-HAB-006) : un compte hors
+     * employé reçoit ses droits de profils, et l'affecter lui donnerait aussi
+     * ceux du poste, et sa place dans les circuits de validation.
+     */
+    private static void exigerCompteEmploye(UtilisateurEntity compte) {
+        if (!compte.estCompteEmploye()) {
+            throw new ConflitMetierException("COMPTE_HORS_EMPLOYE",
+                    "Le compte " + compte.getUsername() + " n'est pas celui d'un employé : seul un employé est affecté à un poste.");
+        }
+    }
+
+    /**
+     * Une délégation se fait entre employés (RG-HAB-008) : elle transmet les
+     * droits d'un poste, qu'un compte hors employé n'a pas et ne peut pas recevoir.
+     */
+    private static void exigerDelegationEntreEmployes(UtilisateurEntity delegant, UtilisateurEntity delegataire) {
+        if (!delegant.estCompteEmploye() || !delegataire.estCompteEmploye()) {
+            throw new ConflitMetierException("DELEGATION_HORS_EMPLOYE", "Une délégation se fait entre employés.");
+        }
+    }
+
     private AffectationPosteEntity creationAffectation(Map<String, Object> payload, UUID affectationId) {
         AffecterCollaborateurInput input = objectMapper.convertValue(payload, AffecterCollaborateurInput.class);
         UtilisateurEntity utilisateur = userRepository.findById(input.utilisateurId())
                 .or(() -> employeRepository.findById(input.utilisateurId()).map(EmployeEntity::getUtilisateur))
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Utilisateur ou Collaborateur introuvable : " + input.utilisateurId()));
+        exigerCompteEmploye(utilisateur);
         PosteEntity poste = posteRepository.findById(input.posteId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Poste introuvable : " + input.posteId()));
 
@@ -641,6 +666,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
 
         UtilisateurEntity delegataire = userRepository.findById(input.delegataireId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Délégataire introuvable : " + input.delegataireId()));
+        exigerDelegationEntreEmployes(delegant, delegataire);
 
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(input, Map.class));
@@ -684,6 +710,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Délégant introuvable : " + input.delegantId()));
         UtilisateurEntity delegataire = userRepository.findById(input.delegataireId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Délégataire introuvable : " + input.delegataireId()));
+        exigerDelegationEntreEmployes(delegant, delegataire);
 
         DelegationPouvoirEntity delegation = DelegationPouvoirEntity.builder()
                 .id(delegationId)

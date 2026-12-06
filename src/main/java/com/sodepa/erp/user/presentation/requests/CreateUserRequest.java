@@ -1,14 +1,21 @@
 package com.sodepa.erp.user.presentation.requests;
 
-import com.sodepa.erp.utils.Permissions;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 
+import java.time.LocalDate;
 import java.util.Set;
 
 /**
- * Requête pour la création d'un utilisateur.
+ * Requête de création d'un compte hors employé (consultant, auditeur) : le
+ * compte d'un employé naît de son recrutement, jamais d'ici (RG-HAB-003).
+ * <p>
+ * Pas de permissions : le compte reçoit ses droits par des profils, attribués
+ * une fois le compte créé. La fin d'accès est obligatoire et future (RG-HAB-010).
+ * </p>
  */
 public record CreateUserRequest(
         @NotBlank String username,
@@ -16,6 +23,6 @@ public record CreateUserRequest(
         @NotBlank String prenom,
         @Email @NotBlank String email,
         @NotEmpty Set<String> telephones,
-        @NotEmpty Set<Permissions> permissions
+        @NotNull @Future(message = "La fin d'accès doit être postérieure à aujourd'hui.") LocalDate finAcces
 ) {
 }

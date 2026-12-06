@@ -10,6 +10,7 @@ import com.sodepa.erp.organigramme.application.outputs.*;
 import com.sodepa.erp.organigramme.infrastructure.adapter.OrganigrammeAdapter;
 import com.sodepa.erp.organigramme.infrastructure.entities.*;
 import com.sodepa.erp.organigramme.infrastructure.repo.*;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -132,6 +133,7 @@ class OrganigrammeAdapterTest {
                 .build();
 
         userDG = UtilisateurEntity.builder()
+                .natureCompte(NatureCompte.EMPLOYE)
                 .id(UUID.randomUUID())
                 .username("dg.sodepa")
                 .nom("Directeur")
@@ -141,6 +143,7 @@ class OrganigrammeAdapterTest {
                 .build();
 
         userChefRanch = UtilisateurEntity.builder()
+                .natureCompte(NatureCompte.EMPLOYE)
                 .id(UUID.randomUUID())
                 .username("chef.jakiri")
                 .nom("Tchinda")
@@ -260,6 +263,48 @@ class OrganigrammeAdapterTest {
     }
 
     @Test
+    @DisplayName("RG-HAB-006 : un compte hors employé n'est affecté à aucun poste, la demande n'est pas soumise")
+    void affectationRefuseeAUnCompteHorsEmploye() {
+        UtilisateurEntity auditrice = UtilisateurEntity.builder().id(UUID.randomUUID()).username("m.ewane")
+                .natureCompte(NatureCompte.HORS_EMPLOYE).actif(true).build();
+        when(userRepository.findById(auditrice.getId())).thenReturn(Optional.of(auditrice));
+
+        AffecterCollaborateurInput input = AffecterCollaborateurInput.builder()
+                .utilisateurId(auditrice.getId())
+                .posteId(posteChefRanch.getId())
+                .typeAffectation(TypeAffectation.TITULAIRE)
+                .dateDebut(LocalDate.now())
+                .build();
+
+        com.sodepa.erp.share.erreurs.ConflitMetierException refus = assertThrows(
+                com.sodepa.erp.share.erreurs.ConflitMetierException.class, () -> adapter.affecterCollaborateur(input));
+        assertEquals("COMPTE_HORS_EMPLOYE", refus.getCode());
+        verifyNoInteractions(workflowService);
+    }
+
+    @Test
+    @DisplayName("RG-HAB-008 : une délégation vers un compte hors employé est refusée, la demande n'est pas soumise")
+    void delegationRefuseeVersUnCompteHorsEmploye() {
+        UtilisateurEntity auditrice = UtilisateurEntity.builder().id(UUID.randomUUID()).username("m.ewane")
+                .natureCompte(NatureCompte.HORS_EMPLOYE).actif(true).build();
+        when(userRepository.findById(userDG.getId())).thenReturn(Optional.of(userDG));
+        when(userRepository.findById(auditrice.getId())).thenReturn(Optional.of(auditrice));
+
+        CreerDelegationInput input = CreerDelegationInput.builder()
+                .delegantId(userDG.getId())
+                .delegataireId(auditrice.getId())
+                .typeDelegation(TypeDelegation.TOTALE)
+                .dateDebut(Instant.now())
+                .dateFin(Instant.now().plus(10, ChronoUnit.DAYS))
+                .build();
+
+        com.sodepa.erp.share.erreurs.ConflitMetierException refus = assertThrows(
+                com.sodepa.erp.share.erreurs.ConflitMetierException.class, () -> adapter.creerDelegation(input));
+        assertEquals("DELEGATION_HORS_EMPLOYE", refus.getCode());
+        verifyNoInteractions(workflowService);
+    }
+
+    @Test
     @DisplayName("Résolution managériale N+1 directe")
     void testResolutionManagerDirect() {
         AffectationPosteEntity affChefRanch = AffectationPosteEntity.builder()
@@ -295,6 +340,7 @@ class OrganigrammeAdapterTest {
     @DisplayName("Routage vers le délégataire en cas de délégation active du manager")
     void testRoutageDelegationActuelle() {
         UtilisateurEntity delegataire = UtilisateurEntity.builder()
+                .natureCompte(NatureCompte.EMPLOYE)
                 .id(UUID.randomUUID())
                 .username("adjoint.dg")
                 .nom("Adjoint")

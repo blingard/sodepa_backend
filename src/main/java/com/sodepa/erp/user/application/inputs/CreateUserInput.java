@@ -1,8 +1,8 @@
 package com.sodepa.erp.user.application.inputs;
 
-import com.sodepa.erp.utils.Permissions;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDate;
 import java.util.Set;
 
 /**
@@ -14,7 +14,7 @@ public record CreateUserInput(
         String prenom,
         String email,
         Set<String> telephones,
-        Set<Permissions> permissions,
+        LocalDate finAcces,
         MultipartFile photoProfile
 ) {
 }

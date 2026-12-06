@@ -19,6 +19,7 @@ import com.sodepa.erp.budgetaire.execution.infrastructure.entities.TypeOperation
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.utils.PageRecord;
 import org.apache.poi.ss.usermodel.CellType;
@@ -90,7 +91,7 @@ class HistoriqueLigneIntegrationTest extends BudgetaireIntegrationTest {
         chefBudget = UUID.fromString(CHEF_BUDGET);
         enTransaction(() -> em.persist(UtilisateurEntity.builder().id(chefBudget).username("awa.bello.historique")
                 .nom("Bello").prenom("Awa").email("awa.bello@historique.sodepa.cm").iam(UUID.randomUUID())
-                .actif(true).build()));
+                .actif(true).natureCompte(NatureCompte.EMPLOYE).build()));
     }
 
     @AfterEach

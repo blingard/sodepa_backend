@@ -231,6 +231,30 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # Profils d'un compte hors employé (US-HAB-001) : liste, attribution, retrait.
+      - name: sodepa-iam-profils-comptes-read
+        path-patterns:
+          - /api/iam/utilisateurs/*/profils
+          - /api/v1/iam/utilisateurs/*/profils
+        methods:
+          - GET
+        limit: 60
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-iam-profils-comptes-write
+        path-patterns:
+          - /api/iam/utilisateurs/*/affecter-profil
+          - /api/iam/utilisateurs/*/profils/*
+          - /api/v1/iam/utilisateurs/*/affecter-profil
+          - /api/v1/iam/utilisateurs/*/profils/*
+        methods:
+          - POST
+          - DELETE
+        limit: 15
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       # ── Audit ──
       - name: sodepa-audit
         path-patterns:

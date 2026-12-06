@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
+import java.time.LocalDate;
 import java.util.Set;
 
 /**
@@ -15,6 +16,8 @@ public record UpdateUserRequest(
         @NotBlank String prenom,
         @Email @NotBlank String email,
         @NotEmpty Set<String> telephones,
-        @NotNull Boolean actif
+        @NotNull Boolean actif,
+        // Fin d'accès d'un compte hors employé, obligatoire pour lui ; vide pour le compte d'un employé.
+        LocalDate finAcces
 ) {
 }

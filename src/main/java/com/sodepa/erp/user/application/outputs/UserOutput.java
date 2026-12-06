@@ -1,6 +1,9 @@
 package com.sodepa.erp.user.application.outputs;
 
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.utils.Permissions;
+
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -18,6 +21,8 @@ public record UserOutput(
         boolean actif,
         Set<String> telephones,
         Set<Permissions> permissions,
+        NatureCompte natureCompte,
+        LocalDate finAcces,
         boolean enCoursDeModification,
         boolean workflowEnCours,
         UUID workflowInstanceId,
@@ -34,9 +39,11 @@ public record UserOutput(
             String photoProfile,
             boolean actif,
             Set<String> telephones,
-            Set<Permissions> permissions
+            Set<Permissions> permissions,
+            NatureCompte natureCompte,
+            LocalDate finAcces
     ) {
-        this(id, username, nom, prenom, email, photoProfile, actif, telephones, permissions,
+        this(id, username, nom, prenom, email, photoProfile, actif, telephones, permissions, natureCompte, finAcces,
                 false, false, null, null, null, null);
     }
 }

@@ -116,10 +116,6 @@ public class CreerEmployeRequest {
      * Identifiant unique technique (UUID) de l'élément poste associé.
      */
     private UUID posteId;
-    /**
-     * Identifiant unique technique (UUID) de l'élément utilisateur associé.
-     */
-    private UUID utilisateurId;
 
     /**
      * Catégorie de rattachement administratif ou technique dans le cadre des opérations SODEPA.

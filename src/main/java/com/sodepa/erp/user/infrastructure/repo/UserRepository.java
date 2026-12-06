@@ -1,5 +1,6 @@
 package com.sodepa.erp.user.infrastructure.repo;
 
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,7 +22,11 @@ public interface UserRepository extends JpaRepository<UtilisateurEntity, UUID> {
 
     Optional<UtilisateurEntity> findByEmail(String email);
 
-    List<UtilisateurEntity> findByActifTrueAndDateExpirationBefore(LocalDate date);
+    List<UtilisateurEntity> findByActifTrueAndFinAccesBefore(LocalDate date);
+
+    Page<UtilisateurEntity> findByNatureCompte(NatureCompte natureCompte, Pageable pageable);
+
+    List<UtilisateurEntity> findByNatureCompteAndActifTrue(NatureCompte natureCompte);
 
     /**
      * Annuaire des comptes actifs, pour désigner une personne par saisie libre.

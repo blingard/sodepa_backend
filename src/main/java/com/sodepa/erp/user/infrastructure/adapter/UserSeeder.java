@@ -6,7 +6,6 @@ import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
-import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
@@ -19,18 +18,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * Seeder des comptes racines 'admin_maker' et 'admin_checker', qui servent au
- * démarrage initial avec l'ensemble des permissions.
+ * démarrage d'une base avec l'ensemble des habilitations.
  * <p>
- * Une fois le premier utilisateur opérationnel installé,
- * {@code BootstrapInitializationService} (ou le peuplement SODEPA) les
- * désactive. Ce seeder ne les réactive plus : il le faisait à chaque
+ * Ce sont des comptes hors employé : leurs droits viennent du profil
+ * « Administration initiale » ({@link ComptesRacines}), complété à chaque
+ * démarrage. L'action « Terminer l'initialisation » (ou la fin du peuplement
+ * SODEPA) les désactive. Ce seeder ne les réactive pas : il le faisait à chaque
  * démarrage, ce qui rendait leur désactivation sans effet et laissait deux
  * comptes à tous les droits sur toute base. Seule exception, pour le
  * développement : {@code sodepa.seed.keep-bootstrap-roots=true}, refusé en
@@ -48,6 +47,7 @@ public class UserSeeder implements CommandLineRunner {
     private final ClickHouseManager clickHouseManager;
     private final ObjectMapper objectMapper;
     private final Environment environment;
+    private final ComptesRacines comptesRacines;
 
     @Value("${sodepa.seed.keep-bootstrap-roots:false}")
     private boolean keepBootstrapRoots;
@@ -59,14 +59,12 @@ public class UserSeeder implements CommandLineRunner {
         UUID makerId = UUID.fromString("00000000-0000-0000-0000-000000000001");
         UUID checkerId = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
-        Set<Permissions> allPermissions = new HashSet<>(Arrays.asList(Permissions.values()));
-
         // 1. Initialiser ou réactiver admin_maker
         Optional<UtilisateurEntity> optMaker = userRepository.findById(makerId);
         if (optMaker.isEmpty()) {
             try {
                 UUID iamId = createKeycloakUserSafe(makerId, "admin_maker", "Admin", "Maker", "admin.maker@sodepa.com");
-                UtilisateurEntity adminMaker = UtilisateurEntity.builder()
+                UtilisateurEntity adminMaker = ComptesRacines.nouveauCompte()
                         .id(makerId)
                         .username("admin_maker")
                         .nom("Maker")
@@ -75,17 +73,17 @@ public class UserSeeder implements CommandLineRunner {
                         .photoProfile("")
                         .actif(true)
                         .telephones(Set.of("+237600000001"))
-                        .permissions(allPermissions)
                         .iam(iamId)
                         .build();
                 userRepository.save(adminMaker);
+                comptesRacines.preparer(adminMaker);
                 log.info("Super-administrateur 'admin_maker' créé avec succès en base locale.");
                 auditClickHouse(adminMaker, makerId, origin);
             } catch (Exception ex) {
                 log.error("Erreur lors de la création de admin_maker : {}", ex.getMessage());
             }
         } else {
-            completerCompteExistant(optMaker.get(), allPermissions);
+            completerCompteExistant(optMaker.get());
         }
 
         // 2. Initialiser ou réactiver admin_checker
@@ -93,7 +91,7 @@ public class UserSeeder implements CommandLineRunner {
         if (optChecker.isEmpty()) {
             try {
                 UUID iam = createKeycloakUserSafe(checkerId, "admin_checker", "Admin", "Checker", "admin.checker@sodepa.com");
-                UtilisateurEntity adminChecker = UtilisateurEntity.builder()
+                UtilisateurEntity adminChecker = ComptesRacines.nouveauCompte()
                         .id(checkerId)
                         .username("admin_checker")
                         .nom("Checker")
@@ -102,61 +100,47 @@ public class UserSeeder implements CommandLineRunner {
                         .photoProfile("")
                         .actif(true)
                         .telephones(Set.of("+237600000002"))
-                        .permissions(allPermissions)
                         .iam(iam)
                         .build();
 
                 userRepository.save(adminChecker);
+                comptesRacines.preparer(adminChecker);
                 log.info("Super-administrateur 'admin_checker' créé avec succès en base locale.");
                 auditClickHouse(adminChecker, checkerId, origin);
             } catch (Exception ex) {
                 log.error("Erreur lors de la création de admin_checker : {}", ex.getMessage());
             }
         } else {
-            completerCompteExistant(optChecker.get(), allPermissions);
+            completerCompteExistant(optChecker.get());
         }
     }
 
     /**
-     * Ajoute à un compte racine encore actif les habilitations apparues depuis
-     * sa création.
+     * Complète le profil « Administration initiale » d'un compte racine
+     * existant et le lui attribue s'il ne l'a pas.
      *
      * <p>
-     * Sans ce complément, un compte créé avant l'ajout d'une permission ne la
-     * reçoit jamais : sur une base conservée ({@code SODEPA_PURGE_ON_STARTUP=false}),
-     * {@code admin_maker} et {@code admin_checker} reçoivent alors un 403 sur
-     * toute route protégée par une permission récente (budget, workflow).
-     * Les permissions sont seulement ajoutées, jamais retirées.
+     * Sans ce complément, une permission ajoutée au code après la création des
+     * racines ne leur parviendrait jamais : sur une base conservée
+     * ({@code SODEPA_PURGE_ON_STARTUP=false}), {@code admin_maker} et
+     * {@code admin_checker} recevraient un 403 sur toute route récente.
      * </p>
      * <p>
      * Un compte désactivé reste désactivé, sauf réactivation demandée
      * explicitement hors production (voir l'en-tête de la classe).
      * </p>
      */
-    private void completerCompteExistant(UtilisateurEntity compte, Set<Permissions> toutesPermissions) {
-        boolean modifie = false;
+    private void completerCompteExistant(UtilisateurEntity compte) {
+        comptesRacines.preparer(compte);
         if (!compte.isActif()) {
             if (!reactivationAutorisee()) {
                 log.info("Compte racine '{}' désactivé : il le reste (démarrage initial terminé).", compte.getUsername());
                 return;
             }
             compte.setActif(true);
-            modifie = true;
+            userRepository.save(compte);
             reactiverDansKeycloak(compte.getUsername());
             log.warn("Compte racine '{}' réactivé (sodepa.seed.keep-bootstrap-roots=true).", compte.getUsername());
-        }
-
-        Set<Permissions> actuelles = compte.getPermissions() == null ? new HashSet<>() : new HashSet<>(compte.getPermissions());
-        int avant = actuelles.size();
-        actuelles.addAll(toutesPermissions);
-        if (actuelles.size() > avant) {
-            compte.setPermissions(actuelles);
-            modifie = true;
-            log.info("Compte '{}' : {} habilitation(s) ajoutée(s).", compte.getUsername(), actuelles.size() - avant);
-        }
-
-        if (modifie) {
-            userRepository.save(compte);
         }
     }
 
