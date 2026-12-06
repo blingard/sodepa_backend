@@ -2,6 +2,8 @@ package com.sodepa.erp.share.erreurs;
 
 import org.springframework.http.HttpStatus;
 
+import java.util.Map;
+
 /**
  * La demande est bien formée, mais l'état du système s'y oppose.
  *
@@ -24,5 +26,13 @@ public class ConflitMetierException extends ApiException {
      */
     public ConflitMetierException(String code, String message) {
         super(HttpStatus.CONFLICT, code, message);
+    }
+
+    /**
+     * Conflit accompagné des valeurs qui permettent au client de réagir : le
+     * disponible restant d'une ligne, par exemple.
+     */
+    public ConflitMetierException(String code, String message, Map<String, Object> details) {
+        super(HttpStatus.CONFLICT, code, message, details);
     }
 }

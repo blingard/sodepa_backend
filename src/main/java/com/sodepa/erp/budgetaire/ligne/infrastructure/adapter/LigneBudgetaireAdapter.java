@@ -6,6 +6,8 @@ import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
+import com.sodepa.erp.budgetaire.execution.infrastructure.entities.SituationLigneEntity;
+import com.sodepa.erp.budgetaire.execution.infrastructure.repo.SituationLigneRepository;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
@@ -108,6 +110,7 @@ public class LigneBudgetaireAdapter {
     private final NatureBudgetaireRepository natureRepository;
     private final CompteRepository compteRepository;
     private final SourceFinancementRepository sourceRepository;
+    private final SituationLigneRepository situationRepository;
     private final BrancheNomenclature branche;
     private final CircuitReferentielBudgetaire circuit;
     private final UtilsService utilsService;
@@ -502,6 +505,16 @@ public class LigneBudgetaireAdapter {
                 .orElseThrow(() -> new IllegalStateException("Ligne " + ligne.getId() + " sans nature"));
     }
 
+    /**
+     * « Ranch de Ndokayo × P01-A01-01-T01 × 6043 », pour les messages d'un
+     * autre composant du budget (refus du journal des mouvements). Aucune
+     * habilitation : le libellé ne dit rien que l'appelant n'ait désigné.
+     */
+    @Transactional(readOnly = true)
+    public String libelle(UUID ligneId) {
+        return ligneRepository.findById(ligneId).map(this::libelle).orElse("?");
+    }
+
     /** Libellé d'une ligne existante, pour les messages. */
     private String libelle(LigneBudgetaireEntity ligne) {
         UniteOrganisationnelleEntity unite = structureRepository.findById(ligne.getStructureId())
@@ -545,6 +558,8 @@ public class LigneBudgetaireAdapter {
                 ids(natures.values(), NatureBudgetaireEntity::getCompteId)), CompteEntity::getId);
         Map<UUID, SourceFinancementEntity> sources = parId(sourceRepository.findAllById(
                 ids(lignes, LigneBudgetaireEntity::getSourceId)), SourceFinancementEntity::getId);
+        Map<UUID, SituationLigneEntity> situations = parId(situationRepository.findAllById(
+                ids(lignes, LigneBudgetaireEntity::getId)), SituationLigneEntity::getLigneId);
 
         return lignes.stream().map(l -> {
             ExerciceBudgetaireEntity x = exercices.get(l.getExerciceId());
@@ -555,7 +570,9 @@ public class LigneBudgetaireAdapter {
             CompteEntity c = n == null ? null : comptes.get(n.getCompteId());
             SourceFinancementEntity src = l.getSourceId() == null ? null : sources.get(l.getSourceId());
             EtatExercice etat = x == null ? null : x.getEtat();
-            SituationLigne m = SituationLigne.sansMouvement(l.getCreditInitial(), etat);
+            SituationLigneEntity situation = situations.get(l.getId());
+            SituationLigne m = situation == null ? SituationLigne.sansMouvement(l.getCreditInitial())
+                    : situation.versSituation(l.getCreditInitial());
             return new LigneBudgetaireOutput(
                     l.getId(),
                     l.getExerciceId(), x == null ? null : x.getAnnee(), etat, etat == EtatExercice.EN_PREPARATION,

@@ -32,9 +32,10 @@ import java.util.UUID;
  * </p>
  *
  * <p>
- * Seul le crédit initial est stocké. Les autres montants (crédit ouvert, mis
- * de côté, engagé, liquidé, payé) viendront du journal des mouvements
- * (US-BUD-113) ; voir {@code SituationLigne}.
+ * Seul le crédit initial est stocké ici. Les autres montants (crédit ouvert,
+ * mis de côté, engagé, liquidé, payé) sont les compteurs de
+ * {@code budget_ligne_situation}, somme du journal des mouvements
+ * (US-BUD-113) ; voir {@code ExecutionBudgetaire}.
  * </p>
  */
 @Entity
