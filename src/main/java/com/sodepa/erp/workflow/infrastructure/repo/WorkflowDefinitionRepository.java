@@ -9,7 +9,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,37 +36,6 @@ public interface WorkflowDefinitionRepository extends JpaRepository<WorkflowDefi
     boolean existsByCode(String code);
 
     Page<WorkflowDefinitionEntity> findAllByActif(boolean actif, Pageable pageable);
-
-    @Query("""
-    SELECT w
-    FROM WorkflowDefinitionEntity w
-    WHERE w.actif = :enable
-      AND EXISTS (
-          SELECT 1
-          FROM WorkflowEtapeDefinitionEntity e
-          JOIN e.acteurs a
-          WHERE e.workflowDefinition = w
-            AND (:enable = false OR (e.actif = true AND a.actif = true))
-            AND a.poste.id IN :posteId
-            AND a.poste.uniteOrganisationnelle.id = w.uniteOrganisationnelle.id
-      )
-    """)
-    Page<WorkflowDefinitionEntity> findPageByPoste(@Param("posteId") Collection<UUID> posteId,
-                                                   @Param("enable") boolean enable,
-                                                   Pageable pageable);
-
-    @Query("""
-    SELECT DISTINCT w
-    FROM WorkflowDefinitionEntity w
-    JOIN FETCH w.etapes e
-    JOIN FETCH e.acteurs a
-    WHERE w.id IN :ids
-      AND (:enable = false OR (e.actif = true AND a.actif = true))
-      AND a.poste.id IN :posteId
-    """)
-    List<WorkflowDefinitionEntity> findDetailsByIds(@Param("ids") List<UUID> ids,
-                                                    @Param("posteId") Collection<UUID> posteId,
-                                                    @Param("enable") boolean enable);
 
     /**
      * Recherche le circuit actif configuré pour un métier et une unité organisationnelle donnés.

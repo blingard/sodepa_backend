@@ -412,6 +412,10 @@ public enum Permissions {
     DELETE_DOCUMENT_GED,
 
     // Workflow Universel
+    /**
+     * Consulter le catalogue des métiers et des circuits, créer, modifier,
+     * activer ou désactiver un circuit, ses étapes et ses acteurs.
+     */
     WORKFLOW_CONFIG,
     /**
      * Consulter toutes les instances de workflow et leurs états, suivre les SLA.
@@ -419,6 +423,10 @@ public enum Permissions {
      * place d'un autre (voir {@link #WORKFLOW_SUBSTITUTION}).
      */
     WORKFLOW_SUPERVISION,
+    /**
+     * Décider une tâche de circuit dont on est l'acteur : approuver, rejeter,
+     * demander un complément, ou reprendre une opération renvoyée en révision.
+     */
     WORKFLOW_DECISION,
     /**
      * Agir à la place d'un autre acteur d'un circuit : décider une tâche

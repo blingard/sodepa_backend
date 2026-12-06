@@ -2,9 +2,7 @@ package com.sodepa.erp.workflow.presentation.rest;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
-import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDecision;
@@ -28,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -62,7 +61,6 @@ public class WorkflowRestController {
     private final WorkflowService workflowService;
 
     /** Service transverse de vérification des habilitations et de sécurité de session. */
-    private final UtilsService utilsService;
 
     /** Sérialiseur JSON pour le parsing des requêtes multipart mixtes. */
     private final ObjectMapper objectMapper;
@@ -76,6 +74,7 @@ public class WorkflowRestController {
      * @return la liste exhaustive des domaines et processus métiers outillés
      */
     @GetMapping("/metiers")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
     @Operation(summary = "Lister les opérations métiers (Recrutement, Note de service, Budget, etc.)")
     public ResponseEntity<List<WorkflowMetierResponse>> listerMetiers() {
         return ResponseEntity.ok(workflowService.listerMetiers());
@@ -88,6 +87,7 @@ public class WorkflowRestController {
      * @return la page des processus métiers actifs
      */
     @GetMapping("/metiers/active")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
     @Operation(summary = "Lister les opérations métiers actives avec pagination")
     public ResponseEntity<Page<WorkflowMetierResponse>> listerActiveMetiers(@PageableDefault(size = 20) @NotNull Pageable pageable) {
         return ResponseEntity.ok(workflowService.listerActiveMetiers(pageable));
@@ -104,6 +104,7 @@ public class WorkflowRestController {
      * @return la page des définitions de circuits autorisées
      */
     @GetMapping("/definitions")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
     @Operation(summary = "Lister les circuits de validation configurés (filtrage par unité organisationnelle)")
     public ResponseEntity<Page<WorkflowDefinitionResponse>> listerDefinitions(
             @PageableDefault(size = 20) @NotNull Pageable pageable,
@@ -149,6 +150,7 @@ public class WorkflowRestController {
      * @return l'état courant consolidé, les pièces jointes accumulées et la source de persistance
      */
     @GetMapping("/instances/{id}/current-data")
+    @PreAuthorize("hasAuthority('WORKFLOW_SUPERVISION')")
     @Operation(summary = "Consulter l'état consolidé courant d'un dossier en circuit (ClickHouse / Outbox, Need-to-Know)")
     public ResponseEntity<WorkflowCurrentDataResponse> getInstanceCurrentData(
             @Parameter(description = "Identifiant UUID de l'instance") @PathVariable UUID id) {
@@ -162,6 +164,7 @@ public class WorkflowRestController {
      * @return la liste ordonnée des versions v1..vn avec patches et snapshots
      */
     @GetMapping("/instances/{id}/states")
+    @PreAuthorize("hasAuthority('WORKFLOW_SUPERVISION')")
     @Operation(summary = "Consulter l'historique des états versionnés d'une instance dans ClickHouse / Outbox (Need-to-Know)")
     public ResponseEntity<List<WorkflowEntityStateResponse>> getInstanceStates(
             @Parameter(description = "Identifiant UUID de l'instance") @PathVariable UUID id) {
@@ -240,6 +243,7 @@ public class WorkflowRestController {
      * @return confirmation d'enregistrement de la décision
      */
     @PostMapping(value = {"/task/decision"}, consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasAuthority('WORKFLOW_DECISION')")
     @Operation(summary = "Approuver, rejeter ou demander des corrections sur un dossier")
     public ResponseEntity<Void> traiterTache(@Valid @RequestBody TraitTaskWorkflowRequest request) {
         // Contrôle d'habilitation et transition appliqués dans workflowService (autorise la retransmission par l'initiateur)
@@ -252,6 +256,7 @@ public class WorkflowRestController {
      * Supporte une partie JSON {@code request} et/ou des champs formulaire classiques + {@code file}.
      */
     @PostMapping(value = {"/task/decision", "/task/decision/multipart"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('WORKFLOW_DECISION')")
     @Operation(summary = "Approuver, rejeter ou demander des corrections sur un dossier avec pièce jointe")
     public ResponseEntity<Void> traiterTacheMultipart(
             HttpServletRequest httpRequest,
@@ -319,11 +324,11 @@ public class WorkflowRestController {
      * @return le processus métier actualisé
      */
     @PatchMapping("/metiers/{id}/statut")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
     @Operation(summary = "Activer ou suspendre une opération métier")
     public ResponseEntity<WorkflowMetierResponse> changerStatutMetier(
             @PathVariable UUID id,
             @RequestParam(name = "active") boolean isActive) {
-        utilsService.hasPermission(Permissions.WORKFLOW_CONFIG);
         return ResponseEntity.ok(workflowService.changerStatutMetier(id, isActive));
     }
 
@@ -337,10 +342,10 @@ public class WorkflowRestController {
      * @return le circuit configuré
      */
     @PostMapping("/definitions")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
     @Operation(summary = "Créer un nouveau circuit de workflow avec ses étapes et validateurs")
     public ResponseEntity<WorkflowDefinitionResponse> creerDefinition(
             @Valid @RequestBody CreerWorkflowDefinitionRequest request) {
-        utilsService.hasPermission(Permissions.WORKFLOW_CONFIG);
         return ResponseEntity.status(HttpStatus.CREATED).body(workflowService.creerDefinition(request));
     }
 
@@ -352,11 +357,11 @@ public class WorkflowRestController {
      * @return le circuit mis à jour
      */
     @PutMapping("/definitions/{id}")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
     @Operation(summary = "Modifier la configuration d'un circuit de validation existant")
     public ResponseEntity<WorkflowDefinitionResponse> modifierDefinition(
             @PathVariable UUID id,
             @Valid @RequestBody ModifierWorkflowDefinitionRequest request) {
-        utilsService.hasPermission(Permissions.WORKFLOW_CONFIG);
         return ResponseEntity.ok(workflowService.modifierDefinition(id, request));
     }
 
@@ -369,12 +374,12 @@ public class WorkflowRestController {
      * @return la définition du circuit mise à jour
      */
     @PatchMapping("/definitions/{definitionId}/etapes/{etapeId}/statut")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
     @Operation(summary = "Activer ou désactiver une étape d'un circuit de workflow")
     public ResponseEntity<WorkflowDefinitionResponse> changerStatutEtape(
             @PathVariable UUID definitionId,
             @PathVariable UUID etapeId,
             @RequestParam boolean actif) {
-        utilsService.hasPermission(Permissions.WORKFLOW_CONFIG);
         return ResponseEntity.ok(workflowService.changerStatutEtape(definitionId, etapeId, actif));
     }
 
@@ -388,13 +393,13 @@ public class WorkflowRestController {
      * @return le circuit mis à jour
      */
     @PatchMapping("/definitions/{definitionId}/etapes/{etapeId}/acteurs/{acteurId}/statut")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
     @Operation(summary = "Activer ou désactiver un validateur sur une étape")
     public ResponseEntity<WorkflowDefinitionResponse> changerStatutActeur(
             @PathVariable UUID definitionId,
             @PathVariable UUID etapeId,
             @PathVariable UUID acteurId,
             @RequestParam boolean actif) {
-        utilsService.hasPermission(Permissions.WORKFLOW_CONFIG);
         return ResponseEntity.ok(workflowService.changerStatutActeur(definitionId, etapeId, acteurId, actif));
     }
 }
