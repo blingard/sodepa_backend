@@ -423,7 +423,7 @@ class AccessControlMigrationTest {
     @DisplayName("GET /api/permissions expose exhaustivement toutes les constantes de Permissions avec métadonnées")
     void permissionCatalogShouldExposeAllPermissionsWithMetadata() {
         com.sodepa.erp.authorisation.application.PermissionCatalogService service =
-                new com.sodepa.erp.authorisation.application.PermissionCatalogService(mock(UtilsService.class));
+                new com.sodepa.erp.authorisation.application.PermissionCatalogService();
         com.sodepa.erp.authorisation.presentation.rest.PermissionCatalogRestController controller =
                 new com.sodepa.erp.authorisation.presentation.rest.PermissionCatalogRestController(service);
 
@@ -433,18 +433,17 @@ class AccessControlMigrationTest {
         assertNotNull(all);
         assertEquals(Permissions.values().length, all.size());
 
-        Set<String> codes = new HashSet<>();
+        Set<Permissions> codes = new HashSet<>();
         for (var item : all) {
             assertTrue(codes.add(item.code()), "Permission dupliquée dans le catalogue: " + item.code());
-            assertFalse(item.domaine().isBlank(), "Domaine vide pour " + item.code());
+            assertNotNull(item.domaine(), "Domaine absent pour " + item.code());
             assertFalse(item.domaineLibelle().isBlank(), "Libellé de domaine vide pour " + item.code());
-            assertFalse(item.libelle().isBlank(), "Libellé vide pour " + item.code());
             assertFalse(item.description().isBlank(), "Description vide pour " + item.code());
         }
 
-        var systemOnly = controller.listerPermissions("SYSTEME").getBody();
+        var systemOnly = controller.listerPermissions(com.sodepa.erp.utils.DomainePermission.SYSTEME).getBody();
         assertNotNull(systemOnly);
-        assertEquals(Set.of("SYSTEM_CONFIG", "SYSTEM_MONITORING", "AUDIT_GLOBAL_READ"),
+        assertEquals(Set.of(Permissions.SYSTEM_CONFIG, Permissions.SYSTEM_MONITORING, Permissions.AUDIT_GLOBAL_READ),
                 systemOnly.stream().map(com.sodepa.erp.authorisation.application.PermissionCatalogService.PermissionDescriptor::code)
                         .collect(Collectors.toSet()));
 

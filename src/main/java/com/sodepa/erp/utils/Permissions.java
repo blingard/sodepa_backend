@@ -1,63 +1,69 @@
 package com.sodepa.erp.utils;
 
 /**
- * Composant applicatif `Permissions` du système ERP SODEPA.
+ * Habilitations fines de l'ERP SODEPA : une valeur par action protégée.
+ * <p>
+ * Chaque valeur déclare son domaine et sa description. Le catalogue
+ * ({@code GET /api/permissions}) les rend telles quelles : il les devinait
+ * auparavant d'après des morceaux du nom, si bien qu'une permission nouvelle
+ * tombait dans un domaine étranger sans que rien ne le signale. Le compilateur
+ * exige désormais les deux.
  */
 public enum Permissions {
     // Banques
-    INIT_CREATE_BANK,
-    INIT_UPDATE_BANK_INFO,
-    GET_FULL_BANK_INFO,
-    VALIDATE_OR_REJECT_BANK_INFO,
-    LIST_ALL_BANKS,
+    INIT_CREATE_BANK(DomainePermission.BANQUES, "Soumettre la création d'une banque."),
+    INIT_UPDATE_BANK_INFO(DomainePermission.BANQUES, "Soumettre la modification d'une banque."),
+    GET_FULL_BANK_INFO(DomainePermission.BANQUES, "Consulter le détail d'une banque."),
+    VALIDATE_OR_REJECT_BANK_INFO(DomainePermission.BANQUES, "Valider ou rejeter une demande sur une banque."),
+    LIST_ALL_BANKS(DomainePermission.BANQUES, "Lister les banques actives pour les choisir."),
 
     // Tiers
-    INIT_CREATE_TIERS,
-    INIT_UPDATE_TIERS,
-    GET_FULL_TIERS_INFO,
-    VALIDATE_OR_REJECT_TIERS,
+    INIT_CREATE_TIERS(DomainePermission.TIERS, "Soumettre la création d'un tiers."),
+    INIT_UPDATE_TIERS(DomainePermission.TIERS, "Soumettre la modification d'un tiers."),
+    GET_FULL_TIERS_INFO(DomainePermission.TIERS, "Consulter le détail d'un tiers."),
+    VALIDATE_OR_REJECT_TIERS(DomainePermission.TIERS, "Valider ou rejeter une demande sur un tiers."),
     /**
      * Lister les tiers actifs, sous leur forme résumée, pour les choisir
      * (saisie d'une écriture). La fiche complète reste sous GET_FULL_TIERS_INFO.
      */
-    LIST_ALL_TIERS,
+    LIST_ALL_TIERS(DomainePermission.TIERS, "Lister les tiers actifs pour les choisir, à la saisie d'une écriture."),
 
     // Comptes
-    INIT_CREATE_COMPTE,
-    INIT_UPDATE_COMPTE,
-    GET_FULL_COMPTE_INFO,
-    VALIDATE_OR_REJECT_COMPTE,
-    LIST_ALL_COMPTE,
+    INIT_CREATE_COMPTE(DomainePermission.COMPTES, "Soumettre la création d'un compte du plan comptable."),
+    INIT_UPDATE_COMPTE(DomainePermission.COMPTES, "Soumettre la modification d'un compte du plan comptable."),
+    GET_FULL_COMPTE_INFO(DomainePermission.COMPTES, "Consulter le détail d'un compte du plan comptable."),
+    VALIDATE_OR_REJECT_COMPTE(DomainePermission.COMPTES, "Valider ou rejeter une demande sur un compte du plan comptable."),
+    LIST_ALL_COMPTE(DomainePermission.COMPTES, "Lister le plan comptable pour choisir un compte (écriture, tiers, banque, TVA, nature budgétaire)."),
 
     // Journaux
-    INIT_CREATE_JOURNAL,
-    INIT_UPDATE_JOURNAL,
-    GET_FULL_JOURNAL_INFO,
-    VALIDATE_OR_REJECT_JOURNAL,
+    INIT_CREATE_JOURNAL(DomainePermission.JOURNAUX, "Soumettre la création d'un journal comptable."),
+    INIT_UPDATE_JOURNAL(DomainePermission.JOURNAUX, "Soumettre la modification d'un journal comptable."),
+    GET_FULL_JOURNAL_INFO(DomainePermission.JOURNAUX, "Consulter le détail d'un journal comptable."),
+    VALIDATE_OR_REJECT_JOURNAL(DomainePermission.JOURNAUX, "Valider ou rejeter une demande sur un journal comptable."),
     /**
      * Lister les journaux actifs, sous leur forme résumée, pour les choisir
      * (saisie d'une écriture). Ne pas confondre avec LIST_ALL_JOURNAL,
      * supprimée par le changelog 43.0 faute de route.
      */
-    LIST_ALL_JOURNAUX,
+    LIST_ALL_JOURNAUX(DomainePermission.JOURNAUX, "Lister les journaux actifs pour les choisir, à la saisie d'une écriture."),
 
     // Immobilisations
-    INIT_CREATE_IMMOBILISATION,
-    INIT_UPDATE_IMMOBILISATION,
-    GET_FULL_IMMOBILISATION_INFO,
-    VALIDATE_OR_REJECT_IMMOBILISATION,
+    INIT_CREATE_IMMOBILISATION(DomainePermission.IMMOBILISATIONS, "Soumettre la création d'une immobilisation."),
+    INIT_UPDATE_IMMOBILISATION(DomainePermission.IMMOBILISATIONS, "Soumettre la modification d'une immobilisation."),
+    GET_FULL_IMMOBILISATION_INFO(DomainePermission.IMMOBILISATIONS, "Consulter le détail d'une immobilisation."),
+    VALIDATE_OR_REJECT_IMMOBILISATION(DomainePermission.IMMOBILISATIONS, "Valider ou rejeter une demande sur une immobilisation."),
 
     // Écritures
     /** Saisir une écriture, simuler sa TVA et la soumettre à validation. */
-    INIT_CREATE_ECRITURE,
-    VALIDATE_OR_REJECT_ECRITURE,
+    INIT_CREATE_ECRITURE(DomainePermission.ECRITURES, "Saisir une écriture, simuler sa TVA et la soumettre à validation."),
+    VALIDATE_OR_REJECT_ECRITURE(DomainePermission.ECRITURES, "Valider ou rejeter une demande sur une écriture."),
     /**
      * Consulter les écritures, les exercices comptables, leurs périodes et
      * les schémas d'écriture.
      */
-    VIEW_ECRITURE,
+    VIEW_ECRITURE(DomainePermission.ECRITURES, "Consulter les écritures, les exercices comptables, leurs périodes et les schémas d'écriture."),
     /** Créer un schéma d'écriture (modèle de saisie). */
-    MANAGE_SCHEMA_ECRITURE,
+    MANAGE_SCHEMA_ECRITURE(DomainePermission.ECRITURES, "Créer un schéma d'écriture (modèle de saisie)."),
 
     // États financiers
     /**
@@ -65,7 +71,7 @@ public enum Permissions {
      * grand livre, balance, bilan, compte de résultat, TFT, déclaration de
      * TVA et fichier des écritures comptables (FEC).
      */
-    VIEW_ETATS_FINANCIERS,
+    VIEW_ETATS_FINANCIERS(DomainePermission.ETATS_FINANCIERS, "Produire le livre-journal, le grand livre, la balance, le bilan, le compte de résultat, le TFT, la déclaration de TVA et le FEC."),
 
     // Comptabilité analytique (axes, sections, clés de répartition, reporting)
     /**
@@ -73,45 +79,45 @@ public enum Permissions {
      * produire le reporting analytique. Ces routes s'ouvraient avec les
      * permissions d'écriture comptable ou celles de l'ancien budget.
      */
-    VIEW_ANALYTIQUE,
+    VIEW_ANALYTIQUE(DomainePermission.ANALYTIQUE, "Consulter les axes, sections et clés de répartition analytiques, et produire le reporting analytique."),
     /**
      * Créer ou désactiver un axe, une section ou une clé de répartition, et
      * ventiler une ligne d'écriture entre sections.
      */
-    MANAGE_ANALYTIQUE,
+    MANAGE_ANALYTIQUE(DomainePermission.ANALYTIQUE, "Créer ou désactiver un axe, une section ou une clé de répartition, et ventiler une ligne d'écriture entre sections."),
 
     // Utilisateurs
-    INIT_CREATE_USER,
-    INIT_UPDATE_USER,
-    GET_FULL_USER_INFO,
-    VALIDATE_OR_REJECT_USER,
+    INIT_CREATE_USER(DomainePermission.UTILISATEURS, "Soumettre la création d'un compte utilisateur."),
+    INIT_UPDATE_USER(DomainePermission.UTILISATEURS, "Soumettre la modification d'un compte utilisateur."),
+    GET_FULL_USER_INFO(DomainePermission.UTILISATEURS, "Consulter le détail d'un compte utilisateur."),
+    VALIDATE_OR_REJECT_USER(DomainePermission.UTILISATEURS, "Valider ou rejeter une demande sur un compte utilisateur."),
 
     // Relevés Bancaires
-    LIST_RELEVE_BANCAIRE,
+    LIST_RELEVE_BANCAIRE(DomainePermission.BANQUES, "Consulter les relevés bancaires."),
     /** Faire entrer un relevé : saisie manuelle ou synchronisation avec la banque. */
-    INIT_CREATE_RELEVE_BANCAIRE,
+    INIT_CREATE_RELEVE_BANCAIRE(DomainePermission.BANQUES, "Faire entrer un relevé bancaire : saisie manuelle ou synchronisation avec la banque."),
     /** Rapprocher un relevé des écritures (lettrage), ce qui le marque validé. */
-    INIT_UPDATE_RELEVE_BANCAIRE,
+    INIT_UPDATE_RELEVE_BANCAIRE(DomainePermission.BANQUES, "Rapprocher un relevé bancaire des écritures (lettrage), ce qui le marque validé."),
 
     // Organigramme
-    GET_ORGANIGRAMME_INFO,
-    INIT_CREATE_ORGANIGRAMME,
-    INIT_UPDATE_ORGANIGRAMME,
-    VALIDATE_OR_REJECT_ORGANIGRAMME,
+    GET_ORGANIGRAMME_INFO(DomainePermission.ORGANIGRAMME, "Consulter l'organigramme : arborescence, unités, postes, chaîne hiérarchique, délégations actives, versions, types de structures, objectifs des unités."),
+    INIT_CREATE_ORGANIGRAMME(DomainePermission.ORGANIGRAMME, "Créer un projet de version d'organigramme ou un type de structure."),
+    INIT_UPDATE_ORGANIGRAMME(DomainePermission.ORGANIGRAMME, "Modifier ou désactiver un type de structure."),
+    VALIDATE_OR_REJECT_ORGANIGRAMME(DomainePermission.ORGANIGRAMME, "Mettre en vigueur une version d'organigramme (l'approbateur enregistré est la personne connectée)."),
 
     // Fiscalité et seuils de gestion (REF-04)
     /**
      * Consulter les taxes, les régimes fiscaux et les seuils de gestion, et
      * simuler un calcul fiscal.
      */
-    VIEW_FISCALITE,
+    VIEW_FISCALITE(DomainePermission.FISCALITE, "Consulter les taxes, les régimes fiscaux et les seuils de gestion, et simuler un calcul fiscal."),
     /** Enregistrer ou réviser une taxe, créer un régime fiscal. */
-    MANAGE_FISCALITE,
+    MANAGE_FISCALITE(DomainePermission.FISCALITE, "Enregistrer ou réviser une taxe, créer un régime fiscal."),
     /**
      * Enregistrer ou réviser un seuil de gestion (plafonds par domaine). Ces
      * routes s'ouvraient avec BUDGET_CLOTURE_EXERCICE, sans rapport.
      */
-    MANAGE_SEUIL_GESTION,
+    MANAGE_SEUIL_GESTION(DomainePermission.FISCALITE, "Enregistrer ou réviser un seuil de gestion (plafonds par domaine)."),
 
     // Gouvernance des référentiels (MDM : REF-01, REF-02, REF-07, EP-REF-08)
     /**
@@ -120,80 +126,80 @@ public enum Permissions {
      * CSV ou le pack hors ligne d'une unité. L'historique des évolutions
      * d'organigramme se lit avec GET_ORGANIGRAMME_INFO.
      */
-    VIEW_REFERENTIEL_MDM,
+    VIEW_REFERENTIEL_MDM(DomainePermission.MDM, "Consulter les familles et fiches de référentiels (à date), les doublons, les modèles de documents et le tableau de bord MDM ; exporter en CSV."),
     /**
      * Soumettre une fiche ou une nouvelle version, générer son code, importer
      * en masse (en brouillon), supprimer un brouillon.
      */
-    INIT_FICHE_MDM,
+    INIT_FICHE_MDM(DomainePermission.MDM, "Soumettre une fiche de référentiel ou une nouvelle version, générer son code, importer en masse, supprimer un brouillon."),
     /**
      * Décider d'une fiche (propriétaire métier, jamais son auteur ni la
      * Cellule Informatique), la suspendre ou l'archiver, fusionner des
      * doublons, enregistrer une évolution d'organigramme (effet immédiat).
      */
-    VALIDATE_FICHE_MDM,
+    VALIDATE_FICHE_MDM(DomainePermission.MDM, "Valider ou rejeter une fiche de référentiel (jamais la sienne), la suspendre ou l'archiver, fusionner des doublons, enregistrer une évolution d'organigramme."),
     /**
      * Administrer le référentiel : créer une famille ou un modèle de document,
      * exporter l'intégralité du référentiel (réversibilité).
      */
-    MANAGE_REFERENTIEL_MDM,
+    MANAGE_REFERENTIEL_MDM(DomainePermission.MDM, "Créer une famille de référentiel ou un modèle de document, exporter l'intégralité du référentiel (réversibilité)."),
     /** Attribuer un numéro à un document officiel selon le masque de son modèle. */
-    NUMEROTER_DOCUMENT_MDM,
+    NUMEROTER_DOCUMENT_MDM(DomainePermission.MDM, "Attribuer un numéro à un document officiel selon le masque de son modèle."),
 
     // Notifications : paramétrage, supervision, émission à la main
     /**
      * Lire et modifier les règles de routage événement × canal et les modèles
      * de messages, prévisualiser un modèle.
      */
-    CONFIGURE_NOTIFICATIONS,
+    CONFIGURE_NOTIFICATIONS(DomainePermission.NOTIFICATIONS, "Lire et modifier les règles de routage des notifications (événement × canal) et les modèles de messages."),
     /**
      * Suivre l'Outbox (compteurs, réinjection d'une entrée échouée) et lire
      * les notifications reçues par un autre utilisateur. Les siennes, chacun
      * les lit sans permission.
      */
-    SUPERVISE_NOTIFICATIONS,
+    SUPERVISE_NOTIFICATIONS(DomainePermission.NOTIFICATIONS, "Suivre l'Outbox des notifications, réinjecter un envoi échoué, lire les notifications d'un autre utilisateur."),
     /** Émettre à la main un message (Email, SMS, WhatsApp ou multi-canal). */
-    SEND_NOTIFICATIONS,
+    SEND_NOTIFICATIONS(DomainePermission.NOTIFICATIONS, "Émettre à la main un message par Email, SMS, WhatsApp ou sur plusieurs canaux."),
 
     // Exercices comptables et clôture
     /** Ouvrir un exercice comptable (et ses douze périodes), ouvrir ou fermer une période. */
-    MANAGE_EXERCICE_COMPTABLE,
+    MANAGE_EXERCICE_COMPTABLE(DomainePermission.EXERCICE, "Ouvrir un exercice comptable et ses douze périodes, ouvrir ou fermer une période."),
     /** Clôturer un exercice comptable et réévaluer les soldes en devises. */
-    INIT_CREATE_FISCAL_YEAR_CLOSING,
+    INIT_CREATE_FISCAL_YEAR_CLOSING(DomainePermission.EXERCICE, "Clôturer un exercice comptable et réévaluer les soldes en devises."),
 
     // Achats - Fournisseurs
-    LIST_PROVIDERS,
-    CREATE_PROVIDER,
-    VALIDATE_PROVIDER,
+    LIST_PROVIDERS(DomainePermission.ACHATS, "Consulter le fichier des fournisseurs et la fiche d'un fournisseur."),
+    CREATE_PROVIDER(DomainePermission.ACHATS, "Proposer un fournisseur ou la modification de sa fiche."),
+    VALIDATE_PROVIDER(DomainePermission.ACHATS, "Valider ou rejeter la création ou la modification d'un fournisseur."),
 
     // Achats - Expressions de Besoins
-    LIST_EXPRESSIONS,
-    CREATE_EXPRESSION,
-    VALIDATE_EXPRESSION,
-    VIEW_EXPRESSION,
-    UPDATE_EXPRESSION,
+    LIST_EXPRESSIONS(DomainePermission.ACHATS, "Lister les expressions de besoin de son périmètre."),
+    CREATE_EXPRESSION(DomainePermission.ACHATS, "Émettre une expression de besoin pour une structure de son périmètre."),
+    VALIDATE_EXPRESSION(DomainePermission.ACHATS, "Valider ou rejeter une expression de besoin."),
+    VIEW_EXPRESSION(DomainePermission.ACHATS, "Consulter une expression de besoin de son périmètre."),
+    UPDATE_EXPRESSION(DomainePermission.ACHATS, "Modifier une expression de besoin de son périmètre."),
 
     // Achats - Dossiers / Marchés
-    LIST_FOLDERS,
-    CREATE_FOLDER,
-    VIEW_FOLDER,
-    VALIDATE_FOLDER,
-    UPDATE_FOLDER,
+    LIST_FOLDERS(DomainePermission.ACHATS, "Lister les dossiers d'achat et marchés de son périmètre."),
+    CREATE_FOLDER(DomainePermission.ACHATS, "Ouvrir un dossier d'achat à partir d'une expression de besoin."),
+    VIEW_FOLDER(DomainePermission.ACHATS, "Consulter un dossier d'achat ou un marché de son périmètre."),
+    VALIDATE_FOLDER(DomainePermission.ACHATS, "Valider ou rejeter un dossier d'achat."),
+    UPDATE_FOLDER(DomainePermission.ACHATS, "Enregistrer les proformas de mise en concurrence d'un dossier."),
 
     // Achats - Engagement budgétaire d'un dossier de marché
-    ENGAGE_BUDGET,
+    ENGAGE_BUDGET(DomainePermission.ACHATS, "Engager un dossier d'achat sur une ligne budgétaire."),
 
     // Achats - Notification
-    NOTIFY_PROVIDER,
+    NOTIFY_PROVIDER(DomainePermission.ACHATS, "Notifier le marché ou le bon de commande au fournisseur retenu."),
 
     // Achats - Réceptions Techniques
-    LIST_RECEPTIONS,
-    CREATE_RECEPTION,
-    VALIDATE_RECEPTION,
+    LIST_RECEPTIONS(DomainePermission.ACHATS, "Lister les procès-verbaux de réception de son périmètre."),
+    CREATE_RECEPTION(DomainePermission.ACHATS, "Enregistrer le procès-verbal de réception d'une livraison."),
+    VALIDATE_RECEPTION(DomainePermission.ACHATS, "Valider ou rejeter un procès-verbal de réception."),
 
     // Achats - Liquidation Facture
-    LIQUIDATE_INVOICE,
-    VALIDATE_LIQUIDATION,
+    LIQUIDATE_INVOICE(DomainePermission.ACHATS, "Proposer la liquidation de la facture d'une réception."),
+    VALIDATE_LIQUIDATION(DomainePermission.ACHATS, "Valider ou rejeter la liquidation d'une facture."),
 
     /**
      * Agir sur les achats de toutes les structures (fonctions centrales : DG, DAF, marchés,
@@ -201,98 +207,98 @@ public enum Permissions {
      * d'affectation. Remplace le passe-droit du code de poste {@code POSTE_DG} et de
      * {@code WORKFLOW_SUPERVISION}.
      */
-    ACHATS_TOUTES_STRUCTURES,
+    ACHATS_TOUTES_STRUCTURES(DomainePermission.ACHATS, "Agir sur les achats de toutes les structures (sans elle : le sous-arbre de son unité d'affectation)."),
 
     // RH - Gestion du Personnel & Dérogations
     /** Lister les dossiers du personnel et les contrats de travail (son propre dossier se lit par /rh/mon-dossier). */
-    LIST_EMPLOYE,
+    LIST_EMPLOYE(DomainePermission.PERSONNEL, "Lister les dossiers du personnel, y compris les recrutements en cours, et les contrats de travail."),
     /** Ouvrir un dossier du personnel ou un contrat de travail, consulter la grille salariale. */
-    VIEW_EMPLOYE,
-    CREATE_EMPLOYE,
-    VALIDATE_EMPLOYE,
-    UPDATE_EMPLOYE,
-    DELETE_EMPLOYE,
-    CREATE_DEROGATION,
-    VALIDATE_DEROGATION,
-    UPDATE_DEROGATION,
+    VIEW_EMPLOYE(DomainePermission.PERSONNEL, "Ouvrir le dossier d'un employé (par identifiant ou matricule) ou un contrat de travail ; consulter la grille salariale."),
+    CREATE_EMPLOYE(DomainePermission.PERSONNEL, "Soumettre le recrutement d'un employé."),
+    VALIDATE_EMPLOYE(DomainePermission.PERSONNEL, "Valider ou rejeter une demande sur un dossier du personnel ; approuver un contrat de travail au titre du DG."),
+    UPDATE_EMPLOYE(DomainePermission.PERSONNEL, "Soumettre la modification du dossier d'un employé."),
+    DELETE_EMPLOYE(DomainePermission.PERSONNEL, "Soumettre la suppression du dossier d'un employé."),
+    CREATE_DEROGATION(DomainePermission.PERSONNEL, "Soumettre une dérogation temporaire d'habilitation pour un collaborateur."),
+    VALIDATE_DEROGATION(DomainePermission.PERSONNEL, "Valider ou rejeter l'octroi ou la révocation d'une dérogation d'habilitation."),
+    UPDATE_DEROGATION(DomainePermission.PERSONNEL, "Soumettre la révocation d'une dérogation d'habilitation."),
     /**
      * Consulter les dérogations d'habilitation, en cours ou closes. La liste
      * s'ouvrait à toute session, alors qu'elle dit qui détient quel droit hors
      * de son poste.
      */
-    VIEW_DEROGATION,
+    VIEW_DEROGATION(DomainePermission.PERSONNEL, "Consulter les dérogations d'habilitation, en cours ou closes."),
 
     // Formation du personnel, stages et reclassements (Service de la formation)
     /** Consulter les plans de formation, les stages et les dossiers de reclassement. */
-    VIEW_FORMATION,
+    VIEW_FORMATION(DomainePermission.FORMATION, "Consulter les plans de formation, les stages et les dossiers de reclassement."),
     /**
      * Travail du Chef Service Formation : créer un plan et ses actions, inscrire
      * un employé, enregistrer un stagiaire, demander une rallonge, clôturer un
      * stage, proposer un reclassement. Ces routes s'ouvraient avec la création
      * ou la modification d'une fiche d'employé.
      */
-    MANAGE_FORMATION,
+    MANAGE_FORMATION(DomainePermission.FORMATION, "Créer un plan de formation et ses actions, inscrire un employé, enregistrer un stagiaire, demander une rallonge, clôturer un stage, proposer un reclassement."),
 
     // Formation : trois visas du plan annuel, dans l'ordre et par trois personnes distinctes
     /** Apposer le premier visa du plan de formation, au titre du SDRH. */
-    VISER_PLAN_FORMATION_SDRH,
+    VISER_PLAN_FORMATION_SDRH(DomainePermission.FORMATION, "Apposer le premier visa du plan annuel de formation, au titre du SDRH."),
     /** Apposer le deuxième visa du plan de formation, au titre du DAF. */
-    VISER_PLAN_FORMATION_DAF,
+    VISER_PLAN_FORMATION_DAF(DomainePermission.FORMATION, "Apposer le deuxième visa du plan annuel de formation, au titre du DAF, après celui du SDRH et par une autre personne."),
     /** Approuver le plan de formation, au titre du DG, après les deux visas. */
-    APPROUVER_PLAN_FORMATION_DG,
+    APPROUVER_PLAN_FORMATION_DG(DomainePermission.FORMATION, "Approuver le plan annuel de formation, au titre du DG, après les deux visas et par une troisième personne."),
     /**
      * Accorder ou refuser la rallonge d'un stage, au titre du DG (demande reçue
      * au moins deux semaines avant la fin du stage). S'ouvrait avec la
      * validation d'une fiche d'employé.
      */
-    ACCORDER_RALLONGE_STAGE_DG,
+    ACCORDER_RALLONGE_STAGE_DG(DomainePermission.FORMATION, "Accorder ou refuser la rallonge d'un stage, au titre du DG."),
     /**
      * Valider un reclassement indiciaire après formation, au titre du DG.
      * S'ouvrait avec la validation d'une fiche d'employé.
      */
-    VALIDER_RECLASSEMENT_DG,
+    VALIDER_RECLASSEMENT_DG(DomainePermission.FORMATION, "Valider un reclassement indiciaire après formation, au titre du DG."),
 
     // Organigramme - Structures, Postes, Affectations, Délégations
-    CREATE_UNITE,
-    VALIDATE_UNITE,
-    UPDATE_UNITE,
-    CREATE_POSTE,
-    VALIDATE_POSTE,
-    CREATE_AFFECTATION,
-    VALIDATE_AFFECTATION,
-    UPDATE_AFFECTATION,
-    CREATE_DELEGATION,
-    VALIDATE_DELEGATION,
+    CREATE_UNITE(DomainePermission.ORGANIGRAMME, "Soumettre la création d'une unité organisationnelle."),
+    VALIDATE_UNITE(DomainePermission.ORGANIGRAMME, "Valider ou rejeter la création ou le déplacement d'une unité."),
+    UPDATE_UNITE(DomainePermission.ORGANIGRAMME, "Soumettre le déplacement d'une unité dans l'arborescence."),
+    CREATE_POSTE(DomainePermission.ORGANIGRAMME, "Soumettre la création d'un poste."),
+    VALIDATE_POSTE(DomainePermission.ORGANIGRAMME, "Valider ou rejeter la création d'un poste."),
+    CREATE_AFFECTATION(DomainePermission.ORGANIGRAMME, "Soumettre l'affectation d'un collaborateur à un poste."),
+    VALIDATE_AFFECTATION(DomainePermission.ORGANIGRAMME, "Valider ou rejeter une affectation ou sa clôture."),
+    UPDATE_AFFECTATION(DomainePermission.ORGANIGRAMME, "Soumettre la clôture d'une affectation."),
+    CREATE_DELEGATION(DomainePermission.ORGANIGRAMME, "Soumettre une délégation de pouvoir."),
+    VALIDATE_DELEGATION(DomainePermission.ORGANIGRAMME, "Valider ou rejeter une délégation de pouvoir."),
     /**
      * Ajouter, mettre à jour ou supprimer les objectifs opérationnels d'une
      * unité. Ces routes s'ouvraient aussi avec les permissions de l'ancien
      * budget ({@code CREATE_BUDGET_PLAN}, {@code UPDATE_BUDGET_PLAN}).
      */
-    MANAGE_OBJECTIF_UNITE,
+    MANAGE_OBJECTIF_UNITE(DomainePermission.ORGANIGRAMME, "Ajouter, mettre à jour ou supprimer les objectifs opérationnels d'une unité."),
 
     // Trésorerie & Régies
-    CREATE_APPROVISIONNEMENT,
-    VALIDATE_APPROVISIONNEMENT,
+    CREATE_APPROVISIONNEMENT(DomainePermission.REGIES, "Demander l'approvisionnement d'une régie, avec l'état des dépenses."),
+    VALIDATE_APPROVISIONNEMENT(DomainePermission.REGIES, "Valider ou rejeter une demande d'approvisionnement de régie (autre personne que le demandeur)."),
     /**
      * Viser, au titre du DAF, le déblocage d'un approvisionnement de régie
      * (première des deux signatures).
      */
-    SIGNER_DAF_APPROVISIONNEMENT,
+    SIGNER_DAF_APPROVISIONNEMENT(DomainePermission.REGIES, "Viser, au titre du DAF, le déblocage d'un approvisionnement de régie (première signature)."),
     /**
      * Approuver, au titre du DG, le déblocage d'un approvisionnement de régie
      * (seconde signature, qui crédite la caisse). Incompatible avec
      * {@link #SIGNER_DAF_APPROVISIONNEMENT} (règle SOD-TRE-001) : la double
      * signature n'a de sens que si deux personnes distinctes l'apposent.
      */
-    SIGNER_DG_APPROVISIONNEMENT,
-    CREATE_DEPENSE_REGIE,
-    VALIDATE_DEPENSE_REGIE,
+    SIGNER_DG_APPROVISIONNEMENT(DomainePermission.REGIES, "Signer, au titre du DG, le déblocage d'un approvisionnement de régie (seconde signature, par une autre personne que le DAF)."),
+    CREATE_DEPENSE_REGIE(DomainePermission.REGIES, "Enregistrer une menue dépense sur la caisse d'une régie (bon de caisse)."),
+    VALIDATE_DEPENSE_REGIE(DomainePermission.REGIES, "Valider ou rejeter une dépense de régie (autre personne que celle qui l'a saisie)."),
     /**
      * Consulter les régies, leurs approvisionnements et leurs dépenses. La
      * lecture s'ouvrait aussi avec {@code VIEW_BUDGET}, une permission de
      * l'ancien budget.
      */
-    VIEW_REGIE,
+    VIEW_REGIE(DomainePermission.REGIES, "Consulter les régies, leurs approvisionnements et leurs dépenses."),
 
     // Pastoral & Cheptel
     /**
@@ -300,14 +306,14 @@ public enum Permissions {
      * (herd compositions) et tableau de bord. Ces lectures étaient ouvertes à
      * toute session.
      */
-    VIEW_CHEPTEL,
-    CREATE_BOVIN,
-    VALIDATE_BOVIN,
-    UPDATE_BOVIN,
-    CREATE_MOUVEMENT_CHEPTEL,
-    CREATE_SORTIE_CHEPTEL,
-    GENERATE_HERD_COMPOSITION,
-    VALIDATE_HERD_COMPOSITION,
+    VIEW_CHEPTEL(DomainePermission.CHEPTEL, "Consulter le cheptel : ranches, catégories, bovins, inventaires annuels et tableau de bord."),
+    CREATE_BOVIN(DomainePermission.CHEPTEL, "Déclarer une naissance au ranch."),
+    VALIDATE_BOVIN(DomainePermission.CHEPTEL, "Valider ou rejeter une naissance, un mouvement ou une sortie."),
+    UPDATE_BOVIN(DomainePermission.CHEPTEL, "Enregistrer une pesée."),
+    CREATE_MOUVEMENT_CHEPTEL(DomainePermission.CHEPTEL, "Reclasser un bovin ou le transférer vers un autre ranch."),
+    CREATE_SORTIE_CHEPTEL(DomainePermission.CHEPTEL, "Déclarer la sortie d'un bovin (vente, abattage, mortalité)."),
+    GENERATE_HERD_COMPOSITION(DomainePermission.CHEPTEL, "Dresser l'inventaire annuel d'un ranch (herd composition)."),
+    VALIDATE_HERD_COMPOSITION(DomainePermission.CHEPTEL, "Valider ou rejeter un inventaire annuel."),
 
     // Référentiel technique (sites, zootechnie, sanitaire, abattage, unités de mesure)
     /**
@@ -316,15 +322,15 @@ public enum Permissions {
      * unités de mesure et conversions. Ces lectures étaient ouvertes à toute
      * session.
      */
-    VIEW_REFERENTIEL_TECHNIQUE,
+    VIEW_REFERENTIEL_TECHNIQUE(DomainePermission.REFERENTIELS, "Consulter le référentiel technique : localités, sites d'exploitation, espèces, races, produits, sanitaire, abattage, unités de mesure, conversions."),
     /**
      * Proposer un site d'exploitation. Le site reste inactif tant qu'il n'est
      * pas validé centralement, sauf si son auteur détient aussi
      * {@link #VALIDATE_SITE_EXPLOITATION}.
      */
-    CREATE_SITE_EXPLOITATION,
+    CREATE_SITE_EXPLOITATION(DomainePermission.REFERENTIELS, "Proposer un site d'exploitation (inactif jusqu'à sa validation centrale)."),
     /** Valider centralement un site d'exploitation proposé, ce qui l'active. */
-    VALIDATE_SITE_EXPLOITATION,
+    VALIDATE_SITE_EXPLOITATION(DomainePermission.REFERENTIELS, "Valider centralement un site d'exploitation proposé, ce qui l'active."),
     /**
      * Enrichir le référentiel technique : localités, espèces, races, produits
      * animaux, éléments sanitaires, normes d'abattage, unités de mesure et
@@ -332,7 +338,7 @@ public enum Permissions {
      * cheptel ({@code CREATE_BOVIN}) ou des unités organisationnelles
      * ({@code CREATE_UNITE}), sans rapport avec ce référentiel.
      */
-    CREATE_REFERENTIEL_TECHNIQUE,
+    CREATE_REFERENTIEL_TECHNIQUE(DomainePermission.REFERENTIELS, "Enrichir le référentiel technique : localités, espèces, races, produits, sanitaire, abattage, unités de mesure, conversions."),
 
     // Paie
     /**
@@ -341,117 +347,135 @@ public enum Permissions {
      * ou n'importe quelle permission de paie ; chacun lit les siens sans elle
      * ({@code /paie/mes-bulletins}).
      */
-    VIEW_PAIE,
-    CREATE_PERIODE_PAIE,
-    VALIDATE_PERIODE_PAIE,
-    CALCULATE_PAIE,
-    CLOSE_PERIODE_PAIE,
-    CREATE_VARIABLE_PAIE,
-    VALIDATE_VARIABLE_PAIE,
+    VIEW_PAIE(DomainePermission.PAIE, "Consulter les périodes de paie, les bulletins de tous les employés et la DIPE."),
+    CREATE_PERIODE_PAIE(DomainePermission.PAIE, "Ouvrir une période de paie mensuelle."),
+    VALIDATE_PERIODE_PAIE(DomainePermission.PAIE, "Valider ou rejeter l'ouverture d'une période, et valider la paie calculée."),
+    CALCULATE_PAIE(DomainePermission.PAIE, "Calculer la paie d'une période."),
+    CLOSE_PERIODE_PAIE(DomainePermission.PAIE, "Clôturer définitivement une période de paie."),
+    CREATE_VARIABLE_PAIE(DomainePermission.PAIE, "Saisir une variable de paie (prime, retenue, heures)."),
+    VALIDATE_VARIABLE_PAIE(DomainePermission.PAIE, "Valider ou rejeter une variable de paie."),
 
     // Budget — clôture de l'exercice (les permissions de l'ancien module
     // budget, supprimé, l'ont été avec lui : changelog 43.0)
     /** Clôture de l’exercice budgétaire — DAF/DG uniquement */
-    BUDGET_CLOTURE_EXERCICE,
+    BUDGET_CLOTURE_EXERCICE(DomainePermission.BUDGET, "Clôturer un exercice budgétaire."),
 
     // Gestion budgétaire reconstruite (paquet budgetaire, US-BUD-1xx)
     /** Lire les exercices budgétaires et leur état. */
-    GET_BUDGET_EXERCICE_INFO,
+    GET_BUDGET_EXERCICE_INFO(DomainePermission.BUDGET, "Consulter les exercices budgétaires."),
     /** Demander la création d'un exercice budgétaire (chef du Service du Budget). */
-    INIT_CREATE_BUDGET_EXERCICE,
+    INIT_CREATE_BUDGET_EXERCICE(DomainePermission.BUDGET, "Demander l'ouverture d'un exercice budgétaire."),
     /** Valider ou rejeter une demande portant sur un exercice budgétaire. */
-    VALIDATE_OR_REJECT_BUDGET_EXERCICE,
+    VALIDATE_OR_REJECT_BUDGET_EXERCICE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les exercices."),
     /** Lire la nomenclature budgétaire (programmes, actions) et ses fiches. */
-    GET_BUDGET_NOMENCLATURE_INFO,
+    GET_BUDGET_NOMENCLATURE_INFO(DomainePermission.BUDGET, "Consulter la nomenclature budgétaire."),
     /** Demander la création d'un programme ou d'une action (chef du Service du Budget). */
-    INIT_CREATE_BUDGET_NOMENCLATURE,
+    INIT_CREATE_BUDGET_NOMENCLATURE(DomainePermission.BUDGET, "Demander la création d'un programme ou d'une action."),
     /** Demander la modification, la désactivation ou la réactivation d'un élément de la nomenclature. */
-    INIT_UPDATE_BUDGET_NOMENCLATURE,
+    INIT_UPDATE_BUDGET_NOMENCLATURE(DomainePermission.BUDGET, "Demander la modification d'un élément de la nomenclature."),
     /** Valider ou rejeter une demande portant sur la nomenclature budgétaire. */
-    VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE,
+    VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur la nomenclature."),
     /** Lire les structures budgétaires, leur ordonnateur et leur service d'engagement. */
-    GET_BUDGET_STRUCTURE_INFO,
+    GET_BUDGET_STRUCTURE_INFO(DomainePermission.BUDGET, "Consulter les structures budgétaires."),
     /** Demander la déclaration d'une unité comme structure budgétaire (chef du Service du Budget). */
-    INIT_CREATE_BUDGET_STRUCTURE,
+    INIT_CREATE_BUDGET_STRUCTURE(DomainePermission.BUDGET, "Demander la déclaration d'une structure budgétaire."),
     /** Demander la modification, la désactivation ou la réactivation d'une structure budgétaire. */
-    INIT_UPDATE_BUDGET_STRUCTURE,
+    INIT_UPDATE_BUDGET_STRUCTURE(DomainePermission.BUDGET, "Demander la modification d'une structure budgétaire."),
     /** Valider ou rejeter une demande portant sur une structure budgétaire. */
-    VALIDATE_OR_REJECT_BUDGET_STRUCTURE,
+    VALIDATE_OR_REJECT_BUDGET_STRUCTURE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les structures."),
     /** Lire les natures budgétaires et leur compte SYSCOHADA. */
-    GET_BUDGET_NATURE_INFO,
+    GET_BUDGET_NATURE_INFO(DomainePermission.BUDGET, "Consulter les natures budgétaires."),
     /** Demander la création d'une nature budgétaire (chef du Service du Budget). */
-    INIT_CREATE_BUDGET_NATURE,
+    INIT_CREATE_BUDGET_NATURE(DomainePermission.BUDGET, "Demander la création d'une nature budgétaire."),
     /** Demander la modification, la désactivation ou la réactivation d'une nature budgétaire. */
-    INIT_UPDATE_BUDGET_NATURE,
+    INIT_UPDATE_BUDGET_NATURE(DomainePermission.BUDGET, "Demander la modification d'une nature budgétaire."),
     /** Valider ou rejeter une demande portant sur une nature budgétaire. */
-    VALIDATE_OR_REJECT_BUDGET_NATURE,
+    VALIDATE_OR_REJECT_BUDGET_NATURE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les natures."),
     /** Lire les sources de financement. */
-    GET_BUDGET_SOURCE_FINANCEMENT_INFO,
+    GET_BUDGET_SOURCE_FINANCEMENT_INFO(DomainePermission.BUDGET, "Consulter les sources de financement."),
     /** Demander la création d'une source de financement (chef du Service du Budget). */
-    INIT_CREATE_BUDGET_SOURCE_FINANCEMENT,
+    INIT_CREATE_BUDGET_SOURCE_FINANCEMENT(DomainePermission.BUDGET, "Demander la création d'une source de financement."),
     /** Demander la modification, la désactivation ou la réactivation d'une source de financement. */
-    INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
+    INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT(DomainePermission.BUDGET, "Demander la modification d'une source de financement."),
     /** Valider ou rejeter une demande portant sur une source de financement. */
-    VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
+    VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les sources de financement."),
     /** Lire les seuils et paramètres datés et leur historique. */
-    GET_BUDGET_PARAMETRE_INFO,
+    GET_BUDGET_PARAMETRE_INFO(DomainePermission.BUDGET, "Consulter les seuils et paramètres budgétaires."),
     /** Demander une nouvelle valeur datée d'un seuil ou paramètre, ou l'annulation d'une valeur programmée. */
-    INIT_UPDATE_BUDGET_PARAMETRE,
+    INIT_UPDATE_BUDGET_PARAMETRE(DomainePermission.BUDGET, "Demander une nouvelle valeur datée d'un seuil ou paramètre."),
     /** Valider ou rejeter une demande portant sur un seuil ou paramètre. */
-    VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
+    VALIDATE_OR_REJECT_BUDGET_PARAMETRE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les seuils et paramètres."),
     /** Lire les lignes budgétaires d'un exercice et leurs montants. */
-    GET_BUDGET_LIGNE_INFO,
+    GET_BUDGET_LIGNE_INFO(DomainePermission.BUDGET, "Consulter les lignes budgétaires et leurs montants."),
     /** Demander la création d'une ligne budgétaire (chef du Service du Budget). */
-    INIT_CREATE_BUDGET_LIGNE,
+    INIT_CREATE_BUDGET_LIGNE(DomainePermission.BUDGET, "Demander la création d'une ligne budgétaire."),
     /** Demander la modification ou la suppression d'une ligne d'un exercice en préparation. */
-    INIT_UPDATE_BUDGET_LIGNE,
+    INIT_UPDATE_BUDGET_LIGNE(DomainePermission.BUDGET, "Demander la modification ou la suppression d'une ligne en préparation."),
     /** Valider ou rejeter une demande portant sur une ligne budgétaire. */
-    VALIDATE_OR_REJECT_BUDGET_LIGNE,
+    VALIDATE_OR_REJECT_BUDGET_LIGNE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les lignes budgétaires."),
 
     // GED : jusqu'ici ouverte par huit permissions d'autres domaines (achats,
     // comptabilité, RH, ancien budget, workflow).
     /** Consulter, rechercher les documents de la GED et vérifier leur intégrité. */
-    VIEW_DOCUMENT_GED,
+    VIEW_DOCUMENT_GED(DomainePermission.GED, "Consulter et rechercher les documents de la GED, vérifier leur intégrité."),
     /** Téléverser ou enregistrer un document dans la GED (nouvelle version si le fichier existe). */
-    ARCHIVE_DOCUMENT_GED,
+    ARCHIVE_DOCUMENT_GED(DomainePermission.GED, "Téléverser ou enregistrer un document dans la GED."),
     /** Sceller un document de la GED par une signature électronique, au nom de l'utilisateur connecté. */
-    SIGN_DOCUMENT_GED,
+    SIGN_DOCUMENT_GED(DomainePermission.GED, "Sceller un document de la GED par une signature électronique."),
     /** Supprimer un document de la GED dont la durée légale de conservation est échue. */
-    DELETE_DOCUMENT_GED,
+    DELETE_DOCUMENT_GED(DomainePermission.GED, "Supprimer un document de la GED dont la durée de conservation est échue."),
 
     // Workflow Universel
     /**
      * Consulter le catalogue des métiers et des circuits, créer, modifier,
      * activer ou désactiver un circuit, ses étapes et ses acteurs.
      */
-    WORKFLOW_CONFIG,
+    WORKFLOW_CONFIG(DomainePermission.CIRCUITS, "Consulter le catalogue des métiers et des circuits ; créer, modifier, activer ou désactiver un circuit."),
     /**
      * Consulter toutes les instances de workflow et leurs états, suivre les SLA.
      * Permission de lecture : elle ne permet ni de décider ni d'initier à la
      * place d'un autre (voir {@link #WORKFLOW_SUBSTITUTION}).
      */
-    WORKFLOW_SUPERVISION,
+    WORKFLOW_SUPERVISION(DomainePermission.CIRCUITS, "Consulter toutes les instances et leurs états, suivre les SLA (lecture seule)."),
     /**
      * Décider une tâche de circuit dont on est l'acteur : approuver, rejeter,
      * demander un complément, ou reprendre une opération renvoyée en révision.
      */
-    WORKFLOW_DECISION,
+    WORKFLOW_DECISION(DomainePermission.CIRCUITS, "Approuver, rejeter, demander un complément ou reprendre une révision sur une tâche dont on est l'acteur."),
     /**
      * Agir à la place d'un autre acteur d'un circuit : décider une tâche
      * assignée à quelqu'un d'autre, ou initier un circuit pour le compte d'un
      * autre utilisateur. Chaque usage est tracé dans l'historique du circuit.
      */
-    WORKFLOW_SUBSTITUTION,
+    WORKFLOW_SUBSTITUTION(DomainePermission.CIRCUITS, "Décider une tâche assignée à un autre, ou initier un circuit pour son compte (action tracée)."),
 
     // Administration système, supervision & audit global
     /** Consulter et modifier les paramètres système, purger leur cache. */
-    SYSTEM_CONFIG,
+    SYSTEM_CONFIG(DomainePermission.SYSTEME, "Consulter et modifier les paramètres système, purger leur cache."),
     /** Accéder aux sondes et métriques techniques (/actuator/**). */
-    SYSTEM_MONITORING,
+    SYSTEM_MONITORING(DomainePermission.SYSTEME, "Consulter les sondes de santé et métriques techniques (/actuator/**)."),
     /**
      * Consulter les journaux globaux d'audit archivés dans ClickHouse (transactions
      * et activités de tous les utilisateurs). S'ouvrait aussi avec la supervision
      * ou le paramétrage du workflow, ou la lecture des fiches utilisateur.
      */
-    AUDIT_GLOBAL_READ
+    AUDIT_GLOBAL_READ(DomainePermission.SYSTEME, "Consulter les journaux globaux d'audit et d'activités ClickHouse.");
+
+    private final DomainePermission domaine;
+    private final String description;
+
+    Permissions(DomainePermission domaine, String description) {
+        this.domaine = domaine;
+        this.description = description;
+    }
+
+    /** Domaine fonctionnel sous lequel l'écran d'attribution range la permission. */
+    public DomainePermission domaine() {
+        return domaine;
+    }
+
+    /** Ce que la permission ouvre, en une phrase, pour qui l'attribue. */
+    public String description() {
+        return description;
+    }
 }
