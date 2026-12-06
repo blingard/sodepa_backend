@@ -49,42 +49,8 @@ PUT /api/v1/achats/fournisseurs/{id}  # modifierFournisseur
 PUT /api/v1/achats/liquidations/validate_or_reject/{id}  # validateOrRejectLiquidationFacture
 PUT /api/v1/achats/receptions/validate_or_reject/{id}  # validateOrRejectPvReception
 
-# WorkflowRestController (38)
-GET /api/v1/workflows/definitions  # listerDefinitions
-GET /api/v1/workflows/instances/entite/{entityName}/{entityId}  # getInstanceParEntite
-GET /api/v1/workflows/instances/{id}  # getInstanceById
-GET /api/v1/workflows/instances/{id}/current-data  # getInstanceCurrentData
-GET /api/v1/workflows/instances/{id}/states  # getInstanceStates
-GET /api/v1/workflows/metiers  # listerMetiers
-GET /api/v1/workflows/metiers/active  # listerActiveMetiers
-GET /api/v1/workflows/taches/my-tasks  # getMesTaches
-GET /api/v1/workflows/verifier-maker  # verifierMaker
-GET /api/workflows/definitions  # listerDefinitions
-GET /api/workflows/instances/entite/{entityName}/{entityId}  # getInstanceParEntite
-GET /api/workflows/instances/{id}  # getInstanceById
-GET /api/workflows/instances/{id}/current-data  # getInstanceCurrentData
-GET /api/workflows/instances/{id}/states  # getInstanceStates
-GET /api/workflows/metiers  # listerMetiers
-GET /api/workflows/metiers/active  # listerActiveMetiers
-GET /api/workflows/taches/my-tasks  # getMesTaches
-GET /api/workflows/verifier-maker  # verifierMaker
-PATCH /api/v1/workflows/definitions/{definitionId}/etapes/{etapeId}/acteurs/{acteurId}/statut  # changerStatutActeur
-PATCH /api/v1/workflows/definitions/{definitionId}/etapes/{etapeId}/statut  # changerStatutEtape
-PATCH /api/v1/workflows/metiers/{id}/statut  # changerStatutMetier
-PATCH /api/workflows/definitions/{definitionId}/etapes/{etapeId}/acteurs/{acteurId}/statut  # changerStatutActeur
-PATCH /api/workflows/definitions/{definitionId}/etapes/{etapeId}/statut  # changerStatutEtape
-PATCH /api/workflows/metiers/{id}/statut  # changerStatutMetier
-POST /api/v1/workflows/definitions  # creerDefinition
+# WorkflowRestController (4)
 POST /api/v1/workflows/instances  # demarrerWorkflow
 POST /api/v1/workflows/metiers/demarrer  # demarrerWorkflowMetier
-POST /api/v1/workflows/task/decision [application/json]  # traiterTache
-POST /api/v1/workflows/task/decision [multipart/form-data]  # traiterTacheMultipart
-POST /api/v1/workflows/task/decision/multipart [multipart/form-data]  # traiterTacheMultipart
-POST /api/workflows/definitions  # creerDefinition
 POST /api/workflows/instances  # demarrerWorkflow
 POST /api/workflows/metiers/demarrer  # demarrerWorkflowMetier
-POST /api/workflows/task/decision [application/json]  # traiterTache
-POST /api/workflows/task/decision [multipart/form-data]  # traiterTacheMultipart
-POST /api/workflows/task/decision/multipart [multipart/form-data]  # traiterTacheMultipart
-PUT /api/v1/workflows/definitions/{id}  # modifierDefinition
-PUT /api/workflows/definitions/{id}  # modifierDefinition

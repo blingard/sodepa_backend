@@ -68,7 +68,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -223,9 +222,21 @@ public class WorkflowService {
      */
     @Transactional
     public WorkflowInstanceResponse demarrerWorkflowMetier(DemarrerWorkflowMetierRequest request) {
-        // 1. Résolution de l'employé initiateur
-        EmployeEntity employe = employeRepository.findById(request.getEmployeId())
-                .orElseThrow(() -> new RessourceIntrouvableException("Employé initiateur introuvable avec l'ID: " + request.getEmployeId()));
+        // 1. Résolution de l'employé initiateur. L'éligibilité (étape 5) se vérifie
+        // sur la personne connectée : initier pour un autre employé est une
+        // substitution, comme dans demarrerWorkflow, avec sa permission et sa trace.
+        UUID currentUserId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
+        EmployeEntity employe;
+        boolean pourLeCompteDAutrui = false;
+        if (currentUserId != null && !aLaPermission(utilsService.getCurrentUserData(), Permissions.WORKFLOW_SUBSTITUTION)) {
+            employe = employeRepository.findByUtilisateurId(currentUserId)
+                    .orElseThrow(() -> new ConflitMetierException("Aucun dossier du personnel n'est rattaché à votre compte : impossible d'initier une opération."));
+        } else {
+            employe = employeRepository.findById(request.getEmployeId())
+                    .orElseThrow(() -> new RessourceIntrouvableException("Employé initiateur introuvable avec l'ID: " + request.getEmployeId()));
+            pourLeCompteDAutrui = currentUserId != null && (employe.getUtilisateur() == null
+                    || !currentUserId.equals(employe.getUtilisateur().getId()));
+        }
 
         UniteOrganisationnelleEntity unite = employe.getUniteOrganisationnelle();
         if (unite == null) {
@@ -302,6 +313,10 @@ public class WorkflowService {
         UUID acteurAuditId = userInitiateur != null ? userInitiateur.getId() : employe.getId();
         enregistrerAudit(instance, premiereEtape.getCodeEtape(), acteurAuditId, ActionWorkflowAudit.INITIATION, null,
                 "Initiation de l'opération [" + metier.getTitle() + "] par l'employé " + employe.getMatricule() + " (" + unite.getIntitule() + ")");
+        if (pourLeCompteDAutrui) {
+            tracerSubstitution(instance, premiereEtape.getCodeEtape(), currentUserId,
+                    "Opération initiée pour le compte de l'employé " + employe.getMatricule());
+        }
 
         auditClickHouseAsync(WorkflowEventMessageInput.builder()
                 .id(UUID.randomUUID())
@@ -738,6 +753,7 @@ public class WorkflowService {
      */
     @Transactional(readOnly = true)
     public List<WorkflowMetierResponse> listerMetiers() {
+        utilsService.hasPermission(Permissions.WORKFLOW_CONFIG);
         return workflowMetierRepository.findAll().stream()
                 .map(this::mapToMetierResponse)
                 .collect(Collectors.toList());
@@ -748,6 +764,7 @@ public class WorkflowService {
      */
     @Transactional(readOnly = true)
     public Page<WorkflowMetierResponse> listerActiveMetiers(Pageable pageable) {
+        utilsService.hasPermission(Permissions.WORKFLOW_CONFIG);
         Page<WorkflowMetierEntity> page = workflowMetierRepository.findAllByIsActiveTrue(pageable);
         return new PageImpl<>(
                 page.getContent().stream().map(this::mapToMetierResponse).collect(Collectors.toList()),
@@ -757,32 +774,23 @@ public class WorkflowService {
     }
 
 
+    /**
+     * Tous les circuits, pour le studio. Le filtre « circuits dont un de mes postes
+     * est acteur » ne servait qu'à défaut d'administrateur ({@code isAdmin()}
+     * répond toujours non) : le studio ne voyait que les circuits où l'on
+     * intervient. La configuration voit tout ; les autres n'ont pas cette liste.
+     */
     @Transactional(readOnly = true)
     public Page<WorkflowDefinitionResponse> listerPageDefinitions(Pageable pageable, Boolean active) {
-        if (utilsService.isAdmin()) {
-            Page<WorkflowDefinitionEntity> page = (active == null)
-                    ? workflowDefinitionRepository.findAll(pageable)
-                    : workflowDefinitionRepository.findAllByActif(active, pageable);
-            return new PageImpl<>(
-                    page.getContent().stream().map(this::mapToDefinitionResponse).collect(Collectors.toList()),
-                    pageable,
-                    page.getTotalElements()
-            );
-        } else {
-            boolean enableFilter = active == null || active;
-            UserData userData = utilsService.getCurrentUserData();
-            List<UUID> posteIdList = userData.posteData().stream().map(p -> UUID.fromString(p.id())).collect(Collectors.toList());
-            Page<WorkflowDefinitionEntity> pageIds = workflowDefinitionRepository.findPageByPoste(posteIdList, enableFilter, pageable);
-            if (pageIds.isEmpty()) {
-                return new PageImpl<>(Collections.emptyList(), pageable, 0);
-            }
-            List<UUID> idList = pageIds.getContent().stream().map(WorkflowDefinitionEntity::getId).toList();
-            Map<UUID, WorkflowDefinitionEntity> byId = workflowDefinitionRepository.findDetailsByIds(idList, posteIdList, enableFilter).stream()
-                    .collect(Collectors.toMap(WorkflowDefinitionEntity::getId, Function.identity()));
-            List<WorkflowDefinitionResponse> ordered = idList.stream()
-                    .map(byId::get).filter(Objects::nonNull).map(this::mapToDefinitionResponse).toList();
-            return new PageImpl<>(ordered, pageable, pageIds.getTotalElements());
-        }
+        utilsService.hasPermission(Permissions.WORKFLOW_CONFIG);
+        Page<WorkflowDefinitionEntity> page = (active == null)
+                ? workflowDefinitionRepository.findAll(pageable)
+                : workflowDefinitionRepository.findAllByActif(active, pageable);
+        return new PageImpl<>(
+                page.getContent().stream().map(this::mapToDefinitionResponse).collect(Collectors.toList()),
+                pageable,
+                page.getTotalElements()
+        );
     }
 
     /**
@@ -874,26 +882,15 @@ public class WorkflowService {
                 && tache.getIntituleAction().toLowerCase(Locale.ROOT).contains("révision");
     }
 
-    private boolean isInitiateurRevisionTask(WorkflowTaskEntity tache, UserData userData) {
-        if (!isRevisionTask(tache) || userData == null || userData.userId() == null) {
-            return false;
-        }
-        UUID connectedUserId = UUID.fromString(userData.userId());
-        WorkflowInstanceEntity inst = tache.getWorkflowInstance();
-        return (inst != null && inst.getInitiateur() != null && connectedUserId.equals(inst.getInitiateur().getId()))
-                || (tache.getAssigneA() != null && connectedUserId.equals(tache.getAssigneA().getId()));
-    }
-
     /**
      * Traite une tâche de validation avec vérification d'assignation étanche (Verrou 1 anti-usurpation).
      */
     @Transactional
     public void traiterTache(TraitTaskWorkflowRequest request) {
+        // Reprendre un dossier renvoyé en révision est aussi une décision : même permission que la route.
+        utilsService.hasPermission(Permissions.WORKFLOW_DECISION);
         UserData userData = utilsService.getCurrentUserData();
         WorkflowTaskEntity tache = workflowTacheRepository.findById(request.getWorkflowTaskId()).orElse(null);
-        if (tache == null || !isInitiateurRevisionTask(tache, userData)) {
-            utilsService.hasPermission(Permissions.WORKFLOW_DECISION);
-        }
         if (tache == null) {
             throw new RessourceIntrouvableException("La tâche de workflow spécifiée est introuvable : " + request.getWorkflowTaskId());
         }
@@ -1835,22 +1832,14 @@ public class WorkflowService {
     }
 
     /**
-     * Vérifie que l'utilisateur connecté dispose d'une habilitation de supervision, de configuration
-     * ou d'administration l'autorisant à inspecter directement les états techniques ClickHouse / Outbox.
+     * Vérifie que l'utilisateur connecté détient la supervision (WORKFLOW_SUPERVISION), seule
+     * habilitation qui ouvre les états techniques ClickHouse / Outbox d'une instance.
      */
     private WorkflowInstanceEntity getAuthorizedClickHouseInstance(UUID instanceId) {
-        WorkflowInstanceEntity entity = workflowInstanceRepository.findById(instanceId)
+        // Lire les états d'un dossier est de la supervision ; configurer les circuits n'y donne pas accès.
+        utilsService.hasPermission(Permissions.WORKFLOW_SUPERVISION);
+        return workflowInstanceRepository.findById(instanceId)
                 .orElseThrow(() -> new RessourceIntrouvableException("Instance de workflow introuvable: " + instanceId));
-        UserData userData = utilsService.getCurrentUserData();
-
-        boolean hasClickHouseAccess = aLaPermission(userData, Permissions.WORKFLOW_SUPERVISION)
-                || aLaPermission(userData, Permissions.WORKFLOW_CONFIG);
-
-        if (!hasClickHouseAccess) {
-            throw new AccesRefuseException(
-                    "Accès refusé aux états ClickHouse : seules les habilitations WORKFLOW_SUPERVISION ou WORKFLOW_CONFIG autorisent l'inspection des états.");
-        }
-        return entity;
     }
 
     /**

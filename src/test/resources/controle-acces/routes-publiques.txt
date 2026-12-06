@@ -56,3 +56,18 @@ GET /api/rh/mon-dossier
 GET /api/v1/rh/mon-dossier
 GET /api/rh/mon-dossier/contrats
 GET /api/v1/rh/mon-dossier/contrats
+
+# Circuits de validation, vus par la personne connectée : ses tâches en attente,
+# et si elle peut initier un circuit donné (réponse oui/non sur elle-même).
+GET /api/workflows/taches/my-tasks
+GET /api/v1/workflows/taches/my-tasks
+GET /api/workflows/verifier-maker
+GET /api/v1/workflows/verifier-maker
+
+# Un dossier de validation, pour qui y intervient (besoin d'en connaître) :
+# initiateur, titulaire d'une tâche, ou agent de l'unité du dossier. Le service
+# refuse les autres ; tous les dossiers se lisent sous WORKFLOW_SUPERVISION.
+GET /api/workflows/instances/{id}
+GET /api/v1/workflows/instances/{id}
+GET /api/workflows/instances/entite/{entityName}/{entityId}
+GET /api/v1/workflows/instances/entite/{entityName}/{entityId}
