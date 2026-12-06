@@ -1,0 +1,156 @@
+# Changelog 48.0 — journal des mouvements et disponible des lignes (US-BUD-113, ticket #54).
+#
+# Trois tables :
+# - budget_operation : une opération reçue d'un module (visa, bon d'engagement,
+#   décision exécutoire…), avec sa pièce d'origine et sa clé d'idempotence
+#   (RG-BUD-031) : la même clé rejouée ne produit qu'un effet ;
+# - budget_mouvement : les mouvements qu'elle écrit, un par ligne et par
+#   compteur touché, avec le disponible de la ligne après le mouvement ;
+# - budget_ligne_situation : les compteurs de chaque ligne (crédit ouvert, mis de
+#   côté, engagé, liquidé, payé, réalisé), tenus dans la même transaction que les
+#   mouvements, sous verrou de ligne. Chaque compteur vaut la somme des mouvements
+#   de son type : le test d'invariant le vérifie.
+#
+# Opérations et mouvements sont immuables (RG-BUD-032) : un déclencheur refuse
+# toute modification ou suppression, même par un administrateur de la base. Une
+# correction est une opération inverse. TRUNCATE (purge au démarrage) n'est pas
+# concerné : il ne déclenche pas les déclencheurs de ligne.
+databaseChangeLog:
+  - changeSet:
+      id: 48.0-01-budget-operation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_operation
+      changes:
+        - createTable:
+            tableName: budget_operation
+            remarks: Opération budgétaire reçue d'un module, avec sa pièce d'origine et sa clé d'idempotence (RG-BUD-031)
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_budget_operation, nullable: false } }
+              # Fournie par l'appelant : la même clé rejouée rend le résultat initial.
+              - column: { name: cle_idempotence, type: varchar(150), constraints: { nullable: false } }
+              - column: { name: type, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: exercice_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_budget_operation_exercice, references: budget_exercice(id) } }
+              # Pièce d'origine : module, type de pièce, référence (DA-2027-0042…).
+              - column: { name: module_origine, type: varchar(50), constraints: { nullable: false } }
+              - column: { name: type_piece, type: varchar(50), constraints: { nullable: false } }
+              - column: { name: reference_piece, type: varchar(100), constraints: { nullable: false } }
+              # Visa consommé ou libéré, engagement réduit, opération corrigée.
+              - column: { name: operation_origine_id, type: uuid, constraints: { foreignKeyName: fk_budget_operation_origine, references: budget_operation(id) } }
+              - column: { name: motif, type: varchar(500) }
+              - column: { name: date_operation, type: date, constraints: { nullable: false } }
+              # Résumé du contenu : une clé réutilisée pour une autre opération est refusée.
+              - column: { name: empreinte, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: auteur, type: varchar(100), constraints: { nullable: false } }
+              - column: { name: enregistre_le, type: timestamp with time zone, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: budget_operation
+            columnNames: cle_idempotence
+            constraintName: uk_budget_operation_cle
+        # Une opération ne se corrige qu'une fois.
+        - sql:
+            sql: >
+              CREATE UNIQUE INDEX uk_budget_operation_correction ON budget_operation (operation_origine_id)
+              WHERE type = 'CORRECTION'
+        - createIndex:
+            tableName: budget_operation
+            indexName: ix_budget_operation_origine
+            columns:
+              - column: { name: operation_origine_id }
+
+  - changeSet:
+      id: 48.0-02-budget-mouvement
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_mouvement
+      changes:
+        - createTable:
+            tableName: budget_mouvement
+            remarks: Journal immuable des mouvements d'une ligne budgétaire (F-BUD-029, RG-BUD-032)
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_budget_mouvement, nullable: false } }
+              - column: { name: operation_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_budget_mouvement_operation, references: budget_operation(id) } }
+              # Ordre des mouvements dans l'opération.
+              - column: { name: rang, type: int, constraints: { nullable: false } }
+              - column: { name: ligne_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_budget_mouvement_ligne, references: budget_ligne(id) } }
+              - column: { name: type, type: varchar(30), constraints: { nullable: false } }
+              # FCFA, signé : une libération ou un désengagement est négatif.
+              - column: { name: montant, type: bigint, constraints: { nullable: false } }
+              # Visa ou engagement dont le mouvement fait varier le solde.
+              - column: { name: operation_origine_id, type: uuid, constraints: { foreignKeyName: fk_budget_mouvement_origine, references: budget_operation(id) } }
+              # Solde après opération, affiché par l'historique (US-BUD-114).
+              - column: { name: disponible_apres, type: bigint, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: budget_mouvement
+            columnNames: operation_id, rang
+            constraintName: uk_budget_mouvement_rang
+        - sql:
+            sql: ALTER TABLE budget_mouvement ADD CONSTRAINT ck_budget_mouvement_montant CHECK (montant <> 0)
+        - createIndex:
+            tableName: budget_mouvement
+            indexName: ix_budget_mouvement_ligne
+            columns:
+              - column: { name: ligne_id }
+        - createIndex:
+            tableName: budget_mouvement
+            indexName: ix_budget_mouvement_origine
+            columns:
+              - column: { name: operation_origine_id }
+              - column: { name: ligne_id }
+
+  - changeSet:
+      id: 48.0-03-budget-ligne-situation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_ligne_situation
+      changes:
+        - createTable:
+            tableName: budget_ligne_situation
+            remarks: Compteurs d'une ligne, somme de ses mouvements, tenus sous verrou (RG-BUD-024)
+            columns:
+              # Supprimée avec la ligne : seule une ligne sans mouvement se supprime (exercice en préparation).
+              - column: { name: ligne_id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_budget_ligne_situation, nullable: false, foreignKeyName: fk_budget_ligne_situation_ligne, references: budget_ligne(id), deleteCascade: true } }
+              - column: { name: credit_ouvert, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: mis_de_cote, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: engage, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: liquide, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: paye, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
+              # Recettes imputées sur une ligne de produits (US-BUD-401).
+              - column: { name: realise, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
+        # Le disponible n'a pas de contrainte : la paie peut dépasser (RG-BUD-027) ;
+        # l'application le contrôle. Aucun compteur, lui, ne devient négatif.
+        - sql:
+            sql: >
+              ALTER TABLE budget_ligne_situation ADD CONSTRAINT ck_budget_ligne_situation_positifs
+              CHECK (credit_ouvert >= 0 AND mis_de_cote >= 0 AND engage >= 0 AND liquide >= 0 AND paye >= 0 AND realise >= 0)
+
+  - changeSet:
+      id: 48.0-04-journal-immuable
+      author: sodepa-erp
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE OR REPLACE FUNCTION budget_journal_immuable() RETURNS trigger AS $$
+              BEGIN
+                RAISE EXCEPTION 'Le journal budgétaire est immuable (%) : une correction passe par une opération inverse (RG-BUD-032).', TG_TABLE_NAME
+                  USING ERRCODE = 'restrict_violation';
+              END;
+              $$ LANGUAGE plpgsql
+        - sql:
+            sql: >
+              CREATE TRIGGER tg_budget_operation_immuable BEFORE UPDATE OR DELETE ON budget_operation
+              FOR EACH ROW EXECUTE FUNCTION budget_journal_immuable()
+        - sql:
+            sql: >
+              CREATE TRIGGER tg_budget_mouvement_immuable BEFORE UPDATE OR DELETE ON budget_mouvement
+              FOR EACH ROW EXECUTE FUNCTION budget_journal_immuable()

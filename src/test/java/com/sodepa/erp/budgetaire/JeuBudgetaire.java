@@ -2,6 +2,8 @@ package com.sodepa.erp.budgetaire;
 
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.NatureBudgetaireEntity;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
@@ -19,6 +21,8 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static com.sodepa.erp.budgetaire.BudgetaireIntegrationTest.CHEF_BUDGET;
@@ -35,6 +39,12 @@ import static com.sodepa.erp.budgetaire.BudgetaireIntegrationTest.VALIDATEUR;
  * maker-checker : chaque test exerce le circuit de l'objet qu'il vise, pas
  * celui de ses dépendances. Les identifiants sont tirés à chaque instance ;
  * la transaction du test est annulée à la fin.
+ * </p>
+ *
+ * <p>
+ * Un test qui valide ses transactions (concurrence, transaction propre du
+ * budget) appelle {@link #effacer()} après lui : l'exercice 2027 resterait
+ * sinon en base, et gênerait les tests suivants.
  * </p>
  */
 public final class JeuBudgetaire {
@@ -54,6 +64,10 @@ public final class JeuBudgetaire {
     public final UUID produitsVeterinaires = UUID.randomUUID();
     public final UUID ventesBovins = UUID.randomUUID();
     public final UUID ressourcesPropres = UUID.randomUUID();
+
+    private final UUID duo = UUID.randomUUID();
+    private final List<UUID> comptes = new ArrayList<>();
+    private final List<UUID> elementsAjoutes = new ArrayList<>();
 
     private final TestEntityManager em;
 
@@ -84,10 +98,61 @@ public final class JeuBudgetaire {
     /** Ajoute un élément sous un parent existant, tel qu'un maker-checker validé le laisserait. */
     public UUID ajouterElement(String code, NiveauProgrammatique niveau, UUID parent) {
         UUID id = UUID.randomUUID();
+        elementsAjoutes.add(id);
         element(id, code, niveau, parent);
         em.flush();
         em.clear();
         return id;
+    }
+
+    /**
+     * Ligne de 2027 du ranch de Ndokayo, telle qu'un maker-checker validé la
+     * laisserait ; sans mouvement.
+     */
+    public UUID ligne(UUID element, UUID nature, long creditInitial) {
+        UUID id = LigneBudgetaireAdapter.identifiantPour(exercice2027, structureNdokayo, element, nature);
+        em.persist(LigneBudgetaireEntity.builder().id(id).exerciceId(exercice2027).structureId(structureNdokayo)
+                .elementId(element).natureId(nature)
+                .sourceId(nature.equals(produitsVeterinaires) ? ressourcesPropres : null)
+                .creditInitial(creditInitial)
+                .creePar(CHEF_BUDGET).creeLe(MAINTENANT).validePar(VALIDATEUR).valideLe(MAINTENANT).build());
+        em.flush();
+        em.clear();
+        return id;
+    }
+
+    /**
+     * Efface le jeu et les lignes de l'exercice, dans une transaction ouverte
+     * par l'appelant. Le journal des mouvements, immuable, ne se vide que par
+     * TRUNCATE, que le déclencheur de RG-BUD-032 ne voit pas.
+     */
+    public void effacer() {
+        var base = em.getEntityManager();
+        base.createNativeQuery("TRUNCATE budget_mouvement, budget_operation, budget_ligne_situation").executeUpdate();
+        base.createQuery("delete from LigneBudgetaireEntity l where l.exerciceId = :exercice")
+                .setParameter("exercice", exercice2027).executeUpdate();
+        supprimer(ExerciceBudgetaireEntity.class, exercice2027);
+        supprimer(SourceFinancementEntity.class, ressourcesPropres);
+        supprimer(NatureBudgetaireEntity.class, produitsVeterinaires);
+        supprimer(NatureBudgetaireEntity.class, ventesBovins);
+        comptes.forEach(id -> supprimer(CompteEntity.class, id));
+        elementsAjoutes.reversed().forEach(id -> supprimer(ElementProgrammatiqueEntity.class, id));
+        for (UUID id : List.of(achatVaccins, suiviSanitaire, campagneVaccination, action, programme)) {
+            supprimer(ElementProgrammatiqueEntity.class, id);
+        }
+        supprimer(StructureBudgetaireEntity.class, structureNdokayo);
+        supprimer(PosteEntity.class, duo);
+        supprimer(UniteOrganisationnelleEntity.class, serviceEngagement);
+        supprimer(UniteOrganisationnelleEntity.class, ndokayo);
+        em.flush();
+    }
+
+    private void supprimer(Class<?> type, UUID id) {
+        Object entite = em.find(type, id);
+        if (entite != null) {
+            em.remove(entite);
+            em.flush();
+        }
     }
 
     private void organigramme() {
@@ -97,7 +162,6 @@ public final class JeuBudgetaire {
         em.persist(UniteOrganisationnelleEntity.builder().id(serviceEngagement).code("IT_CSAFC_NDOKAYO")
                 .intitule("CSAFC du ranch de Ndokayo").typeUnite(TypeUniteOrganisationnelle.DIRECTION)
                 .materializedPath("/IT_NDOKAYO/IT_CSAFC_NDOKAYO").dateCreation(LocalDate.of(2000, 1, 1)).build());
-        UUID duo = UUID.randomUUID();
         em.persist(PosteEntity.builder().id(duo).codePoste("IT_DUO_NDOKAYO").intitule("DUO du ranch de Ndokayo")
                 .uniteOrganisationnelle(em.find(UniteOrganisationnelleEntity.class, ndokayo))
                 .categorieConvention(CategorieConvention.CADRE_DIRIGEANT).build());
@@ -138,6 +202,7 @@ public final class JeuBudgetaire {
 
     private UUID compte(String code, String intitule) {
         UUID id = UUID.randomUUID();
+        comptes.add(id);
         LocalDateTime maintenant = LocalDateTime.of(2026, 11, 30, 10, 0);
         em.persist(CompteEntity.builder().id(id).code(code).intitule(intitule).niveau(4)
                 .createdAt(maintenant).updatedAt(maintenant).build());
