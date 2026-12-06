@@ -49,48 +49,6 @@ PUT /api/v1/achats/fournisseurs/{id}  # modifierFournisseur
 PUT /api/v1/achats/liquidations/validate_or_reject/{id}  # validateOrRejectLiquidationFacture
 PUT /api/v1/achats/receptions/validate_or_reject/{id}  # validateOrRejectPvReception
 
-# OrganigrammeRestController (40)
-GET /api/organigramme/arborescence  # getArborescenceComplete
-GET /api/organigramme/collaborateurs/{id}/hierarchie  # getChaineHierarchique
-GET /api/organigramme/delegations  # listerDelegations
-GET /api/organigramme/postes  # listerPostes
-GET /api/organigramme/types-structures  # listerTypesStructures
-GET /api/organigramme/types-structures/{id}  # getTypeStructure
-GET /api/organigramme/unites  # listerUnites
-GET /api/organigramme/unites/{id}/sous-arbre  # getSousArbreUnite
-GET /api/organigramme/unites/{uniteId}/objectifs  # listerObjectifsUnite
-GET /api/organigramme/versions  # listerVersions
-GET /api/v1/organigramme/arborescence  # getArborescenceComplete
-GET /api/v1/organigramme/collaborateurs/{id}/hierarchie  # getChaineHierarchique
-GET /api/v1/organigramme/delegations  # listerDelegations
-GET /api/v1/organigramme/postes  # listerPostes
-GET /api/v1/organigramme/types-structures  # listerTypesStructures
-GET /api/v1/organigramme/types-structures/{id}  # getTypeStructure
-GET /api/v1/organigramme/unites  # listerUnites
-GET /api/v1/organigramme/unites/{id}/sous-arbre  # getSousArbreUnite
-GET /api/v1/organigramme/unites/{uniteId}/objectifs  # listerObjectifsUnite
-GET /api/v1/organigramme/versions  # listerVersions
-POST /api/organigramme/affectations  # affecterCollaborateur
-POST /api/organigramme/affectations/{id}/cloturer  # cloturerAffectation
-POST /api/organigramme/delegations  # creerDelegation
-POST /api/organigramme/postes  # creerPoste
-POST /api/organigramme/unites  # creerUnite
-POST /api/v1/organigramme/affectations  # affecterCollaborateur
-POST /api/v1/organigramme/affectations/{id}/cloturer  # cloturerAffectation
-POST /api/v1/organigramme/delegations  # creerDelegation
-POST /api/v1/organigramme/postes  # creerPoste
-POST /api/v1/organigramme/unites  # creerUnite
-PUT /api/organigramme/affectations/validate_or_reject/{id}  # validateOrRejectAffectation
-PUT /api/organigramme/delegations/validate_or_reject/{id}  # validateOrRejectDelegation
-PUT /api/organigramme/postes/validate_or_reject/{id}  # validateOrRejectPoste
-PUT /api/organigramme/unites/validate_or_reject/{id}  # validateOrRejectUnite
-PUT /api/organigramme/unites/{id}/deplacer  # deplacerUnite
-PUT /api/v1/organigramme/affectations/validate_or_reject/{id}  # validateOrRejectAffectation
-PUT /api/v1/organigramme/delegations/validate_or_reject/{id}  # validateOrRejectDelegation
-PUT /api/v1/organigramme/postes/validate_or_reject/{id}  # validateOrRejectPoste
-PUT /api/v1/organigramme/unites/validate_or_reject/{id}  # validateOrRejectUnite
-PUT /api/v1/organigramme/unites/{id}/deplacer  # deplacerUnite
-
 # WorkflowRestController (38)
 GET /api/v1/workflows/definitions  # listerDefinitions
 GET /api/v1/workflows/instances/entite/{entityName}/{entityId}  # getInstanceParEntite

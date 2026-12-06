@@ -67,6 +67,7 @@ public class OrganigrammeRestController {
      * @return la liste des noeuds hierarchiques representant l'ensemble de la structure
      */
     @GetMapping("/arborescence")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Récupérer l'arborescence complète de l'organigramme SODEPA")
     public ResponseEntity<List<ArborescenceNoeudOutput>> getArborescenceComplete() {
         return ResponseEntity.ok(getArborescenceCompleteUseCase.execute());
@@ -81,6 +82,7 @@ public class OrganigrammeRestController {
      * @return le noeud arborescent et ses unites filles
      */
     @GetMapping("/unites/{id}/sous-arbre")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Récupérer le sous-arbre d'une unité organisationnelle spécifique")
     public ResponseEntity<ArborescenceNoeudOutput> getSousArbreUnite(@PathVariable UUID id) {
         return ResponseEntity.ok(getSousArbreUniteUseCase.execute(id));
@@ -92,6 +94,7 @@ public class OrganigrammeRestController {
      * @return la liste complete des entites administratives et operationnelles
      */
     @GetMapping("/unites")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Lister toutes les unités organisationnelles à plat")
     public ResponseEntity<List<UniteOrganisationnelleOutput>> listerUnites() {
         return ResponseEntity.ok(organigrammePort.listerUnites());
@@ -106,6 +109,7 @@ public class OrganigrammeRestController {
      * @return l'unite creee
      */
     @PostMapping("/unites")
+    @PreAuthorize("hasAuthority('CREATE_UNITE')")
     @Operation(summary = "Créer une nouvelle unité organisationnelle (Direction, Ranch, Abattoir, etc.)")
     public ResponseEntity<UniteOrganisationnelleOutput> creerUnite(@Valid @RequestBody CreerUniteRequest request) {
         UniteOrganisationnelleOutput output = creerUniteUseCase.execute(request.toInput());
@@ -122,6 +126,7 @@ public class OrganigrammeRestController {
      * @return l'unite avec son nouveau chemin materialise mis a jour
      */
     @PutMapping("/unites/{id}/deplacer")
+    @PreAuthorize("hasAuthority('UPDATE_UNITE')")
     @Operation(summary = "Déplacer une unité dans l'arbre (avec détection de cycle)")
     public ResponseEntity<UniteOrganisationnelleOutput> deplacerUnite(
             @PathVariable UUID id,
@@ -137,6 +142,7 @@ public class OrganigrammeRestController {
      * @return confirmation
      */
     @PutMapping("/unites/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_UNITE')")
     @Operation(summary = "Valider ou rejeter la création/déplacement d'une unité organisationnelle (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectUnite(
             @PathVariable UUID id,
@@ -160,6 +166,7 @@ public class OrganigrammeRestController {
      * @return la liste des postes repertories
      */
     @GetMapping("/postes")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Lister les postes (optionnellement filtrés par unité)")
     public ResponseEntity<List<PosteOutput>> listerPostes(@RequestParam(required = false) UUID uniteId) {
         return ResponseEntity.ok(organigrammePort.listerPostes(uniteId));
@@ -172,6 +179,7 @@ public class OrganigrammeRestController {
      * @return le poste cree
      */
     @PostMapping("/postes")
+    @PreAuthorize("hasAuthority('CREATE_POSTE')")
     @Operation(summary = "Créer un poste budgété dans l'organigramme")
     public ResponseEntity<PosteOutput> creerPoste(@Valid @RequestBody CreerPosteRequest request) {
         PosteOutput output = creerPosteUseCase.execute(request.toInput());
@@ -186,6 +194,7 @@ public class OrganigrammeRestController {
      * @return confirmation
      */
     @PutMapping("/postes/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_POSTE')")
     @Operation(summary = "Valider ou rejeter la création d'un poste (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectPoste(
             @PathVariable UUID id,
@@ -211,6 +220,7 @@ public class OrganigrammeRestController {
      * @return l'affectation formalisee
      */
     @PostMapping("/affectations")
+    @PreAuthorize("hasAuthority('CREATE_AFFECTATION')")
     @Operation(summary = "Affecter un collaborateur à un poste (contrôle du plafond budgété)")
     public ResponseEntity<AffectationOutput> affecterCollaborateur(@Valid @RequestBody AffecterCollaborateurRequest request) {
         AffectationOutput output = affecterCollaborateurUseCase.execute(request.toInput());
@@ -227,6 +237,7 @@ public class OrganigrammeRestController {
      * @return l'affectation cloturee
      */
     @PostMapping("/affectations/{id}/cloturer")
+    @PreAuthorize("hasAuthority('UPDATE_AFFECTATION')")
     @Operation(summary = "Clôturer une affectation de poste")
     public ResponseEntity<AffectationOutput> cloturerAffectation(
             @PathVariable UUID id,
@@ -242,6 +253,7 @@ public class OrganigrammeRestController {
      * @return confirmation
      */
     @PutMapping("/affectations/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_AFFECTATION')")
     @Operation(summary = "Valider ou rejeter une affectation ou clôture d'affectation (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectAffectation(
             @PathVariable UUID id,
@@ -269,6 +281,7 @@ public class OrganigrammeRestController {
      * @return la chaine hierarchique ordonnee avec indication des delegataires eventuels
      */
     @GetMapping("/collaborateurs/{id}/hierarchie")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Résoudre la chaîne managériale ascendante et les délégations en cours")
     public ResponseEntity<ChaineHierarchiqueOutput> getChaineHierarchique(
             @PathVariable UUID id,
@@ -284,6 +297,7 @@ public class OrganigrammeRestController {
      * @return la liste des delegations actives
      */
     @GetMapping("/delegations")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Lister les délégations managériales actives")
     public ResponseEntity<List<DelegationOutput>> listerDelegations() {
         return ResponseEntity.ok(organigrammePort.listerDelegationsActives());
@@ -298,6 +312,7 @@ public class OrganigrammeRestController {
      * @return la delegation creee
      */
     @PostMapping("/delegations")
+    @PreAuthorize("hasAuthority('CREATE_DELEGATION')")
     @Operation(summary = "Créer une délégation de signature temporaire")
     public ResponseEntity<DelegationOutput> creerDelegation(@Valid @RequestBody CreerDelegationRequest request) {
         DelegationOutput output = creerDelegationUseCase.execute(request.toInput());
@@ -312,6 +327,7 @@ public class OrganigrammeRestController {
      * @return confirmation
      */
     @PutMapping("/delegations/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_DELEGATION')")
     @Operation(summary = "Valider ou rejeter une délégation de pouvoir (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectDelegation(
             @PathVariable UUID id,
@@ -334,6 +350,7 @@ public class OrganigrammeRestController {
      * @return les versions repertoriees
      */
     @GetMapping("/versions")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Lister les versions d'organigramme")
     public ResponseEntity<List<OrganigrammeVersionOutput>> listerVersions() {
         return ResponseEntity.ok(organigrammePort.listerVersions());
@@ -346,7 +363,7 @@ public class OrganigrammeRestController {
      * @return la version projet creee
      */
     @PostMapping("/versions")
-    @PreAuthorize("hasAnyAuthority('INIT_CREATE_ORGANIGRAMME', 'CREATE_UNITE', 'UPDATE_UNITE', 'VALIDATE_UNITE')")
+    @PreAuthorize("hasAuthority('INIT_CREATE_ORGANIGRAMME')")
     @Operation(summary = "Créer un projet de version d'organigramme (simulation / restructuration)")
     public ResponseEntity<OrganigrammeVersionOutput> creerVersion(@Valid @RequestBody CreerVersionRequest request) {
         OrganigrammeVersionOutput output = creerVersionUseCase.execute(request.toInput());
@@ -357,16 +374,14 @@ public class OrganigrammeRestController {
      * Rend active et exécutoire une nouvelle version d'organigramme a la date d'effet fixee.
      *
      * @param id identifiant de la version a promulguer
-     * @param approuvePar identifiant de l'autorite ayant valide la restructuration (ex: Conseil d'Administration)
+     * L'approbateur enregistré est la personne connectée : il ne se déclare pas dans la requête.
      * @return la version officialisee
      */
     @PostMapping("/versions/{id}/activer")
-    @PreAuthorize("hasAnyAuthority('VALIDATE_OR_REJECT_ORGANIGRAMME', 'VALIDATE_UNITE')")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_ORGANIGRAMME')")
     @Operation(summary = "Activer une version d'organigramme à date d'effet")
-    public ResponseEntity<OrganigrammeVersionOutput> activerVersion(
-            @PathVariable UUID id,
-            @RequestParam UUID approuvePar) {
-        return ResponseEntity.ok(activerVersionUseCase.execute(id, approuvePar));
+    public ResponseEntity<OrganigrammeVersionOutput> activerVersion(@PathVariable UUID id) {
+        return ResponseEntity.ok(activerVersionUseCase.execute(id));
     }
 
     // --- TYPES DE STRUCTURES ---
@@ -377,6 +392,7 @@ public class OrganigrammeRestController {
      * @return la liste des types de structures
      */
     @GetMapping("/types-structures")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Lister tous les types de structures hiérarchiques")
     public ResponseEntity<List<TypeStructureOutput>> listerTypesStructures() {
         return ResponseEntity.ok(listerTypesStructuresUseCase.execute());
@@ -389,6 +405,7 @@ public class OrganigrammeRestController {
      * @return le detail du type
      */
     @GetMapping("/types-structures/{id}")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Récupérer le détail d'un type de structure")
     public ResponseEntity<TypeStructureOutput> getTypeStructure(@PathVariable UUID id) {
         return ResponseEntity.ok(organigrammePort.getTypeStructure(id));
@@ -401,7 +418,7 @@ public class OrganigrammeRestController {
      * @return le type cree
      */
     @PostMapping("/types-structures")
-    @PreAuthorize("hasAnyAuthority('INIT_CREATE_ORGANIGRAMME', 'CREATE_UNITE')")
+    @PreAuthorize("hasAuthority('INIT_CREATE_ORGANIGRAMME')")
     @Operation(summary = "Créer un nouveau type de structure (avec ou sans type parent)")
     public ResponseEntity<TypeStructureOutput> creerTypeStructure(@Valid @RequestBody CreerTypeStructureRequest request) {
         TypeStructureOutput output = creerTypeStructureUseCase.execute(request.toInput());
@@ -416,7 +433,7 @@ public class OrganigrammeRestController {
      * @return le type actualise
      */
     @PutMapping("/types-structures/{id}")
-    @PreAuthorize("hasAnyAuthority('INIT_UPDATE_ORGANIGRAMME', 'UPDATE_UNITE')")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_ORGANIGRAMME')")
     @Operation(summary = "Modifier un type de structure")
     public ResponseEntity<TypeStructureOutput> modifierTypeStructure(
             @PathVariable UUID id,
@@ -431,7 +448,7 @@ public class OrganigrammeRestController {
      * @return confirmation sans contenu
      */
     @DeleteMapping("/types-structures/{id}")
-    @PreAuthorize("hasAnyAuthority('DELETE_UNITE', 'VALIDATE_OR_REJECT_ORGANIGRAMME')")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_ORGANIGRAMME')")
     @Operation(summary = "Désactiver un type de structure")
     public ResponseEntity<Void> supprimerTypeStructure(@PathVariable UUID id) {
         supprimerTypeStructureUseCase.execute(id);
@@ -448,6 +465,7 @@ public class OrganigrammeRestController {
      * @return la liste des objectifs assignes
      */
     @GetMapping("/unites/{uniteId}/objectifs")
+    @PreAuthorize("hasAuthority('GET_ORGANIGRAMME_INFO')")
     @Operation(summary = "Lister les objectifs d'une unité organisationnelle")
     public ResponseEntity<List<ObjectifUniteOutput>> listerObjectifsUnite(
             @PathVariable UUID uniteId,

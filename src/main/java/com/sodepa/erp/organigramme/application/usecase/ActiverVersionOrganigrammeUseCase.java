@@ -16,7 +16,7 @@ public class ActiverVersionOrganigrammeUseCase {
 
     private final OrganigrammePort organigrammePort;
 
-    public OrganigrammeVersionOutput execute(UUID versionId, UUID approuvePar) {
-        return organigrammePort.activerVersion(versionId, approuvePar);
+    public OrganigrammeVersionOutput execute(UUID versionId) {
+        return organigrammePort.activerVersion(versionId);
     }
 }

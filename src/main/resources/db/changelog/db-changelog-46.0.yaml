@@ -1,0 +1,25 @@
+# Changelog 46.0 — organigramme : une permission par route (lot 3).
+#
+# Les routes de l'organigramme n'acceptent plus qu'une permission chacune. La
+# suppression d'un type de structure (une désactivation) passe sous
+# INIT_UPDATE_ORGANIGRAMME, comme sa modification. DELETE_UNITE n'y était
+# qu'une alternative, aucune route ne supprime d'unité et elle n'est exigée
+# nulle part ailleurs. Elle quitte l'énumération Permissions : on l'efface des
+# quatre tables d'attribution, sans reprise (projet en développement).
+databaseChangeLog:
+  - changeSet:
+      id: 46.0-01-effacer-permission-organigramme
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              DELETE FROM poste_permissions WHERE permission IN ('DELETE_UNITE')
+        - sql:
+            sql: >
+              DELETE FROM utilisateur_permissions WHERE permission IN ('DELETE_UNITE')
+        - sql:
+            sql: >
+              DELETE FROM iam_profil_permissions WHERE permission IN ('DELETE_UNITE')
+        - sql:
+            sql: >
+              DELETE FROM derogations_permissions WHERE permission IN ('DELETE_UNITE')

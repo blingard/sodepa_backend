@@ -1,13 +1,15 @@
 package com.sodepa.erp.organigramme.application.exceptions;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.ResponseStatus;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 
 /**
- * Composant applicatif `CyclicDependencyException` du système ERP SODEPA.
+ * Déplacement qui ferait d'une unité l'ancêtre d'elle-même.
+ * <p>
+ * Hérite de {@link RequeteInvalideException} pour que
+ * {@code GestionnaireErreursApi} rende un 400 lisible : en
+ * {@code RuntimeException} annotée {@code @ResponseStatus}, elle devenait un 500.
  */
-@ResponseStatus(HttpStatus.BAD_REQUEST)
-public class CyclicDependencyException extends RuntimeException {
+public class CyclicDependencyException extends RequeteInvalideException {
     public CyclicDependencyException(String message) {
         super(message);
     }
