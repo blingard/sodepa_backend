@@ -49,3 +49,10 @@ GET /api/paie/mes-bulletins
 GET /api/v1/paie/mes-bulletins
 GET /api/paie/mes-bulletins/{bulletinId}
 GET /api/v1/paie/mes-bulletins/{bulletinId}
+
+# Dossier du personnel et contrats de la personne connectée (employé tiré du
+# jeton, 404 sans dossier). Ceux de tous se lisent sous LIST_EMPLOYE / VIEW_EMPLOYE.
+GET /api/rh/mon-dossier
+GET /api/v1/rh/mon-dossier
+GET /api/rh/mon-dossier/contrats
+GET /api/v1/rh/mon-dossier/contrats

@@ -419,22 +419,21 @@ class SecurityResilienceHardeningTest {
 
         UUID aliceUserId = UUID.randomUUID();
         UUID bobEmpId = UUID.randomUUID();
-        UUID bobUserId = UUID.randomUUID();
-        UtilisateurEntity bobUser = UtilisateurEntity.builder().id(bobUserId).username("bob").build();
-        EmployeEntity bobEmp = EmployeEntity.builder().id(bobEmpId).matricule("EMP-BOB").nom("Bob").prenom("Test")
-                .compteBancaireRib("CM21-SECRET-RIB").numeroCnps("CNPS-SECRET").utilisateur(bobUser).build();
 
         SecurityContextHolder.getContext().setAuthentication(new CurrentUserAuthenticationToken(
                 "alice", "jwt", List.of(),
                 UserData.builder().userId(aliceUserId.toString()).username("alice").permissions(Set.of()).build()));
 
-        when(empRepo.findById(bobEmpId)).thenReturn(Optional.of(bobEmp));
-        when(wfStateService.findActiveInstanceForEntity(anyList(), eq(bobEmpId))).thenReturn(Optional.empty());
+        // Sans VIEW_EMPLOYE, le dossier d'autrui est refusé avant toute lecture.
         assertThrows(AccesRefuseException.class, () -> rhService.getEmployeById(bobEmpId));
+        verify(empRepo, never()).findById(any());
 
+        // Son propre dossier : par le compte du jeton, jamais par un identifiant fourni.
         when(empRepo.findByUtilisateurId(aliceUserId)).thenReturn(Optional.empty());
-        when(wfStateService.findActiveInstancesByEntityUuid(anyList())).thenReturn(Collections.emptyMap());
-        assertTrue(rhService.listerEmployes(null, null, null).isEmpty());
+        assertThrows(com.sodepa.erp.share.erreurs.RessourceIntrouvableException.class, rhService::monDossier);
+
+        // Sans LIST_EMPLOYE, la liste est refusée (son propre dossier se lit par monDossier()).
+        assertThrows(AccesRefuseException.class, () -> rhService.listerEmployes(null, null, null));
         verify(empRepo, never()).findAll();
 
         // NotificationService ne déclenche plus findAll() si utilisateurId == null

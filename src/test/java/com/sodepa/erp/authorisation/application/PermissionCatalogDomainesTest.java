@@ -66,6 +66,7 @@ class PermissionCatalogDomainesTest {
         assertEquals("TRESORERIE", domaines.get("CREATE_DEPENSE_REGIE"));
         assertEquals("PASTORAL", domaines.get("CREATE_BOVIN"));
         assertEquals("PASTORAL", domaines.get("VIEW_CHEPTEL"));
+        assertEquals("RH", domaines.get("VIEW_DEROGATION"));
         assertEquals("ORGANIGRAMME", domaines.get("CREATE_UNITE"));
     }
 }
