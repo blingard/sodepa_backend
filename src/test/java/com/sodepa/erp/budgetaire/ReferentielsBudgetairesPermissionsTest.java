@@ -1,5 +1,7 @@
 package com.sodepa.erp.budgetaire;
 
+import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
+import com.sodepa.erp.budgetaire.execution.presentation.rest.HistoriqueLigneRestController;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.exercice.presentation.rest.ExerciceBudgetaireRestController;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
@@ -79,6 +81,9 @@ class ReferentielsBudgetairesPermissionsTest {
                     "lister", GET_BUDGET_LIGNE_INFO,
                     "totaliser", GET_BUDGET_LIGNE_INFO,
                     "consulter", GET_BUDGET_LIGNE_INFO)),
+            new Referentiel(HistoriqueLigneRestController.class, HistoriqueLigneAdapter.class, Map.of(
+                    "historique", GET_BUDGET_LIGNE_INFO,
+                    "exporterHistorique", GET_BUDGET_LIGNE_INFO)),
             new Referentiel(NatureBudgetaireRestController.class, NatureBudgetaireAdapter.class, Map.of(
                     "initCreer", INIT_CREATE_BUDGET_NATURE,
                     "initModifier", INIT_UPDATE_BUDGET_NATURE,

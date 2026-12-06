@@ -7,15 +7,26 @@ package com.sodepa.erp.budgetaire.execution.infrastructure.entities;
  */
 public enum TypeOperation {
     /** Ouverture des crédits par la décision exécutoire (US-BUD-103). */
-    OUVERTURE,
+    OUVERTURE("Ouverture"),
     /** Visa budgétaire : met de côté (RG-BUD-023). */
-    MISE_DE_COTE,
+    MISE_DE_COTE("Mise de côté"),
     /** Visa abandonné : son reliquat revient au disponible. */
-    LIBERATION,
+    LIBERATION("Libération"),
     /** Bon d'engagement signé : consomme son visa et engage. */
-    ENGAGEMENT,
+    ENGAGEMENT("Engagement"),
     /** Annulation de tout ou partie d'un engagement (RG-BUD-036). */
-    DESENGAGEMENT,
+    DESENGAGEMENT("Désengagement"),
     /** Mouvements inverses d'une opération erronée (RG-BUD-032). */
-    CORRECTION
+    CORRECTION("Correction");
+
+    private final String libelle;
+
+    TypeOperation(String libelle) {
+        this.libelle = libelle;
+    }
+
+    /** Libellé français, celui des exports (US-BUD-114). */
+    public String libelle() {
+        return libelle;
+    }
 }

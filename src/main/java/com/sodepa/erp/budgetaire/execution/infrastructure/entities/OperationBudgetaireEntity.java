@@ -43,6 +43,14 @@ public class OperationBudgetaireEntity {
     @Id
     private UUID id;
 
+    /**
+     * Numéro d'ordre dans le journal, attribué par la base à l'insertion
+     * (changelog 49.0) : il ordonne l'historique, là où deux opérations peuvent
+     * partager le même instant. Nul sur une entité qui vient d'être enregistrée.
+     */
+    @Column(insertable = false, updatable = false)
+    private Long numero;
+
     @Column(name = "cle_idempotence", nullable = false, length = 150, updatable = false)
     private String cleIdempotence;
 

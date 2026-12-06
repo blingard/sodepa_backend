@@ -1,7 +1,9 @@
 package com.sodepa.erp.budgetaire;
 
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
+import com.sodepa.erp.budgetaire.commun.export.ExportTableaux;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.ExecutionBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.BrancheNomenclature;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
@@ -69,6 +71,8 @@ import static org.mockito.Mockito.when;
         UsageReferentielsLignes.class,
         ParametreBudgetaireAdapter.class,
         ExecutionBudgetaireAdapter.class,
+        HistoriqueLigneAdapter.class,
+        ExportTableaux.class,
 })
 public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest {
 
