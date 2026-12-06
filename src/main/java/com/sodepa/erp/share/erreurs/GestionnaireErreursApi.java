@@ -34,9 +34,11 @@ import java.util.TreeMap;
  *
  * <p>
  * Le corps suit la forme que le front sait déjà lire :
- * {@code {status, code, message, errors?, path, timestamp}}. {@code errors}
+ * {@code {status, code, message, errors?, details?, path, timestamp}}. {@code errors}
  * n'apparaît que pour les erreurs de validation, indexé par nom de champ, ce
  * qui permet de les replacer dans le formulaire au lieu d'une bulle globale.
+ * {@code details} porte les valeurs d'un refus métier (le disponible restant
+ * d'une ligne, par exemple), quand l'exception en fournit.
  * </p>
  *
  * <p>
@@ -54,7 +56,11 @@ public class GestionnaireErreursApi {
     public ResponseEntity<Map<String, Object>> traiterApi(ApiException ex, HttpServletRequest requete) {
         // `warn` et non `error` : ce sont des refus attendus, pas des pannes.
         log.warn("{} sur {} : {}", ex.getCode(), requete.getRequestURI(), ex.getMessage());
-        return reponse(ex.getStatus(), ex.getCode(), ex.getMessage(), null, requete);
+        ResponseEntity<Map<String, Object>> reponse = reponse(ex.getStatus(), ex.getCode(), ex.getMessage(), null, requete);
+        if (!ex.getDetails().isEmpty() && reponse.getBody() != null) {
+            reponse.getBody().put("details", ex.getDetails());
+        }
+        return reponse;
     }
 
     /** Refus émis par Spring Security lui-même. */

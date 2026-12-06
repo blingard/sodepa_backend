@@ -1,7 +1,5 @@
 package com.sodepa.erp.budgetaire.ligne.application;
 
-import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
-
 /**
  * Montants d'une ligne, en FCFA (RG-BUD-024).
  *
@@ -33,17 +31,11 @@ public record SituationLigne(long creditInitial, long creditOuvert, long misDeCo
     }
 
     /**
-     * Situation tant que le journal des mouvements n'existe pas (US-BUD-113).
-     *
-     * <p>
-     * Sans mouvement, rien n'est mis de côté ni engagé. Le crédit s'ouvre avec
-     * la décision exécutoire (US-BUD-103) : avant, le crédit ouvert est nul ;
-     * après, il vaut le crédit initial, aucune réallocation n'existant encore.
-     * US-BUD-113 remplacera ce calcul par la somme des mouvements de la ligne.
-     * </p>
+     * Ligne sans mouvement : rien n'est ouvert, mis de côté ni engagé. Le crédit
+     * ne s'ouvre que par le mouvement d'ouverture de la décision exécutoire
+     * (US-BUD-103) ; les autres montants viennent du journal (US-BUD-113).
      */
-    public static SituationLigne sansMouvement(long creditInitial, EtatExercice etatExercice) {
-        boolean ouvert = etatExercice == EtatExercice.EXECUTOIRE || etatExercice == EtatExercice.CLOS;
-        return de(creditInitial, ouvert ? creditInitial : 0L, 0L, 0L, 0L, 0L);
+    public static SituationLigne sansMouvement(long creditInitial) {
+        return de(creditInitial, 0L, 0L, 0L, 0L, 0L);
     }
 }

@@ -4,6 +4,8 @@ import com.sodepa.erp.budgetaire.commun.ChangerEtatInput;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
+import com.sodepa.erp.budgetaire.execution.infrastructure.entities.SituationLigneEntity;
+import com.sodepa.erp.budgetaire.execution.infrastructure.repo.SituationLigneRepository;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
@@ -112,6 +114,7 @@ class LigneBudgetaireAdapterTest {
     @Mock private NatureBudgetaireRepository natureRepository;
     @Mock private CompteRepository compteRepository;
     @Mock private SourceFinancementRepository sourceRepository;
+    @Mock private SituationLigneRepository situationRepository;
     @Mock private MakerCheckerRequestJpaRepo demandeRepository;
     @Mock private WorkflowService workflowService;
     @Mock private UtilsService utilsService;
@@ -125,7 +128,7 @@ class LigneBudgetaireAdapterTest {
     void preparer() {
         BrancheNomenclature branche = new BrancheNomenclature(elementRepository);
         adapter = new LigneBudgetaireAdapter(ligneRepository, exerciceRepository, structureRepository, uniteRepository,
-                elementRepository, natureRepository, compteRepository, sourceRepository, branche,
+                elementRepository, natureRepository, compteRepository, sourceRepository, situationRepository, branche,
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE),
                 utilsService, HORLOGE);
 
@@ -361,21 +364,24 @@ class LigneBudgetaireAdapterTest {
     class Lecture {
 
         @Test
-        @DisplayName("Scénario 3 : une ligne exécutoire montre ses sept montants, disponible = ouvert − mis de côté − engagé")
+        @DisplayName("Scénario 3 : une ligne exécutoire montre ses sept montants, lus dans sa situation (US-BUD-113)")
         void montreLesMontants() {
             exercice.setEtat(EtatExercice.EXECUTOIRE);
             when(ligneRepository.findById(idNdokayoVeto())).thenReturn(Optional.of(ligneNdokayoVeto()));
+            when(situationRepository.findAllById(any())).thenReturn(List.of(SituationLigneEntity.builder()
+                    .ligneId(idNdokayoVeto()).creditOuvert(DIX_MILLIONS).misDeCote(400_000L).engage(2_300_000L)
+                    .liquide(1_000_000L).paye(500_000L).realise(0L).build()));
 
             LigneBudgetaireOutput fiche = adapter.consulter(idNdokayoVeto());
 
             verify(utilsService).hasPermission(Permissions.GET_BUDGET_LIGNE_INFO);
             assertEquals(DIX_MILLIONS, fiche.creditInitial());
             assertEquals(DIX_MILLIONS, fiche.creditOuvert());
-            assertEquals(0L, fiche.misDeCote());
-            assertEquals(0L, fiche.engage());
-            assertEquals(0L, fiche.liquide());
-            assertEquals(0L, fiche.paye());
-            assertEquals(DIX_MILLIONS, fiche.disponible());
+            assertEquals(400_000L, fiche.misDeCote());
+            assertEquals(2_300_000L, fiche.engage());
+            assertEquals(1_000_000L, fiche.liquide());
+            assertEquals(500_000L, fiche.paye());
+            assertEquals(7_300_000L, fiche.disponible());
             assertFalse(fiche.modifiable());
             assertEquals("Ranch de Ndokayo", fiche.structureIntitule());
             assertEquals("P01-A01-01-T01", fiche.elementCode());
@@ -407,13 +413,16 @@ class LigneBudgetaireAdapterTest {
         }
 
         @Test
-        @DisplayName("Avant la décision exécutoire, aucun crédit n'est ouvert")
-        void rienNEstOuvertEnPreparation() {
-            SituationLigne s = SituationLigne.sansMouvement(DIX_MILLIONS, EtatExercice.EN_PREPARATION);
+        @DisplayName("Sans mouvement d'ouverture, aucun crédit n'est ouvert, même exécutoire")
+        void rienNEstOuvertSansMouvement() {
+            exercice.setEtat(EtatExercice.EXECUTOIRE);
+            when(ligneRepository.findById(idNdokayoVeto())).thenReturn(Optional.of(ligneNdokayoVeto()));
 
-            assertEquals(DIX_MILLIONS, s.creditInitial());
-            assertEquals(0L, s.creditOuvert());
-            assertEquals(0L, s.disponible());
+            LigneBudgetaireOutput fiche = adapter.consulter(idNdokayoVeto());
+
+            assertEquals(DIX_MILLIONS, fiche.creditInitial());
+            assertEquals(0L, fiche.creditOuvert());
+            assertEquals(0L, fiche.disponible());
         }
     }
 

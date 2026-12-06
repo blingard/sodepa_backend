@@ -5,6 +5,10 @@ import com.sodepa.erp.budgetaire.JeuBudgetaire;
 import com.sodepa.erp.budgetaire.commun.ChangerEtatInput;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
+import com.sodepa.erp.budgetaire.execution.application.ExecutionBudgetaire;
+import com.sodepa.erp.budgetaire.execution.application.inputs.Imputation;
+import com.sodepa.erp.budgetaire.execution.application.inputs.OperationInput;
+import com.sodepa.erp.budgetaire.execution.application.inputs.PieceOrigine;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.CreerLigneInput;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.ListerLignesInput;
@@ -49,6 +53,7 @@ class LigneBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
     @Autowired private LigneBudgetaireAdapter adapter;
     @Autowired private LigneBudgetaireRepository ligneRepository;
     @Autowired private UsageReferentielsLignes usage;
+    @Autowired private ExecutionBudgetaire execution;
 
     private JeuBudgetaire jeu;
 
@@ -198,11 +203,15 @@ class LigneBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
     }
 
     @Test
-    @DisplayName("Exercice exécutoire : crédit ouvert = crédit initial, et la modification directe est refusée")
+    @DisplayName("Exercice exécutoire et crédit ouvert : crédit ouvert = crédit initial, modification directe refusée")
     void ligneVerrouilleeSurUnExerciceExecutoire() {
         UUID id = vaccinsValides();
         jeu.exerciceA(EtatExercice.EXECUTOIRE);
         connecte(CHEF_BUDGET);
+        assertThat(adapter.consulter(id).creditOuvert()).as("avant le mouvement d'ouverture").isZero();
+        // L'ouverture rejoint la transaction de l'appelant : celle du test, ici.
+        execution.ouvrir(new OperationInput("ouverture-2027-" + id, new PieceOrigine("BUDGET",
+                "DECISION_EXECUTOIRE", "DE-2027"), null, List.of(new Imputation(id, DIX_MILLIONS)))).exigerAcceptee();
 
         LigneBudgetaireOutput fiche = adapter.consulter(id);
         assertThat(fiche.modifiable()).isFalse();
