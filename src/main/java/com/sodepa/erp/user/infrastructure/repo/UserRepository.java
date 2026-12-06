@@ -1,5 +1,6 @@
 package com.sodepa.erp.user.infrastructure.repo;
 
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,7 +22,11 @@ public interface UserRepository extends JpaRepository<UtilisateurEntity, UUID> {
 
     Optional<UtilisateurEntity> findByEmail(String email);
 
-    List<UtilisateurEntity> findByActifTrueAndDateExpirationBefore(LocalDate date);
+    List<UtilisateurEntity> findByActifTrueAndFinAccesBefore(LocalDate date);
+
+    Page<UtilisateurEntity> findByNatureCompte(NatureCompte natureCompte, Pageable pageable);
+
+    List<UtilisateurEntity> findByNatureCompteAndActifTrue(NatureCompte natureCompte);
 
     /**
      * Annuaire des comptes actifs, pour désigner une personne par saisie libre.
@@ -63,12 +68,14 @@ public interface UserRepository extends JpaRepository<UtilisateurEntity, UUID> {
            "(:nom IS NULL OR LOWER(u.nom) LIKE LOWER(CONCAT('%', CAST(:nom AS String), '%'))) AND " +
            "(:prenom IS NULL OR LOWER(u.prenom) LIKE LOWER(CONCAT('%', CAST(:prenom AS String), '%'))) AND " +
            "(:email IS NULL OR LOWER(u.email) LIKE LOWER(CONCAT('%', CAST(:email AS String), '%'))) AND " +
-           "(:telephone IS NULL OR t LIKE CONCAT('%', CAST(:telephone AS String), '%'))")
+           "(:telephone IS NULL OR t LIKE CONCAT('%', CAST(:telephone AS String), '%')) AND " +
+           "(:nature IS NULL OR u.natureCompte = :nature)")
     Page<UtilisateurEntity> searchUsers(
             @Param("nom") String nom,
             @Param("prenom") String prenom,
             @Param("email") String email,
             @Param("telephone") String telephone,
+            @Param("nature") NatureCompte nature,
             Pageable pageable
     );
 }

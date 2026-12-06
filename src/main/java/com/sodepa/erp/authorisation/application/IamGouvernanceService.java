@@ -23,6 +23,7 @@ import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
+import com.sodepa.erp.user.infrastructure.adapter.ComptesRacines;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.Permissions;
@@ -185,9 +186,14 @@ public class IamGouvernanceService {
         }
 
         UtilisateurEntity user = userRepository.findById(utilisateurId)
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable : " + utilisateurId));
+                .orElseThrow(() -> new RessourceIntrouvableException("Utilisateur introuvable : " + utilisateurId + "."));
         ProfilFonctionnelEntity nouveauProfil = profilRepository.findByCodeIgnoreCase(codeProfil)
-                .orElseThrow(() -> new IllegalArgumentException("Profil fonctionnel introuvable : " + codeProfil));
+                .orElseThrow(() -> new RessourceIntrouvableException("Profil fonctionnel introuvable : " + codeProfil + "."));
+        exigerProfilAttribuable(user, nouveauProfil);
+        if (dateFin == null) {
+            // Le profil ne survit pas au compte : sans terme demandé, il court jusqu'à la fin d'accès.
+            dateFin = user.getFinAcces();
+        }
 
         // 1. Vérification de la Matrice SoD avant attribution (CA-REF-027-01 / RG-REF-021, 022, 027)
         LocalDate today = LocalDate.now();
@@ -206,8 +212,6 @@ public class IamGouvernanceService {
         if (userManagementEnginePort != null) {
             userManagementEnginePort.resolveEffectivePermissions(utilisateurId)
                     .forEach(p -> permissionsCumulees.add(p.name()));
-        } else if (user.getPermissions() != null) {
-            user.getPermissions().forEach(p -> permissionsCumulees.add(p.name()));
         }
         affectationsActuelles.forEach(a -> a.getProfil().getPermissions().forEach(p -> permissionsCumulees.add(p.name())));
         nouveauProfil.getPermissions().forEach(p -> permissionsCumulees.add(p.name()));
@@ -236,6 +240,53 @@ public class IamGouvernanceService {
         evictCacheSafe(utilisateurId);
 
         return affectation;
+    }
+
+    /**
+     * Seul un compte hors employé reçoit un profil (RG-HAB-005, RG-HAB-006) :
+     * l'employé reçoit ses droits de son poste, et un profil attribué à son
+     * compte lui resterait après un changement de poste. Le profil
+     * « Administration initiale » ne va qu'aux comptes racines.
+     */
+    private static void exigerProfilAttribuable(UtilisateurEntity compte, ProfilFonctionnelEntity profil) {
+        if (compte.estCompteEmploye()) {
+            throw new ConflitMetierException("PROFIL_SUR_COMPTE_EMPLOYE",
+                    "Le compte d'un employé reçoit ses droits de son poste : on ne lui attribue pas de profil.");
+        }
+        if (!compte.isActif()) {
+            throw new ConflitMetierException("COMPTE_INACTIF",
+                    "Le compte " + compte.getUsername() + " est désactivé : il ne reçoit pas de profil.");
+        }
+        if (!profil.isActif()) {
+            throw new ConflitMetierException("PROFIL_INACTIF",
+                    "Le profil " + profil.getCode() + " est désactivé : il ne peut pas être attribué.");
+        }
+        if (ComptesRacines.CODE_PROFIL.equalsIgnoreCase(profil.getCode()) && !compte.estCompteRacine()) {
+            throw new ConflitMetierException("PROFIL_RESERVE_AUX_RACINES",
+                    "Le profil « Administration initiale » est réservé aux comptes racines.");
+        }
+    }
+
+    /**
+     * Retire un profil attribué à un compte : l'attribution est close à la date
+     * du jour, et le compte perd aussitôt les habilitations qu'elle lui donnait.
+     *
+     * @param utilisateurId compte concerné
+     * @param affectationId attribution à retirer
+     * @throws RessourceIntrouvableException si l'attribution n'existe pas, n'est plus active, ou vise un autre compte
+     */
+    @Transactional
+    public void retirerProfilDUtilisateur(UUID utilisateurId, UUID affectationId) {
+        exigerPermission(Permissions.INIT_UPDATE_USER);
+        AffectationProfilUtilisateurEntity affectation = affectationProfilRepository.findById(affectationId)
+                .filter(a -> a.isActif() && utilisateurId.equals(a.getUtilisateurId()))
+                .orElseThrow(() -> new RessourceIntrouvableException(
+                        "Aucune attribution de profil active " + affectationId + " pour ce compte."));
+        affectation.setActif(false);
+        affectation.setDateFin(LocalDate.now());
+        affectationProfilRepository.save(affectation);
+        evictCacheSafe(utilisateurId);
+        log.info("Profil {} retiré du compte {}.", affectation.getProfil().getCode(), utilisateurId);
     }
 
     /**
@@ -556,9 +607,7 @@ public class IamGouvernanceService {
             if (!u.isActif()) continue;
             Set<String> perms = userManagementEnginePort != null
                     ? userManagementEnginePort.resolveEffectivePermissions(u.getId()).stream().map(Enum::name).collect(Collectors.toSet())
-                    : (u.getPermissions() != null
-                            ? u.getPermissions().stream().map(Enum::name).collect(Collectors.toSet())
-                            : Set.of());
+                    : Set.of();
             Set<String> profils = affectationProfilRepository.findByUtilisateurIdAndActifTrue(u.getId()).stream()
                     .map(a -> a.getProfil().getCode().toUpperCase())
                     .collect(Collectors.toSet());
@@ -593,7 +642,7 @@ public class IamGouvernanceService {
     /**
      * Exécute la revue quotidienne automatique (00h05) et à la demandée :
      * <ol>
-     *   <li>Désactive immédiatement les comptes dont la {@code dateExpiration} est dépassée ({@code CA-REF-024-03}) ;</li>
+     *   <li>Désactive immédiatement les comptes dont la {@code finAcces} est dépassée ({@code CA-REF-024-03}) ;</li>
      *   <li>Désactive immédiatement les comptes des agents dont le contrat RH est arrivé à échéance ou résilié ({@code CA-REF-024-02} / {@code RG-REF-024}) ;</li>
      *   <li>Envoie une notification de sécurité par Email et SMS pour chaque compte révoqué.</li>
      * </ol>
@@ -608,10 +657,11 @@ public class IamGouvernanceService {
         LocalDate today = LocalDate.now();
         List<String> comptesDesactives = new ArrayList<>();
 
-        // 1. Comptes temporaires / prestataires arrivés à expiration (CA-REF-024-03)
-        for (UtilisateurEntity u : userRepository.findByActifTrueAndDateExpirationBefore(today)) {
-            desactiverCompteEtKeycloak(u, "EXPIRE", "Expiration de la période d'accès temporaire au " + u.getDateExpiration());
-            comptesDesactives.add(u.getUsername() + " (EXPIRATION_ACCES_TEMPORAIRE : " + u.getDateExpiration() + ")");
+        // 1. Comptes hors employé arrivés à leur fin d'accès (CA-REF-024-03, RG-HAB-010) : le
+        // dernier jour est inclus, le compte est désactivé le lendemain.
+        for (UtilisateurEntity u : userRepository.findByActifTrueAndFinAccesBefore(today)) {
+            desactiverCompteEtKeycloak(u, "EXPIRE", "Fin d'accès au " + u.getFinAcces());
+            comptesDesactives.add(u.getUsername() + " (FIN_ACCES : " + u.getFinAcces() + ")");
         }
 
         // 2. Agents RH en fin de contrat / sortie des effectifs (CA-REF-024-02 / RG-REF-024)

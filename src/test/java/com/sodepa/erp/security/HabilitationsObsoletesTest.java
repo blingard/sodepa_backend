@@ -41,13 +41,13 @@ class HabilitationsObsoletesTest {
 
     /**
      * Fichiers qui citent toutes les permissions sans en contrôler aucune :
-     * l'énumération, le catalogue, les seeders (et le bootstrap) qui les
+     * l'énumération, le catalogue, les seeders qui les
      * attribuent.
      */
     private static boolean attribueSansControler(Path fichier) {
         String nom = fichier.getFileName().toString();
         return nom.equals("Permissions.java") || nom.equals("PermissionCatalogService.java")
-                || nom.endsWith("Seeder.java") || nom.equals("BootstrapInitializationService.java");
+                || nom.endsWith("Seeder.java");
     }
 
     @Test

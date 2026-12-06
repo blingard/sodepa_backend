@@ -18,8 +18,7 @@ import java.util.UUID;
 @Table(name = "rh_employes", indexes = {
     @Index(name = "idx_employe_matricule", columnList = "matricule", unique = true),
     @Index(name = "idx_employe_poste", columnList = "poste_id"),
-    @Index(name = "idx_employe_unite", columnList = "unite_organisationnelle_id"),
-    @Index(name = "idx_employe_user", columnList = "user_id")
+    @Index(name = "idx_employe_unite", columnList = "unite_organisationnelle_id")
 })
 /**
  * Entité de persistance représentant `EmployeEntity` au sein du système ERP SODEPA.

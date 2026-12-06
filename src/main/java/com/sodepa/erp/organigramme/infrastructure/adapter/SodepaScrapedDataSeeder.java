@@ -15,6 +15,8 @@ import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRep
 import com.sodepa.erp.rh.infrastructure.entities.*;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 import com.sodepa.erp.rh.infrastructure.repo.GrilleSalarialeRepository;
+import com.sodepa.erp.user.infrastructure.adapter.ComptesRacines;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -79,6 +81,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
     private final ClickHouseManager clickHouseManager;
     private final ObjectMapper objectMapper;
     private final Environment environment;
+    private final ComptesRacines comptesRacines;
 
     @Value("${sodepa.seed.enabled:false}")
     private boolean seedEnabled;
@@ -230,10 +233,8 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
      * Crée les utilisateurs système racines indispensables au démarrage.
      */
     private void initBootstrapRoots() {
-        Set<Permissions> allPermissions = new HashSet<>(Arrays.asList(Permissions.values()));
-
         if (userRepository.findById(ADMIN_MAKER_ID).isEmpty()) {
-            UtilisateurEntity adminMaker = UtilisateurEntity.builder()
+            UtilisateurEntity adminMaker = ComptesRacines.nouveauCompte()
                     .id(ADMIN_MAKER_ID)
                     .username("admin_maker")
                     .nom("Maker")
@@ -242,18 +243,18 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                     .photoProfile("")
                     .actif(true)
                     .telephones(Set.of("+237600000001"))
-                    .permissions(new HashSet<>(allPermissions))
                     .build();
 
             UUID iamId = provisionKeycloakSafe(ADMIN_MAKER_ID, "admin_maker", "Admin", "Maker", "admin.maker@sodepa.com");
             adminMaker.setIam(iamId != null ? iamId : ADMIN_MAKER_ID);
             userRepository.save(adminMaker);
+            comptesRacines.preparer(adminMaker);
             auditEvent("USER_BOOTSTRAP", ADMIN_MAKER_ID.toString(), "Création root admin_maker", ORIGIN_SYSTEM_ID.toString());
             log.info("Compte bootstrap 'admin_maker' initialisé.");
         }
 
         if (userRepository.findById(ADMIN_CHECKER_ID).isEmpty()) {
-            UtilisateurEntity adminChecker = UtilisateurEntity.builder()
+            UtilisateurEntity adminChecker = ComptesRacines.nouveauCompte()
                     .id(ADMIN_CHECKER_ID)
                     .username("admin_checker")
                     .nom("Checker")
@@ -262,12 +263,12 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                     .photoProfile("")
                     .actif(true)
                     .telephones(Set.of("+237600000002"))
-                    .permissions(new HashSet<>(allPermissions))
                     .build();
 
             UUID iamId = provisionKeycloakSafe(ADMIN_CHECKER_ID, "admin_checker", "Admin", "Checker", "admin.checker@sodepa.com");
             adminChecker.setIam(iamId != null ? iamId : ADMIN_CHECKER_ID);
             userRepository.save(adminChecker);
+            comptesRacines.preparer(adminChecker);
             auditEvent("USER_BOOTSTRAP", ADMIN_CHECKER_ID.toString(), "Création root admin_checker", ORIGIN_SYSTEM_ID.toString());
             log.info("Compte bootstrap 'admin_checker' initialisé.");
         }
@@ -1391,9 +1392,10 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                                           GrilleSalarialeEntity grille, TypeAffectation typeAff,
                                           LocalDate datePriseFonction, String matricule, String refDecision) {
 
-        // 1. Utilisateur (Règle d'or : Tout employé est d'abord un utilisateur, sans permissions directes)
+        // 1. Compte de l'employé : nature EMPLOYE, droits venus du poste (US-HAB-001)
         UtilisateurEntity user = userRepository.findByUsername(username).orElseGet(() -> {
             UtilisateurEntity u = UtilisateurEntity.builder()
+                    .natureCompte(NatureCompte.EMPLOYE)
                     .id(UUID.randomUUID())
                     .username(username)
                     .nom(nom)
@@ -1402,7 +1404,6 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                     .photoProfile("")
                     .actif(true)
                     .telephones(Set.of(tel))
-                    .permissions(new HashSet<>()) // Permissions portées par le PosteEntity
                     .build();
 
             UUID iamId = provisionKeycloakSafe(u.getId(), username, prenom, nom, email);

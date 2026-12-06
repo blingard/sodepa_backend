@@ -97,3 +97,5 @@ databaseChangeLog:
       file: db/changelog/db-changelog-48.0.yaml
   - include:
       file: db/changelog/db-changelog-49.0.yaml
+  - include:
+      file: db/changelog/db-changelog-50.0.yaml

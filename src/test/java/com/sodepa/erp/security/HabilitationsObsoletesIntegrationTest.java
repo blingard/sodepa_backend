@@ -5,9 +5,11 @@ import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.TypeUniteOrganisationnelle;
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
 import com.sodepa.erp.support.PostgresIntegrationTest;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.utils.Permissions;
 import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +38,18 @@ class HabilitationsObsoletesIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    /**
+     * Les changelogs 43.0 à 46.0 effaçaient aussi des permissions directes,
+     * dans {@code utilisateur_permissions}, que le 50.0 supprime (US-HAB-001).
+     * La table est recréée le temps du test pour les rejouer tels qu'ils ont
+     * été appliqués ; le DDL de PostgreSQL est transactionnel, et la création
+     * s'annule avec le reste du test.
+     */
+    @BeforeEach
+    void recreerPermissionsDirectes() {
+        jdbc.execute("CREATE TABLE IF NOT EXISTS utilisateur_permissions (user_id UUID NOT NULL, permission VARCHAR(255))");
+    }
+
     @Test
     @DisplayName("43.0 : obsolètes effacées partout, profils de l'ancien budget effacés, le reste intact")
     void effacement() throws Exception {
@@ -50,12 +64,12 @@ class HabilitationsObsoletesIntegrationTest extends PostgresIntegrationTest {
         em.persist(budget);
         UtilisateurEntity daf = UtilisateurEntity.builder().id(UUID.randomUUID()).username("desire.wetjeng")
                 .nom("Wetjeng").prenom("Désiré").email("desire.wetjeng@it.sodepa.cm").iam(UUID.randomUUID()).actif(true)
-                .permissions(new HashSet<>(Set.of(Permissions.BUDGET_CLOTURE_EXERCICE))).build();
+                .natureCompte(NatureCompte.EMPLOYE).build();
         em.persist(daf);
         em.flush();
 
         ecrire("poste_permissions", "poste_id", budget.getId(), "VIEW_BUDGET", "BUDGET_VISA_SB", "CREATE_BANK");
-        ecrire("utilisateur_permissions", "user_id", daf.getId(), "VALIDATE_BUDGET_PLAN", "WORKFLOW_READ");
+        ecrire("utilisateur_permissions", "user_id", daf.getId(), "BUDGET_CLOTURE_EXERCICE", "VALIDATE_BUDGET_PLAN", "WORKFLOW_READ");
         jdbc.update("insert into derogations_permissions (id, utilisateur_id, permission, date_debut, date_fin, statut, date_creation) "
                 + "values (?, ?, 'CHANGE_PASSWORD', now(), now() + interval '30 days', 'ACTIVE', now())", UUID.randomUUID(), daf.getId());
         UUID duo = profil("PROFIL_DUO", "VIEW_BUDGET");
@@ -94,12 +108,12 @@ class HabilitationsObsoletesIntegrationTest extends PostgresIntegrationTest {
         em.persist(compta);
         UtilisateurEntity tresorier = UtilisateurEntity.builder().id(UUID.randomUUID()).username("tresorier.it")
                 .nom("Tresorier").prenom("Test").email("tresorier@it.sodepa.cm").iam(UUID.randomUUID()).actif(true)
-                .permissions(new HashSet<>(Set.of(Permissions.INIT_UPDATE_RELEVE_BANCAIRE))).build();
+                .natureCompte(NatureCompte.EMPLOYE).build();
         em.persist(tresorier);
         em.flush();
 
         ecrire("poste_permissions", "poste_id", compta.getId(), "INIT_UPDATE_ECRITURE", "GET_FULL_ECRITURE_INFO");
-        ecrire("utilisateur_permissions", "user_id", tresorier.getId(), "VALIDATE_OR_REJECT_RELEVE_BANCAIRE");
+        ecrire("utilisateur_permissions", "user_id", tresorier.getId(), "INIT_UPDATE_RELEVE_BANCAIRE", "VALIDATE_OR_REJECT_RELEVE_BANCAIRE");
         jdbc.update("insert into derogations_permissions (id, utilisateur_id, permission, date_debut, date_fin, statut, date_creation) "
                 + "values (?, ?, 'GET_FULL_ECRITURE_INFO', now(), now() + interval '30 days', 'ACTIVE', now())", UUID.randomUUID(), tresorier.getId());
         UUID daf = profil("PROFIL_DAF_VALIDATION", "VIEW_ECRITURE", "VALIDATE_OR_REJECT_RELEVE_BANCAIRE");
@@ -128,12 +142,12 @@ class HabilitationsObsoletesIntegrationTest extends PostgresIntegrationTest {
         em.persist(daf);
         UtilisateurEntity admin = UtilisateurEntity.builder().id(UUID.randomUUID()).username("admin.notif.it")
                 .nom("Admin").prenom("Test").email("admin.notif@it.sodepa.cm").iam(UUID.randomUUID()).actif(true)
-                .permissions(new HashSet<>(Set.of(Permissions.SUPERVISE_NOTIFICATIONS))).build();
+                .natureCompte(NatureCompte.HORS_EMPLOYE).build();
         em.persist(admin);
         em.flush();
 
         ecrire("poste_permissions", "poste_id", daf.getId(), "VALIDATE_NOTIFICATION");
-        ecrire("utilisateur_permissions", "user_id", admin.getId(), "VALIDATE_NOTIFICATION");
+        ecrire("utilisateur_permissions", "user_id", admin.getId(), "SUPERVISE_NOTIFICATIONS", "VALIDATE_NOTIFICATION");
         jdbc.update("insert into derogations_permissions (id, utilisateur_id, permission, date_debut, date_fin, statut, date_creation) "
                 + "values (?, ?, 'VALIDATE_NOTIFICATION', now(), now() + interval '30 days', 'ACTIVE', now())", UUID.randomUUID(), admin.getId());
         UUID ci = profil("PROFIL_ADMIN_TECHNIQUE_CI", "CONFIGURE_NOTIFICATIONS", "VALIDATE_NOTIFICATION");

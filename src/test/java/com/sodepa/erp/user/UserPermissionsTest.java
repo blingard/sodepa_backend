@@ -52,14 +52,14 @@ class UserPermissionsTest {
     void chaqueMethodeRefuseSansSaPermission() {
         UUID id = UUID.randomUUID();
         Map<String, Cas> cas = new LinkedHashMap<>();
-        cas.put("liste des comptes", new Cas(() -> adaptateur.getPage(PageRequest.of(0, 20)), GET_FULL_USER_INFO));
+        cas.put("liste des comptes", new Cas(() -> adaptateur.getPage(PageRequest.of(0, 20), null), GET_FULL_USER_INFO));
         cas.put("recherche", new Cas(() -> adaptateur.search(null), GET_FULL_USER_INFO));
         cas.put("fiche d'un compte", new Cas(() -> adaptateur.getUserOutputById(id), GET_FULL_USER_INFO));
         cas.put("demandes en attente", new Cas(() -> adaptateur.findPendingRequests(PageRequest.of(0, 20)), VALIDATE_OR_REJECT_USER));
         cas.put("création", new Cas(() -> adaptateur.initCreateUser(null), INIT_CREATE_USER));
         cas.put("modification", new Cas(() -> adaptateur.initUpdateUser(null), INIT_UPDATE_USER));
         cas.put("photo d'un autre", new Cas(() -> adaptateur.initChangePhoto(null), INIT_UPDATE_USER));
-        cas.put("permissions", new Cas(() -> adaptateur.initUpdatePermissions(null), INIT_UPDATE_USER));
+        cas.put("habilitations d'un compte", new Cas(() -> adaptateur.habilitations(id), GET_FULL_USER_INFO));
         cas.put("décision", new Cas(() -> adaptateur.validateOrReject(null), VALIDATE_OR_REJECT_USER));
 
         doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(any());

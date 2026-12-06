@@ -5,13 +5,15 @@ import com.sodepa.erp.workflow.application.WorkflowStateService;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowInstanceEntity;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowCurrentDataResponse;
 
-import com.sodepa.erp.user.application.BootstrapInitializationService;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.user.UserAdapterInterface;
 import com.sodepa.erp.share.*;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
+import com.sodepa.erp.user.application.outputs.HabilitationOutput;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.application.inputs.*;
 import com.sodepa.erp.user.application.outputs.AnnuaireUtilisateurOutput;
 import com.sodepa.erp.user.application.outputs.UserOutput;
@@ -31,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
 
 import java.text.Normalizer;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -53,8 +57,8 @@ public class UserAdapter implements UserAdapterInterface {
     private final ObjectMapper objectMapper;
     private final UtilsService utilsService;
     private final KeycloakProvisioningPort keycloakProvisioningPort;
-    private final BootstrapInitializationService bootstrapInitializationService;
     private final UserManagementEnginePort userManagementEnginePort;
+    private final Clock clock;
 
     private static final int MAX_PAGE_SIZE = 100;
     private static final String PROFILE_PICTURES_PATH = "/user/profile_pictures";
@@ -113,13 +117,20 @@ public class UserAdapter implements UserAdapterInterface {
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable."));
     }
 
+    /**
+     * Page des comptes, filtrée par nature si demandé. Les créations en attente
+     * de validation (toujours des comptes hors employé) s'ajoutent à la première
+     * page, sauf quand on ne demande que les comptes d'employé.
+     */
     @Transactional
-    public PageRecord<UserOutput> getPage(Pageable pageable) {
+    public PageRecord<UserOutput> getPage(Pageable pageable, NatureCompte nature) {
         utilsService.hasPermission(Permissions.GET_FULL_USER_INFO);
         if (pageable.getPageSize() > MAX_PAGE_SIZE) {
             pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
         }
-        Page<UtilisateurEntity> page = userRepository.findAll(pageable);
+        Page<UtilisateurEntity> page = nature == null
+                ? userRepository.findAll(pageable)
+                : userRepository.findByNatureCompte(nature, pageable);
         Map<UUID, WorkflowInstanceEntity> activeById = workflowStateService.findActiveInstancesByEntityUuid(USER_WORKFLOW_ENTITY_NAMES);
         java.util.Set<UUID> materializedIds = new java.util.HashSet<>();
         java.util.List<UserOutput> items = new java.util.ArrayList<>();
@@ -134,7 +145,7 @@ public class UserAdapter implements UserAdapterInterface {
             }
         }
 
-        if (pageable.getPageNumber() == 0) {
+        if (pageable.getPageNumber() == 0 && nature != NatureCompte.EMPLOYE) {
             for (Map.Entry<UUID, WorkflowInstanceEntity> entry : activeById.entrySet()) {
                 if (materializedIds.contains(entry.getKey()) || userRepository.existsById(entry.getKey())) {
                     continue;
@@ -185,7 +196,9 @@ public class UserAdapter implements UserAdapterInterface {
                 evt != null && evt.photoProfile() != null ? evt.photoProfile() : (base != null ? base.getPhotoProfile() : ""),
                 evt != null ? evt.actif() : (base == null || base.isActif()),
                 evt != null && evt.telephones() != null ? evt.telephones() : (base != null ? base.getTelephones() : java.util.Set.of()),
-                evt != null && evt.permissions() != null ? evt.permissions() : (base != null ? base.getPermissions() : java.util.Set.of()),
+                base != null ? userManagementEnginePort.resolveEffectivePermissions(base.getId()) : java.util.Set.of(),
+                base != null ? base.getNatureCompte() : NatureCompte.HORS_EMPLOYE,
+                evt != null ? evt.finAcces() : (base != null ? base.getFinAcces() : null),
                 true,
                 true,
                 wf.getId(),
@@ -269,7 +282,7 @@ public class UserAdapter implements UserAdapterInterface {
             pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
         }
         Page<UtilisateurEntity> page = userRepository.searchUsers(
-                input.nom(), input.prenom(), input.email(), input.telephone(), pageable
+                input.nom(), input.prenom(), input.email(), input.telephone(), input.nature(), pageable
         );
         return versPageRecord(page.map(this::toOutput));
     }
@@ -279,11 +292,12 @@ public class UserAdapter implements UserAdapterInterface {
         utilsService.hasPermission(Permissions.INIT_CREATE_USER);
 
         if (userRepository.findByUsername(input.username()).isPresent()) {
-            throw new IllegalArgumentException("Le nom d'utilisateur " + input.username() + " existe déjà");
+            throw new ConflitMetierException("IDENTIFIANT_DEJA_UTILISE", "Le nom d'utilisateur " + input.username() + " existe déjà.");
         }
         if (userRepository.findByEmail(input.email()).isPresent()) {
-            throw new IllegalArgumentException("L'e-mail " + input.email() + " est déjà utilisé");
+            throw new ConflitMetierException("EMAIL_DEJA_UTILISE", "L'e-mail " + input.email() + " est déjà utilisé.");
         }
+        exigerFinAccesFuture(input.finAcces());
 
         String photoUrl = null;
         if (input.photoProfile() != null && !input.photoProfile().isEmpty()) {
@@ -301,7 +315,7 @@ public class UserAdapter implements UserAdapterInterface {
                 input.email(),
                 photoUrl,
                 input.telephones(),
-                input.permissions(),
+                input.finAcces(),
                 true,
                 currentUserId
         );
@@ -348,6 +362,7 @@ public class UserAdapter implements UserAdapterInterface {
 
         UtilisateurEntity user = userRepository.findById(input.id())
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable avec l'ID: " + input.id()));
+        exigerFinAccesConforme(user, input.finAcces(), input.actif());
 
         String currentUserId = utilsService.getCurrentUser().getUserData().get().userId();
 
@@ -359,7 +374,7 @@ public class UserAdapter implements UserAdapterInterface {
                 input.email(),
                 user.getPhotoProfile(),
                 input.telephones(),
-                user.getPermissions(),
+                input.finAcces(),
                 input.actif(),
                 currentUserId
         );
@@ -395,7 +410,7 @@ public class UserAdapter implements UserAdapterInterface {
                 user.getEmail(),
                 photoUrl,
                 user.getTelephones(),
-                user.getPermissions(),
+                user.getFinAcces(),
                 user.isActif(),
                 currentUserId
         );
@@ -431,7 +446,7 @@ public class UserAdapter implements UserAdapterInterface {
                 user.getEmail(),
                 photoUrl,
                 user.getTelephones(),
-                user.getPermissions(),
+                user.getFinAcces(),
                 user.isActif(),
                 currentUserId
         );
@@ -452,37 +467,6 @@ public class UserAdapter implements UserAdapterInterface {
         workflowService.update(requestId, MakerCheckerStatus.ACCEPTED, "Validation automatique par le système", "SYSTEM");
 
         log.info("Photo de profil mise à jour pour l'utilisateur {} ({})", user.getUsername(), user.getId());
-    }
-
-    @Transactional
-    public void initUpdatePermissions(UpdatePermissionsInput input) {
-        utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
-
-        UtilisateurEntity user = userRepository.findById(input.id())
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable avec l'ID: " + input.id()));
-
-        String currentUserId = utilsService.getCurrentUser().getUserData().get().userId();
-
-        UserEventInput event = new UserEventInput(
-                user.getId(),
-                user.getUsername(),
-                user.getNom(),
-                user.getPrenom(),
-                user.getEmail(),
-                user.getPhotoProfile(),
-                user.getTelephones(),
-                input.permissions(),
-                user.isActif(),
-                currentUserId
-        );
-
-        Map<String, Object> payload = objectMapper.convertValue(event, Map.class);
-        workflowService.submitChange(
-                MakerCheckerEntityName.USER,
-                user.getId().toString(),
-                payload,
-                MakerCheckerOperationType.UPDATE
-        );
     }
 
     @Transactional
@@ -532,7 +516,15 @@ public class UserAdapter implements UserAdapterInterface {
         }
     }
 
+    /**
+     * Crée le compte validé : toujours hors employé (RG-HAB-003), sans droit
+     * avant qu'un profil lui soit attribué. Valider une création ne déclenche
+     * plus rien d'autre : la fin du démarrage est une action explicite
+     * ({@link FinInitialisationAdapter}).
+     */
     private void creation(UserEventInput payload, UUID id) {
+        // Règle rejouée : la date a pu passer pendant que la demande attendait.
+        exigerFinAccesFuture(payload.finAcces());
         // Le compte Keycloak est créé AVANT l'enregistrement en base : c'est lui
         // qui fournit l'identifiant `iam`, colonne NOT NULL de `utilisateurs`.
         // L'ordre inverse faisait échouer toute validation de création sur une
@@ -555,14 +547,12 @@ public class UserAdapter implements UserAdapterInterface {
                 .email(payload.email())
                 .photoProfile(payload.photoProfile())
                 .telephones(payload.telephones())
-                .permissions(payload.permissions())
+                .natureCompte(NatureCompte.HORS_EMPLOYE)
+                .finAcces(payload.finAcces())
                 .actif(payload.actif())
                 .build();
-        UtilisateurEntity saved = userRepository.save(entity);
-        log.info("Création approuvée de l'utilisateur. PK: {}", id);
-        if (!"admin_maker".equalsIgnoreCase(payload.username()) && !"admin_checker".equalsIgnoreCase(payload.username())) {
-            bootstrapInitializationService.ensureBootstrapStructuresAndDeactivateRoots(saved);
-        }
+        userRepository.save(entity);
+        log.info("Création approuvée du compte hors employé {} (fin d'accès {}).", id, payload.finAcces());
     }
 
     private void update(UserEventInput payload) {
@@ -576,8 +566,10 @@ public class UserAdapter implements UserAdapterInterface {
             entity.setPhotoProfile(payload.photoProfile());
         }
         entity.setTelephones(payload.telephones());
-        entity.setPermissions(payload.permissions());
+        exigerFinAccesConforme(entity, payload.finAcces(), payload.actif());
+        entity.setFinAcces(payload.finAcces());
         entity.setActif(payload.actif());
+        userManagementEnginePort.evictAuthCache(entity.getId());
 
         userRepository.save(entity);
         log.info("Mise à jour approuvée de l'utilisateur. PK: {}", payload.id());
@@ -593,7 +585,61 @@ public class UserAdapter implements UserAdapterInterface {
                 fileStorageService.getPresignedUrlFromFullUrl(entity.getPhotoProfile(), 1),
                 entity.isActif(),
                 entity.getTelephones(),
-                userManagementEnginePort.resolveEffectivePermissions(entity.getId())
+                userManagementEnginePort.resolveEffectivePermissions(entity.getId()),
+                entity.getNatureCompte(),
+                entity.getFinAcces()
         );
+    }
+
+    /**
+     * Habilitations effectives d'un compte, chacune avec ce qui la lui donne.
+     * Même permission que la fiche complète : elles en font partie.
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<HabilitationOutput> habilitations(UUID id) {
+        utilsService.hasPermission(Permissions.GET_FULL_USER_INFO);
+        if (!userRepository.existsById(id)) {
+            throw new RessourceIntrouvableException("Compte introuvable : " + id + ".");
+        }
+        return userManagementEnginePort.resolveHabilitations(id);
+    }
+
+    /** Une fin d'accès postérieure à aujourd'hui (RG-HAB-010). */
+    private void exigerFinAccesFuture(LocalDate finAcces) {
+        if (finAcces == null) {
+            throw new RequeteInvalideException("FIN_ACCES_OBLIGATOIRE",
+                    "Un compte hors employé a une fin d'accès : renseignez-la.");
+        }
+        if (!finAcces.isAfter(LocalDate.now(clock))) {
+            throw new RequeteInvalideException("FIN_ACCES_PASSEE",
+                    "La fin d'accès doit être postérieure à aujourd'hui.");
+        }
+    }
+
+    /**
+     * Fin d'accès d'une modification : aucune pour le compte d'un employé, dont
+     * l'accès suit le contrat ; obligatoire pour un compte hors employé, racines
+     * exceptées, et future si le compte reste ou redevient actif. Un compte dont
+     * la fin d'accès est passée ne se réactive qu'en la prolongeant.
+     */
+    private void exigerFinAccesConforme(UtilisateurEntity compte, LocalDate finAcces, boolean actif) {
+        if (compte.estCompteEmploye()) {
+            if (finAcces != null) {
+                throw new RequeteInvalideException("FIN_ACCES_EMPLOYE",
+                        "Le compte d'un employé n'a pas de fin d'accès : son accès suit son contrat.");
+            }
+            return;
+        }
+        if (compte.estCompteRacine() && finAcces == null) {
+            return;
+        }
+        if (finAcces == null) {
+            throw new RequeteInvalideException("FIN_ACCES_OBLIGATOIRE",
+                    "Un compte hors employé a une fin d'accès : renseignez-la.");
+        }
+        if (actif && finAcces.isBefore(LocalDate.now(clock))) {
+            throw new RequeteInvalideException("FIN_ACCES_PASSEE",
+                    "La fin d'accès est passée : prolongez-la pour garder le compte actif.");
+        }
     }
 }

@@ -20,6 +20,7 @@ import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirReposito
 import com.sodepa.erp.organigramme.infrastructure.repo.DerogationPermissionRepository;
 import com.sodepa.erp.share.*;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.*;
@@ -136,7 +137,7 @@ class AccessControlMigrationTest {
                 .id(userId)
                 .username("admin_maker")
                 .actif(true)
-                .permissions(new HashSet<>(Set.of(Permissions.VIEW_DOCUMENT_GED)))
+                .natureCompte(NatureCompte.HORS_EMPLOYE)
                 .build();
         when(userRepo.findById(userId)).thenReturn(Optional.of(adminMaker));
         when(affPosteRepo.findByUtilisateurId(userId)).thenReturn(List.of());
@@ -163,7 +164,6 @@ class AccessControlMigrationTest {
         ReflectionTestUtils.setField(engine, "affectationProfilRepository", affProfilRepo);
 
         Set<Permissions> resolved = engine.resolveEffectivePermissions(userId);
-        assertTrue(resolved.contains(Permissions.VIEW_DOCUMENT_GED));
         assertTrue(resolved.contains(Permissions.SYSTEM_MONITORING));
         assertTrue(resolved.contains(Permissions.AUDIT_GLOBAL_READ));
     }

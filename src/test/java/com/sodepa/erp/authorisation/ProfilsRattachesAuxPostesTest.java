@@ -26,6 +26,7 @@ import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.user.infrastructure.adapter.UserSeeder;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.Permissions;
@@ -94,7 +95,8 @@ class ProfilsRattachesAuxPostesTest {
 
         posteDaf = PosteEntity.builder().id(POSTE_DAF_ID).codePoste("POSTE_DIRECTEUR_DAF").intitule("Directeur DAF")
                 .permissions(new HashSet<>(Set.of(Permissions.GET_FULL_BANK_INFO))).build();
-        titulaire = UtilisateurEntity.builder().id(TITULAIRE_ID).username("desire.wetjeng").actif(true).build();
+        titulaire = UtilisateurEntity.builder().id(TITULAIRE_ID).username("desire.wetjeng").actif(true)
+                .natureCompte(NatureCompte.EMPLOYE).build();
 
         when(posteRepo.findById(POSTE_DAF_ID)).thenReturn(Optional.of(posteDaf));
         when(profilPosteRepo.findByPosteId(POSTE_DAF_ID)).thenReturn(List.of());
@@ -313,7 +315,7 @@ class ProfilsRattachesAuxPostesTest {
         void titulaire() {
             ProfilFonctionnelEntity inactif = profil("PROFIL_ANCIEN", Permissions.SYSTEM_CONFIG);
             inactif.setActif(false);
-            when(affPosteRepo.findByUtilisateurId(TITULAIRE_ID)).thenReturn(List.of(
+            when(affPosteRepo.findByUtilisateurIdAndStatut(TITULAIRE_ID, StatutAffectation.ACTIF)).thenReturn(List.of(
                     AffectationPosteEntity.builder().utilisateur(titulaire).poste(posteDaf)
                             .dateDebut(LocalDate.now().minusYears(1)).statut(StatutAffectation.ACTIF).build()));
             when(profilPosteRepo.findByPosteIdIn(Set.of(POSTE_DAF_ID))).thenReturn(List.of(
@@ -332,9 +334,9 @@ class ProfilsRattachesAuxPostesTest {
         @DisplayName("le délégataire reçoit aussi les profils du poste du délégant")
         void delegataire() {
             UUID delegataireId = UUID.randomUUID();
-            UtilisateurEntity delegataire = UtilisateurEntity.builder().id(delegataireId).username("interim").actif(true).build();
+            UtilisateurEntity delegataire = UtilisateurEntity.builder().id(delegataireId).username("interim").actif(true)
+                    .natureCompte(NatureCompte.EMPLOYE).build();
             when(userRepo.findById(delegataireId)).thenReturn(Optional.of(delegataire));
-            when(affPosteRepo.findByUtilisateurId(delegataireId)).thenReturn(List.of());
             when(delRepo.findByDelegataireIdAndStatut(delegataireId, StatutDelegation.ACTIVE)).thenReturn(List.of(
                     DelegationPouvoirEntity.builder().delegant(titulaire).delegataire(delegataire)
                             .dateDebut(Instant.now().minus(1, ChronoUnit.DAYS)).statut(StatutDelegation.ACTIVE).build()));
@@ -426,15 +428,17 @@ class ProfilsRattachesAuxPostesTest {
     class ComptesRacines {
 
         private final KeycloakProvisioningPort keycloak = mock(KeycloakProvisioningPort.class);
+        private final com.sodepa.erp.user.infrastructure.adapter.ComptesRacines comptesRacines =
+                mock(com.sodepa.erp.user.infrastructure.adapter.ComptesRacines.class);
         private UtilisateurEntity maker;
         private UtilisateurEntity checker;
 
         @BeforeEach
         void preparerComptes() {
             maker = UtilisateurEntity.builder().id(UUID.fromString("00000000-0000-0000-0000-000000000001"))
-                    .username("admin_maker").actif(false).permissions(new HashSet<>()).build();
+                    .username("admin_maker").actif(false).natureCompte(NatureCompte.HORS_EMPLOYE).build();
             checker = UtilisateurEntity.builder().id(UUID.fromString("00000000-0000-0000-0000-000000000002"))
-                    .username("admin_checker").actif(true).permissions(new HashSet<>()).build();
+                    .username("admin_checker").actif(true).natureCompte(NatureCompte.HORS_EMPLOYE).build();
             when(userRepo.findById(maker.getId())).thenReturn(Optional.of(maker));
             when(userRepo.findById(checker.getId())).thenReturn(Optional.of(checker));
         }
@@ -442,21 +446,21 @@ class ProfilsRattachesAuxPostesTest {
         private UserSeeder seeder(boolean garderRacines, String... profils) {
             MockEnvironment env = new MockEnvironment();
             env.setActiveProfiles(profils);
-            UserSeeder seeder = new UserSeeder(userRepo, keycloak, null, null, env);
+            UserSeeder seeder = new UserSeeder(userRepo, keycloak, null, null, env, comptesRacines);
             ReflectionTestUtils.setField(seeder, "keepBootstrapRoots", garderRacines);
             return seeder;
         }
 
         @Test
-        @DisplayName("un compte racine désactivé le reste ; un compte actif reçoit les permissions récentes")
+        @DisplayName("un compte racine désactivé le reste ; chacun reçoit le profil « Administration initiale », complété")
         void neReactivePas() throws Exception {
             seeder(false).run();
 
             assertFalse(maker.isActif());
-            assertTrue(maker.getPermissions().isEmpty());
             verify(keycloak, never()).setUserActive(anyString(), eq(true));
             assertTrue(checker.isActif());
-            assertEquals(Permissions.values().length, checker.getPermissions().size());
+            verify(comptesRacines).preparer(maker);
+            verify(comptesRacines).preparer(checker);
         }
 
         @Test

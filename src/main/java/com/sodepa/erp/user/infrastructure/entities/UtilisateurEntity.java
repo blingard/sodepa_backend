@@ -1,6 +1,5 @@
 package com.sodepa.erp.user.infrastructure.entities;
 
-import com.sodepa.erp.utils.Permissions;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -103,10 +102,25 @@ public class UtilisateurEntity {
     private boolean mfaActive = false;
 
     /**
-     * Date d'expiration du compte temporaire ou du prestataire externe.
+     * Nature du compte : celui d'un employé, ou un compte hors employé (US-HAB-001).
+     * <p>
+     * Fixée à la création, jamais réécrite : Hibernate ne la met pas à jour, et
+     * un déclencheur de la base refuse tout changement (changelog 50.0). Les
+     * droits du compte en dépendent (voir {@link NatureCompte}).
+     * </p>
      */
-    @Column(name = "date_expiration")
-    private LocalDate dateExpiration;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "nature_compte", nullable = false, updatable = false, length = 20)
+    private NatureCompte natureCompte;
+
+    /**
+     * Dernier jour d'accès d'un compte hors employé, inclus ; la revue nocturne
+     * le désactive le lendemain. Obligatoire pour un compte hors employé, sauf
+     * pour les comptes racines ; toujours vide pour le compte d'un employé, dont
+     * l'accès suit le contrat.
+     */
+    @Column(name = "fin_acces")
+    private LocalDate finAcces;
 
     /**
      * Statut de cycle de vie du compte utilisateur (ACTIF, SUSPENDU, EXPIRE, DESACTIVE_SORTIE_RH).
@@ -124,13 +138,14 @@ public class UtilisateurEntity {
     @Column(name = "telephone")
     private Set<String> telephones = new HashSet<>();
 
-    /**
-     * Ensemble des permissions unitaires attribuées à l'utilisateur.
-     */
-    @Builder.Default
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "utilisateur_permissions", joinColumns = @JoinColumn(name = "user_id"))
-    @Column(name = "permission")
-    @Enumerated(EnumType.STRING)
-    private Set<Permissions> permissions = new HashSet<>();
+    /** Comptes d'amorçage, créés par les seeders et désactivés à la fin de l'initialisation. */
+    public static final Set<String> COMPTES_RACINES = Set.of("admin_maker", "admin_checker");
+
+    public boolean estCompteEmploye() {
+        return natureCompte == NatureCompte.EMPLOYE;
+    }
+
+    public boolean estCompteRacine() {
+        return username != null && COMPTES_RACINES.contains(username.toLowerCase(java.util.Locale.ROOT));
+    }
 }

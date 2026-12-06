@@ -36,6 +36,7 @@ import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -90,53 +91,63 @@ public class RhService {
     private CodeSequenceService codeSequenceService;
 
     /**
-     * Résout le compte utilisateur associé à un employé ou en crée un avec un identifiant IAM valide.
+     * E-mail du compte que recevra l'employé : celui saisi, ou à défaut
+     * {@code prenom.nom@sodepa.cm}.
      */
-    private UtilisateurEntity resolveOrCreateUtilisateur(CreerEmployeRequest req, boolean failIfUserIdMissing) {
-        UtilisateurEntity utilisateur = null;
-        if (req.getUtilisateurId() != null) {
-            utilisateur = failIfUserIdMissing
-                    ? userRepository.findById(req.getUtilisateurId())
-                            .orElseThrow(() -> new IllegalArgumentException("Compte utilisateur introuvable avec l'ID: " + req.getUtilisateurId()))
-                    : userRepository.findById(req.getUtilisateurId()).orElse(null);
-        } else if (req.getEmail() != null && !req.getEmail().isBlank()) {
-            utilisateur = userRepository.findByEmail(req.getEmail().trim()).orElse(null);
-        }
+    private static String emailDuCompte(CreerEmployeRequest req) {
+        String prenom = req.getPrenom() != null ? req.getPrenom().trim() : "";
+        String nom = req.getNom() != null ? req.getNom().trim() : "";
+        return (req.getEmail() != null && !req.getEmail().isBlank())
+                ? req.getEmail().trim().toLowerCase()
+                : (prenom.toLowerCase().replaceAll("\\s+", ".") + "."
+                        + nom.toLowerCase().replaceAll("\\s+", ".") + "@sodepa.cm");
+    }
 
-        if (utilisateur != null) {
-            return utilisateur;
+    /**
+     * Refuse un recrutement dont l'e-mail appartient déjà à un compte
+     * (RG-HAB-002) : un employé reçoit toujours un compte neuf. Réutiliser le
+     * compte existant ferait d'un compte hors employé (consultant, auditeur)
+     * celui d'un employé, ou donnerait à un employé le compte d'un autre.
+     */
+    private void exigerEmailLibre(String email) {
+        if (userRepository.findByEmail(email).isPresent()) {
+            throw new ConflitMetierException("EMAIL_DEJA_UTILISE",
+                    "Cet e-mail appartient déjà à un compte : un employé reçoit toujours un compte neuf. Saisissez un autre e-mail.");
         }
+    }
 
+    /**
+     * Crée le compte de l'employé, à la validation de son recrutement :
+     * toujours neuf, de nature {@code EMPLOYE}, sans aucun droit propre. Ses
+     * droits viendront du poste auquel il sera affecté (RG-HAB-002, RG-HAB-005).
+     */
+    private UtilisateurEntity creerCompteEmploye(CreerEmployeRequest req) {
         String prenomClean = req.getPrenom() != null ? req.getPrenom().trim() : "";
         String nomClean = req.getNom() != null ? req.getNom().trim() : "";
-        String baseEmail = (req.getEmail() != null && !req.getEmail().isBlank())
-                ? req.getEmail().trim().toLowerCase()
-                : (prenomClean.toLowerCase().replaceAll("\\s+", ".") + "."
-                        + nomClean.toLowerCase().replaceAll("\\s+", ".") + "@sodepa.cm");
-        String username = baseEmail.split("@")[0].replaceAll("[^a-zA-Z0-9._-]", "");
+        String email = emailDuCompte(req);
+        exigerEmailLibre(email);
+
+        String username = email.split("@")[0].replaceAll("[^a-zA-Z0-9._-]", "");
         if (userRepository.findByUsername(username).isPresent()) {
             username = username + "." + CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_employe", employeRepository::count);
         }
-        final String finalUsername = username;
-        return userRepository.findByEmail(baseEmail).orElseGet(() -> {
-            UUID userId = UUID.randomUUID();
-            UUID iamId = provisionKeycloakSafe(userId, finalUsername, baseEmail, prenomClean, nomClean);
-            UtilisateurEntity u = UtilisateurEntity.builder()
-                    .id(userId)
-                    .username(finalUsername)
-                    .nom(nomClean)
-                    .prenom(prenomClean)
-                    .email(baseEmail)
-                    .iam(iamId)
-                    .photoProfile("")
-                    .actif(true)
-                    .telephones(req.getTelephone() != null && !req.getTelephone().isBlank()
-                            ? java.util.Set.of(req.getTelephone().trim())
-                            : java.util.Collections.emptySet())
-                    .permissions(new java.util.HashSet<>())
-                    .build();
-            return userRepository.save(u);
-        });
+        UUID userId = UUID.randomUUID();
+        UUID iamId = provisionKeycloakSafe(userId, username, email, prenomClean, nomClean);
+        UtilisateurEntity u = UtilisateurEntity.builder()
+                .id(userId)
+                .natureCompte(NatureCompte.EMPLOYE)
+                .username(username)
+                .nom(nomClean)
+                .prenom(prenomClean)
+                .email(email)
+                .iam(iamId)
+                .photoProfile("")
+                .actif(true)
+                .telephones(req.getTelephone() != null && !req.getTelephone().isBlank()
+                        ? java.util.Set.of(req.getTelephone().trim())
+                        : java.util.Collections.emptySet())
+                .build();
+        return userRepository.save(u);
     }
 
     /**
@@ -315,23 +326,9 @@ public class RhService {
         // =========================================================================
         // ÉTAPE 1 : Pré-validations strictes sans aucune écriture prématurée PostgreSQL / Keycloak
         // =========================================================================
-        UtilisateurEntity existingUser = null;
-        if (req.getUtilisateurId() != null) {
-            existingUser = userRepository.findById(req.getUtilisateurId())
-                    .orElseThrow(() -> new IllegalArgumentException("Compte utilisateur introuvable avec l'ID: " + req.getUtilisateurId()));
-        } else if (req.getEmail() != null && !req.getEmail().isBlank()) {
-            existingUser = userRepository.findByEmail(req.getEmail().trim()).orElse(null);
-        }
-
-        if (existingUser != null) {
-            if ("admin_maker".equalsIgnoreCase(existingUser.getUsername())
-                    || "admin_checker".equalsIgnoreCase(existingUser.getUsername())) {
-                throw new IllegalArgumentException("Les comptes racines d'initialisation système ('admin_maker', 'admin_checker') ne peuvent pas être des employés SODEPA.");
-            }
-            if (employeRepository.existsByUtilisateurId(existingUser.getId())) {
-                throw new IllegalArgumentException("L'utilisateur " + existingUser.getUsername() + " possède déjà un dossier administratif employé actif.");
-            }
-        }
+        // Le compte de l'employé sera neuf (RG-HAB-002) : un e-mail déjà pris est
+        // refusé dès la soumission, puis de nouveau à la validation.
+        exigerEmailLibre(emailDuCompte(req));
 
         // Résolution de la grille indiciaire, unité et poste en lecture seule
         GrilleSalarialeEntity grille = grilleSalarialeRepository
@@ -385,10 +382,6 @@ public class RhService {
         payload.put("groupe", grille.getGroupe());
         payload.put("salaireBase", grille.getSalaireBase());
         payload.put("tauxHoraire", grille.getTauxHoraire());
-        if (existingUser != null) {
-            payload.put("utilisateurId", existingUser.getId().toString());
-            payload.put("username", existingUser.getUsername());
-        }
         if (unite != null) {
             payload.put("uniteCode", unite.getCode());
             payload.put("uniteIntitule", unite.getIntitule());
@@ -557,7 +550,7 @@ public class RhService {
             }
         }
 
-        UtilisateurEntity utilisateur = resolveOrCreateUtilisateur(req, false);
+        UtilisateurEntity utilisateur = creerCompteEmploye(req);
 
         GrilleSalarialeEntity grille = null;
         UUID grilleId = parseUuidSafe(asString(payload.get("grilleSalarialeId")));
@@ -1141,8 +1134,6 @@ public class RhService {
                 .echelon(req.getEchelon())
                 .salaireBase(asBigDecimal(data.get("salaireBase")))
                 .tauxHoraire(asBigDecimal(data.get("tauxHoraire")))
-                .utilisateurId(req.getUtilisateurId())
-                .username(asString(data.get("username")))
                 .dateCreation(wf != null && wf.getDateInitiation() != null
                         ? LocalDateTime.ofInstant(wf.getDateInitiation(), java.time.ZoneId.systemDefault())
                         : LocalDateTime.now())

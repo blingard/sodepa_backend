@@ -118,6 +118,22 @@ public class IamGouvernanceRestController {
         return ResponseEntity.ok(iamService.listerAffectationsUtilisateur(utilisateurId));
     }
 
+    /**
+     * Retire un profil attribué à un compte hors employé : le compte perd
+     * aussitôt les habilitations qu'il lui donnait.
+     *
+     * @param utilisateurId compte concerné
+     * @param affectationId attribution à retirer, telle que la liste des profils du compte la donne
+     * @return 204
+     */
+    @DeleteMapping("/utilisateurs/{utilisateurId}/profils/{affectationId}")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
+    @Operation(summary = "Retirer un profil attribué à un compte")
+    public ResponseEntity<Void> retirerProfilUtilisateur(@PathVariable UUID utilisateurId, @PathVariable UUID affectationId) {
+        iamService.retirerProfilDUtilisateur(utilisateurId, affectationId);
+        return ResponseEntity.noContent().build();
+    }
+
     // --- PROFILS RATTACHÉS AUX POSTES ---
 
     /**

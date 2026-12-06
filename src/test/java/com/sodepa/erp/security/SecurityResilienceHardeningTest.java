@@ -37,6 +37,7 @@ import com.sodepa.erp.share.FileStorageService;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.Permissions;
@@ -215,9 +216,9 @@ class SecurityResilienceHardeningTest {
         assertThrows(AccesRefuseException.class, () ->
                 iamService.affecterProfilAUtilisateur(actorId, "PROFIL_DAF", null, null, null, null));
 
-        // 2. Attribution légitime par un tiers -> ne modifie PAS user.getPermissions()
+        // 2. Attribution légitime par un tiers à un compte hors employé : le profil n'est lu qu'à la résolution
         UtilisateurEntity targetUser = UtilisateurEntity.builder()
-                .id(targetUserId).username("agent.cible").actif(true).permissions(new HashSet<>()).build();
+                .id(targetUserId).username("agent.cible").actif(true).natureCompte(NatureCompte.HORS_EMPLOYE).build();
         ProfilFonctionnelEntity profilComptable = ProfilFonctionnelEntity.builder()
                 .id(UUID.randomUUID()).code("PROFIL_COMPTA").libelle("Comptable")
                 .permissions(Set.of(Permissions.INIT_CREATE_ECRITURE, Permissions.VIEW_ECRITURE))
@@ -232,7 +233,6 @@ class SecurityResilienceHardeningTest {
         AffectationProfilUtilisateurEntity savedAff = iamService.affecterProfilAUtilisateur(
                 targetUserId, "PROFIL_COMPTA", null, null, 2026, LocalDate.now().plusDays(30));
 
-        assertTrue(targetUser.getPermissions().isEmpty(), "Les permissions du profil ne doivent PAS être copiées dans user.permissions");
         assertTrue(targetUser.isMfaActive());
 
         // 3. UserManagementEngine résout dynamiquement si actif+valide, et retire à l'expiration/révocation
@@ -241,8 +241,7 @@ class SecurityResilienceHardeningTest {
                 delegationPouvoirRepository, derogationPermissionRepository);
         ReflectionTestUtils.setField(engine, "affectationProfilRepository", affectationProfilRepository);
 
-        when(affectationPosteRepository.findByUtilisateurId(targetUserId)).thenReturn(List.of());
-        when(delegationPouvoirRepository.findByDelegataireIdAndStatut(eq(targetUserId), any())).thenReturn(List.of());
+        // Compte hors employé : ni poste ni délégation ne sont lus, seulement ses profils et dérogations.
         when(derogationPermissionRepository.findByUtilisateurIdAndStatut(eq(targetUserId), any())).thenReturn(List.of());
         when(affectationProfilRepository.findByUtilisateurIdAndActifTrue(targetUserId)).thenReturn(List.of(savedAff));
 

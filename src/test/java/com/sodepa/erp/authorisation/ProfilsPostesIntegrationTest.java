@@ -12,6 +12,7 @@ import com.sodepa.erp.organigramme.infrastructure.entities.TypeAffectation;
 import com.sodepa.erp.organigramme.infrastructure.entities.TypeUniteOrganisationnelle;
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
 import com.sodepa.erp.support.PostgresIntegrationTest;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.utils.Permissions;
 import jakarta.persistence.EntityManager;
@@ -68,7 +69,7 @@ class ProfilsPostesIntegrationTest extends PostgresIntegrationTest {
                 .permissions(Set.of(Permissions.SIGNER_DG_APPROVISIONNEMENT)).actif(true).build();
         em.persist(profilDg);
         dg = UtilisateurEntity.builder().id(UUID.randomUUID()).username("denis.koulagna").nom("Koulagna").prenom("Denis")
-                .email("dg@it.sodepa.cm").iam(UUID.randomUUID()).actif(true).build();
+                .email("dg@it.sodepa.cm").iam(UUID.randomUUID()).actif(true).natureCompte(NatureCompte.EMPLOYE).build();
         em.persist(dg);
         em.flush();
     }
@@ -111,7 +112,7 @@ class ProfilsPostesIntegrationTest extends PostgresIntegrationTest {
         em.persist(nominative);
         // Attribution nominative du même profil à quelqu'un qui n'occupe pas le poste : elle ne doit pas bouger.
         UtilisateurEntity autre = UtilisateurEntity.builder().id(UUID.randomUUID()).username("desire.wetjeng").nom("Wetjeng")
-                .prenom("Désiré").email("daf@it.sodepa.cm").iam(UUID.randomUUID()).actif(true).build();
+                .prenom("Désiré").email("daf@it.sodepa.cm").iam(UUID.randomUUID()).actif(true).natureCompte(NatureCompte.EMPLOYE).build();
         em.persist(autre);
         AffectationProfilUtilisateurEntity autreNominative = AffectationProfilUtilisateurEntity.builder().utilisateurId(autre.getId())
                 .profil(profilDg).dateDebut(LocalDate.of(2026, 12, 1)).actif(true).build();
