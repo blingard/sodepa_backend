@@ -408,7 +408,11 @@ public class AchatsService {
     @Transactional
     public List<ExpressionBesoinResponse> listerExpressionsBesoin() {
         securityService.checkPermission(Permissions.LIST_EXPRESSIONS);
-        String scope = securityService.getScopeMaterializedPath();
+        AchatsSecurityService.Perimetre perimetre = securityService.perimetre();
+        if (perimetre.aucun()) {
+            return List.of();
+        }
+        String scope = perimetre.chemin(); // null : toutes les structures
         List<ExpressionBesoinEntity> list;
         if (scope == null) {
             list = expressionBesoinRepository.findAll(Sort.by(Sort.Direction.DESC, "dateCreation"));
@@ -991,7 +995,11 @@ public class AchatsService {
     @Transactional(readOnly = true)
     public List<MarcheDossierResponse> listerDossiers() {
         securityService.checkPermission(Permissions.LIST_FOLDERS);
-        String scope = securityService.getScopeMaterializedPath();
+        AchatsSecurityService.Perimetre perimetre = securityService.perimetre();
+        if (perimetre.aucun()) {
+            return List.of();
+        }
+        String scope = perimetre.chemin(); // null : toutes les structures
         List<MarcheDossierEntity> list;
         if (scope == null) {
             list = marcheDossierRepository.findAll(Sort.by(Sort.Direction.DESC, "dateCreation"));
@@ -1392,7 +1400,11 @@ public class AchatsService {
     @Transactional(readOnly = true)
     public List<MarcheReceptionPvResponse> listerReceptions() {
         securityService.checkPermission(Permissions.LIST_RECEPTIONS);
-        String scope = securityService.getScopeMaterializedPath();
+        AchatsSecurityService.Perimetre perimetre = securityService.perimetre();
+        if (perimetre.aucun()) {
+            return List.of();
+        }
+        String scope = perimetre.chemin(); // null : toutes les structures
         List<MarcheReceptionPvEntity> list;
         if (scope == null) {
             list = marcheReceptionPvRepository.findAll(Sort.by(Sort.Direction.DESC, "dateReception"));

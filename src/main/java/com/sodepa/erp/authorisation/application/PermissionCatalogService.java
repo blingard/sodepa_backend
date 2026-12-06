@@ -137,7 +137,28 @@ public class PermissionCatalogService {
             Map.entry(Permissions.VALIDER_RECLASSEMENT_DG, "Valider un reclassement indiciaire après formation, au titre du DG."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_SDRH, "Apposer le premier visa du plan annuel de formation, au titre du SDRH."),
             Map.entry(Permissions.VISER_PLAN_FORMATION_DAF, "Apposer le deuxième visa du plan annuel de formation, au titre du DAF, après celui du SDRH et par une autre personne."),
-            Map.entry(Permissions.APPROUVER_PLAN_FORMATION_DG, "Approuver le plan annuel de formation, au titre du DG, après les deux visas et par une troisième personne.")
+            Map.entry(Permissions.APPROUVER_PLAN_FORMATION_DG, "Approuver le plan annuel de formation, au titre du DG, après les deux visas et par une troisième personne."),
+            Map.entry(Permissions.LIST_PROVIDERS, "Consulter le fichier des fournisseurs et la fiche d'un fournisseur."),
+            Map.entry(Permissions.CREATE_PROVIDER, "Proposer un fournisseur ou la modification de sa fiche."),
+            Map.entry(Permissions.VALIDATE_PROVIDER, "Valider ou rejeter la création ou la modification d'un fournisseur."),
+            Map.entry(Permissions.LIST_EXPRESSIONS, "Lister les expressions de besoin de son périmètre."),
+            Map.entry(Permissions.VIEW_EXPRESSION, "Consulter une expression de besoin de son périmètre."),
+            Map.entry(Permissions.CREATE_EXPRESSION, "Émettre une expression de besoin pour une structure de son périmètre."),
+            Map.entry(Permissions.UPDATE_EXPRESSION, "Modifier une expression de besoin de son périmètre."),
+            Map.entry(Permissions.VALIDATE_EXPRESSION, "Valider ou rejeter une expression de besoin."),
+            Map.entry(Permissions.LIST_FOLDERS, "Lister les dossiers d'achat et marchés de son périmètre."),
+            Map.entry(Permissions.VIEW_FOLDER, "Consulter un dossier d'achat ou un marché de son périmètre."),
+            Map.entry(Permissions.CREATE_FOLDER, "Ouvrir un dossier d'achat à partir d'une expression de besoin."),
+            Map.entry(Permissions.UPDATE_FOLDER, "Enregistrer les proformas de mise en concurrence d'un dossier."),
+            Map.entry(Permissions.VALIDATE_FOLDER, "Valider ou rejeter un dossier d'achat."),
+            Map.entry(Permissions.ENGAGE_BUDGET, "Engager un dossier d'achat sur une ligne budgétaire."),
+            Map.entry(Permissions.NOTIFY_PROVIDER, "Notifier le marché ou le bon de commande au fournisseur retenu."),
+            Map.entry(Permissions.LIST_RECEPTIONS, "Lister les procès-verbaux de réception de son périmètre."),
+            Map.entry(Permissions.CREATE_RECEPTION, "Enregistrer le procès-verbal de réception d'une livraison."),
+            Map.entry(Permissions.VALIDATE_RECEPTION, "Valider ou rejeter un procès-verbal de réception."),
+            Map.entry(Permissions.LIQUIDATE_INVOICE, "Proposer la liquidation de la facture d'une réception."),
+            Map.entry(Permissions.VALIDATE_LIQUIDATION, "Valider ou rejeter la liquidation d'une facture."),
+            Map.entry(Permissions.ACHATS_TOUTES_STRUCTURES, "Agir sur les achats de toutes les structures (sans elle : le sous-arbre de son unité d'affectation).")
     );
 
     private final List<PermissionDescriptor> catalog;
@@ -204,6 +225,7 @@ public class PermissionCatalogService {
         if (code.endsWith("_NOTIFICATIONS")) return "NOTIFICATIONS";
         if (code.endsWith("_FORMATION") || code.contains("PLAN_FORMATION")
                 || code.contains("RALLONGE_STAGE") || code.contains("RECLASSEMENT")) return "FORMATION";
+        if (code.equals("ENGAGE_BUDGET")) return "ACHATS";
         if (code.contains("BUDGET")) return "BUDGET";
         if (code.contains("PAIE")) return "PAIE";
         if (code.contains("EMPLOYE") || code.contains("DEROGATION")) return "RH";

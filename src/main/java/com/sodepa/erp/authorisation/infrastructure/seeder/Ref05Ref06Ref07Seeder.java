@@ -158,7 +158,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                         .permissions(new HashSet<>(Set.of(
                                 Permissions.VALIDATE_FOLDER, Permissions.VALIDATE_EXPRESSION,
                                 Permissions.VALIDATE_PROVIDER, Permissions.VALIDATE_RECEPTION,
-                                Permissions.VALIDATE_LIQUIDATION,
+                                Permissions.VALIDATE_LIQUIDATION, Permissions.ACHATS_TOUTES_STRUCTURES,
                                 Permissions.GET_ORGANIGRAMME_INFO, Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME,
                                 Permissions.VALIDATE_UNITE, Permissions.VALIDATE_POSTE,
                                 Permissions.VALIDATE_AFFECTATION, Permissions.VALIDATE_DELEGATION,
@@ -203,7 +203,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.VIEW_ECRITURE, Permissions.VALIDATE_OR_REJECT_ECRITURE, Permissions.VIEW_ETATS_FINANCIERS,
                                 Permissions.VIEW_FISCALITE, Permissions.MANAGE_FISCALITE, Permissions.MANAGE_SEUIL_GESTION,
                                 Permissions.LIST_RELEVE_BANCAIRE,
-                                Permissions.VALIDATE_LIQUIDATION,
+                                Permissions.VALIDATE_LIQUIDATION, Permissions.ACHATS_TOUTES_STRUCTURES,
                                 Permissions.VALIDATE_APPROVISIONNEMENT, Permissions.VALIDATE_DEPENSE_REGIE,
                                 Permissions.SIGNER_DAF_APPROVISIONNEMENT,
                                 Permissions.VIEW_PAIE, Permissions.VALIDATE_PERIODE_PAIE, Permissions.CLOSE_PERIODE_PAIE, Permissions.VALIDATE_VARIABLE_PAIE,

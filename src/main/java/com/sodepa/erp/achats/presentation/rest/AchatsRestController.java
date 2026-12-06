@@ -1,6 +1,5 @@
 package com.sodepa.erp.achats.presentation.rest;
 
-import com.sodepa.erp.achats.application.AchatsSecurityService;
 import com.sodepa.erp.achats.application.AchatsService;
 import com.sodepa.erp.achats.presentation.requests.CreerExpressionBesoinRequest;
 import com.sodepa.erp.achats.presentation.requests.CreerFournisseurRequest;
@@ -12,14 +11,13 @@ import com.sodepa.erp.achats.presentation.responses.FournisseurResponse;
 import com.sodepa.erp.achats.presentation.responses.MarcheDossierResponse;
 import com.sodepa.erp.achats.presentation.responses.MarcheReceptionPvResponse;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
-import com.sodepa.erp.utils.MakerCheckerOperationType;
-import com.sodepa.erp.utils.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -59,6 +57,7 @@ public class AchatsRestController {
      * @return la liste des fournisseurs correspondants
      */
     @GetMapping("/fournisseurs")
+    @PreAuthorize("hasAuthority('LIST_PROVIDERS')")
     @Operation(summary = "Lister les prestataires et fournisseurs SODEPA")
     public ResponseEntity<List<FournisseurResponse>> listerFournisseurs(
             @RequestParam(required = false, defaultValue = "false") boolean agreeSeulement) {
@@ -75,18 +74,21 @@ public class AchatsRestController {
      * @return l'identifiant du fournisseur créé
      */
     @PostMapping("/fournisseurs")
+    @PreAuthorize("hasAuthority('CREATE_PROVIDER')")
     @Operation(summary = "Enregistrer un nouveau fournisseur / prestataire")
     public ResponseEntity<UUID> creerFournisseur(@Valid @RequestBody CreerFournisseurRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(achatsService.creerFournisseur(request));
     }
 
     @GetMapping("/fournisseurs/{id}")
+    @PreAuthorize("hasAuthority('LIST_PROVIDERS')")
     @Operation(summary = "Consulter le détail d'un fournisseur / prestataire (y compris en cours de validation)")
     public ResponseEntity<FournisseurResponse> obtenirFournisseur(@PathVariable UUID id) {
         return ResponseEntity.ok(achatsService.obtenirFournisseur(id));
     }
 
     @PutMapping("/fournisseurs/{id}")
+    @PreAuthorize("hasAuthority('CREATE_PROVIDER')")
     @Operation(summary = "Soumettre la modification d'un fournisseur au circuit de validation workflow")
     public ResponseEntity<FournisseurResponse> modifierFournisseur(
             @PathVariable UUID id,
@@ -104,6 +106,7 @@ public class AchatsRestController {
      * @return la liste des demandes d'achats en cours
      */
     @GetMapping("/expressions-besoin")
+    @PreAuthorize("hasAuthority('LIST_EXPRESSIONS')")
     @Operation(summary = "Lister toutes les expressions de besoins")
     public ResponseEntity<List<ExpressionBesoinResponse>> listerExpressionsBesoin() {
         return ResponseEntity.ok(achatsService.listerExpressionsBesoin());
@@ -118,6 +121,7 @@ public class AchatsRestController {
      * @return l'expression de besoin créée
      */
     @PostMapping("/expressions-besoin")
+    @PreAuthorize("hasAuthority('CREATE_EXPRESSION')")
     @Operation(summary = "Émettre une nouvelle expression de besoin")
     public ResponseEntity<ExpressionBesoinResponse> creerExpressionBesoin(@Valid @RequestBody CreerExpressionBesoinRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(achatsService.creerExpressionBesoin(request));
@@ -130,6 +134,7 @@ public class AchatsRestController {
      * @return les données complètes de la demande d'achat
      */
     @GetMapping("/expressions-besoin/{id}")
+    @PreAuthorize("hasAuthority('VIEW_EXPRESSION')")
     @Operation(summary = "Consulter le détail d'une expression de besoin")
     public ResponseEntity<ExpressionBesoinResponse> obtenirExpressionBesoin(@PathVariable UUID id) {
         return ResponseEntity.ok(achatsService.obtenirExpressionBesoin(id));
@@ -140,6 +145,7 @@ public class AchatsRestController {
      * L'entité PostgreSQL n'est mise à jour qu'à la validation finale et apparaît en attendant avec le flag {@code enCoursDeModification}.
      */
     @PutMapping("/expressions-besoin/{id}")
+    @PreAuthorize("hasAuthority('UPDATE_EXPRESSION')")
     @Operation(summary = "Soumettre une modification d'expression de besoin au circuit de validation")
     public ResponseEntity<ExpressionBesoinResponse> modifierExpressionBesoin(
             @PathVariable UUID id,
@@ -157,6 +163,7 @@ public class AchatsRestController {
      * @return la liste ordonnée des dossiers d'acquisition
      */
     @GetMapping("/dossiers")
+    @PreAuthorize("hasAuthority('LIST_FOLDERS')")
     @Operation(summary = "Lister les dossiers d'achat, bons de commande et marchés")
     public ResponseEntity<List<MarcheDossierResponse>> listerDossiers() {
         return ResponseEntity.ok(achatsService.listerDossiers());
@@ -176,6 +183,7 @@ public class AchatsRestController {
      * @return le dossier d'achat initialisé
      */
     @PostMapping("/dossiers")
+    @PreAuthorize("hasAuthority('CREATE_FOLDER')")
     @Operation(summary = "Créer un dossier de commande / marché avec routage automatique des seuils SODEPA")
     public ResponseEntity<MarcheDossierResponse> creerDossier(@Valid @RequestBody CreerMarcheDossierRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(achatsService.creerDossier(request));
@@ -188,6 +196,7 @@ public class AchatsRestController {
      * @return le détail administratif, technique et financier du marché
      */
     @GetMapping("/dossiers/{id}")
+    @PreAuthorize("hasAuthority('VIEW_FOLDER')")
     @Operation(summary = "Consulter le détail d'un dossier de marché ou bon de commande")
     public ResponseEntity<MarcheDossierResponse> obtenirDossier(@PathVariable UUID id) {
         return ResponseEntity.ok(achatsService.obtenirDossier(id));
@@ -202,6 +211,7 @@ public class AchatsRestController {
      * @return le dossier mis à jour avec constatation de la mise en concurrence
      */
     @PostMapping("/dossiers/{id}/proformas")
+    @PreAuthorize("hasAuthority('UPDATE_FOLDER')")
     @Operation(summary = "Enregistrer la réception des factures proforma (minimum 3 pour BC/LC)")
     public ResponseEntity<MarcheDossierResponse> enregistrerProformas(
             @PathVariable UUID id,
@@ -218,6 +228,7 @@ public class AchatsRestController {
      * @return le dossier mis à jour avec visa budgétaire
      */
     @PostMapping("/dossiers/{id}/engager-budget")
+    @PreAuthorize("hasAuthority('ENGAGE_BUDGET')")
     @Operation(summary = "Confirmer l'engagement budgétaire officiel")
     public ResponseEntity<MarcheDossierResponse> engagerBudget(
             @PathVariable UUID id,
@@ -236,6 +247,7 @@ public class AchatsRestController {
      * @return le dossier avec statut 'NOTIFIE'
      */
     @PostMapping("/dossiers/{id}/notifier")
+    @PreAuthorize("hasAuthority('NOTIFY_PROVIDER')")
     @Operation(summary = "Notification de l'ordre de service ou bon de commande au prestataire")
     public ResponseEntity<MarcheDossierResponse> notifierFournisseur(
             @PathVariable UUID id,
@@ -254,6 +266,7 @@ public class AchatsRestController {
      * @return la liste des réceptions techniques enregistrées
      */
     @GetMapping("/receptions")
+    @PreAuthorize("hasAuthority('LIST_RECEPTIONS')")
     @Operation(summary = "Lister les procès-verbaux de réceptions techniques")
     public ResponseEntity<List<MarcheReceptionPvResponse>> listerReceptions() {
         return ResponseEntity.ok(achatsService.listerReceptions());
@@ -268,6 +281,7 @@ public class AchatsRestController {
      * @return l'identifiant du procès-verbal de réception
      */
     @PostMapping("/receptions")
+    @PreAuthorize("hasAuthority('CREATE_RECEPTION')")
     @Operation(summary = "Établir un procès-verbal de réception par la commission technique SODEPA")
     public ResponseEntity<UUID> enregistrerPvReception(@Valid @RequestBody EnregistrerPvReceptionRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(achatsService.enregistrerPvReception(request));
@@ -281,6 +295,7 @@ public class AchatsRestController {
      * @return statut de validation
      */
     @PutMapping("/fournisseurs/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_PROVIDER')")
     @Operation(summary = "Valider ou rejeter la création d'un fournisseur (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectFournisseur(
             @PathVariable UUID id,
@@ -303,6 +318,7 @@ public class AchatsRestController {
      * @return confirmation de prise en compte
      */
     @PutMapping("/expressions-besoin/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_EXPRESSION')")
     @Operation(summary = "Valider ou rejeter une expression de besoin (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectExpressionBesoin(
             @PathVariable UUID id,
@@ -325,6 +341,7 @@ public class AchatsRestController {
      * @return confirmation d'exécution
      */
     @PutMapping("/dossiers/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_FOLDER')")
     @Operation(summary = "Valider ou rejeter un dossier de marché / commande (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectMarcheDossier(
             @PathVariable UUID id,
@@ -347,6 +364,7 @@ public class AchatsRestController {
      * @return confirmation
      */
     @PutMapping("/receptions/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_RECEPTION')")
     @Operation(summary = "Valider ou rejeter un procès-verbal de réception (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectPvReception(
             @PathVariable UUID id,
@@ -369,6 +387,7 @@ public class AchatsRestController {
      * @return confirmation
      */
     @PutMapping("/liquidations/validate_or_reject/{id}")
+    @PreAuthorize("hasAuthority('VALIDATE_LIQUIDATION')")
     @Operation(summary = "Valider ou rejeter une liquidation de facture (Maker-Checker)")
     public ResponseEntity<Void> validateOrRejectLiquidationFacture(
             @PathVariable UUID id,
@@ -394,6 +413,7 @@ public class AchatsRestController {
      * @return le procès-verbal avec visa de liquidation
      */
     @PostMapping("/receptions/{id}/liquider")
+    @PreAuthorize("hasAuthority('LIQUIDATE_INVOICE')")
     @Operation(summary = "Liquider la facture pour paiement après conformité technique")
     public ResponseEntity<MarcheReceptionPvResponse> liquiderFacture(
             @PathVariable UUID id,
