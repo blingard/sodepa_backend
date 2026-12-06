@@ -21,6 +21,15 @@ PUT /api/v1/users/change_photo
 # d'une ligne) en a besoin ; c'est la seule entrée qui ne porte pas que sur soi.
 GET /api/v1/users/annuaire
 
+# Catalogue des permissions : code, domaine et description, rien sur les droits
+# de quiconque, et la liste est déjà livrée dans le code du front. Les écrans qui
+# choisissent une permission en ont besoin, y compris le studio des circuits
+# (WORKFLOW_CONFIG), qui ne consulte pas les comptes.
+GET /api/permissions
+GET /api/v1/permissions
+GET /api/permissions/groupes
+GET /api/v1/permissions/groupes
+
 # Préférences et notifications en attente de la personne connectée.
 GET /api/notifications/preferences
 GET /api/v1/notifications/preferences

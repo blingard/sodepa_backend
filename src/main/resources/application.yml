@@ -193,6 +193,20 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # ── Catalogue des permissions ──
+      # Lu une fois par écran qui choisit une permission (attribution, studio).
+      - name: sodepa-permissions-catalogue
+        path-patterns:
+          - /api/permissions
+          - /api/permissions/groupes
+          - /api/v1/permissions
+          - /api/v1/permissions/groupes
+        methods:
+          - GET
+        limit: 60
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       # ── IAM : profils rattachés aux postes ──
       - name: sodepa-iam-profils-postes-read
         path-patterns:
