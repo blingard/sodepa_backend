@@ -15,7 +15,7 @@ import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.StatutDerogation;
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
 import com.sodepa.erp.organigramme.infrastructure.repo.DerogationPermissionRepository;
-import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
+import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.organigramme.presentation.requests.AccorderDerogationRequest;
 import com.sodepa.erp.organigramme.presentation.responses.DerogationPermissionResponse;
@@ -67,7 +67,7 @@ public class RhService {
     private final EmployeRepository employeRepository;
     private final GrilleSalarialeRepository grilleSalarialeRepository;
     private final UniteOrganisationnelleRepository uniteRepository;
-    private final PosteRepository posteRepository;
+    private final PostesOccupes postesOccupes;
     private final UserRepository userRepository;
     private final DerogationPermissionRepository derogationPermissionRepository;
     private final ClickHouseManager clickHouseManager;
@@ -200,6 +200,8 @@ public class RhService {
             sourceList = employeRepository.findAll();
         }
 
+        // Postes actuels de toute la liste en une requête.
+        Map<UUID, PosteEntity> postesActuels = postesOccupes.postesActuels(sourceList.stream().map(EmployeEntity::getId).toList());
         for (EmployeEntity e : sourceList) {
             materializedIds.add(e.getId());
             boolean matchUnite = uniteId == null || (e.getUniteOrganisationnelle() != null && e.getUniteOrganisationnelle().getId().equals(uniteId));
@@ -208,7 +210,7 @@ public class RhService {
             if (!matchUnite || !matchStatut || !matchSearch) {
                 continue;
             }
-            EmployeResponse res = mapToEmployeResponse(e);
+            EmployeResponse res = mapToEmployeResponse(e, postesActuels.get(e.getId()));
             WorkflowInstanceEntity activeWf = activeById.get(e.getId());
             if (activeWf != null) {
                 enrichirEmployeAvecWorkflow(res, activeWf);
@@ -330,7 +332,8 @@ public class RhService {
         // refusé dès la soumission, puis de nouveau à la validation.
         exigerEmailLibre(emailDuCompte(req));
 
-        // Résolution de la grille indiciaire, unité et poste en lecture seule
+        // Résolution de la grille indiciaire et de l'unité en lecture seule. Pas de
+        // poste : l'affectation est une étape distincte, dans l'organigramme (RG-HAB-004).
         GrilleSalarialeEntity grille = grilleSalarialeRepository
                 .findByCategorieAndEchelon(req.getCategorie(), req.getEchelon().toUpperCase().trim())
                 .orElseThrow(() -> new IllegalArgumentException("Échelon " + req.getEchelon() + " invalide pour la catégorie " + req.getCategorie()));
@@ -339,12 +342,6 @@ public class RhService {
         if (req.getUniteOrganisationnelleId() != null) {
             unite = uniteRepository.findById(req.getUniteOrganisationnelleId())
                     .orElseThrow(() -> new IllegalArgumentException("Unité organisationnelle introuvable"));
-        }
-
-        PosteEntity poste = null;
-        if (req.getPosteId() != null) {
-            poste = posteRepository.findById(req.getPosteId())
-                    .orElseThrow(() -> new IllegalArgumentException("Poste introuvable"));
         }
 
         // =========================================================================
@@ -386,11 +383,6 @@ public class RhService {
             payload.put("uniteCode", unite.getCode());
             payload.put("uniteIntitule", unite.getIntitule());
         }
-        if (poste != null) {
-            payload.put("posteCode", poste.getCodePoste());
-            payload.put("posteIntitule", poste.getIntitule());
-        }
-
         // =========================================================================
         // ÉTAPE 3 : Soumission unifiée vers le Moteur Workflow (instance unique WF-RH-RECRUTEMENT)
         // =========================================================================
@@ -568,11 +560,6 @@ public class RhService {
             unite = uniteRepository.findById(req.getUniteOrganisationnelleId()).orElse(null);
         }
 
-        PosteEntity poste = null;
-        if (req.getPosteId() != null) {
-            poste = posteRepository.findById(req.getPosteId()).orElse(null);
-        }
-
         EmployeEntity entity = EmployeEntity.builder()
                 .id(employeId)
                 .matricule(matricule)
@@ -595,7 +582,6 @@ public class RhService {
                 .dateFinContrat(req.getDateFinContrat())
                 .statutActivite(StatutActivite.EN_FONCTION)
                 .uniteOrganisationnelle(unite)
-                .poste(poste)
                 .grilleSalariale(grille)
                 .utilisateur(utilisateur)
                 .build();
@@ -634,7 +620,6 @@ public class RhService {
                     .echelon(grille != null ? grille.getEchelon() : req.getEchelon())
                     .salaireBase(grille != null ? grille.getSalaireBase() : null)
                     .uniteOrganisationnelle(unite)
-                    .poste(poste)
                     .signeParDg(true)
                     .dateSignatureDg(LocalDate.now())
                     .referenceNoteServiceDg(asString(payload.get("referenceNoteServiceDg")))
@@ -672,12 +657,6 @@ public class RhService {
             UniteOrganisationnelleEntity u = uniteRepository.findById(req.getUniteOrganisationnelleId())
                     .orElseThrow(() -> new IllegalArgumentException("Unité organisationnelle introuvable"));
             entity.setUniteOrganisationnelle(u);
-        }
-
-        if (req.getPosteId() != null) {
-            PosteEntity p = posteRepository.findById(req.getPosteId())
-                    .orElseThrow(() -> new IllegalArgumentException("Poste introuvable"));
-            entity.setPoste(p);
         }
 
         if (req.getCategorie() != null && req.getEchelon() != null) {
@@ -895,6 +874,10 @@ public class RhService {
     }
 
     private EmployeResponse mapToEmployeResponse(EmployeEntity e) {
+        return mapToEmployeResponse(e, postesOccupes.posteActuel(e.getId()).orElse(null));
+    }
+
+    private EmployeResponse mapToEmployeResponse(EmployeEntity e, PosteEntity posteActuel) {
         EmployeResponse.EmployeResponseBuilder builder = EmployeResponse.builder()
                 .id(e.getId())
                 .matricule(e.getMatricule())
@@ -928,10 +911,11 @@ public class RhService {
                    .uniteIntitule(e.getUniteOrganisationnelle().getIntitule());
         }
 
-        if (e.getPoste() != null) {
-            builder.posteId(e.getPoste().getId())
-                   .posteCode(e.getPoste().getCodePoste())
-                   .posteIntitule(e.getPoste().getIntitule());
+        // Poste de l'affectation active (RG-HAB-004) : le dossier n'en garde pas de copie.
+        if (posteActuel != null) {
+            builder.posteId(posteActuel.getId())
+                   .posteCode(posteActuel.getCodePoste())
+                   .posteIntitule(posteActuel.getIntitule());
         }
 
         if (e.getGrilleSalariale() != null) {
@@ -1092,7 +1076,6 @@ public class RhService {
         String nom = req.getNom() != null ? req.getNom().trim() : asString(data.get("nom"));
         String prenom = req.getPrenom() != null ? req.getPrenom().trim() : asString(data.get("prenom"));
         UUID uniteId = req.getUniteOrganisationnelleId() != null ? req.getUniteOrganisationnelleId() : parseUuidSafe(asString(data.get("uniteOrganisationnelleId")));
-        UUID posteId = req.getPosteId() != null ? req.getPosteId() : parseUuidSafe(asString(data.get("posteId")));
         UUID ticketId = parseUuidSafe(asString(data.get("makerCheckerRequestId")));
 
         return EmployeResponse.builder()
@@ -1126,9 +1109,6 @@ public class RhService {
                 .uniteId(uniteId)
                 .uniteCode(asString(data.get("uniteCode")))
                 .uniteIntitule(asString(data.get("uniteIntitule")))
-                .posteId(posteId)
-                .posteCode(asString(data.get("posteCode")))
-                .posteIntitule(asString(data.get("posteIntitule")))
                 .grilleId(parseUuidSafe(asString(data.get("grilleSalarialeId"))))
                 .categorie(req.getCategorie())
                 .echelon(req.getEchelon())

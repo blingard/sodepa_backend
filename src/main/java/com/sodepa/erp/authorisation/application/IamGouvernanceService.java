@@ -362,7 +362,7 @@ public class IamGouvernanceService {
 
         List<AffectationPosteEntity> titulaires = affectationPosteRepository.findByPosteIdAndStatut(posteId, StatutAffectation.ACTIF);
         UUID acteurId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
-        if (acteurId != null && titulaires.stream().anyMatch(a -> a.getUtilisateur() != null && acteurId.equals(a.getUtilisateur().getId()))) {
+        if (acteurId != null && titulaires.stream().anyMatch(a -> a.compte() != null && acteurId.equals(a.compte().getId()))) {
             throw new ConflitMetierException("AUTO_ATTRIBUTION_INTERDITE",
                     "Vous occupez le poste " + poste.getCodePoste() + " : un autre administrateur doit y rattacher ce profil.");
         }
@@ -417,7 +417,7 @@ public class IamGouvernanceService {
             return Set.of();
         }
         LocalDate today = LocalDate.now();
-        Set<UUID> posteIds = affectationPosteRepository.findByUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF).stream()
+        Set<UUID> posteIds = affectationPosteRepository.findByEmployeUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF).stream()
                 .filter(a -> a.getDateDebut() == null || !a.getDateDebut().isAfter(today))
                 .filter(a -> a.getDateFin() == null || !a.getDateFin().isBefore(today))
                 .filter(a -> a.getPoste() != null && a.getPoste().getId() != null)
@@ -448,7 +448,7 @@ public class IamGouvernanceService {
         verifierAucunNouveauConflitSod("POSTE:" + poste.getCodePoste(), codesAvant, permsAvant, profil);
 
         for (AffectationPosteEntity affectation : titulaires) {
-            UtilisateurEntity titulaire = affectation.getUtilisateur();
+            UtilisateurEntity titulaire = affectation.compte();
             if (titulaire == null) {
                 continue;
             }
@@ -497,7 +497,7 @@ public class IamGouvernanceService {
     /** Active le MFA exigé par le profil chez les titulaires et invalide le cache des droits. */
     private void synchroniserTitulaires(List<AffectationPosteEntity> titulaires, ProfilFonctionnelEntity profil) {
         for (AffectationPosteEntity affectation : titulaires) {
-            UtilisateurEntity titulaire = affectation.getUtilisateur();
+            UtilisateurEntity titulaire = affectation.compte();
             if (titulaire != null && profil.isMfaRequis() && !titulaire.isMfaActive()) {
                 titulaire.setMfaActive(true);
                 userRepository.save(titulaire);
@@ -665,6 +665,8 @@ public class IamGouvernanceService {
         }
 
         // 2. Agents RH en fin de contrat / sortie des effectifs (CA-REF-024-02 / RG-REF-024)
+        // Un employé sorti perd aussi ses affectations (RG-HAB-009) : son compte n'est
+        // jamais réattribué, et son poste se libère pour un successeur.
         for (ContratTravailEntity contrat : contratTravailRepository.findContratsEchusPourUtilisateursActifs(
                 today, List.of(StatutContrat.RESILIE, StatutContrat.CLOTURE))) {
             UtilisateurEntity u = contrat.getEmploye().getUtilisateur();
@@ -672,6 +674,7 @@ public class IamGouvernanceService {
                 desactiverCompteEtKeycloak(u, "DESACTIVE_SORTIE_RH", "Sortie RH / Fin du contrat " + contrat.getNumeroContrat());
                 comptesDesactives.add(u.getUsername() + " (SORTIE_RH_CONTRAT : " + contrat.getNumeroContrat() + ")");
             }
+            cloturerAffectationsDeSortie(contrat.getEmploye().getId(), today);
         }
 
         Map<String, Object> rapport = new LinkedHashMap<>();
@@ -679,6 +682,20 @@ public class IamGouvernanceService {
         rapport.put("nombreComptesDesactives", comptesDesactives.size());
         rapport.put("comptesDesactives", comptesDesactives);
         return rapport;
+    }
+
+    /** Clôt les affectations actives d'un employé sorti et recompte l'effectif de ses postes. */
+    private void cloturerAffectationsDeSortie(UUID employeId, LocalDate today) {
+        for (AffectationPosteEntity affectation : affectationPosteRepository.findByEmployeIdAndStatut(employeId, StatutAffectation.ACTIF)) {
+            affectation.setStatut(StatutAffectation.CLOTURE);
+            if (affectation.getDateFin() == null || affectation.getDateFin().isAfter(today)) {
+                affectation.setDateFin(today);
+            }
+            affectation.setMotifFin("SORTIE_RH");
+            affectationPosteRepository.save(affectation);
+            PosteEntity poste = affectation.getPoste();
+            poste.setEffectifActuel((int) affectationPosteRepository.countByPosteIdAndStatut(poste.getId(), StatutAffectation.ACTIF));
+        }
     }
 
     private void desactiverCompteEtKeycloak(UtilisateurEntity u, String statutCompte, String motif) {

@@ -580,7 +580,7 @@ public class StructureBudgetaireAdapter {
         return affectationRepository.findByPosteIdAndStatut(posteId, StatutAffectation.ACTIF).stream()
                 .max(Comparator.comparing(AffectationPosteEntity::getDateDebut,
                         Comparator.nullsFirst(Comparator.naturalOrder())))
-                .map(AffectationPosteEntity::getUtilisateur);
+                .map(AffectationPosteEntity::compte);
     }
 
     private static <T> Map<UUID, T> parId(Iterable<T> elements, Function<T, UUID> id) {

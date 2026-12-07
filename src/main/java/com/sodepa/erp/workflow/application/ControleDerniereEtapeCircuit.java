@@ -150,8 +150,8 @@ public class ControleDerniereEtapeCircuit {
             }
         }
         for (AffectationPosteEntity titulaire : affectationPosteRepository.findByPosteIdAndStatut(poste.getId(), StatutAffectation.ACTIF)) {
-            if (titulaire.getUtilisateur() != null
-                    && userManagementEngine.resolveEffectivePermissions(titulaire.getUtilisateur().getId()).contains(permission)) {
+            if (titulaire.compte() != null
+                    && userManagementEngine.resolveEffectivePermissions(titulaire.compte().getId()).contains(permission)) {
                 return true;
             }
         }

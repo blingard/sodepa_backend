@@ -197,7 +197,7 @@ public class UserManagementEngine implements UserManagementEnginePort {
         if (!entity.estCompteEmploye()) {
             return Set.of();
         }
-        return affectationPosteRepository.findByUtilisateurId(entity.getId())
+        return affectationPosteRepository.findByEmployeUtilisateurId(entity.getId())
                 .stream()
                 .map(aff -> PosteDto.fromEntity(aff.getPoste()))
                 .collect(Collectors.toSet());
@@ -233,7 +233,7 @@ public class UserManagementEngine implements UserManagementEnginePort {
         if (!compte.estCompteEmploye()) {
             return List.of();
         }
-        return affectationsEnCours(affectationPosteRepository.findByUtilisateurIdAndStatut(compte.getId(), StatutAffectation.ACTIF));
+        return affectationsEnCours(affectationPosteRepository.findByEmployeUtilisateurIdAndStatut(compte.getId(), StatutAffectation.ACTIF));
     }
 
     private static List<AffectationPosteEntity> affectationsEnCours(Collection<AffectationPosteEntity> affectations) {

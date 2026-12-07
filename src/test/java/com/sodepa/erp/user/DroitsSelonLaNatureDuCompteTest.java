@@ -1,5 +1,6 @@
 package com.sodepa.erp.user;
 
+import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
@@ -75,8 +76,8 @@ class DroitsSelonLaNatureDuCompteTest {
     }
 
     private void occupe(UtilisateurEntity compte, PosteEntity poste) {
-        when(affPosteRepo.findByUtilisateurIdAndStatut(compte.getId(), StatutAffectation.ACTIF)).thenReturn(List.of(
-                AffectationPosteEntity.builder().utilisateur(compte).poste(poste)
+        when(affPosteRepo.findByEmployeUtilisateurIdAndStatut(compte.getId(), StatutAffectation.ACTIF)).thenReturn(List.of(
+                AffectationPosteEntity.builder().employe(EmployeEntity.builder().id(UUID.randomUUID()).utilisateur(compte).build()).poste(poste)
                         .dateDebut(LocalDate.now().minusYears(1)).statut(StatutAffectation.ACTIF).build()));
     }
 
@@ -120,7 +121,7 @@ class DroitsSelonLaNatureDuCompteTest {
 
         assertEquals(EnumSet.of(Permissions.VIEW_ECRITURE, Permissions.AUDIT_GLOBAL_READ),
                 moteur.resolveEffectivePermissions(ewane.getId()));
-        verify(affPosteRepo, never()).findByUtilisateurIdAndStatut(ewane.getId(), StatutAffectation.ACTIF);
+        verify(affPosteRepo, never()).findByEmployeUtilisateurIdAndStatut(ewane.getId(), StatutAffectation.ACTIF);
         verify(delRepo, never()).findByDelegataireIdAndStatut(any(), any());
     }
 

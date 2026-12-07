@@ -82,7 +82,7 @@ public class AchatsSecurityService {
     public Optional<AffectationPosteEntity> getActiveAffectation() {
         UUID userId = getCurrentUserId();
         LocalDate today = LocalDate.now();
-        List<AffectationPosteEntity> list = affectationPosteRepository.findByUtilisateurIdAndStatut(userId, StatutAffectation.ACTIF);
+        List<AffectationPosteEntity> list = affectationPosteRepository.findByEmployeUtilisateurIdAndStatut(userId, StatutAffectation.ACTIF);
         return list.stream()
                 .filter(a -> (a.getDateDebut() == null || !a.getDateDebut().isAfter(today)) &&
                              (a.getDateFin() == null || !a.getDateFin().isBefore(today)))

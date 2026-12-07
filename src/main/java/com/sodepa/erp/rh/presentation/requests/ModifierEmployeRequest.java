@@ -79,10 +79,6 @@ public class ModifierEmployeRequest {
      */
     private UUID uniteOrganisationnelleId;
     /**
-     * Identifiant unique technique (UUID) de l'élément poste associé.
-     */
-    private UUID posteId;
-    /**
      * Catégorie de rattachement administratif ou technique dans le cadre des opérations SODEPA.
      */
     private Integer categorie;

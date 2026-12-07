@@ -132,7 +132,7 @@ class AchatsPermissionsTest {
         private void affecte(String codePoste, String chemin) {
             UniteOrganisationnelleEntity unite = UniteOrganisationnelleEntity.builder().materializedPath(chemin).build();
             PosteEntity poste = PosteEntity.builder().codePoste(codePoste).uniteOrganisationnelle(unite).build();
-            when(affectations.findByUtilisateurIdAndStatut(moi, StatutAffectation.ACTIF))
+            when(affectations.findByEmployeUtilisateurIdAndStatut(moi, StatutAffectation.ACTIF))
                     .thenReturn(List.of(AffectationPosteEntity.builder().poste(poste).build()));
         }
 
@@ -180,7 +180,7 @@ class AchatsPermissionsTest {
         @DisplayName("sans affectation, aucune structure n'est accessible (l'absence d'unité ouvrait tout)")
         void sansAffectationRien() {
             connecte(LIST_FOLDERS);
-            when(affectations.findByUtilisateurIdAndStatut(moi, StatutAffectation.ACTIF)).thenReturn(List.of());
+            when(affectations.findByEmployeUtilisateurIdAndStatut(moi, StatutAffectation.ACTIF)).thenReturn(List.of());
 
             AchatsSecurityService securite = securite();
 

@@ -349,7 +349,7 @@ class SecurityResilienceHardeningTest {
         UtilsService utilsService = new UtilsService();
         PaieService paieService = new PaieService(
                 periodeRepo, primeRepo, varRepo, bulletinRepo, ligneRepo,
-                employeRepo, mock(PaieCalculateurService.class), null, utilsService, new ObjectMapper(), clickHouseManager);
+                employeRepo, mock(com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes.class), mock(PaieCalculateurService.class), null, utilsService, new ObjectMapper(), clickHouseManager);
 
         UUID aliceUserId = UUID.randomUUID();
         UUID bobUserId = UUID.randomUUID();
@@ -407,13 +407,12 @@ class SecurityResilienceHardeningTest {
         com.sodepa.erp.rh.infrastructure.repo.EmployeRepository empRepo = mock(com.sodepa.erp.rh.infrastructure.repo.EmployeRepository.class);
         com.sodepa.erp.rh.infrastructure.repo.GrilleSalarialeRepository grilleRepo = mock(com.sodepa.erp.rh.infrastructure.repo.GrilleSalarialeRepository.class);
         com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository uniteRepo = mock(com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository.class);
-        com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository posteRepo = mock(com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository.class);
         com.sodepa.erp.workflow.application.WorkflowService wfService = mock(com.sodepa.erp.workflow.application.WorkflowService.class);
         WorkflowStateService wfStateService = mock(WorkflowStateService.class);
 
         UtilsService utilsService = new UtilsService();
         com.sodepa.erp.rh.application.RhService rhService = new com.sodepa.erp.rh.application.RhService(
-                empRepo, grilleRepo, uniteRepo, posteRepo, userRepository, derogationPermissionRepository,
+                empRepo, grilleRepo, uniteRepo, mock(com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes.class), userRepository, derogationPermissionRepository,
                 clickHouseManager, utilsService, new ObjectMapper(), contratTravailRepository, wfService, wfStateService);
 
         UUID aliceUserId = UUID.randomUUID();

@@ -12,7 +12,7 @@ import java.util.UUID;
  */
 @Builder
 public record AffecterCollaborateurInput(
-        UUID utilisateurId,
+        UUID employeId,
         UUID posteId,
         TypeAffectation typeAffectation,
         LocalDate dateDebut,
