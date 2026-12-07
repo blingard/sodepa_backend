@@ -11,6 +11,8 @@ public enum MakerCheckerEntityName {
     REGIE_APPROVISIONNEMENT, REGIE_DEPENSE,
     BOVIN_NAISSANCE, BOVIN_MOUVEMENT, BOVIN_SORTIE, HERD_COMPOSITION,
     PAIE_PERIODE, PAIE_VARIABLE,
+    // Profils d'un compte (attribution, retrait) et d'un poste (rattachement, détachement), #208.
+    PROFIL_COMPTE, PROFIL_POSTE,
     /*
      * Types de l'ancien paquet budget/, supprimé. Plus aucun code ne les soumet ni ne les
      * valide ; ils restent déclarés parce que maker_checker_requests.entity_name est lu en

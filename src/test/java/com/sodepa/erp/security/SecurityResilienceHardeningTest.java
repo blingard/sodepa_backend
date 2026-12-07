@@ -37,6 +37,7 @@ import com.sodepa.erp.share.FileStorageService;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
@@ -212,8 +213,8 @@ class SecurityResilienceHardeningTest {
                 mock(ProfilPosteRepository.class), mock(PosteRepository.class), mock(AffectationPosteRepository.class));
         ReflectionTestUtils.setField(iamService, "utilsService", utilsService);
 
-        // 1. Auto-attribution interdite (4 yeux)
-        assertThrows(AccesRefuseException.class, () ->
+        // 1. Auto-attribution interdite (4 yeux) : refus métier, sans passe-droit administrateur
+        assertThrows(ConflitMetierException.class, () ->
                 iamService.affecterProfilAUtilisateur(actorId, "PROFIL_DAF", null, null, null, null));
 
         // 2. Attribution légitime par un tiers à un compte hors employé : le profil n'est lu qu'à la résolution

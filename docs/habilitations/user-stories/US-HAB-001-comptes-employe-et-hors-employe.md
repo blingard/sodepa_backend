@@ -145,7 +145,8 @@ Scénario: Sortie d'un employé
 - Fiche d'un compte **employé** : lien vers le dossier de l'employé, poste(s) occupé(s), et habilitations
   effectives en lecture, avec leur provenance (profil de poste, délégation, dérogation). Aucune action de droits.
 - Fiche d'un compte **hors employé** : onglet « Profils » pour attribuer ou retirer un profil, daté, et habilitations
-  effectives en lecture. L'attribution reste immédiate ; son passage au maker-checker est l'objet de #208.
+  effectives en lecture. Attribution et retrait sont des demandes soumises au maker-checker (#208) : le dialogue
+  montre la demande en attente, l'écran « Demandes en attente » les fait valider ou rejeter.
 - Bouton « Terminer l'initialisation », visible des seuls comptes racines.
 - Le dialogue « Permissions » actuel disparaît.
 
@@ -175,7 +176,6 @@ L'application est en développement : aucune reprise d'accès (voir la règle du
   D'ici là, un poste garde ses permissions directes, qui comptent comme celles d'un profil (RG-HAB-005).
 - **US-HAB-003** — Délégation bornée par son type (`BUDGETAIRE_SEULE`, `ACHATS`…) et son plafond, aujourd'hui
   ignorés : elle transmet tous les droits du délégant.
-- **#208** — Maker-checker sur l'attribution d'un profil à un compte et son rattachement à un poste.
 - Écran de configuration des profils (contenu d'un profil, rattachement à un poste) : à spécifier.
 - Keycloak : inchangé, il n'authentifie que.
 

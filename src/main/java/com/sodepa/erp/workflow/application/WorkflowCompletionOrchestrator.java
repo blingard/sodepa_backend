@@ -1,5 +1,6 @@
 package com.sodepa.erp.workflow.application;
 
+import com.sodepa.erp.authorisation.application.ProfilsSousControle;
 import com.sodepa.erp.achats.application.AchatsService;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.exercice.application.inputs.DeciderDemandeExerciceInput;
@@ -80,6 +81,7 @@ public class WorkflowCompletionOrchestrator {
     @Autowired @Lazy private RegiesTresorerieService regiesTresorerieService;
     @Autowired @Lazy private FormationService formationService;
     @Autowired @Lazy private UserAdapter userAdapter;
+    @Autowired @Lazy private ProfilsSousControle profilsSousControle;
 
     /**
      * Écoute la complétion finale d'une instance de workflow (toutes les étapes actives validées)
@@ -260,6 +262,8 @@ public class WorkflowCompletionOrchestrator {
                 // signatures DAF puis DG passent par leurs routes, par deux personnes.
                 case REGIE_APPROVISIONNEMENT -> regiesTresorerieService.validateOrRejectApprovisionnement(input);
                 case REGIE_DEPENSE -> regiesTresorerieService.validateOrRejectDepense(input);
+                case PROFIL_COMPTE -> profilsSousControle.deciderProfilCompte(req.getId(), decision, notes);
+                case PROFIL_POSTE -> profilsSousControle.deciderProfilPoste(req.getId(), decision, notes);
                 default -> {
                     req.setStatus(decision);
                     req.setNotes(notes);

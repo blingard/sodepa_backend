@@ -1,6 +1,14 @@
 package com.sodepa.erp.authorisation.presentation.rest;
 
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
+import com.sodepa.erp.authorisation.application.ProfilsSousControle;
+import com.sodepa.erp.authorisation.presentation.responses.DemandeProfilOutput;
+import com.sodepa.erp.budgetaire.commun.DeciderDemandeRequest;
+import com.sodepa.erp.share.SubmissionOutput;
+import com.sodepa.erp.utils.MakerCheckerEntityName;
+import com.sodepa.erp.utils.PageRecord;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
@@ -45,6 +53,7 @@ import java.util.UUID;
 public class IamGouvernanceRestController {
 
     private final IamGouvernanceService iamService;
+    private final ProfilsSousControle profilsSousControle;
 
     /**
      * Liste l'ensemble des profils fonctionnels reutilisables definis dans l'ERP SODEPA.
@@ -88,20 +97,20 @@ public class IamGouvernanceRestController {
      * @param codeMagasinOuSite perimetre optionnel limitant les droits a un entrepot ou magasin physique
      * @param exerciceAutorise annee budgetaire d'autorisation optionnelle (ex: 2026)
      * @param dateFin date d'expiration optionnelle de l'habilitation
-     * @return l'affectation formalisee
+     * @return 202 : la demande, soumise au maker-checker (#208) ; rien n'est accordé avant sa validation
      */
     @PostMapping("/utilisateurs/{utilisateurId}/affecter-profil")
     @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
-    @Operation(summary = "Attribuer un profil fonctionnel avec périmètre et vérification SoD bloquante")
-    public ResponseEntity<AffectationProfilUtilisateurEntity> affecterProfil(
+    @Operation(summary = "Demander l'attribution d'un profil fonctionnel (maker-checker, vérification SoD bloquante)")
+    public ResponseEntity<SubmissionOutput> affecterProfil(
             @PathVariable UUID utilisateurId,
             @RequestParam String codeProfil,
             @RequestParam(required = false) UUID uniteOrganisationnelleId,
             @RequestParam(required = false) String codeMagasinOuSite,
             @RequestParam(required = false) Integer exerciceAutorise,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFin) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(
-                iamService.affecterProfilAUtilisateur(
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(
+                profilsSousControle.demanderAttribution(
                         utilisateurId, codeProfil, uniteOrganisationnelleId, codeMagasinOuSite, exerciceAutorise, dateFin));
     }
 
@@ -119,19 +128,53 @@ public class IamGouvernanceRestController {
     }
 
     /**
-     * Retire un profil attribué à un compte hors employé : le compte perd
-     * aussitôt les habilitations qu'il lui donnait.
+     * Demande le retrait d'un profil attribué à un compte hors employé ; le
+     * compte garde ses habilitations jusqu'à la validation (#208).
      *
      * @param utilisateurId compte concerné
      * @param affectationId attribution à retirer, telle que la liste des profils du compte la donne
-     * @return 204
+     * @return 202 : la demande soumise
      */
     @DeleteMapping("/utilisateurs/{utilisateurId}/profils/{affectationId}")
     @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
-    @Operation(summary = "Retirer un profil attribué à un compte")
-    public ResponseEntity<Void> retirerProfilUtilisateur(@PathVariable UUID utilisateurId, @PathVariable UUID affectationId) {
-        iamService.retirerProfilDUtilisateur(utilisateurId, affectationId);
-        return ResponseEntity.noContent().build();
+    @Operation(summary = "Demander le retrait d'un profil attribué à un compte (maker-checker)")
+    public ResponseEntity<SubmissionOutput> retirerProfilUtilisateur(@PathVariable UUID utilisateurId, @PathVariable UUID affectationId) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(profilsSousControle.demanderRetrait(utilisateurId, affectationId));
+    }
+
+    /**
+     * Demandes en attente sur les profils d'un compte, quel qu'en soit
+     * l'auteur : la fiche du compte les affiche « en attente ».
+     */
+    @GetMapping("/utilisateurs/{utilisateurId}/profils/demandes")
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
+    @Operation(summary = "Demandes en attente sur les profils d'un compte")
+    public ResponseEntity<List<DemandeProfilOutput>> demandesProfilsDuCompte(@PathVariable UUID utilisateurId) {
+        return ResponseEntity.ok(profilsSousControle.demandesEnCours(MakerCheckerEntityName.PROFIL_COMPTE, utilisateurId));
+    }
+
+    /** Demandes sur les profils des comptes que l'appelant peut trancher (les siennes exclues). */
+    @GetMapping("/profils-comptes/pending")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
+    @Operation(summary = "Demandes sur les profils des comptes en attente de décision")
+    public ResponseEntity<PageRecord<DemandeProfilOutput>> demandesProfilsComptesAValider(
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(profilsSousControle.demandesAValider(MakerCheckerEntityName.PROFIL_COMPTE, pageable));
+    }
+
+    /**
+     * Valide ou rejette une demande sur les profils d'un compte. Le valideur
+     * diffère de l'auteur (409) ; les règles sont rejouées avant d'appliquer.
+     *
+     * @param requestId identifiant de la <strong>demande</strong>
+     */
+    @PutMapping("/profils-comptes/validate_or_reject/{requestId}")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
+    @Operation(summary = "Valider ou rejeter une demande sur les profils d'un compte")
+    public ResponseEntity<Void> deciderProfilCompte(@PathVariable UUID requestId,
+                                                    @Valid @RequestBody DeciderDemandeRequest request) {
+        profilsSousControle.deciderProfilCompte(requestId, request.decision(), request.notes());
+        return ResponseEntity.ok().build();
     }
 
     // --- PROFILS RATTACHÉS AUX POSTES ---
@@ -156,30 +199,62 @@ public class IamGouvernanceRestController {
      *
      * @param posteId poste cible
      * @param request code du profil à rattacher
-     * @return le rattachement créé
+     * @return 202 : la demande, soumise au maker-checker (#208)
      */
     @PostMapping("/postes/{posteId}/profils")
     @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
-    @Operation(summary = "Rattacher un profil fonctionnel à un poste (vérification SoD bloquante)")
-    public ResponseEntity<ProfilPosteResponse> rattacherProfilAuPoste(
+    @Operation(summary = "Demander le rattachement d'un profil fonctionnel à un poste (maker-checker, vérification SoD bloquante)")
+    public ResponseEntity<SubmissionOutput> rattacherProfilAuPoste(
             @PathVariable UUID posteId,
             @Valid @RequestBody RattacherProfilPosteRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(iamService.rattacherProfilAuPoste(posteId, request.codeProfil()));
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(profilsSousControle.demanderRattachement(posteId, request.codeProfil()));
     }
 
     /**
-     * Détache un profil d'un poste ; les titulaires perdent aussitôt les
-     * permissions qu'ils ne tenaient que de lui.
+     * Demande le détachement d'un profil d'un poste ; les titulaires gardent
+     * ses permissions jusqu'à la validation (#208).
      *
      * @param posteId    poste concerné
      * @param codeProfil code du profil à détacher
+     * @return 202 : la demande soumise
      */
     @DeleteMapping("/postes/{posteId}/profils/{codeProfil}")
     @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
-    @Operation(summary = "Détacher un profil fonctionnel d'un poste")
-    public ResponseEntity<Void> detacherProfilDuPoste(@PathVariable UUID posteId, @PathVariable String codeProfil) {
-        iamService.detacherProfilDuPoste(posteId, codeProfil);
-        return ResponseEntity.noContent().build();
+    @Operation(summary = "Demander le détachement d'un profil fonctionnel d'un poste (maker-checker)")
+    public ResponseEntity<SubmissionOutput> detacherProfilDuPoste(@PathVariable UUID posteId, @PathVariable String codeProfil) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(profilsSousControle.demanderDetachement(posteId, codeProfil));
+    }
+
+    /** Demandes en attente sur les profils d'un poste, quel qu'en soit l'auteur. */
+    @GetMapping("/postes/{posteId}/profils/demandes")
+    @PreAuthorize("hasAuthority('GET_FULL_USER_INFO')")
+    @Operation(summary = "Demandes en attente sur les profils d'un poste")
+    public ResponseEntity<List<DemandeProfilOutput>> demandesProfilsDuPoste(@PathVariable UUID posteId) {
+        return ResponseEntity.ok(profilsSousControle.demandesEnCours(MakerCheckerEntityName.PROFIL_POSTE, posteId));
+    }
+
+    /** Demandes sur les profils des postes que l'appelant peut trancher (les siennes exclues). */
+    @GetMapping("/profils-postes/pending")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
+    @Operation(summary = "Demandes sur les profils des postes en attente de décision")
+    public ResponseEntity<PageRecord<DemandeProfilOutput>> demandesProfilsPostesAValider(
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(profilsSousControle.demandesAValider(MakerCheckerEntityName.PROFIL_POSTE, pageable));
+    }
+
+    /**
+     * Valide ou rejette une demande sur les profils d'un poste. Le valideur
+     * diffère de l'auteur et n'occupe pas le poste (409).
+     *
+     * @param requestId identifiant de la <strong>demande</strong>
+     */
+    @PutMapping("/profils-postes/validate_or_reject/{requestId}")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
+    @Operation(summary = "Valider ou rejeter une demande sur les profils d'un poste")
+    public ResponseEntity<Void> deciderProfilPoste(@PathVariable UUID requestId,
+                                                   @Valid @RequestBody DeciderDemandeRequest request) {
+        profilsSousControle.deciderProfilPoste(requestId, request.decision(), request.notes());
+        return ResponseEntity.ok().build();
     }
 
     // --- MATRICE DE SÉPARATION DES TÂCHES (SoD) ---
