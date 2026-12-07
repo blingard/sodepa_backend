@@ -1,0 +1,92 @@
+# Changelog 52.0 — étapes et tâches de workflow lisibles (#212).
+#
+# Les énumérations du workflow ont été renommées en anglais (commit 0648f596)
+# sans migrer ni les données ni les valeurs par défaut des changelogs 10.0 et
+# 24.0. Les anciens noms français restent donc en base, et Hibernate ne sait
+# plus lire les lignes qui les portent : un circuit dont une étape en porte un
+# ne se charge pas, et le recrutement (POST /api/rh/employes) répond 500.
+#
+#   workflows_etapes_definitions.mode_action_validation (ValidationStepActionMode)
+#     OPTIONNEL_FICHIER_OU_CHAMPS → OPTIONAL_FILE_OR_ATTRIBUTE   (défaut du 24.0)
+#   workflows_etapes_definitions.politique_validation (PolitiqueValidation)
+#     UN_SEUL_SUFFIT → ONLY_ONE_CAN_VALIDATE                      (défaut du 10.0)
+#     TOUS_DOIVENT_VALIDER → EVERY_BODY_CAN_VALIDATE
+#     MAJORITE → MUST_HAVE_MAJORITY
+#   workflows_taches.statut (StatutWorkflowTache)
+#     EN_ATTENTE → PENDING                                        (défaut du 10.0)
+#     APPROUVEE → APPROUVED, REJETEE → REJETED,
+#     DELEGUEE → DELEGATED, EXPIREE → EXPIRED
+#
+# Les changeSets 10.0 et 24.0, déjà appliqués, ne sont pas modifiés : ceux-ci
+# corrigent les lignes et les valeurs par défaut. Ils sont rejouables sans
+# effet. ValeursEnumereesIntegrationTest garde le schéma de ce défaut.
+databaseChangeLog:
+  - changeSet:
+      id: 52.0-01-mode-action-validation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: workflows_etapes_definitions
+            columnName: mode_action_validation
+      changes:
+        - sql:
+            sql: >
+              UPDATE workflows_etapes_definitions
+              SET mode_action_validation = 'OPTIONAL_FILE_OR_ATTRIBUTE'
+              WHERE mode_action_validation = 'OPTIONNEL_FICHIER_OU_CHAMPS'
+        - addDefaultValue:
+            tableName: workflows_etapes_definitions
+            columnName: mode_action_validation
+            columnDataType: VARCHAR(40)
+            defaultValue: OPTIONAL_FILE_OR_ATTRIBUTE
+
+  - changeSet:
+      id: 52.0-02-politique-validation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: workflows_etapes_definitions
+            columnName: politique_validation
+      changes:
+        - sql:
+            sql: >
+              UPDATE workflows_etapes_definitions
+              SET politique_validation = CASE politique_validation
+                  WHEN 'UN_SEUL_SUFFIT' THEN 'ONLY_ONE_CAN_VALIDATE'
+                  WHEN 'TOUS_DOIVENT_VALIDER' THEN 'EVERY_BODY_CAN_VALIDATE'
+                  WHEN 'MAJORITE' THEN 'MUST_HAVE_MAJORITY'
+              END
+              WHERE politique_validation IN ('UN_SEUL_SUFFIT', 'TOUS_DOIVENT_VALIDER', 'MAJORITE')
+        - addDefaultValue:
+            tableName: workflows_etapes_definitions
+            columnName: politique_validation
+            columnDataType: VARCHAR(40)
+            defaultValue: ONLY_ONE_CAN_VALIDATE
+
+  - changeSet:
+      id: 52.0-03-statut-tache
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: workflows_taches
+            columnName: statut
+      changes:
+        - sql:
+            sql: >
+              UPDATE workflows_taches
+              SET statut = CASE statut
+                  WHEN 'EN_ATTENTE' THEN 'PENDING'
+                  WHEN 'APPROUVEE' THEN 'APPROUVED'
+                  WHEN 'REJETEE' THEN 'REJETED'
+                  WHEN 'DELEGUEE' THEN 'DELEGATED'
+                  WHEN 'EXPIREE' THEN 'EXPIRED'
+              END
+              WHERE statut IN ('EN_ATTENTE', 'APPROUVEE', 'REJETEE', 'DELEGUEE', 'EXPIREE')
+        - addDefaultValue:
+            tableName: workflows_taches
+            columnName: statut
+            columnDataType: VARCHAR(30)
+            defaultValue: PENDING
