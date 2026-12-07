@@ -277,9 +277,20 @@ public class ProfilsSousControle {
         return valeur == null ? null : UUID.fromString(valeur);
     }
 
+    /**
+     * Pas d'opérateur ternaire ici : {@code cond ? n.intValue() : (… ? null : Integer)}
+     * est typé {@code int} par certains compilateurs (dont celui d'AspectJ), qui
+     * déballent alors le {@code null} d'un exercice absent en NullPointerException.
+     */
     private static Integer entier(Map<String, Object> c, String cle) {
         Object valeur = c == null ? null : c.get(cle);
-        return valeur instanceof Number n ? n.intValue() : (valeur == null ? null : Integer.valueOf(valeur.toString()));
+        if (valeur == null) {
+            return null;
+        }
+        if (valeur instanceof Number n) {
+            return n.intValue();
+        }
+        return Integer.valueOf(valeur.toString());
     }
 
     private static LocalDate date(Map<String, Object> c, String cle) {
