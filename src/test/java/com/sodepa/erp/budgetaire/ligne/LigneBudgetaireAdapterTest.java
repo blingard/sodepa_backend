@@ -347,6 +347,24 @@ class LigneBudgetaireAdapterTest {
         }
 
         @Test
+        @DisplayName("Approbation du CA en attente (US-BUD-102) : le budget est figé, à la demande comme à la décision")
+        void refuseUnBudgetEnApprobation() {
+            MakerCheckerRequestEntity creation = demandeEnAttente(idNdokayoVeto(), DemandeLigneEvent.creation(
+                    EXERCICE, STRUCTURE, TACHE, PRODUITS_VETO, RESSOURCES_PROPRES, DIX_MILLIONS));
+            when(demandeRepository.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(EXERCICE.toString(),
+                    MakerCheckerEntityName.BUDGET_EXERCICE, MakerCheckerStatus.PENDING))
+                    .thenReturn(List.of(MakerCheckerRequestEntity.builder().id(UUID.randomUUID())
+                            .entityName(MakerCheckerEntityName.BUDGET_EXERCICE).entityPk(EXERCICE.toString())
+                            .status(MakerCheckerStatus.PENDING).makerId(CHEF_BUDGET)
+                            .expiredAt(HORLOGE.instant().plus(10, ChronoUnit.DAYS)).build()));
+
+            assertCode("BUDGET_EN_APPROBATION", assertThrows(ConflitMetierException.class,
+                    () -> adapter.initCreer(ndokayoVeto(DIX_MILLIONS))));
+            assertCode("BUDGET_EN_APPROBATION", assertThrows(ConflitMetierException.class, () -> valider(creation)));
+            verify(ligneRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
         @DisplayName("Les règles sont rejouées : un exercice approuvé entre la demande et la décision bloque la création")
         void rejoueLesReglesALaValidation() {
             MakerCheckerRequestEntity demande = demandeEnAttente(idNdokayoVeto(), DemandeLigneEvent.creation(

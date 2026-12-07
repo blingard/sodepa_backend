@@ -2,6 +2,8 @@ package com.sodepa.erp.share.erreurs;
 
 import org.springframework.http.HttpStatus;
 
+import java.util.Map;
+
 /** La requête est malformée ou viole une règle métier : le client doit la corriger. */
 public class RequeteInvalideException extends ApiException {
 
@@ -17,5 +19,13 @@ public class RequeteInvalideException extends ApiException {
      */
     public RequeteInvalideException(String code, String message) {
         super(HttpStatus.BAD_REQUEST, code, message);
+    }
+
+    /**
+     * Refus accompagné des valeurs qui permettent au client de réagir : les
+     * champs manquants d'une saisie, par exemple.
+     */
+    public RequeteInvalideException(String code, String message, Map<String, Object> details) {
+        super(HttpStatus.BAD_REQUEST, code, message, details);
     }
 }

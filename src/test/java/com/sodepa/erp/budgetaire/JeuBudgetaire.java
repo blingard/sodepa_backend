@@ -13,6 +13,7 @@ import com.sodepa.erp.budgetaire.source.infrastructure.entities.SourceFinancemen
 import com.sodepa.erp.budgetaire.source.infrastructure.entities.TypeSourceFinancement;
 import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.CompteEntity;
+import com.sodepa.erp.ged.infrastructure.entities.DocumentGedEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.CategorieConvention;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.TypeUniteOrganisationnelle;
@@ -68,6 +69,8 @@ public final class JeuBudgetaire {
     private final UUID duo = UUID.randomUUID();
     private final List<UUID> comptes = new ArrayList<>();
     private final List<UUID> elementsAjoutes = new ArrayList<>();
+    /** Résolution du CA écrite par {@link #exerciceA}, à effacer après l'exercice. */
+    private UUID resolution;
 
     private final TestEntityManager em;
 
@@ -87,12 +90,37 @@ public final class JeuBudgetaire {
         return jeu;
     }
 
-    /** Passe l'exercice 2027 dans l'état donné, en attendant les routes de US-BUD-102 et 103. */
+    /**
+     * Passe l'exercice 2027 dans l'état donné sans circuit, en attendant la
+     * route de US-BUD-103. Hors préparation, il reçoit une résolution du CA.
+     */
     public void exerciceA(EtatExercice etat) {
         ExerciceBudgetaireEntity exercice = em.find(ExerciceBudgetaireEntity.class, exercice2027);
+        if (etat != EtatExercice.EN_PREPARATION && exercice.getResolutionCaReference() == null) {
+            // Hors préparation, la base exige la résolution du CA (changelog 53.0).
+            approuverSansCircuit(exercice);
+        }
         exercice.setEtat(etat);
         em.flush();
         em.clear();
+    }
+
+    private void approuverSansCircuit(ExerciceBudgetaireEntity exercice) {
+        DocumentGedEntity document = em.persist(DocumentGedEntity.builder().nomFichier("RES-CA-2026-12.pdf")
+                .tailleOctets(9L).contentType("application/pdf").hashSha256("0".repeat(64))
+                .s3Cle("ged/budget_exercice/" + exercice2027 + "/v1_RES-CA-2026-12.pdf").s3Bucket("sodepa-erp-ged")
+                .typeEntite("BUDGET_EXERCICE").entiteId(exercice2027).categorieDocumentaire("RESOLUTION_CA")
+                .numeroVersion(1).dureeConservationAnnees(10).statutCycleVie("ARCHIVE").signeElectroniquement(false)
+                .dateUpload(LocalDateTime.of(2026, 11, 15, 12, 0)).uploadPar("u-1111").build());
+        resolution = document.getId();
+        exercice.setResolutionCaReference("RES-CA-2026-12");
+        exercice.setResolutionCaDate(LocalDate.of(2026, 11, 15));
+        exercice.setResolutionCaDocumentId(resolution);
+        exercice.setResolutionCaFichier(document.getNomFichier());
+        exercice.setApprobationSoumisePar(CHEF_BUDGET);
+        exercice.setApprobationSoumiseLe(MAINTENANT);
+        exercice.setApprobationValideePar(VALIDATEUR);
+        exercice.setApprobationValideeLe(MAINTENANT);
     }
 
     /** Ajoute un élément sous un parent existant, tel qu'un maker-checker validé le laisserait. */
@@ -132,6 +160,9 @@ public final class JeuBudgetaire {
         base.createQuery("delete from LigneBudgetaireEntity l where l.exerciceId = :exercice")
                 .setParameter("exercice", exercice2027).executeUpdate();
         supprimer(ExerciceBudgetaireEntity.class, exercice2027);
+        if (resolution != null) {
+            supprimer(DocumentGedEntity.class, resolution);
+        }
         supprimer(SourceFinancementEntity.class, ressourcesPropres);
         supprimer(NatureBudgetaireEntity.class, produitsVeterinaires);
         supprimer(NatureBudgetaireEntity.class, ventesBovins);

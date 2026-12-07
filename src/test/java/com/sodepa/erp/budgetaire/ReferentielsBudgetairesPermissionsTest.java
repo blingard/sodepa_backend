@@ -68,6 +68,8 @@ class ReferentielsBudgetairesPermissionsTest {
     private static final List<Referentiel> REFERENTIELS = List.of(
             new Referentiel(ExerciceBudgetaireRestController.class, ExerciceBudgetaireAdapter.class, Map.of(
                     "initCreer", INIT_CREATE_BUDGET_EXERCICE,
+                    "initApprouver", INIT_APPROUVER_BUDGET_EXERCICE,
+                    "document", GET_BUDGET_EXERCICE_INFO,
                     "decider", VALIDATE_OR_REJECT_BUDGET_EXERCICE,
                     "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_EXERCICE,
                     "lister", GET_BUDGET_EXERCICE_INFO,
