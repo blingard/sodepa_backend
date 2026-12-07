@@ -41,7 +41,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         isPublicActuator ||
                         requestPath.equals("/api/auth/login") ||
                         requestPath.equals("/api/auth/refresh") ||
-                        requestPath.equals("/api/auth/logout")) {
+                        requestPath.equals("/api/auth/logout") ||
+                        requestPath.equals("/api/auth/premier-mot-de-passe")) {
                     log.debug("Skipping JWT authentication for public or actuator endpoint: {}", requestPath);
                     filterChain.doFilter(request, response);
                     return;

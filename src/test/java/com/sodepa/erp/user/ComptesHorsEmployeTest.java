@@ -2,6 +2,8 @@ package com.sodepa.erp.user;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
+import com.sodepa.erp.authentication.application.ports.MotDePasseInitial;
+import com.sodepa.erp.authentication.infrastructure.adapter.MotsDePasseProvisoires;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.share.*;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
@@ -52,6 +54,7 @@ class ComptesHorsEmployeTest {
     private final UtilsService utils = mock(UtilsService.class);
     private final KeycloakProvisioningPort keycloak = mock(KeycloakProvisioningPort.class);
     private final UserManagementEnginePort moteur = mock(UserManagementEnginePort.class);
+    private final MotsDePasseProvisoires motsDePasse = mock(MotsDePasseProvisoires.class);
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     private final UUID makerId = UUID.randomUUID();
     private final UUID checkerId = UUID.randomUUID();
@@ -62,7 +65,7 @@ class ComptesHorsEmployeTest {
     void preparer() {
         Clock horloge = Clock.fixed(AUJOURD_HUI.atStartOfDay(DOUALA).toInstant(), DOUALA);
         adaptateur = new UserAdapter(userRepo, workflow, mock(WorkflowStateService.class), mock(FileStorageService.class),
-                json, utils, keycloak, moteur, horloge);
+                json, utils, keycloak, moteur, horloge, motsDePasse);
         connecte(makerId);
         when(userRepo.findByUsername(anyString())).thenReturn(Optional.empty());
         when(userRepo.findByEmail(anyString())).thenReturn(Optional.empty());
@@ -100,7 +103,9 @@ class ComptesHorsEmployeTest {
                 .status(MakerCheckerStatus.PENDING).payload(json.convertValue(evenement, Map.class))
                 .createdAt(Instant.now()).checkerOperationType(MakerCheckerOperationType.CREATE).build());
         when(userRepo.findById(compteId)).thenReturn(Optional.empty());
-        when(keycloak.createKeycloakUser(any(), any(), any(), any(), any(), anyBoolean())).thenReturn(UUID.randomUUID());
+        MotDePasseInitial provisoire = MotDePasseInitial.provisoire("Propre#Au#Compte7");
+        when(motsDePasse.nouveau()).thenReturn(provisoire);
+        when(keycloak.createKeycloakUser(any(), any(), any(), any(), any(), anyBoolean(), any())).thenReturn(UUID.randomUUID());
         connecte(checkerId);
 
         adaptateur.validateOrReject(new ValidateOrRejectSubmissionInput(demandeId, MakerCheckerStatus.ACCEPTED, "ok",
@@ -112,6 +117,9 @@ class ComptesHorsEmployeTest {
         assertEquals(fin, cree.getValue().getFinAcces());
         // Plus de démarrage déclenché par une création : seul le compte est écrit.
         verify(userRepo, never()).findByUsername("admin_maker");
+        // #219 : mot de passe provisoire propre au compte, envoyé à son titulaire.
+        verify(keycloak).createKeycloakUser(eq(compteId), any(), any(), any(), any(), anyBoolean(), eq(provisoire));
+        verify(motsDePasse).envoyer(eq(evenement.email()), any(), eq(evenement.username()), eq("Propre#Au#Compte7"));
     }
 
     @Test

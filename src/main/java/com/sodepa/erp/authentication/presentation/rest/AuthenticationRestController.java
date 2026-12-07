@@ -3,12 +3,14 @@ package com.sodepa.erp.authentication.presentation.rest;
 import com.sodepa.erp.authentication.application.inputs.ChangePasswordInput;
 import com.sodepa.erp.authentication.application.inputs.LoginInput;
 import com.sodepa.erp.authentication.application.inputs.LogoutInput;
+import com.sodepa.erp.authentication.application.inputs.PremierMotDePasseInput;
 import com.sodepa.erp.authentication.application.inputs.RefreshInput;
 import com.sodepa.erp.authentication.application.outputs.SessionOutput;
 import com.sodepa.erp.authentication.application.usecase.*;
 import com.sodepa.erp.authentication.presentation.requests.ChangePasswordRequest;
 import com.sodepa.erp.authentication.presentation.requests.LoginRequest;
 import com.sodepa.erp.authentication.presentation.requests.LogoutRequest;
+import com.sodepa.erp.authentication.presentation.requests.PremierMotDePasseRequest;
 import com.sodepa.erp.authentication.presentation.requests.RefreshRequest;
 import com.sodepa.erp.share.password.StrongPassword;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,6 +50,7 @@ public class AuthenticationRestController {
     private final ListSessionsUseCase listSessionsUseCase;
     private final DeleteSessionUseCase deleteSessionUseCase;
     private final ChangePasswordUseCase changePasswordUseCase;
+    private final PremierMotDePasseUseCase premierMotDePasseUseCase;
     private final UtilsService utilsService;
 
     /**
@@ -63,6 +66,27 @@ public class AuthenticationRestController {
     @Operation(summary = "Authentifier un utilisateur et obtenir les jetons de session")
     public Map<String, Object> login(@RequestBody @Valid LoginRequest request) {
         return loginUseCase.execute(new LoginInput(request.username(), request.password()));
+    }
+
+    /**
+     * Définit le premier mot de passe d'un compte créé avec un mot de passe
+     * provisoire, puis ouvre sa session (#219).
+     * <p>
+     * La connexion d'un tel compte répond 403 {@code MOT_DE_PASSE_A_DEFINIR} ;
+     * l'écran de connexion envoie alors ici le mot de passe provisoire et le
+     * nouveau. Route publique : le mot de passe provisoire tient lieu de preuve.
+     * Un mot de passe provisoire erroné, ou un compte déjà activé, reçoivent le
+     * même 401 que la connexion.
+     *
+     * @param request nom d'utilisateur, mot de passe provisoire et nouveau mot de passe
+     * @return les jetons de session, comme {@code /login}
+     */
+    @PostMapping("/premier-mot-de-passe")
+    @Operation(summary = "Définir son premier mot de passe et ouvrir sa session")
+    public Map<String, Object> premierMotDePasse(
+            @RequestBody @Valid PremierMotDePasseRequest request) {
+        return premierMotDePasseUseCase.execute(new PremierMotDePasseInput(
+                request.username(), request.motDePasseProvisoire(), request.nouveauMotDePasse()));
     }
 
     /**

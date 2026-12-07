@@ -57,7 +57,8 @@ public class SecurityConfig {
             "/error",
             "/api/auth/login",
             "/api/auth/refresh",
-            "/api/auth/logout"};
+            "/api/auth/logout",
+            "/api/auth/premier-mot-de-passe"};
 
     @Bean
     public RestTemplate restTemplate() {

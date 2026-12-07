@@ -8,6 +8,7 @@ import com.sodepa.erp.user.application.inputs.*;
 import com.sodepa.erp.user.application.outputs.AnnuaireUtilisateurOutput;
 import com.sodepa.erp.user.application.outputs.FinInitialisationOutput;
 import com.sodepa.erp.user.application.outputs.HabilitationOutput;
+import com.sodepa.erp.user.application.outputs.MotDePasseProvisoireOutput;
 import com.sodepa.erp.user.application.outputs.UserOutput;
 import com.sodepa.erp.user.application.usecase.*;
 import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
@@ -18,6 +19,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -57,6 +59,7 @@ public class UserRestController {
     private final SearchUsersUseCase searchUsersUseCase;
     private final GetPendingUserRequestsUseCase getPendingUserRequestsUseCase;
     private final RechercherAnnuaireUseCase rechercherAnnuaireUseCase;
+    private final RemettreMotDePasseProvisoireUseCase remettreMotDePasseProvisoireUseCase;
 
     /**
      * Initie une demande de creation de compte hors employe (consultant, auditeur) dans le circuit a 4 yeux.
@@ -248,6 +251,26 @@ public class UserRestController {
     @Operation(summary = "Habilitations effectives d'un compte et leur provenance")
     public ResponseEntity<java.util.List<HabilitationOutput>> habilitations(@PathVariable UUID id) {
         return ResponseEntity.ok(getHabilitationsUtilisateurUseCase.execute(id));
+    }
+
+    /**
+     * Remet un mot de passe provisoire à un compte jamais activé (#219).
+     * <p>
+     * Le recours quand le courriel de création n'est pas arrivé ou que le compte
+     * n'a pas d'adresse. Le mot de passe n'est affiché qu'une fois, et la réponse
+     * ne doit être gardée par aucun cache. Refusée (409 {@code COMPTE_DEJA_ACTIVE})
+     * dès que le compte a défini son mot de passe.
+     *
+     * @param id identifiant du compte
+     * @return le nom d'utilisateur et le mot de passe provisoire
+     */
+    @PostMapping("/{id}/mot-de-passe-provisoire")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
+    @Operation(summary = "Remettre un mot de passe provisoire à un compte jamais activé")
+    public ResponseEntity<MotDePasseProvisoireOutput> remettreMotDePasseProvisoire(@PathVariable UUID id) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(remettreMotDePasseProvisoireUseCase.execute(id));
     }
 
     /**
