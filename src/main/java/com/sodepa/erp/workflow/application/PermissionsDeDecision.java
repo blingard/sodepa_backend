@@ -63,6 +63,8 @@ public final class PermissionsDeDecision {
         TABLE.put(MakerCheckerEntityName.REGIE_DEPENSE, Permissions.VALIDATE_DEPENSE_REGIE);
         TABLE.put(MakerCheckerEntityName.PROFIL_COMPTE, Permissions.VALIDATE_OR_REJECT_USER);
         TABLE.put(MakerCheckerEntityName.PROFIL_POSTE, Permissions.VALIDATE_OR_REJECT_USER);
+        TABLE.put(MakerCheckerEntityName.PROFIL_FONCTIONNEL, Permissions.VALIDATE_OR_REJECT_USER);
+        TABLE.put(MakerCheckerEntityName.REGLE_SOD, Permissions.VALIDATE_OR_REJECT_USER);
     }
 
     private PermissionsDeDecision() {

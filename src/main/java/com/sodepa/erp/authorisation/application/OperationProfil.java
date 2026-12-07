@@ -13,5 +13,9 @@ public enum OperationProfil {
     /** Rattacher un profil à un poste : ses titulaires en reçoivent les permissions. */
     RATTACHER,
     /** Détacher un profil d'un poste. */
-    DETACHER
+    DETACHER,
+    /** Créer ou modifier un profil fonctionnel et ses permissions (#217, CRIT-01). */
+    CREER_OU_MODIFIER_PROFIL,
+    /** Créer ou modifier une règle de séparation des tâches SoD (#217, HIGH-01). */
+    CREER_OU_MODIFIER_REGLE_SOD
 }

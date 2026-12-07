@@ -107,48 +107,156 @@ public class IamGouvernanceService {
         return profilRepository.findByActifTrueOrderByCodeAsc();
     }
 
+    private static final Set<String> REGLES_SOD_SOCLES = Set.of(
+            "SOD-REF-001", "SOD-REF-002", "SOD-REF-003", "SOD-REF-004", "SOD-REF-005", "SOD-REF-006"
+    );
+
     /**
-     * Crée ou met à jour un profil fonctionnel après contrôle d'absence de conflit SoD interne,
-     * puis propage automatiquement ses permissions à tous les utilisateurs porteurs ({@code CA-REF-025-03}).
+     * Contrôle la création ou modification d'un profil fonctionnel avant soumission
+     * et à la validation du workflow (#217, CRIT-01) :
+     * <ul>
+     *   <li>interdiction d'auto-élévation : un utilisateur porteur du profil (directement ou via un poste actif)
+     *       ne peut ni proposer ni valider sa modification ;</li>
+     *   <li>contrôle SoD interne du profil ;</li>
+     *   <li>contrôle SoD croisé sur tous les porteurs directs et titulaires de postes rattachés.</li>
+     * </ul>
      *
-     * @param profil Entité du profil fonctionnel à créer ou modifiéer.
-     * @return Le profil {@link ProfilFonctionnelEntity} sauvegardé et propagé.
-     * @throws IllegalStateException Si le profil viole en interne une règle de la matrice SoD.
+     * @return le profil existant s'il s'agit d'une mise à jour (résolu uniquement par code)
      */
-    @Transactional
-    public ProfilFonctionnelEntity creerOuMettreAJourProfil(ProfilFonctionnelEntity input) {
-        exigerPermission(Permissions.INIT_UPDATE_USER);
+    @Transactional(readOnly = true)
+    public Optional<ProfilFonctionnelEntity> controlerProfilFonctionnel(ProfilFonctionnelEntity input) {
         if (input == null || input.getCode() == null || input.getCode().isBlank()) {
             throw new IllegalArgumentException("Le code du profil fonctionnel est obligatoire.");
         }
+        if (input.getLibelle() == null || input.getLibelle().isBlank()) {
+            throw new IllegalArgumentException("Le libellé du profil fonctionnel est obligatoire.");
+        }
         String normalizedCode = input.getCode().trim().toUpperCase(Locale.ROOT);
-        ProfilFonctionnelEntity target = (input.getId() != null ? profilRepository.findById(input.getId()) : profilRepository.findByCodeIgnoreCase(normalizedCode))
-                .orElseGet(ProfilFonctionnelEntity::new);
+        Optional<ProfilFonctionnelEntity> existantOpt = profilRepository.findByCodeIgnoreCase(normalizedCode);
+
+        // CRIT-01 : bloquer toute auto-élévation sur un profil porté par l'appelant (directement ou via poste)
+        UUID acteurId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
+        if (acteurId != null) {
+            boolean porteDirectement = affectationProfilRepository != null
+                    && affectationProfilRepository.findByUtilisateurIdAndActifTrue(acteurId).stream()
+                            .anyMatch(a -> a.getProfil() != null && normalizedCode.equalsIgnoreCase(a.getProfil().getCode()));
+            boolean porteParPoste = codesProfilsDesPostesOccupes(acteurId).contains(normalizedCode);
+            if (porteDirectement || porteParPoste) {
+                throw new ConflitMetierException("AUTO_ELEVATION_PROFIL_INTERDITE",
+                        "Vous êtes porteur du profil " + normalizedCode
+                                + " : vous ne pouvez ni proposer ni valider sa modification.");
+            }
+        }
+
+        ProfilFonctionnelEntity candidat = ProfilFonctionnelEntity.builder()
+                .code(normalizedCode)
+                .libelle(input.getLibelle().trim())
+                .description(input.getDescription())
+                .plafondEngagementFcfa(input.getPlafondEngagementFcfa())
+                .mfaRequis(input.isMfaRequis())
+                .permissions(input.getPermissions() != null ? new HashSet<>(input.getPermissions()) : new HashSet<>())
+                .actif(true)
+                .build();
+
+        verifierAbsenceConflitSodInterneProfil(candidat);
+
+        // CRIT-01 : contrôle SoD croisé sur les porteurs existants (directs + titulaires de postes)
+        if (existantOpt.isPresent()) {
+            verifierModificationProfilConformeSodPorteurs(existantOpt.get(), candidat);
+        }
+
+        return existantOpt;
+    }
+
+    private void verifierModificationProfilConformeSodPorteurs(
+            ProfilFonctionnelEntity existant,
+            ProfilFonctionnelEntity candidat) {
+        if (existant.getId() == null) {
+            return;
+        }
+        if (affectationProfilRepository != null && userRepository != null) {
+            List<AffectationProfilUtilisateurEntity> porteursDirects =
+                    affectationProfilRepository.findByProfilIdAndActifTrue(existant.getId());
+            for (AffectationProfilUtilisateurEntity aff : porteursDirects) {
+                userRepository.findById(aff.getUtilisateurId()).ifPresent(u -> {
+                    Set<String> codesAvant = affectationProfilRepository.findByUtilisateurIdAndActifTrue(u.getId()).stream()
+                            .filter(a -> a.getProfil() != null)
+                            .map(a -> a.getProfil().getCode().toUpperCase(Locale.ROOT))
+                            .collect(Collectors.toCollection(HashSet::new));
+                    codesAvant.addAll(codesProfilsDesPostesOccupes(u.getId()));
+                    Set<String> permsAvant = new HashSet<>();
+                    if (userManagementEnginePort != null) {
+                        userManagementEnginePort.resolveEffectivePermissions(u.getId()).forEach(p -> permsAvant.add(p.name()));
+                    }
+                    verifierAucunNouveauConflitSod(u.getUsername(), codesAvant, permsAvant, candidat);
+                });
+            }
+        }
+
+        if (profilPosteRepository != null && affectationPosteRepository != null && posteRepository != null) {
+            List<ProfilPosteEntity> rattachements = profilPosteRepository.findByProfilId(existant.getId());
+            for (ProfilPosteEntity rattachement : rattachements) {
+                posteRepository.findById(rattachement.getPosteId()).ifPresent(poste -> {
+                    List<AffectationPosteEntity> titulaires =
+                            affectationPosteRepository.findByPosteIdAndStatut(poste.getId(), StatutAffectation.ACTIF);
+                    verifierRattachementConformeSod(poste, candidat, titulaires);
+                });
+            }
+        }
+    }
+
+    /**
+     * Crée ou met à jour un profil fonctionnel après contrôle d'auto-élévation et de matrice SoD
+     * (interne et croisée), puis propage MFA et invalide globalement le cache ({@code CA-REF-025-03}, #217).
+     * <p>
+     * Appelée à la validation du workflow par {@link ProfilsSousControle} (jamais directement par une route).
+     * </p>
+     */
+    @Transactional
+    public ProfilFonctionnelEntity creerOuMettreAJourProfil(ProfilFonctionnelEntity input) {
+        Optional<ProfilFonctionnelEntity> existantOpt = controlerProfilFonctionnel(input);
+        String normalizedCode = input.getCode().trim().toUpperCase(Locale.ROOT);
+        ProfilFonctionnelEntity target = existantOpt.orElseGet(ProfilFonctionnelEntity::new);
 
         target.setCode(normalizedCode);
-        target.setLibelle(input.getLibelle());
+        target.setLibelle(input.getLibelle().trim());
         target.setDescription(input.getDescription());
         target.setPlafondEngagementFcfa(input.getPlafondEngagementFcfa());
         target.setMfaRequis(input.isMfaRequis());
         target.setPermissions(input.getPermissions() != null ? new HashSet<>(input.getPermissions()) : new HashSet<>());
         target.setActif(true);
 
-        verifierAbsenceConflitSodInterneProfil(target);
         ProfilFonctionnelEntity saved = profilRepository.save(target);
 
-        // Synchronisation MFA et invalidation de cache sans recopier définitivement les permissions du profil dans user.getPermissions()
-        List<AffectationProfilUtilisateurEntity> porteurs = affectationProfilRepository.findByProfilIdAndActifTrue(saved.getId());
+        // Synchronisation MFA sur les porteurs directs
+        List<AffectationProfilUtilisateurEntity> porteurs = affectationProfilRepository != null
+                ? affectationProfilRepository.findByProfilIdAndActifTrue(saved.getId())
+                : List.of();
         for (AffectationProfilUtilisateurEntity aff : porteurs) {
-            userRepository.findById(aff.getUtilisateurId()).ifPresent(u -> {
-                if (saved.isMfaRequis() && !u.isMfaActive()) {
-                    u.setMfaActive(true);
-                    userRepository.save(u);
-                }
-                evictCacheSafe(u.getId());
-            });
+            if (userRepository != null) {
+                userRepository.findById(aff.getUtilisateurId()).ifPresent(u -> {
+                    if (saved.isMfaRequis() && !u.isMfaActive()) {
+                        u.setMfaActive(true);
+                        userRepository.save(u);
+                    }
+                });
+            }
         }
-        log.info("Profil fonctionnel {} sauvegardé (résolution dynamique active pour {} porteurs).",
-                saved.getCode(), porteurs.size());
+
+        // LOW-02 : synchronisation MFA et invalidation cache pour les titulaires des postes rattachés + délégataires
+        int titulairesPostes = 0;
+        if (profilPosteRepository != null && affectationPosteRepository != null) {
+            for (ProfilPosteEntity rattachement : profilPosteRepository.findByProfilId(saved.getId())) {
+                List<AffectationPosteEntity> titulaires =
+                        affectationPosteRepository.findByPosteIdAndStatut(rattachement.getPosteId(), StatutAffectation.ACTIF);
+                titulairesPostes += titulaires.size();
+                synchroniserTitulaires(titulaires, saved);
+            }
+        }
+        evictCacheSafe(null);
+
+        log.info("Profil fonctionnel {} sauvegardé (résolution dynamique active : {} porteurs directs, {} titulaires de postes).",
+                saved.getCode(), porteurs.size(), titulairesPostes);
         return saved;
     }
 
@@ -619,26 +727,52 @@ public class IamGouvernanceService {
     }
 
     /**
-     * Ajoute ou met à jour une règle d'incompatibilité dans la matrice SoD.
-     *
-     * @param regle Entité décrivant la règle SoD.
-     * @return La règle {@link RegleSodEntity} enregistrée.
+     * Contrôle la création ou mise à jour d'une règle SoD avant soumission et à la validation
+     * du workflow (#217, HIGH-01). Interdit la rétrogradation en non bloquante des règles socles
+     * ({@code SOD-REF-001}..{@code 006}) et de toute règle bloquante existante.
      */
-    @Transactional
-    public RegleSodEntity creerRegleSod(RegleSodEntity input) {
-        exigerPermission(Permissions.INIT_UPDATE_USER);
+    @Transactional(readOnly = true)
+    public Optional<RegleSodEntity> controlerRegleSod(RegleSodEntity input) {
         if (input == null || input.getCodeRegle() == null || input.getCodeRegle().isBlank()) {
             throw new IllegalArgumentException("Le code de règle SoD est obligatoire.");
         }
+        if (input.getLibelle() == null || input.getLibelle().isBlank()) {
+            throw new IllegalArgumentException("Le libellé de la règle SoD est obligatoire.");
+        }
+        if (input.getElementA() == null || input.getElementA().isBlank()
+                || input.getElementB() == null || input.getElementB().isBlank()) {
+            throw new IllegalArgumentException("Les éléments A et B de la règle SoD sont obligatoires.");
+        }
         String code = input.getCodeRegle().trim().toUpperCase(Locale.ROOT);
-        RegleSodEntity target = input.getId() != null
-                ? regleSodRepository.findById(input.getId()).orElseGet(RegleSodEntity::new)
-                : new RegleSodEntity();
+        Optional<RegleSodEntity> existanteOpt = regleSodRepository.findByCodeRegleIgnoreCase(code);
+
+        if (REGLES_SOD_SOCLES.contains(code) && !input.isBloquant()) {
+            throw new ConflitMetierException("REGLE_SOD_SOCLE_INALTERABLE",
+                    "La règle SoD socle " + code + " ne peut pas être rendue non bloquante.");
+        }
+        if (existanteOpt.isPresent() && existanteOpt.get().isBloquant() && !input.isBloquant()) {
+            throw new ConflitMetierException("RETROGRADATION_REGLE_SOD_INTERDITE",
+                    "La règle SoD bloquante " + code + " ne peut pas être rétrogradée en non bloquante.");
+        }
+        return existanteOpt;
+    }
+
+    /**
+     * Ajoute ou met à jour une règle d'incompatibilité dans la matrice SoD.
+     * Appelée à la validation du workflow par {@link ProfilsSousControle} (#217, HIGH-01).
+     */
+    @Transactional
+    public RegleSodEntity creerRegleSod(RegleSodEntity input) {
+        Optional<RegleSodEntity> existanteOpt = controlerRegleSod(input);
+        String code = input.getCodeRegle().trim().toUpperCase(Locale.ROOT);
+        RegleSodEntity target = existanteOpt.orElseGet(RegleSodEntity::new);
         target.setCodeRegle(code);
-        target.setLibelle(input.getLibelle());
-        target.setTypeIncompatibilite(input.getTypeIncompatibilite() != null ? input.getTypeIncompatibilite().trim().toUpperCase(Locale.ROOT) : "PERMISSION_VS_PERMISSION");
-        target.setElementA(input.getElementA() != null ? input.getElementA().trim().toUpperCase(Locale.ROOT) : null);
-        target.setElementB(input.getElementB() != null ? input.getElementB().trim().toUpperCase(Locale.ROOT) : null);
+        target.setLibelle(input.getLibelle().trim());
+        target.setTypeIncompatibilite(input.getTypeIncompatibilite() != null
+                ? input.getTypeIncompatibilite().trim().toUpperCase(Locale.ROOT)
+                : "PERMISSION_VS_PERMISSION");
+        target.setElementA(input.getElementA().trim().toUpperCase(Locale.ROOT));
+        target.setElementB(input.getElementB().trim().toUpperCase(Locale.ROOT));
         target.setRegleGestionRef(input.getRegleGestionRef());
         target.setRisqueMetier(input.getRisqueMetier());
         target.setBloquant(input.isBloquant());

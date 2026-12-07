@@ -264,6 +264,8 @@ public class WorkflowCompletionOrchestrator {
                 case REGIE_DEPENSE -> regiesTresorerieService.validateOrRejectDepense(input);
                 case PROFIL_COMPTE -> profilsSousControle.deciderProfilCompte(req.getId(), decision, notes);
                 case PROFIL_POSTE -> profilsSousControle.deciderProfilPoste(req.getId(), decision, notes);
+                case PROFIL_FONCTIONNEL -> profilsSousControle.deciderProfilFonctionnel(req.getId(), decision, notes);
+                case REGLE_SOD -> profilsSousControle.deciderRegleSod(req.getId(), decision, notes);
                 default -> {
                     req.setStatus(decision);
                     req.setNotes(notes);
