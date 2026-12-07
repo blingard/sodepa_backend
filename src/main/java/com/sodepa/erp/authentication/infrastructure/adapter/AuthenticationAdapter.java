@@ -220,7 +220,8 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
             CredentialRepresentation creds = new CredentialRepresentation();
             creds.setType(CredentialRepresentation.PASSWORD);
             creds.setValue(defaultPassword);
-            creds.setTemporary(false);
+            // HIGH-02 (#217) : impose à l'utilisateur de définir son mot de passe personnel dès la 1re connexion
+            creds.setTemporary(true);
             kcUser.setCredentials(List.of(creds));
 
             try (Response response = keycloak.realm(realm).users().create(kcUser)) {

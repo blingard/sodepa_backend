@@ -12,6 +12,8 @@ import org.springframework.data.web.PageableDefault;
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
+import com.sodepa.erp.authorisation.presentation.requests.DemandeProfilFonctionnelRequest;
+import com.sodepa.erp.authorisation.presentation.requests.DemandeRegleSodRequest;
 import com.sodepa.erp.authorisation.presentation.requests.RattacherProfilPosteRequest;
 import com.sodepa.erp.authorisation.presentation.responses.ProfilPosteResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -70,19 +72,39 @@ public class IamGouvernanceRestController {
     }
 
     /**
-     * Cree un nouveau profil metier ou met a jour les droits d'un profil existant.
+     * Soumet la création ou la modification d'un profil fonctionnel au circuit workflow / maker-checker (#217, CRIT-01).
      * <p>
-     * Toute modification des privileges d'un profil fonctionnel est automatiquement propagee
-     * a tous les utilisateurs detenant ce profil sans necessiter de re-affectation manuelle.
+     * Aucune modification n'est appliquée avant la validation par un second utilisateur habilité
+     * ({@code VALIDATE_OR_REJECT_USER}) ; l'auto-élévation sur un profil porté par l'appelant et tout
+     * conflit SoD interne ou croisé sont bloqués dès la soumission et rejoués à la validation.
      *
-     * @param request definition du profil (code unique, intitule, permissions affectees, plafond d'engagement, exigence MFA)
-     * @return le profil fonctionnel sauvegarde
+     * @param request DTO strict du profil fonctionnel (aucun {@code id} technique accepté)
+     * @return 202 : la demande soumise au circuit de validation
      */
     @PostMapping("/profils")
     @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
-    @Operation(summary = "Créer ou mettre à jour un profil fonctionnel (résolution dynamique)")
-    public ResponseEntity<ProfilFonctionnelEntity> creerOuModifierProfil(@Valid @RequestBody ProfilFonctionnelEntity request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(iamService.creerOuMettreAJourProfil(request));
+    @Operation(summary = "Demander la création ou mise à jour d'un profil fonctionnel (workflow / maker-checker)")
+    public ResponseEntity<SubmissionOutput> creerOuModifierProfil(@Valid @RequestBody DemandeProfilFonctionnelRequest request) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(profilsSousControle.demanderProfilFonctionnel(request));
+    }
+
+    /** Demandes de création/modification de profils fonctionnels que l'appelant peut trancher. */
+    @GetMapping("/profils/pending")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
+    @Operation(summary = "Demandes de profils fonctionnels en attente de validation")
+    public ResponseEntity<PageRecord<DemandeProfilOutput>> demandesProfilsFonctionnelsAValider(
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(profilsSousControle.demandesAValider(MakerCheckerEntityName.PROFIL_FONCTIONNEL, pageable));
+    }
+
+    /** Valide ou rejette une demande de création/modification de profil fonctionnel (#217, CRIT-01). */
+    @PutMapping("/profils/validate_or_reject/{requestId}")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
+    @Operation(summary = "Valider ou rejeter une demande de profil fonctionnel")
+    public ResponseEntity<Void> deciderProfilFonctionnel(@PathVariable UUID requestId,
+                                                         @Valid @RequestBody DeciderDemandeRequest request) {
+        profilsSousControle.deciderProfilFonctionnel(requestId, request.decision(), request.notes());
+        return ResponseEntity.ok().build();
     }
 
     /**
@@ -272,18 +294,36 @@ public class IamGouvernanceRestController {
     }
 
     /**
-     * Enregistre une nouvelle regle d'incompatibilite stricte au sein de la matrice de separation des taches.
-     * <p>
-     * Definit deux profils ou actions incompatibles (ex: 'Saisie Facture' et 'Paiement Facture') ainsi que le niveau bloquant.
+     * Soumet la création ou mise à jour d'une règle d'incompatibilité de la matrice SoD au circuit
+     * workflow / maker-checker (#217, HIGH-01).
      *
-     * @param request caracteristiques de la regle d'interdiction
-     * @return la regle SoD enregistree
+     * @param request DTO strict de la règle SoD (aucun {@code id} technique accepté)
+     * @return 202 : la demande soumise au circuit de validation
      */
     @PostMapping("/sod/regles")
     @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
-    @Operation(summary = "Ajouter une règle d'incompatibilité dans la matrice SoD")
-    public ResponseEntity<RegleSodEntity> creerRegleSod(@Valid @RequestBody RegleSodEntity request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(iamService.creerRegleSod(request));
+    @Operation(summary = "Demander l'ajout ou la mise à jour d'une règle dans la matrice SoD (workflow / maker-checker)")
+    public ResponseEntity<SubmissionOutput> creerRegleSod(@Valid @RequestBody DemandeRegleSodRequest request) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(profilsSousControle.demanderRegleSod(request));
+    }
+
+    /** Demandes de règles SoD en attente que l'appelant peut trancher. */
+    @GetMapping("/sod/regles/pending")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
+    @Operation(summary = "Demandes de règles SoD en attente de validation")
+    public ResponseEntity<PageRecord<DemandeProfilOutput>> demandesReglesSodAValider(
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(profilsSousControle.demandesAValider(MakerCheckerEntityName.REGLE_SOD, pageable));
+    }
+
+    /** Valide ou rejette une demande sur une règle de la matrice SoD (#217, HIGH-01). */
+    @PutMapping("/sod/regles/validate_or_reject/{requestId}")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
+    @Operation(summary = "Valider ou rejeter une demande de règle SoD")
+    public ResponseEntity<Void> deciderRegleSod(@PathVariable UUID requestId,
+                                                @Valid @RequestBody DeciderDemandeRequest request) {
+        profilsSousControle.deciderRegleSod(requestId, request.decision(), request.notes());
+        return ResponseEntity.ok().build();
     }
 
     /**
