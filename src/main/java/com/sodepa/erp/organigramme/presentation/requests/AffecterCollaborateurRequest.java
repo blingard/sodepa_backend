@@ -12,7 +12,8 @@ import java.util.UUID;
  * Encapsule les paramètres requis avec leurs règles de validation.
  */
 public record AffecterCollaborateurRequest(
-        @NotNull UUID utilisateurId,
+        /** Employé affecté (RG-HAB-004) : jamais un compte. */
+        @NotNull UUID employeId,
         @NotNull UUID posteId,
         @NotNull TypeAffectation typeAffectation,
         LocalDate dateDebut,
@@ -21,7 +22,7 @@ public record AffecterCollaborateurRequest(
 ) {
     public AffecterCollaborateurInput toInput() {
         return AffecterCollaborateurInput.builder()
-                .utilisateurId(utilisateurId)
+                .employeId(employeId)
                 .posteId(posteId)
                 .typeAffectation(typeAffectation)
                 .dateDebut(dateDebut)

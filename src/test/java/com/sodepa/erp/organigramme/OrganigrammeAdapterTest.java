@@ -1,10 +1,13 @@
 package com.sodepa.erp.organigramme;
 
+import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
+import com.sodepa.erp.rh.infrastructure.entities.StatutActivite;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 
 import com.sodepa.erp.organigramme.application.exceptions.BudgetedHeadcountExceededException;
 import com.sodepa.erp.organigramme.application.exceptions.ConflictAffectationException;
 import com.sodepa.erp.organigramme.application.exceptions.CyclicDependencyException;
+import com.sodepa.erp.organigramme.application.exceptions.OrganigrammeNotFoundException;
 import com.sodepa.erp.organigramme.application.inputs.*;
 import com.sodepa.erp.organigramme.application.outputs.*;
 import com.sodepa.erp.organigramme.infrastructure.adapter.OrganigrammeAdapter;
@@ -82,6 +85,8 @@ class OrganigrammeAdapterTest {
     private PosteEntity posteChefRanch;
     private UtilisateurEntity userDG;
     private UtilisateurEntity userChefRanch;
+    private EmployeEntity empDG;
+    private EmployeEntity empChefRanch;
 
     @BeforeEach
     void setUp() {
@@ -151,6 +156,11 @@ class OrganigrammeAdapterTest {
                 .email("tchinda@sodepa.cm")
                 .actif(true)
                 .build();
+
+        empDG = EmployeEntity.builder().id(UUID.randomUUID()).matricule("SOD-0001").utilisateur(userDG)
+                .statutActivite(StatutActivite.EN_FONCTION).build();
+        empChefRanch = EmployeEntity.builder().id(UUID.randomUUID()).matricule("SOD-0002").utilisateur(userChefRanch)
+                .statutActivite(StatutActivite.EN_FONCTION).build();
     }
 
     @Test
@@ -214,10 +224,10 @@ class OrganigrammeAdapterTest {
     @Test
     @DisplayName("Rejet du dépassement de l'effectif budgété autorisé")
     void testDepassementEffectifAutoriseRejete() {
-        when(userRepository.findById(userChefRanch.getId())).thenReturn(Optional.of(userChefRanch));
+        when(employeRepository.findById(empChefRanch.getId())).thenReturn(Optional.of(empChefRanch));
         when(posteRepository.findById(posteChefRanch.getId())).thenReturn(Optional.of(posteChefRanch));
-        when(affectationRepository.findFirstByUtilisateurIdAndTypeAffectationAndStatut(
-                userChefRanch.getId(), TypeAffectation.TITULAIRE, StatutAffectation.ACTIF))
+        when(affectationRepository.findFirstByEmployeIdAndTypeAffectationAndStatut(
+                empChefRanch.getId(), TypeAffectation.TITULAIRE, StatutAffectation.ACTIF))
                 .thenReturn(Optional.empty());
 
         // Effectif autorisé = 1, et il y a déjà 1 actif
@@ -225,7 +235,7 @@ class OrganigrammeAdapterTest {
                 .thenReturn(1L);
 
         AffecterCollaborateurInput input = AffecterCollaborateurInput.builder()
-                .utilisateurId(userChefRanch.getId())
+                .employeId(empChefRanch.getId())
                 .posteId(posteChefRanch.getId())
                 .typeAffectation(TypeAffectation.TITULAIRE)
                 .dateDebut(LocalDate.now())
@@ -237,23 +247,23 @@ class OrganigrammeAdapterTest {
     @Test
     @DisplayName("Rejet de double affectation titulaire active")
     void testDoubleAffectationTitulaireRejetee() {
-        when(userRepository.findById(userChefRanch.getId())).thenReturn(Optional.of(userChefRanch));
+        when(employeRepository.findById(empChefRanch.getId())).thenReturn(Optional.of(empChefRanch));
         when(posteRepository.findById(posteChefRanch.getId())).thenReturn(Optional.of(posteChefRanch));
 
         AffectationPosteEntity existante = AffectationPosteEntity.builder()
                 .id(UUID.randomUUID())
-                .utilisateur(userChefRanch)
+                .employe(empChefRanch)
                 .poste(posteDG)
                 .typeAffectation(TypeAffectation.TITULAIRE)
                 .statut(StatutAffectation.ACTIF)
                 .build();
 
-        when(affectationRepository.findFirstByUtilisateurIdAndTypeAffectationAndStatut(
-                userChefRanch.getId(), TypeAffectation.TITULAIRE, StatutAffectation.ACTIF))
+        when(affectationRepository.findFirstByEmployeIdAndTypeAffectationAndStatut(
+                empChefRanch.getId(), TypeAffectation.TITULAIRE, StatutAffectation.ACTIF))
                 .thenReturn(Optional.of(existante));
 
         AffecterCollaborateurInput input = AffecterCollaborateurInput.builder()
-                .utilisateurId(userChefRanch.getId())
+                .employeId(empChefRanch.getId())
                 .posteId(posteChefRanch.getId())
                 .typeAffectation(TypeAffectation.TITULAIRE)
                 .dateDebut(LocalDate.now())
@@ -263,14 +273,45 @@ class OrganigrammeAdapterTest {
     }
 
     @Test
-    @DisplayName("RG-HAB-006 : un compte hors employé n'est affecté à aucun poste, la demande n'est pas soumise")
-    void affectationRefuseeAUnCompteHorsEmploye() {
-        UtilisateurEntity auditrice = UtilisateurEntity.builder().id(UUID.randomUUID()).username("m.ewane")
-                .natureCompte(NatureCompte.HORS_EMPLOYE).actif(true).build();
-        when(userRepository.findById(auditrice.getId())).thenReturn(Optional.of(auditrice));
+    @DisplayName("RG-HAB-004 : l'affectation désigne un employé, sans lui la demande n'est pas soumise")
+    void affectationSansEmployeRefusee() {
+        AffecterCollaborateurInput input = AffecterCollaborateurInput.builder()
+                .posteId(posteChefRanch.getId())
+                .typeAffectation(TypeAffectation.TITULAIRE)
+                .dateDebut(LocalDate.now())
+                .build();
+
+        com.sodepa.erp.share.erreurs.RequeteInvalideException refus = assertThrows(
+                com.sodepa.erp.share.erreurs.RequeteInvalideException.class, () -> adapter.affecterCollaborateur(input));
+        assertEquals("EMPLOYE_REQUIS", refus.getCode());
+        verifyNoInteractions(workflowService);
+    }
+
+    @Test
+    @DisplayName("RG-HAB-006 : un identifiant qui n'est pas celui d'un employé (un compte hors employé, par exemple) est introuvable")
+    void affectationRefuseeHorsDossierEmploye() {
+        UUID compteHorsEmploye = UUID.randomUUID();
+        when(employeRepository.findById(compteHorsEmploye)).thenReturn(Optional.empty());
 
         AffecterCollaborateurInput input = AffecterCollaborateurInput.builder()
-                .utilisateurId(auditrice.getId())
+                .employeId(compteHorsEmploye)
+                .posteId(posteChefRanch.getId())
+                .typeAffectation(TypeAffectation.TITULAIRE)
+                .dateDebut(LocalDate.now())
+                .build();
+
+        assertThrows(OrganigrammeNotFoundException.class, () -> adapter.affecterCollaborateur(input));
+        verifyNoInteractions(workflowService);
+    }
+
+    @Test
+    @DisplayName("RG-HAB-009 : un employé sorti des effectifs n'est plus affecté")
+    void affectationRefuseeAUnEmployeSorti() {
+        empChefRanch.setStatutActivite(StatutActivite.DEMISSION);
+        when(employeRepository.findById(empChefRanch.getId())).thenReturn(Optional.of(empChefRanch));
+
+        AffecterCollaborateurInput input = AffecterCollaborateurInput.builder()
+                .employeId(empChefRanch.getId())
                 .posteId(posteChefRanch.getId())
                 .typeAffectation(TypeAffectation.TITULAIRE)
                 .dateDebut(LocalDate.now())
@@ -278,7 +319,7 @@ class OrganigrammeAdapterTest {
 
         com.sodepa.erp.share.erreurs.ConflitMetierException refus = assertThrows(
                 com.sodepa.erp.share.erreurs.ConflitMetierException.class, () -> adapter.affecterCollaborateur(input));
-        assertEquals("COMPTE_HORS_EMPLOYE", refus.getCode());
+        assertEquals("EMPLOYE_SORTI", refus.getCode());
         verifyNoInteractions(workflowService);
     }
 
@@ -309,7 +350,7 @@ class OrganigrammeAdapterTest {
     void testResolutionManagerDirect() {
         AffectationPosteEntity affChefRanch = AffectationPosteEntity.builder()
                 .id(UUID.randomUUID())
-                .utilisateur(userChefRanch)
+                .employe(empChefRanch)
                 .poste(posteChefRanch)
                 .typeAffectation(TypeAffectation.TITULAIRE)
                 .statut(StatutAffectation.ACTIF)
@@ -317,13 +358,13 @@ class OrganigrammeAdapterTest {
 
         AffectationPosteEntity affDG = AffectationPosteEntity.builder()
                 .id(UUID.randomUUID())
-                .utilisateur(userDG)
+                .employe(empDG)
                 .poste(posteDG)
                 .typeAffectation(TypeAffectation.TITULAIRE)
                 .statut(StatutAffectation.ACTIF)
                 .build();
 
-        when(affectationRepository.findByUtilisateurIdAndStatut(userChefRanch.getId(), StatutAffectation.ACTIF))
+        when(affectationRepository.findByEmployeUtilisateurIdAndStatut(userChefRanch.getId(), StatutAffectation.ACTIF))
                 .thenReturn(List.of(affChefRanch));
 
         when(affectationRepository.findByPosteIdAndStatut(posteDG.getId(), StatutAffectation.ACTIF))
@@ -351,7 +392,7 @@ class OrganigrammeAdapterTest {
 
         AffectationPosteEntity affChefRanch = AffectationPosteEntity.builder()
                 .id(UUID.randomUUID())
-                .utilisateur(userChefRanch)
+                .employe(empChefRanch)
                 .poste(posteChefRanch)
                 .typeAffectation(TypeAffectation.TITULAIRE)
                 .statut(StatutAffectation.ACTIF)
@@ -359,13 +400,13 @@ class OrganigrammeAdapterTest {
 
         AffectationPosteEntity affDG = AffectationPosteEntity.builder()
                 .id(UUID.randomUUID())
-                .utilisateur(userDG)
+                .employe(empDG)
                 .poste(posteDG)
                 .typeAffectation(TypeAffectation.TITULAIRE)
                 .statut(StatutAffectation.ACTIF)
                 .build();
 
-        when(affectationRepository.findByUtilisateurIdAndStatut(userChefRanch.getId(), StatutAffectation.ACTIF))
+        when(affectationRepository.findByEmployeUtilisateurIdAndStatut(userChefRanch.getId(), StatutAffectation.ACTIF))
                 .thenReturn(List.of(affChefRanch));
 
         when(affectationRepository.findByPosteIdAndStatut(posteDG.getId(), StatutAffectation.ACTIF))
@@ -398,13 +439,13 @@ class OrganigrammeAdapterTest {
     void testControleAccesUniteABAC() {
         AffectationPosteEntity affChefRanch = AffectationPosteEntity.builder()
                 .id(UUID.randomUUID())
-                .utilisateur(userChefRanch)
+                .employe(empChefRanch)
                 .poste(posteChefRanch)
                 .typeAffectation(TypeAffectation.TITULAIRE)
                 .statut(StatutAffectation.ACTIF)
                 .build();
 
-        when(affectationRepository.findByUtilisateurIdAndStatut(userChefRanch.getId(), StatutAffectation.ACTIF))
+        when(affectationRepository.findByEmployeUtilisateurIdAndStatut(userChefRanch.getId(), StatutAffectation.ACTIF))
                 .thenReturn(List.of(affChefRanch));
 
         when(uniteRepository.findById(ranchJakiri.getId())).thenReturn(Optional.of(ranchJakiri));

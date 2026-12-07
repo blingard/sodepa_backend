@@ -19,7 +19,6 @@ public interface EmployeRepository extends JpaRepository<EmployeEntity, UUID>, J
     Optional<EmployeEntity> findByUtilisateurId(UUID utilisateurId);
     boolean existsByUtilisateurId(UUID utilisateurId);
     List<EmployeEntity> findByUniteOrganisationnelleId(UUID uniteId);
-    List<EmployeEntity> findByPosteId(UUID posteId);
     List<EmployeEntity> findByStatutActivite(StatutActivite statut);
     long countByStatutActivite(StatutActivite statut);
 }

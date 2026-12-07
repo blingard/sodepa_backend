@@ -19,8 +19,10 @@ import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
+import com.sodepa.erp.rh.infrastructure.entities.StatutActivite;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -452,10 +454,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     public AffectationOutput affecterCollaborateur(AffecterCollaborateurInput input) {
         utilsService.hasPermission(Permissions.CREATE_AFFECTATION);
-        UtilisateurEntity utilisateur = userRepository.findById(input.utilisateurId())
-                .or(() -> employeRepository.findById(input.utilisateurId()).map(EmployeEntity::getUtilisateur))
-                .orElseThrow(() -> new OrganigrammeNotFoundException("Utilisateur ou Collaborateur introuvable : " + input.utilisateurId()));
-        exigerCompteEmploye(utilisateur);
+        EmployeEntity employe = employeAffectable(input.employeId());
 
         PosteEntity poste = posteRepository.findById(input.posteId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Poste introuvable : " + input.posteId()));
@@ -463,10 +462,10 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
         if (input.typeAffectation() == TypeAffectation.TITULAIRE) {
             // Vérifier s'il a déjà une affectation titulaire active
             Optional<AffectationPosteEntity> affectationExistante = affectationRepository
-                    .findFirstByUtilisateurIdAndTypeAffectationAndStatut(
-                            utilisateur.getId(), TypeAffectation.TITULAIRE, StatutAffectation.ACTIF);
+                    .findFirstByEmployeIdAndTypeAffectationAndStatut(
+                            employe.getId(), TypeAffectation.TITULAIRE, StatutAffectation.ACTIF);
             if (affectationExistante.isPresent()) {
-                throw new ConflictAffectationException("L'utilisateur " + utilisateur.getUsername() +
+                throw new ConflictAffectationException("L'employé " + employe.getMatricule() +
                         " possède déjà une affectation TITULAIRE active sur le poste " +
                         affectationExistante.get().getPoste().getCodePoste());
             }
@@ -489,11 +488,11 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                 payload,
                 MakerCheckerOperationType.CREATE
         );
-        log.info("Affectation collaborateur soumise au Maker-Checker pour {} (Ticket: {})", utilisateur.getUsername(), uuid);
+        log.info("Affectation soumise au Maker-Checker pour l'employé {} (Ticket: {})", employe.getMatricule(), uuid);
 
         trackClickHouse(MakerCheckerEntityName.AFFECTATION_POSTE.name(), id.toString(), Map.of(
                 "action", "SOUMISSION_AFFECTER_COLLABORATEUR",
-                "username", utilisateur.getUsername(),
+                "matricule", employe.getMatricule(),
                 "poste", poste.getCodePoste(),
                 "ticket", uuid != null ? uuid.toString() : "TICKET-AUTO"
         ));
@@ -502,9 +501,10 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                 .map(this::mapToAffectationOutput)
                 .orElseGet(() -> AffectationOutput.builder()
                         .id(id)
-                        .utilisateurId(utilisateur.getId())
-                        .utilisateurNom(utilisateur.getNom() + " " + utilisateur.getPrenom())
-                        .utilisateurEmail(utilisateur.getEmail())
+                        .employeId(employe.getId())
+                        .employeMatricule(employe.getMatricule())
+                        .employeNom(employe.getNom() + " " + employe.getPrenom())
+                        .utilisateurId(employe.getUtilisateur() != null ? employe.getUtilisateur().getId() : null)
                         .posteId(poste.getId())
                         .posteCode(poste.getCodePoste())
                         .posteIntitule(poste.getIntitule())
@@ -518,16 +518,27 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                         .build());
     }
 
+    /** Statuts d'un employé sorti des effectifs : il n'occupe plus de poste (RG-HAB-009). */
+    private static final Set<StatutActivite> STATUTS_DE_SORTIE =
+            EnumSet.of(StatutActivite.RETRAITE, StatutActivite.DEMISSION, StatutActivite.LICENCIE, StatutActivite.DECES);
+
     /**
-     * Seul le compte d'un employé occupe un poste (RG-HAB-006) : un compte hors
-     * employé reçoit ses droits de profils, et l'affecter lui donnerait aussi
-     * ceux du poste, et sa place dans les circuits de validation.
+     * L'affectation désigne un employé (RG-HAB-004) : un compte hors employé
+     * n'a pas de dossier, il ne peut donc pas être affecté (RG-HAB-006). Un
+     * employé sorti des effectifs ne l'est plus non plus. Règle rejouée à la
+     * validation : l'employé a pu sortir entre-temps.
      */
-    private static void exigerCompteEmploye(UtilisateurEntity compte) {
-        if (!compte.estCompteEmploye()) {
-            throw new ConflitMetierException("COMPTE_HORS_EMPLOYE",
-                    "Le compte " + compte.getUsername() + " n'est pas celui d'un employé : seul un employé est affecté à un poste.");
+    private EmployeEntity employeAffectable(UUID employeId) {
+        if (employeId == null) {
+            throw new RequeteInvalideException("EMPLOYE_REQUIS", "Choisissez l'employé à affecter.");
         }
+        EmployeEntity employe = employeRepository.findById(employeId)
+                .orElseThrow(() -> new OrganigrammeNotFoundException("Employé introuvable : " + employeId));
+        if (employe.getStatutActivite() != null && STATUTS_DE_SORTIE.contains(employe.getStatutActivite())) {
+            throw new ConflitMetierException("EMPLOYE_SORTI",
+                    "L'employé " + employe.getMatricule() + " est sorti des effectifs : il ne peut plus être affecté.");
+        }
+        return employe;
     }
 
     /**
@@ -542,16 +553,13 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
 
     private AffectationPosteEntity creationAffectation(Map<String, Object> payload, UUID affectationId) {
         AffecterCollaborateurInput input = objectMapper.convertValue(payload, AffecterCollaborateurInput.class);
-        UtilisateurEntity utilisateur = userRepository.findById(input.utilisateurId())
-                .or(() -> employeRepository.findById(input.utilisateurId()).map(EmployeEntity::getUtilisateur))
-                .orElseThrow(() -> new OrganigrammeNotFoundException("Utilisateur ou Collaborateur introuvable : " + input.utilisateurId()));
-        exigerCompteEmploye(utilisateur);
+        EmployeEntity employe = employeAffectable(input.employeId());
         PosteEntity poste = posteRepository.findById(input.posteId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Poste introuvable : " + input.posteId()));
 
         AffectationPosteEntity affectation = AffectationPosteEntity.builder()
                 .id(affectationId)
-                .utilisateur(utilisateur)
+                .employe(employe)
                 .poste(poste)
                 .typeAffectation(input.typeAffectation())
                 .dateDebut(input.dateDebut() != null ? input.dateDebut() : LocalDate.now())
@@ -563,11 +571,10 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
         affectation = affectationRepository.save(affectation);
         poste.setEffectifActuel((int) affectationRepository.countByPosteIdAndStatut(poste.getId(), StatutAffectation.ACTIF));
         posteRepository.save(poste);
-        employeRepository.findByUtilisateurId(utilisateur.getId()).ifPresent(emp -> {
-            emp.setPoste(poste);
-            emp.setUniteOrganisationnelle(poste.getUniteOrganisationnelle());
-            employeRepository.save(emp);
-        });
+        // L'unité de rattachement suit le poste ; le poste, lui, n'est lu que
+        // dans l'affectation (RG-HAB-004).
+        employe.setUniteOrganisationnelle(poste.getUniteOrganisationnelle());
+        employeRepository.save(employe);
         return affectation;
     }
 
@@ -838,7 +845,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional(readOnly = true)
     public Optional<UtilisateurEntity> getManagerDirect(UUID utilisateurId) {
         List<AffectationPosteEntity> affectations = affectationRepository
-                .findByUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF);
+                .findByEmployeUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF);
 
         if (affectations.isEmpty()) return Optional.empty();
 
@@ -859,9 +866,9 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
 
         return affsSuperieur.stream()
                 .filter(a -> a.getTypeAffectation() == TypeAffectation.TITULAIRE)
-                .map(AffectationPosteEntity::getUtilisateur)
+                .map(AffectationPosteEntity::compte)
                 .findFirst()
-                .or(() -> affsSuperieur.stream().map(AffectationPosteEntity::getUtilisateur).findFirst());
+                .or(() -> affsSuperieur.stream().map(AffectationPosteEntity::compte).findFirst());
     }
 
     @Override
@@ -891,7 +898,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Utilisateur introuvable : " + utilisateurId));
 
         List<AffectationPosteEntity> affs = affectationRepository
-                .findByUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF);
+                .findByEmployeUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF);
 
         String posteIntitule = affs.isEmpty() ? "Sans poste" : affs.get(0).getPoste().getIntitule();
         String uniteIntitule = affs.isEmpty() ? "Sans unité" : affs.get(0).getPoste().getUniteOrganisationnelle().getIntitule();
@@ -899,7 +906,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
         Optional<UtilisateurEntity> directManagerOpt = getManagerDirect(utilisateurId);
         UUID managerId = directManagerOpt.map(UtilisateurEntity::getId).orElse(null);
         String managerNom = directManagerOpt.map(u -> u.getNom() + " " + u.getPrenom()).orElse("Aucun (Sommet)");
-        String managerPoste = directManagerOpt.flatMap(m -> affectationRepository.findByUtilisateurIdAndStatut(m.getId(), StatutAffectation.ACTIF).stream().findFirst())
+        String managerPoste = directManagerOpt.flatMap(m -> affectationRepository.findByEmployeUtilisateurIdAndStatut(m.getId(), StatutAffectation.ACTIF).stream().findFirst())
                 .map(a -> a.getPoste().getIntitule()).orElse("-");
 
         // Vérification de délégation sur le manager direct
@@ -923,7 +930,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
 
         int niveauIndex = 1;
         for (UtilisateurEntity m : chaineManagers) {
-            List<AffectationPosteEntity> mAffs = affectationRepository.findByUtilisateurIdAndStatut(m.getId(), StatutAffectation.ACTIF);
+            List<AffectationPosteEntity> mAffs = affectationRepository.findByEmployeUtilisateurIdAndStatut(m.getId(), StatutAffectation.ACTIF);
             PosteEntity p = mAffs.isEmpty() ? null : mAffs.get(0).getPoste();
 
             ligne.add(ChaineHierarchiqueOutput.EchelonHierarchiqueOutput.builder()
@@ -962,19 +969,10 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                 .filter(p -> p.getPosteSuperieur() == null || !p.getPosteSuperieur().getUniteOrganisationnelle().getId().equals(uniteId))
                 .flatMap(p -> affectationRepository.findByPosteIdAndStatut(p.getId(), StatutAffectation.ACTIF).stream())
                 .filter(a -> a.getTypeAffectation() == TypeAffectation.TITULAIRE)
-                .map(AffectationPosteEntity::getUtilisateur)
+                .map(AffectationPosteEntity::compte)
                 .findFirst();
 
-        if (fromAff.isPresent()) {
-            return fromAff;
-        }
-
-        return postes.stream()
-                .filter(p -> p.getPosteSuperieur() == null || !p.getPosteSuperieur().getUniteOrganisationnelle().getId().equals(uniteId))
-                .flatMap(p -> employeRepository.findByPosteId(p.getId()).stream())
-                .map(EmployeEntity::getUtilisateur)
-                .filter(Objects::nonNull)
-                .findFirst();
+        return fromAff;
     }
 
     @Override
@@ -987,7 +985,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional(readOnly = true)
     public boolean hasAccessToUnite(UUID utilisateurId, UUID uniteId) {
-        List<AffectationPosteEntity> affs = affectationRepository.findByUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF);
+        List<AffectationPosteEntity> affs = affectationRepository.findByEmployeUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF);
         if (affs.isEmpty()) return false;
 
         UniteOrganisationnelleEntity targetUnite = uniteRepository.findById(uniteId).orElse(null);
@@ -1243,7 +1241,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
 
         Optional<UtilisateurEntity> resp = getResponsableUnite(unite.getId());
         String respNom = resp.map(u -> u.getNom() + " " + u.getPrenom()).orElse("Non pourvu");
-        String respPoste = resp.flatMap(u -> affectationRepository.findByUtilisateurIdAndStatut(u.getId(), StatutAffectation.ACTIF).stream().findFirst())
+        String respPoste = resp.flatMap(u -> affectationRepository.findByEmployeUtilisateurIdAndStatut(u.getId(), StatutAffectation.ACTIF).stream().findFirst())
                 .map(a -> a.getPoste().getIntitule()).orElse("-");
 
         BigDecimal tauxMoyen = objectifRepository.calculateAverageTauxByUniteId(unite.getId());
@@ -1361,18 +1359,9 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                 .findFirst()
                 .or(() -> affs.stream().findFirst());
 
-        String titulaireNom = aff.map(a -> a.getUtilisateur().getNom() + " " + a.getUtilisateur().getPrenom()).orElse(null);
-        UUID titulaireId = aff.map(a -> a.getUtilisateur().getId()).orElse(null);
-
-        // Si aucune affectation explicite n'a été trouvée, fallback sur le dossier Employé direct
-        if (titulaireNom == null) {
-            List<EmployeEntity> emps = employeRepository.findByPosteId(p.getId());
-            if (!emps.isEmpty()) {
-                EmployeEntity e = emps.get(0);
-                titulaireNom = e.getNom() + " " + e.getPrenom();
-                titulaireId = e.getUtilisateur() != null ? e.getUtilisateur().getId() : e.getId();
-            }
-        }
+        // Le titulaire est celui de l'affectation, seule source (RG-HAB-004).
+        String titulaireNom = aff.map(a -> a.getEmploye().getNom() + " " + a.getEmploye().getPrenom()).orElse(null);
+        UUID titulaireId = aff.map(AffectationPosteEntity::compte).map(UtilisateurEntity::getId).orElse(null);
 
         return PosteOutput.builder()
                 .id(p.getId())
@@ -1396,9 +1385,10 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     private AffectationOutput mapToAffectationOutput(AffectationPosteEntity a) {
         return AffectationOutput.builder()
                 .id(a.getId())
-                .utilisateurId(a.getUtilisateur().getId())
-                .utilisateurNom(a.getUtilisateur().getNom() + " " + a.getUtilisateur().getPrenom())
-                .utilisateurEmail(a.getUtilisateur().getEmail())
+                .employeId(a.getEmploye().getId())
+                .employeMatricule(a.getEmploye().getMatricule())
+                .employeNom(a.getEmploye().getNom() + " " + a.getEmploye().getPrenom())
+                .utilisateurId(a.compte() != null ? a.compte().getId() : null)
                 .posteId(a.getPoste().getId())
                 .posteCode(a.getPoste().getCodePoste())
                 .posteIntitule(a.getPoste().getIntitule())

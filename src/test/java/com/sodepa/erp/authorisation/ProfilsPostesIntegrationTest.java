@@ -22,13 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.yaml.snakeyaml.Yaml;
 
-import java.io.InputStream;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -101,52 +98,4 @@ class ProfilsPostesIntegrationTest extends PostgresIntegrationTest {
                         .dateRattachement(Instant.now()).build()));
     }
 
-    @Test
-    @DisplayName("reprise d'une base existante : profil rattaché au poste, attribution nominative du titulaire close, rejouable")
-    void repriseDUneBaseExistante() throws Exception {
-        em.persist(AffectationPosteEntity.builder().id(UUID.randomUUID()).utilisateur(dg).poste(posteDg)
-                .typeAffectation(TypeAffectation.TITULAIRE).dateDebut(LocalDate.of(2020, 1, 1))
-                .statut(StatutAffectation.ACTIF).build());
-        AffectationProfilUtilisateurEntity nominative = AffectationProfilUtilisateurEntity.builder().utilisateurId(dg.getId())
-                .profil(profilDg).dateDebut(LocalDate.of(2026, 12, 1)).actif(true).build();
-        em.persist(nominative);
-        // Attribution nominative du même profil à quelqu'un qui n'occupe pas le poste : elle ne doit pas bouger.
-        UtilisateurEntity autre = UtilisateurEntity.builder().id(UUID.randomUUID()).username("desire.wetjeng").nom("Wetjeng")
-                .prenom("Désiré").email("daf@it.sodepa.cm").iam(UUID.randomUUID()).actif(true).natureCompte(NatureCompte.EMPLOYE).build();
-        em.persist(autre);
-        AffectationProfilUtilisateurEntity autreNominative = AffectationProfilUtilisateurEntity.builder().utilisateurId(autre.getId())
-                .profil(profilDg).dateDebut(LocalDate.of(2026, 12, 1)).actif(true).build();
-        em.persist(autreNominative);
-        em.flush();
-
-        for (int passage = 0; passage < 2; passage++) {
-            jdbc.execute(sqlDuChangeSet("41.0-02-rattacher-profils-direction"));
-            jdbc.execute(sqlDuChangeSet("41.0-03-clore-attributions-nominatives-direction"));
-        }
-
-        assertEquals(1, jdbc.queryForObject(
-                "select count(*) from iam_profils_postes where poste_id = ? and profil_id = ?",
-                Integer.class, posteDg.getId(), profilDg.getId()));
-        Map<String, Object> close = jdbc.queryForMap(
-                "select actif, date_fin from iam_affectations_profils where id = ?", nominative.getId());
-        assertEquals(Boolean.FALSE, close.get("actif"));
-        assertNotNull(close.get("date_fin"));
-        assertEquals(Boolean.TRUE, jdbc.queryForObject(
-                "select actif from iam_affectations_profils where id = ?", Boolean.class, autreNominative.getId()));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static String sqlDuChangeSet(String id) throws Exception {
-        try (InputStream in = ProfilsPostesIntegrationTest.class.getResourceAsStream("/db/changelog/db-changelog-41.0.yaml")) {
-            Map<String, Object> racine = new Yaml().load(in);
-            for (Map<String, Object> entree : (List<Map<String, Object>>) racine.get("databaseChangeLog")) {
-                Map<String, Object> changeSet = (Map<String, Object>) entree.get("changeSet");
-                if (id.equals(changeSet.get("id"))) {
-                    Map<String, Object> change = ((List<Map<String, Object>>) changeSet.get("changes")).get(0);
-                    return (String) ((Map<String, Object>) change.get("sql")).get("sql");
-                }
-            }
-        }
-        throw new IllegalArgumentException("ChangeSet introuvable : " + id);
-    }
 }

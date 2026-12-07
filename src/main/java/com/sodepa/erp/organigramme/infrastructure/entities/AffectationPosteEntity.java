@@ -1,5 +1,6 @@
 package com.sodepa.erp.organigramme.infrastructure.entities;
 
+import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import jakarta.persistence.*;
 import lombok.*;
@@ -9,11 +10,13 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Entité matérialisant l'affectation d'un collaborateur (UtilisateurEntity) à un PosteEntity.
+ * Affectation d'un employé à un poste (RG-HAB-004) : c'est l'employé qui
+ * occupe le poste, pas un compte. Un compte hors employé n'occupe donc aucun
+ * poste, par construction (RG-HAB-006).
  */
 @Entity
 @Table(name = "affectations_postes", indexes = {
-    @Index(name = "idx_aff_user", columnList = "utilisateur_id"),
+    @Index(name = "idx_aff_employe", columnList = "employe_id"),
     @Index(name = "idx_aff_poste", columnList = "poste_id"),
     @Index(name = "idx_aff_statut", columnList = "statut")
 })
@@ -74,12 +77,10 @@ public class AffectationPosteEntity implements Persistable<UUID> {
         }
     }
 
-    /**
-     * Champ utilisateur : utilisateur utilisé pour le pilotage et le suivi dans AffectationPosteEntity.
-     */
+    /** Employé qui occupe le poste. */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "utilisateur_id", nullable = false)
-    private UtilisateurEntity utilisateur;
+    @JoinColumn(name = "employe_id", nullable = false)
+    private EmployeEntity employe;
 
     /**
      * Champ poste : poste utilisé pour le pilotage et le suivi dans AffectationPosteEntity.
@@ -126,4 +127,12 @@ public class AffectationPosteEntity implements Persistable<UUID> {
     @Column(nullable = false, length = 30)
     @Builder.Default
     private StatutAffectation statut = StatutAffectation.ACTIF;
+
+    /**
+     * Compte de l'employé affecté : c'est par lui que passent les droits du
+     * poste et la place dans les circuits de validation.
+     */
+    public UtilisateurEntity compte() {
+        return employe == null ? null : employe.getUtilisateur();
+    }
 }

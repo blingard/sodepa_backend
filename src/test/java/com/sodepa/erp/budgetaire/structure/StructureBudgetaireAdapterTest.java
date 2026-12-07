@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire.structure;
 
+import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
@@ -525,8 +526,8 @@ class StructureBudgetaireAdapterTest {
         UtilisateurEntity ancien = UtilisateurEntity.builder().id(UUID.randomUUID()).prenom("Jean").nom("Ancien").actif(true).build();
         UtilisateurEntity actuel = UtilisateurEntity.builder().id(UUID.randomUUID()).prenom("Marie").nom("Actuelle").actif(true).build();
         when(affectationRepository.findByPosteIdAndStatut(posteDirRanch.getId(), StatutAffectation.ACTIF)).thenReturn(List.of(
-                AffectationPosteEntity.builder().utilisateur(ancien).poste(posteDirRanch).dateDebut(LocalDate.of(2020, 1, 1)).build(),
-                AffectationPosteEntity.builder().utilisateur(actuel).poste(posteDirRanch).dateDebut(LocalDate.of(2025, 6, 1)).build()));
+                AffectationPosteEntity.builder().employe(EmployeEntity.builder().id(UUID.randomUUID()).utilisateur(ancien).build()).poste(posteDirRanch).dateDebut(LocalDate.of(2020, 1, 1)).build(),
+                AffectationPosteEntity.builder().employe(EmployeEntity.builder().id(UUID.randomUUID()).utilisateur(actuel).build()).poste(posteDirRanch).dateDebut(LocalDate.of(2025, 6, 1)).build()));
 
         StructureBudgetaireOutput fiche = adapter.consulter(s.getId());
 

@@ -1,5 +1,6 @@
 package com.sodepa.erp.authorisation;
 
+import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
@@ -133,7 +134,7 @@ class ProfilsRattachesAuxPostesTest {
 
     private void titulaireActif() {
         when(affPosteRepo.findByPosteIdAndStatut(POSTE_DAF_ID, StatutAffectation.ACTIF)).thenReturn(List.of(
-                AffectationPosteEntity.builder().utilisateur(titulaire).poste(posteDaf)
+                AffectationPosteEntity.builder().employe(EmployeEntity.builder().id(UUID.randomUUID()).utilisateur(titulaire).build()).poste(posteDaf)
                         .dateDebut(LocalDate.now().minusYears(1)).statut(StatutAffectation.ACTIF).build()));
     }
 
@@ -315,8 +316,8 @@ class ProfilsRattachesAuxPostesTest {
         void titulaire() {
             ProfilFonctionnelEntity inactif = profil("PROFIL_ANCIEN", Permissions.SYSTEM_CONFIG);
             inactif.setActif(false);
-            when(affPosteRepo.findByUtilisateurIdAndStatut(TITULAIRE_ID, StatutAffectation.ACTIF)).thenReturn(List.of(
-                    AffectationPosteEntity.builder().utilisateur(titulaire).poste(posteDaf)
+            when(affPosteRepo.findByEmployeUtilisateurIdAndStatut(TITULAIRE_ID, StatutAffectation.ACTIF)).thenReturn(List.of(
+                    AffectationPosteEntity.builder().employe(EmployeEntity.builder().id(UUID.randomUUID()).utilisateur(titulaire).build()).poste(posteDaf)
                             .dateDebut(LocalDate.now().minusYears(1)).statut(StatutAffectation.ACTIF).build()));
             when(profilPosteRepo.findByPosteIdIn(Set.of(POSTE_DAF_ID))).thenReturn(List.of(
                     ProfilPosteEntity.builder().posteId(POSTE_DAF_ID)
@@ -340,8 +341,8 @@ class ProfilsRattachesAuxPostesTest {
             when(delRepo.findByDelegataireIdAndStatut(delegataireId, StatutDelegation.ACTIVE)).thenReturn(List.of(
                     DelegationPouvoirEntity.builder().delegant(titulaire).delegataire(delegataire)
                             .dateDebut(Instant.now().minus(1, ChronoUnit.DAYS)).statut(StatutDelegation.ACTIVE).build()));
-            when(affPosteRepo.findByUtilisateurIdAndStatut(TITULAIRE_ID, StatutAffectation.ACTIF)).thenReturn(List.of(
-                    AffectationPosteEntity.builder().utilisateur(titulaire).poste(posteDaf)
+            when(affPosteRepo.findByEmployeUtilisateurIdAndStatut(TITULAIRE_ID, StatutAffectation.ACTIF)).thenReturn(List.of(
+                    AffectationPosteEntity.builder().employe(EmployeEntity.builder().id(UUID.randomUUID()).utilisateur(titulaire).build()).poste(posteDaf)
                             .dateDebut(LocalDate.now().minusYears(1)).statut(StatutAffectation.ACTIF).build()));
             when(profilPosteRepo.findByPosteIdIn(anyCollection())).thenReturn(List.of(
                     ProfilPosteEntity.builder().posteId(POSTE_DAF_ID)

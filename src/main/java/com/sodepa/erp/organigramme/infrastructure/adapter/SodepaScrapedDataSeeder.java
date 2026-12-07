@@ -1435,7 +1435,6 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                     .dateEmbauche(datePriseFonction)
                     .statutActivite(StatutActivite.EN_FONCTION)
                     .uniteOrganisationnelle(unite)
-                    .poste(poste)
                     .grilleSalariale(grille)
                     .utilisateur(user)
                     .build();
@@ -1443,14 +1442,15 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
             auditEvent("EMPLOYE", employe.getId().toString(), "Employé " + matricule + " (" + username + ")", ADMIN_MAKER_ID.toString());
         }
 
-        // 3. Affectation au Poste
-        List<AffectationPosteEntity> existingAffs = affectationRepository.findByUtilisateurIdAndStatut(user.getId(), StatutAffectation.ACTIF);
+        // 3. Affectation au Poste : c'est l'employé qui l'occupe (RG-HAB-004).
+        EmployeEntity employe = employeRepository.findByUtilisateurId(user.getId()).orElseThrow();
+        List<AffectationPosteEntity> existingAffs = affectationRepository.findByEmployeUtilisateurIdAndStatut(user.getId(), StatutAffectation.ACTIF);
         boolean alreadyAssignedToThisPoste = existingAffs.stream().anyMatch(a -> a.getPoste().getId().equals(poste.getId()));
 
         if (!alreadyAssignedToThisPoste) {
             AffectationPosteEntity aff = AffectationPosteEntity.builder()
                     .id(UUID.randomUUID())
-                    .utilisateur(user)
+                    .employe(employe)
                     .poste(poste)
                     .typeAffectation(typeAff)
                     .dateDebut(datePriseFonction)
@@ -1470,12 +1470,12 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
 
     private void createSecondAffectation(UtilisateurEntity user, PosteEntity poste, TypeAffectation typeAff,
                                         LocalDate dateDebut, String refDecision) {
-        List<AffectationPosteEntity> existingAffs = affectationRepository.findByUtilisateurIdAndStatut(user.getId(), StatutAffectation.ACTIF);
+        List<AffectationPosteEntity> existingAffs = affectationRepository.findByEmployeUtilisateurIdAndStatut(user.getId(), StatutAffectation.ACTIF);
         boolean alreadyAssigned = existingAffs.stream().anyMatch(a -> a.getPoste().getId().equals(poste.getId()));
         if (!alreadyAssigned) {
             AffectationPosteEntity aff = AffectationPosteEntity.builder()
                     .id(UUID.randomUUID())
-                    .utilisateur(user)
+                    .employe(employeRepository.findByUtilisateurId(user.getId()).orElseThrow())
                     .poste(poste)
                     .typeAffectation(typeAff)
                     .dateDebut(dateDebut)

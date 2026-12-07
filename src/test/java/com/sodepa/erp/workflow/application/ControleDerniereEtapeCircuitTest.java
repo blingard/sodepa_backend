@@ -133,7 +133,7 @@ class ControleDerniereEtapeCircuitTest {
 
         PosteEntity parTitulaire = PosteEntity.builder().id(UUID.randomUUID()).codePoste("P3").permissions(Set.of()).build();
         when(affectations.findByPosteIdAndStatut(parTitulaire.getId(), StatutAffectation.ACTIF))
-                .thenReturn(List.of(AffectationPosteEntity.builder().utilisateur(daf).poste(parTitulaire).build()));
+                .thenReturn(List.of(AffectationPosteEntity.builder().employe(EmployeEntity.builder().id(UUID.randomUUID()).utilisateur(daf).build()).poste(parTitulaire).build()));
         assertDoesNotThrow(() -> controle.verifier(circuit("WF-BANQUE", etape(1, acteur(parTitulaire)))));
     }
 
@@ -145,7 +145,7 @@ class ControleDerniereEtapeCircuitTest {
                 .profil(ProfilFonctionnelEntity.builder().code("PROFIL_DAF").actif(false)
                         .permissions(Set.of(Permissions.VALIDATE_OR_REJECT_BANK_INFO)).build()).build()));
         when(affectations.findByPosteIdAndStatut(poste.getId(), StatutAffectation.ACTIF))
-                .thenReturn(List.of(AffectationPosteEntity.builder().utilisateur(chef).poste(poste).build()));
+                .thenReturn(List.of(AffectationPosteEntity.builder().employe(EmployeEntity.builder().id(UUID.randomUUID()).utilisateur(chef).build()).poste(poste).build()));
 
         RequeteInvalideException e = assertThrows(RequeteInvalideException.class,
                 () -> controle.verifier(circuit("WF-BANQUE", etape(1, acteur(poste)))));

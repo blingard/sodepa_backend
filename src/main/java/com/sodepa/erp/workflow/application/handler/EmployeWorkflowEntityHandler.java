@@ -1,9 +1,7 @@
 package com.sodepa.erp.workflow.application.handler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
-import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.rh.infrastructure.entities.GrilleSalarialeEntity;
@@ -46,7 +44,6 @@ public class EmployeWorkflowEntityHandler implements WorkflowEntityHandler {
 
     private final EmployeRepository employeRepository;
     private final UserRepository userRepository;
-    private final PosteRepository posteRepository;
     private final UniteOrganisationnelleRepository uniteOrganisationnelleRepository;
     private final GrilleSalarialeRepository grilleSalarialeRepository;
     private final ObjectMapper objectMapper;
@@ -185,13 +182,6 @@ public class EmployeWorkflowEntityHandler implements WorkflowEntityHandler {
                     case "dateFinEssai" -> employe.setDateFinEssai(LocalDate.parse(String.valueOf(value)));
                     case "dateFinContrat" -> employe.setDateFinContrat(LocalDate.parse(String.valueOf(value)));
                     case "statutActivite" -> employe.setStatutActivite(StatutActivite.valueOf(String.valueOf(value)));
-                    case "posteId", "poste" -> {
-                        UUID posteId = UUID.fromString(String.valueOf(value));
-                        PosteEntity poste = posteRepository.findById(posteId).orElse(null);
-                        if (poste != null) {
-                            employe.setPoste(poste);
-                        }
-                    }
                     case "uniteOrganisationnelleId", "uniteOrganisationnelle" -> {
                         UUID uoId = UUID.fromString(String.valueOf(value));
                         UniteOrganisationnelleEntity uo = uniteOrganisationnelleRepository.findById(uoId).orElse(null);

@@ -140,7 +140,7 @@ class AccessControlMigrationTest {
                 .natureCompte(NatureCompte.HORS_EMPLOYE)
                 .build();
         when(userRepo.findById(userId)).thenReturn(Optional.of(adminMaker));
-        when(affPosteRepo.findByUtilisateurId(userId)).thenReturn(List.of());
+        when(affPosteRepo.findByEmployeUtilisateurId(userId)).thenReturn(List.of());
         when(delRepo.findByDelegataireIdAndStatut(eq(userId), any())).thenReturn(List.of());
         when(derRepo.findByUtilisateurIdAndStatut(eq(userId), any())).thenReturn(List.of());
 

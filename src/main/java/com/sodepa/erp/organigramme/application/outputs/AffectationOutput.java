@@ -13,9 +13,11 @@ import java.util.UUID;
 @Builder
 public record AffectationOutput(
         UUID id,
+        UUID employeId,
+        String employeMatricule,
+        String employeNom,
+        /** Compte de l'employé : celui qui reçoit les droits du poste. */
         UUID utilisateurId,
-        String utilisateurNom,
-        String utilisateurEmail,
         UUID posteId,
         String posteCode,
         String posteIntitule,

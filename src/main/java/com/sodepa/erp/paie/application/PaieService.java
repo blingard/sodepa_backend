@@ -1,5 +1,7 @@
 package com.sodepa.erp.paie.application;
 
+import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
+import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
@@ -49,6 +51,7 @@ public class PaieService {
     private final BulletinPaieRepository bulletinRepository;
     private final BulletinLigneRepository bulletinLigneRepository;
     private final EmployeRepository employeRepository;
+    private final PostesOccupes postesOccupes;
     private final PaieCalculateurService calculateur;
     private final WorkflowService workflowService;
     private final UtilsService utilsService;
@@ -574,7 +577,8 @@ public class PaieService {
                 .matricule(emp.getMatricule())
                 .nomComplet(emp.getPrenom() + " " + emp.getNom())
                 .structureNom(emp.getUniteOrganisationnelle() != null ? emp.getUniteOrganisationnelle().getIntitule() : "Direction Générale")
-                .posteNom(emp.getPoste() != null ? emp.getPoste().getIntitule() : "Agent SODEPA")
+                // Poste de l'affectation active à la date du calcul (RG-HAB-004).
+                .posteNom(postesOccupes.posteActuel(emp.getId()).map(PosteEntity::getIntitule).orElse("Agent SODEPA"))
                 .categorie(cat)
                 .echelon(ech)
                 .numeroCnps(emp.getNumeroCnps())

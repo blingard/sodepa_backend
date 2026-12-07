@@ -1,0 +1,92 @@
+# Changelog 51.0 — l'employé occupe le poste (US-HAB-001, #207).
+#
+# Une affectation désignait un compte (affectations_postes.utilisateur_id), et
+# le dossier de l'employé gardait en plus son propre poste (rh_employes.poste_id),
+# qui pouvait contredire l'affectation. Désormais l'affectation désigne
+# l'employé (RG-HAB-004), et le poste d'un employé est celui de son affectation
+# active : le dossier n'en garde pas de copie.
+#
+# Projet en développement : aucune reprise. Une affectation dont le compte n'a
+# pas de dossier d'employé ne peut pas être représentée (un compte hors employé
+# n'occupe aucun poste, RG-HAB-006) : elle est effacée.
+databaseChangeLog:
+  - changeSet:
+      id: 51.0-01-affectation-employe
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: affectations_postes
+                columnName: employe_id
+      changes:
+        - addColumn:
+            tableName: affectations_postes
+            columns:
+              - column:
+                  name: employe_id
+                  type: UUID
+        - sql:
+            comment: L'employé est celui dont le compte était visé.
+            sql: >
+              UPDATE affectations_postes ap
+              SET employe_id = e.id
+              FROM rh_employes e
+              WHERE e.utilisateur_id = ap.utilisateur_id
+        - sql:
+            comment: Affectations d'un compte sans dossier d'employé (RG-HAB-006).
+            sql: DELETE FROM affectations_postes WHERE employe_id IS NULL
+        - addNotNullConstraint:
+            tableName: affectations_postes
+            columnName: employe_id
+            columnDataType: UUID
+        - addForeignKeyConstraint:
+            constraintName: fk_affectation_employe
+            baseTableName: affectations_postes
+            baseColumnNames: employe_id
+            referencedTableName: rh_employes
+            referencedColumnNames: id
+        - createIndex:
+            indexName: idx_aff_employe
+            tableName: affectations_postes
+            columns:
+              - column:
+                  name: employe_id
+
+  - changeSet:
+      id: 51.0-02-effectifs-recalcules
+      author: sodepa-erp
+      comment: Les affectations effacées ne comptent plus dans l'effectif des postes.
+      changes:
+        - sql:
+            sql: >
+              UPDATE postes p
+              SET effectif_actuel = (SELECT count(*) FROM affectations_postes ap
+                                     WHERE ap.poste_id = p.id AND ap.statut = 'ACTIF')
+
+  - changeSet:
+      id: 51.0-03-supprimer-compte-de-l-affectation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: affectations_postes
+            columnName: utilisateur_id
+      changes:
+        - dropColumn:
+            tableName: affectations_postes
+            columnName: utilisateur_id
+
+  - changeSet:
+      id: 51.0-04-supprimer-poste-de-l-employe
+      author: sodepa-erp
+      comment: Le poste d'un employé se lit dans son affectation active.
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: rh_employes
+            columnName: poste_id
+      changes:
+        - dropColumn:
+            tableName: rh_employes
+            columnName: poste_id

@@ -1,6 +1,5 @@
 package com.sodepa.erp.rh.infrastructure.entities;
 
-import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import jakarta.persistence.*;
@@ -17,7 +16,6 @@ import java.util.UUID;
 @Entity
 @Table(name = "rh_employes", indexes = {
     @Index(name = "idx_employe_matricule", columnList = "matricule", unique = true),
-    @Index(name = "idx_employe_poste", columnList = "poste_id"),
     @Index(name = "idx_employe_unite", columnList = "unite_organisationnelle_id")
 })
 /**
@@ -209,12 +207,6 @@ public class EmployeEntity implements Persistable<UUID> {
     @JoinColumn(name = "unite_organisationnelle_id")
     private UniteOrganisationnelleEntity uniteOrganisationnelle;
 
-    /**
-     * Champ poste : poste utilisé pour le pilotage et le suivi dans EmployeEntity.
-     */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "poste_id")
-    private PosteEntity poste;
 
     /**
      * Champ grilleSalariale : grille salariale utilisé pour le pilotage et le suivi dans EmployeEntity.

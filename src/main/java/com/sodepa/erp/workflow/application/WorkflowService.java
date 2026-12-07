@@ -1,5 +1,6 @@
 package com.sodepa.erp.workflow.application;
 
+import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
 import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.share.MakerCheckerMapper;
@@ -174,9 +175,17 @@ public class WorkflowService {
     /** Refuse une dernière étape dont un valideur ne pourrait pas appliquer la décision. */
     private final ControleDerniereEtapeCircuit controleDerniereEtape;
 
+    /** Postes occupés : le poste d'un employé se lit dans son affectation active (RG-HAB-004). */
+    private final PostesOccupes postesOccupes;
+
+    private PosteEntity posteDe(EmployeEntity employe) {
+        return employe == null ? null : postesOccupes.posteActuel(employe.getId()).orElse(null);
+    }
+
     private String resolveActorPoste(EmployeEntity emp, WorkflowTaskEntity task) {
-        if (emp != null && emp.getPoste() != null) {
-            return emp.getPoste().getCodePoste() != null ? emp.getPoste().getCodePoste() : emp.getPoste().getIntitule();
+        PosteEntity posteEmploye = posteDe(emp);
+        if (posteEmploye != null) {
+            return posteEmploye.getCodePoste() != null ? posteEmploye.getCodePoste() : posteEmploye.getIntitule();
         }
         if (task != null && task.getAssignePoste() != null) {
             return task.getAssignePoste().getCodePoste() != null ? task.getAssignePoste().getCodePoste() : task.getAssignePoste().getIntitule();
@@ -1168,7 +1177,7 @@ public class WorkflowService {
         if (initiateurEmp == null && instance.getInitiateur() != null) {
             initiateurEmp = employeRepository.findByUtilisateurId(instance.getInitiateur().getId()).orElse(null);
         }
-        com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity posteInitiateur = initiateurEmp != null ? initiateurEmp.getPoste() : null;
+        com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity posteInitiateur = posteDe(initiateurEmp);
 
         int delaiHeures = (etapeCourante.getDelaiSlaHeures() != null && etapeCourante.getDelaiSlaHeures() > 0)
                 ? etapeCourante.getDelaiSlaHeures()
@@ -1458,7 +1467,7 @@ public class WorkflowService {
         UUID initiateurEmpId = (instance != null && instance.getInitiateurEmploye() != null)
                 ? instance.getInitiateurEmploye().getId()
                 : null;
-        List<EmployeEntity> candidats = employeRepository.findByPosteId(poste.getId()).stream()
+        List<EmployeEntity> candidats = postesOccupes.titulaires(poste.getId()).stream()
                 .filter(e -> initiateurEmpId == null || !e.getId().equals(initiateurEmpId))
                 .filter(e -> restrictionUnite == null || (e.getUniteOrganisationnelle() != null && e.getUniteOrganisationnelle().getId().equals(restrictionUnite.getId())))
                 .toList();
@@ -1529,7 +1538,7 @@ public class WorkflowService {
                         : (etape.getModeActionValidation() != null ? etape.getModeActionValidation() : ValidationStepActionMode.OPTIONAL_FILE_OR_ATTRIBUTE);
                 PosteEntity posteAssigne = ciblePoste != null
                         ? ciblePoste
-                        : (assigneEmploye != null ? assigneEmploye.getPoste() : null);
+                        : posteDe(assigneEmploye);
 
                 WorkflowTaskEntity tache = WorkflowTaskEntity.builder()
                         .id(UUID.randomUUID())
@@ -1590,8 +1599,9 @@ public class WorkflowService {
     }
 
     private int scoreCorrespondanceEmploye(EmployeEntity e, String searchNorm, java.util.Set<String> searchTokens) {
-        String codeNorm = normaliserTexteRecherche(e.getPoste() != null ? e.getPoste().getCodePoste() : null);
-        String intituleNorm = normaliserTexteRecherche(e.getPoste() != null ? e.getPoste().getIntitule() : null);
+        PosteEntity posteEmploye = posteDe(e);
+        String codeNorm = normaliserTexteRecherche(posteEmploye != null ? posteEmploye.getCodePoste() : null);
+        String intituleNorm = normaliserTexteRecherche(posteEmploye != null ? posteEmploye.getIntitule() : null);
         String nomNorm = normaliserTexteRecherche(
                 (e.getPrenom() != null ? e.getPrenom() : "") + " " + (e.getNom() != null ? e.getNom() : ""));
         String posteCombined = (codeNorm + " " + intituleNorm).trim();
@@ -1893,8 +1903,8 @@ public class WorkflowService {
                 .assigneAEmployeId(t.getAssigneAEmploye() != null ? t.getAssigneAEmploye().getId() : null)
                 .assigneAEmployeMatricule(t.getAssigneAEmploye() != null ? t.getAssigneAEmploye().getMatricule() : null)
                 .assigneAEmployeNom(t.getAssigneAEmploye() != null ? t.getAssigneAEmploye().getPrenom() + " " + t.getAssigneAEmploye().getNom() : null)
-                .assigneAEmployePoste((t.getAssigneAEmploye() != null && t.getAssigneAEmploye().getPoste() != null)
-                        ? t.getAssigneAEmploye().getPoste().getIntitule()
+                .assigneAEmployePoste(posteDe(t.getAssigneAEmploye()) != null
+                        ? posteDe(t.getAssigneAEmploye()).getIntitule()
                         : (t.getAssignePoste() != null ? t.getAssignePoste().getIntitule() : null))
                 .assigneAId(t.getAssigneA() != null ? t.getAssigneA().getId() : null)
                 .assigneANom(t.getAssigneA() != null ? t.getAssigneA().getPrenom() + " " + t.getAssigneA().getNom() : null)
