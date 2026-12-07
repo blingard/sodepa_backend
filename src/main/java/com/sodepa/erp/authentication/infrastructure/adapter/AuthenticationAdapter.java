@@ -13,8 +13,11 @@ import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.idm.UserSessionRepresentation;
 import jakarta.ws.rs.core.Response;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
+import com.sodepa.erp.authentication.application.ports.MotDePasseInitial;
 import com.sodepa.erp.share.erreurs.AuthentificationIndisponibleException;
 import com.sodepa.erp.share.erreurs.IdentifiantsRefusesException;
+import com.sodepa.erp.share.erreurs.MotDePasseADefinirException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -30,6 +33,7 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,8 +62,15 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
     @Value("${keycloak.admin.client-secret}")
     private String clientSecret;
 
-    @Value("${keycloak.default-password}")
-    private String defaultPassword;
+    /** Action Keycloak qui impose de remplacer un mot de passe provisoire. */
+    static final String ACTION_MOT_DE_PASSE = "UPDATE_PASSWORD";
+
+    /**
+     * Ce que Keycloak répond, dans {@code error_description}, au grant d'un
+     * compte dont une action requise reste à faire : ici, définir son mot de
+     * passe. Il ne le dit qu'après avoir vérifié le mot de passe.
+     */
+    static final String COMPTE_NON_FINALISE = "Account is not fully set up";
 
     /**
      * Authentifie l'utilisateur.
@@ -80,7 +91,81 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
         HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(body, headers);
         String url = serverUrl + "/realms/" + realm + "/protocol/openid-connect/token";
 
-        return demanderJetons(url, request, "connexion de " + input.username());
+        return demanderJetons(url, request, "connexion de " + input.username(), true);
+    }
+
+    /**
+     * Définit le premier mot de passe d'un compte créé avec un mot de passe
+     * provisoire, puis ouvre sa session (#219).
+     *
+     * <p>Route publique : l'utilisateur n'a pas encore de jeton. Le mot de passe
+     * provisoire tient lieu de preuve, et Keycloak le vérifie : seul le refus
+     * « compte non finalisé », qu'il ne rend qu'au bon mot de passe, autorise la
+     * suite. Un compte déjà activé est refusé comme un mauvais mot de passe :
+     * sans quoi cette route permettrait de changer le mot de passe de n'importe
+     * quel compte dont on connaît le mot de passe actuel, sans session.</p>
+     *
+     * @return les jetons de la session ouverte avec le nouveau mot de passe
+     */
+    public Map<String, Object> premierMotDePasse(String username, String motDePasseProvisoire,
+                                                 String nouveauMotDePasse) {
+        if (nouveauMotDePasse.equals(motDePasseProvisoire)) {
+            throw new RequeteInvalideException("MOT_DE_PASSE_INCHANGE",
+                    "Le nouveau mot de passe doit différer du mot de passe provisoire.");
+        }
+        try {
+            Map<String, Object> jetons = login(new LoginInput(username, motDePasseProvisoire));
+            // Le provisoire ouvre une session : le compte est déjà activé.
+            fermerSession(jetons);
+            log.warn("Premier mot de passe refusé : le compte {} est déjà activé", username);
+            throw new IdentifiantsRefusesException();
+        } catch (MotDePasseADefinirException attendu) {
+            // Le mot de passe provisoire est le bon et reste à remplacer.
+        }
+
+        try {
+            String iamId = retrouverParNomUtilisateur(username).toString();
+            changePassword(iamId, nouveauMotDePasse);
+            retirerActionMotDePasse(iamId);
+        } catch (RuntimeException e) {
+            log.error("Premier mot de passe de {} non enregistré dans Keycloak", username, e);
+            throw new AuthentificationIndisponibleException();
+        }
+        log.info("Premier mot de passe défini pour {}", username);
+        return login(new LoginInput(username, nouveauMotDePasse));
+    }
+
+    /**
+     * Ferme au mieux la session ouverte pour rien par une vérification. Un
+     * échec ne change rien au refus : la session expirera d'elle-même.
+     */
+    private void fermerSession(Map<String, Object> jetons) {
+        Object refresh = jetons == null ? null : jetons.get(GlobalConstants.REFRESH_TOKEN);
+        if (refresh == null) {
+            return;
+        }
+        try {
+            logout(new LogoutInput(refresh.toString()));
+        } catch (RuntimeException e) {
+            log.debug("Session de vérification non fermée : {}", e.getMessage());
+        }
+    }
+
+    /**
+     * {@code resetPassword} avec {@code temporary=false} retire normalement
+     * l'action {@value #ACTION_MOT_DE_PASSE} ; on s'en assure, puisque la
+     * connexion qui suit en dépend.
+     */
+    private void retirerActionMotDePasse(String iamId) {
+        var ressource = keycloak.realm(realm).users().get(iamId);
+        UserRepresentation compte = ressource.toRepresentation();
+        List<String> actions = compte.getRequiredActions();
+        if (actions != null && actions.contains(ACTION_MOT_DE_PASSE)) {
+            List<String> restantes = new ArrayList<>(actions);
+            restantes.remove(ACTION_MOT_DE_PASSE);
+            compte.setRequiredActions(restantes);
+            ressource.update(compte);
+        }
     }
 
     /**
@@ -101,7 +186,7 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
         HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(body, headers);
         String url = serverUrl + "/realms/" + realm + "/protocol/openid-connect/token";
 
-        return demanderJetons(url, request, "rafraîchissement de jeton");
+        return demanderJetons(url, request, "rafraîchissement de jeton", false);
     }
 
     /**
@@ -116,15 +201,23 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
      * @param url point d'entrée « token » du realm
      * @param request corps du grant, déjà formé
      * @param operation libellé journalisé, pour situer l'échec
+     * @param signalerMotDePasseADefinir vrai pour un grant par mot de passe :
+     *        un compte au mot de passe provisoire y est signalé à part (403).
+     *        Faux pour un rafraîchissement, où ce refus ne peut pas survenir.
      * @return la charge utile des jetons
      */
     @SuppressWarnings("unchecked")
     private Map<String, Object> demanderJetons(
-            String url, HttpEntity<MultiValueMap<String, String>> request, String operation) {
+            String url, HttpEntity<MultiValueMap<String, String>> request, String operation,
+            boolean signalerMotDePasseADefinir) {
         try {
             ResponseEntity<Map> response = restTemplate.postForEntity(url, request, Map.class);
             return (Map<String, Object>) response.getBody();
         } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.BadRequest e) {
+            if (signalerMotDePasseADefinir && compteNonFinalise(e)) {
+                log.info("Mot de passe provisoire présenté ({}) : mot de passe à définir", operation);
+                throw new MotDePasseADefinirException();
+            }
             // Keycloak rend 401 sur `invalid_client` et 400 sur `invalid_grant` :
             // les deux désignent un refus d'authentification, pas une panne.
             log.warn("Échec d'authentification Keycloak ({}) : {}", operation, e.getStatusText());
@@ -135,6 +228,16 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
             log.error("Keycloak injoignable ({})", operation, e);
             throw new AuthentificationIndisponibleException();
         }
+    }
+
+    /**
+     * Vrai si Keycloak a refusé le grant parce qu'une action requise reste à
+     * faire (HIGH-02, #217 : définir son mot de passe). Le corps n'est lu que
+     * pour cette phrase : il ne remonte jamais au client.
+     */
+    private static boolean compteNonFinalise(HttpClientErrorException e) {
+        String corps = e.getResponseBodyAsString();
+        return corps != null && corps.contains(COMPTE_NON_FINALISE);
     }
 
     /**
@@ -204,7 +307,8 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
     }
 
     @Override
-    public UUID createKeycloakUser(UUID id, String username, String email, String firstName, String lastName, boolean active) {
+    public UUID createKeycloakUser(UUID id, String username, String email, String firstName, String lastName,
+                                   boolean active, MotDePasseInitial motDePasse) {
         try {
             UserRepresentation kcUser = new UserRepresentation();
             kcUser.setUsername(username);
@@ -219,9 +323,11 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
 
             CredentialRepresentation creds = new CredentialRepresentation();
             creds.setType(CredentialRepresentation.PASSWORD);
-            creds.setValue(defaultPassword);
-            // HIGH-02 (#217) : impose à l'utilisateur de définir son mot de passe personnel dès la 1re connexion
-            creds.setTemporary(true);
+            creds.setValue(motDePasse.valeur());
+            // HIGH-02 (#217) : un mot de passe provisoire impose à l'utilisateur
+            // de définir le sien avant toute connexion. Les comptes semés
+            // reçoivent un mot de passe définitif (#219, décision D2).
+            creds.setTemporary(motDePasse.provisoire());
             kcUser.setCredentials(List.of(creds));
 
             try (Response response = keycloak.realm(realm).users().create(kcUser)) {
@@ -307,6 +413,33 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
         }
     }
 
+
+    @Override
+    public boolean motDePasseADefinir(String iamId) {
+        try {
+            List<String> actions = keycloak.realm(realm).users().get(iamId)
+                    .toRepresentation().getRequiredActions();
+            return actions != null && actions.contains(ACTION_MOT_DE_PASSE);
+        } catch (RuntimeException e) {
+            log.error("Lecture du compte Keycloak {} impossible", iamId, e);
+            throw new AuthentificationIndisponibleException();
+        }
+    }
+
+    @Override
+    public void remettreMotDePasseProvisoire(String iamId, String motDePasse) {
+        try {
+            CredentialRepresentation creds = new CredentialRepresentation();
+            creds.setType(CredentialRepresentation.PASSWORD);
+            creds.setValue(motDePasse);
+            creds.setTemporary(true);
+            keycloak.realm(realm).users().get(iamId).resetPassword(creds);
+            log.info("Mot de passe provisoire remis pour le compte Keycloak {}", iamId);
+        } catch (RuntimeException e) {
+            log.error("Remise du mot de passe provisoire du compte Keycloak {} impossible", iamId, e);
+            throw new AuthentificationIndisponibleException();
+        }
+    }
 
     @Override
     public void setUserActive(String username, boolean active) {

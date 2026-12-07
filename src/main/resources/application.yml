@@ -151,6 +151,7 @@ app:
           - /api/auth/login
           - /api/auth/refresh
           - /api/auth/logout
+          - /api/auth/premier-mot-de-passe
         methods:
           - POST
         limit: 10

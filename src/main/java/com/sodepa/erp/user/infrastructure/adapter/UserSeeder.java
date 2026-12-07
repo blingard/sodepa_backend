@@ -9,6 +9,7 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
+import com.sodepa.erp.authentication.application.ports.MotDePasseInitial;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.env.Environment;
@@ -51,6 +52,14 @@ public class UserSeeder implements CommandLineRunner {
 
     @Value("${sodepa.seed.keep-bootstrap-roots:false}")
     private boolean keepBootstrapRoots;
+
+    /**
+     * Mot de passe des comptes semés, définitif (#219, décision D2) : sans
+     * lui, chaque purge rendrait l'environnement de développement et l'AQA
+     * inutilisables. Les comptes créés par l'ERP reçoivent chacun le leur.
+     */
+    @Value("${keycloak.default-password}")
+    private String motDePasseSemis;
 
     @Override
     @Transactional
@@ -179,7 +188,8 @@ public class UserSeeder implements CommandLineRunner {
     private UUID createKeycloakUserSafe(UUID id, String username, String firstName, String lastName, String email) {
         try {
             log.info("Provisionnement de l'administrateur '{}' dans Keycloak...", username);
-            return keycloakProvisioningPort.createKeycloakUser(id, username, email, firstName, lastName, true);
+            return keycloakProvisioningPort.createKeycloakUser(id, username, email, firstName, lastName, true,
+                    MotDePasseInitial.definitif(motDePasseSemis));
         } catch (Exception e) {
             log.warn("Keycloak non joignable pour '{}' (repli sur ID local) : {}", username, e.getMessage());
             return id;

@@ -1,5 +1,6 @@
 package com.sodepa.erp.authorisation;
 
+import com.sodepa.erp.authentication.application.ports.MotDePasseInitial;
 import com.sodepa.erp.authentication.infrastructure.adapter.AuthenticationAdapter;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.application.OperationProfil;
@@ -267,7 +268,7 @@ class IamDurcissementSecuriteTest {
     }
 
     @Test
-    @DisplayName("HIGH-02 : createKeycloakUser crée le mot de passe initial avec temporary=true")
+    @DisplayName("HIGH-02 : createKeycloakUser pose le mot de passe initial reçu, provisoire (temporary=true)")
     void keycloakCreateUserSetsTemporaryPasswordTrue() {
         Keycloak keycloak = mock(Keycloak.class);
         RealmResource realmResource = mock(RealmResource.class);
@@ -283,9 +284,9 @@ class IamDurcissementSecuriteTest {
 
         AuthenticationAdapter adapter = new AuthenticationAdapter(keycloak, mock(RestTemplate.class));
         ReflectionTestUtils.setField(adapter, "realm", "sodepa");
-        ReflectionTestUtils.setField(adapter, "defaultPassword", "InitPass#2026");
 
-        UUID created = adapter.createKeycloakUser(UUID.randomUUID(), "j.dupont", "j.dupont@sodepa.cm", "Jean", "Dupont", true);
+        UUID created = adapter.createKeycloakUser(UUID.randomUUID(), "j.dupont", "j.dupont@sodepa.cm", "Jean", "Dupont", true,
+                MotDePasseInitial.provisoire("Propre#Au#Compte7"));
         assertEquals(kcUserId, created);
 
         ArgumentCaptor<UserRepresentation> captor = ArgumentCaptor.forClass(UserRepresentation.class);
@@ -294,6 +295,8 @@ class IamDurcissementSecuriteTest {
         assertEquals(1, captor.getValue().getCredentials().size());
         assertTrue(Boolean.TRUE.equals(captor.getValue().getCredentials().get(0).isTemporary()),
                 "Le mot de passe initial Keycloak doit être temporaire (temporary=true)");
+        // #219 : le mot de passe est celui du compte, plus un mot de passe commun.
+        assertEquals("Propre#Au#Compte7", captor.getValue().getCredentials().get(0).getValue());
     }
 
     @Test

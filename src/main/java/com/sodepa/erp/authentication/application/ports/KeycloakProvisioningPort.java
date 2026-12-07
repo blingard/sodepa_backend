@@ -9,16 +9,37 @@ import java.util.UUID;
 public interface KeycloakProvisioningPort {
 
     /**
-     * Creates a new user in Keycloak with the default password.
-     * 
-     * @param id        the unique identifier of the user (from ERP)
-     * @param username  the username
-     * @param email     the email address
-     * @param firstName the first name
-     * @param lastName  the last name
-     * @param active    whether the user is enabled
+     * Crée un compte Keycloak.
+     *
+     * @param id          identifiant ERP du compte, gardé en attribut Keycloak
+     * @param username    nom d'utilisateur
+     * @param email       adresse électronique
+     * @param firstName   prénom
+     * @param lastName    nom
+     * @param active      vrai si le compte peut se connecter
+     * @param motDePasse  mot de passe initial : provisoire pour un compte créé
+     *                    par l'ERP, définitif pour un compte semé (#219)
+     * @return l'identifiant Keycloak du compte
      */
-    UUID createKeycloakUser(UUID id, String username, String email, String firstName, String lastName, boolean active);
+    UUID createKeycloakUser(UUID id, String username, String email, String firstName, String lastName,
+                            boolean active, MotDePasseInitial motDePasse);
+
+    /**
+     * Dit si le compte attend encore la définition de son mot de passe, c'est-à-dire
+     * si Keycloak exige l'action {@code UPDATE_PASSWORD} (#219).
+     *
+     * @param iamId identifiant Keycloak du compte
+     */
+    boolean motDePasseADefinir(String iamId);
+
+    /**
+     * Remplace le mot de passe provisoire d'un compte jamais activé (courriel
+     * perdu, compte sans adresse). Le nouveau reste provisoire.
+     *
+     * @param iamId      identifiant Keycloak du compte
+     * @param motDePasse nouveau mot de passe provisoire
+     */
+    void remettreMotDePasseProvisoire(String iamId, String motDePasse);
 
     /**
      * Changes/resets the password of a user in Keycloak.
