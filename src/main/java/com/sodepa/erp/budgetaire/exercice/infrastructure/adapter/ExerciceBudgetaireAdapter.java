@@ -2,14 +2,23 @@ package com.sodepa.erp.budgetaire.exercice.infrastructure.adapter;
 
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
+import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
+import com.sodepa.erp.budgetaire.commun.export.FichierExport;
+import com.sodepa.erp.budgetaire.exercice.application.inputs.ApprouverExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.application.inputs.CreerExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.application.inputs.DeciderDemandeExerciceInput;
+import com.sodepa.erp.budgetaire.exercice.application.inputs.DocumentExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.application.outputs.ExerciceBudgetaireOutput;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.event.ApprobationCaEvent;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.event.CreationExerciceEvent;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
+import com.sodepa.erp.ged.application.GedService;
+import com.sodepa.erp.ged.infrastructure.entities.DocumentGedEntity;
+import com.sodepa.erp.ged.infrastructure.repo.DocumentGedRepository;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UtilsService;
@@ -23,19 +32,30 @@ import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Year;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
- * Règles de l'exercice budgétaire : droits, doublons, maker-checker (US-BUD-101).
+ * Règles de l'exercice budgétaire : droits, doublons, maker-checker
+ * (US-BUD-101), approbation du budget par le Conseil d'Administration
+ * (US-BUD-102).
  *
  * <p>
  * Un exercice n'existe qu'après validation par un second utilisateur. La
@@ -49,6 +69,12 @@ import java.util.UUID;
  * permet de repérer une demande concurrente déjà en attente, et la clé
  * primaire comme la contrainte d'unicité sur l'année empêchent d'en créer deux.
  * </p>
+ *
+ * <p>
+ * Une demande sur un exercice existant est une transition d'état : sa charge
+ * dit laquelle ({@link ApprobationCaEvent#estApprobation}). La création n'en
+ * porte pas, sa charge ne contenant que l'année.
+ * </p>
  */
 @Service
 @RequiredArgsConstructor
@@ -58,7 +84,32 @@ public class ExerciceBudgetaireAdapter {
     /** Plus ancien exercice accepté : en deçà, c'est une faute de frappe. */
     static final int PREMIERE_ANNEE = 2000;
 
+    /** Type sous lequel les pièces d'un exercice sont rattachées dans la GED. */
+    static final String TYPE_GED = "BUDGET_EXERCICE";
+
+    /** Catégorie GED de la résolution du CA. */
+    static final String CATEGORIE_RESOLUTION = "RESOLUTION_CA";
+
+    /**
+     * Durée de conservation de la résolution, en années. Provisoire : la
+     * durée légale des pièces budgétaires reste à confirmer par la SODEPA ;
+     * dix ans est celle des pièces comptables (OHADA).
+     */
+    static final int CONSERVATION_RESOLUTION_ANNEES = 10;
+
+    /** Taille maximale d'une résolution : un scan de quelques pages. */
+    static final long TAILLE_MAX_RESOLUTION = 10L * 1024 * 1024;
+
+    /** Longueur maximale du numéro de résolution (colonne {@code resolution_ca_reference}). */
+    static final int REFERENCE_MAX = 50;
+
+    private static final byte[] SIGNATURE_PDF = "%PDF-".getBytes(StandardCharsets.US_ASCII);
+    private static final DateTimeFormatter DATE_FR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     private final ExerciceBudgetaireRepository exerciceRepository;
+    private final LigneBudgetaireRepository ligneRepository;
+    private final DocumentGedRepository documentRepository;
+    private final GedService ged;
     private final CircuitReferentielBudgetaire circuit;
     private final UtilsService utilsService;
     private final Clock horloge;
@@ -120,9 +171,92 @@ public class ExerciceBudgetaireAdapter {
                 MakerCheckerEntityName.BUDGET_EXERCICE, input.requestId(), input.decision(), input.notes(),
                 "Aucune demande sur un exercice budgétaire ne porte cet identifiant.");
         if (decision.acceptee()) {
-            creer(decision.demande(), decision.validateur());
+            if (ApprobationCaEvent.estApprobation(decision.demande().getPayload())) {
+                approuver(decision.demande(), decision.validateur());
+            } else {
+                creer(decision.demande(), decision.validateur());
+            }
         }
         circuit.cloturer(decision, input.notes());
+    }
+
+    /**
+     * Soumet l'approbation du budget par le Conseil d'Administration
+     * (US-BUD-102, RG-BUD-002).
+     *
+     * <p>
+     * La résolution signée est archivée dans la GED dès la soumission, liée à
+     * l'exercice : le validateur doit pouvoir la lire avant de trancher. Un
+     * rejet l'y laisse, une pièce archivée ne s'effaçant pas avant la fin de sa
+     * durée de conservation ; une nouvelle soumission en archive une autre.
+     * Tout ce qui peut refuser la demande est donc contrôlé avant l'archivage.
+     * </p>
+     *
+     * <p>
+     * Sans version budgétaire (US-BUD-111 à venir), l'approbation porte sur
+     * l'exercice et fige ses lignes ; elles le sont dès la soumission
+     * (voir {@code LigneBudgetaireAdapter}).
+     * </p>
+     */
+    @Transactional
+    public SubmissionOutput initApprouver(ApprouverExerciceInput input) {
+        utilsService.hasPermission(Permissions.INIT_APPROUVER_BUDGET_EXERCICE);
+
+        String reference = controlerResolution(input);
+        ExerciceBudgetaireEntity exercice = trouver(input.annee());
+        controlerDateResolution(input.dateResolution(), exercice.getAnnee());
+        controlerApprobation(exercice);
+        circuit.refuserSiDemandeEnAttente(MakerCheckerEntityName.BUDGET_EXERCICE, exercice.getId(),
+                "EXERCICE_DEMANDE_EN_ATTENTE",
+                "L'approbation du budget " + exercice.getAnnee() + " attend déjà sa validation.");
+
+        DocumentGedEntity document = ged.archiverPieceMetier(input.document(), TYPE_GED, exercice.getId(),
+                CATEGORIE_RESOLUTION,
+                "Résolution n° " + reference + " du Conseil d'Administration du "
+                        + DATE_FR.format(input.dateResolution()) + " approuvant le budget " + exercice.getAnnee(),
+                "budget " + exercice.getAnnee() + ";résolution CA;" + reference,
+                CONSERVATION_RESOLUTION_ANNEES);
+
+        ApprobationCaEvent charge = new ApprobationCaEvent(reference, input.dateResolution(), document.getId(),
+                document.getNomFichier());
+        UUID demandeId = circuit.soumettre(MakerCheckerEntityName.BUDGET_EXERCICE, exercice.getId(),
+                charge.versCharge(), OperationReferentiel.APPROUVER.typeMakerChecker());
+        log.info("Approbation du budget {} soumise : résolution {} du {}, document GED {} (demande {}).",
+                exercice.getAnnee(), reference, input.dateResolution(), document.getId(), demandeId);
+        return new SubmissionOutput(demandeId, exercice.getId());
+    }
+
+    /**
+     * Une pièce de l'exercice, telle qu'archivée dans la GED : la résolution
+     * en vigueur, ou celle d'une demande en attente que le validateur ouvre.
+     *
+     * <p>
+     * Seules les pièces liées à cet exercice se lisent ici : lire l'exercice
+     * ne donne pas accès au reste de la GED.
+     * </p>
+     */
+    @Transactional(readOnly = true)
+    public FichierExport document(DocumentExerciceInput input) {
+        utilsService.hasPermission(Permissions.GET_BUDGET_EXERCICE_INFO);
+
+        ExerciceBudgetaireEntity exercice = trouver(input.annee());
+        DocumentGedEntity document = documentRepository.findById(input.documentId())
+                .filter(d -> TYPE_GED.equals(d.getTypeEntite()) && exercice.getId().equals(d.getEntiteId()))
+                .orElseThrow(() -> new RessourceIntrouvableException(
+                        "Ce document n'est pas une pièce de l'exercice " + exercice.getAnnee() + "."));
+        byte[] contenu = ged.lireContenu(document);
+        return new FichierExport(document.getNomFichier(), typeMime(contenu), contenu);
+    }
+
+    /**
+     * Type déduit du contenu, pas de celui déclaré par le navigateur à
+     * l'archivage : un type choisi par l'auteur de la pièce ne doit pas
+     * décider de la manière dont le navigateur du lecteur l'ouvre.
+     */
+    private static String typeMime(byte[] contenu) {
+        boolean pdf = contenu.length >= SIGNATURE_PDF.length
+                && Arrays.equals(Arrays.copyOf(contenu, SIGNATURE_PDF.length), SIGNATURE_PDF);
+        return pdf ? "application/pdf" : "application/octet-stream";
     }
 
     /** Liste des exercices, du plus récent au plus ancien. */
@@ -140,9 +274,7 @@ public class ExerciceBudgetaireAdapter {
     public ExerciceBudgetaireOutput consulter(int annee) {
         utilsService.hasPermission(Permissions.GET_BUDGET_EXERCICE_INFO);
 
-        return exerciceRepository.findByAnnee(annee)
-                .map(ExerciceBudgetaireOutput::depuis)
-                .orElseThrow(() -> new RessourceIntrouvableException("L'exercice " + annee + " n'existe pas."));
+        return ExerciceBudgetaireOutput.depuis(trouver(annee));
     }
 
     /**
@@ -157,8 +289,20 @@ public class ExerciceBudgetaireAdapter {
         return circuit.demandesEnAttente(MakerCheckerEntityName.BUDGET_EXERCICE, pageable, this::projeter);
     }
 
-    /** Un exercice ne connaît que la création : la projection est l'exercice qui naîtra. */
+    /**
+     * Ce que la demande produirait : l'exercice qui naîtra, ou l'exercice
+     * approuvé, à côté de l'exercice en vigueur. La copie évite de toucher à
+     * l'entité gérée.
+     */
     private ProjectionDemande<ExerciceBudgetaireOutput> projeter(MakerCheckerRequestEntity demande) {
+        if (ApprobationCaEvent.estApprobation(demande.getPayload())) {
+            ExerciceBudgetaireEntity actuel = exerciceRepository.findById(UUID.fromString(demande.getEntityPk()))
+                    .orElseThrow(() -> exerciceDisparu(demande));
+            ExerciceBudgetaireEntity approuve = actuel.toBuilder().build();
+            reporterApprobation(approuve, demande, ApprobationCaEvent.depuisCharge(demande.getPayload()));
+            return new ProjectionDemande<>(OperationReferentiel.APPROUVER, null,
+                    ExerciceBudgetaireOutput.depuis(approuve), ExerciceBudgetaireOutput.depuis(actuel));
+        }
         int annee = CreationExerciceEvent.depuisCharge(demande.getPayload()).annee();
         return ProjectionDemande.creation(ExerciceBudgetaireOutput.depuis(nouvelExercice(demande, annee)));
     }
@@ -182,6 +326,135 @@ public class ExerciceBudgetaireAdapter {
             throw exerciceExistant(annee);
         }
         log.info("Exercice budgétaire {} créé à l'état {} (demande {}).", annee, exercice.getEtat(), demande.getId());
+    }
+
+    /**
+     * Applique une approbation validée. Les règles sont rejouées : l'exercice
+     * a pu changer d'état, ou perdre ses lignes, depuis la soumission.
+     */
+    private void approuver(MakerCheckerRequestEntity demande, String validateur) {
+        ExerciceBudgetaireEntity exercice = exerciceRepository.findById(UUID.fromString(demande.getEntityPk()))
+                .orElseThrow(() -> exerciceDisparu(demande));
+        controlerApprobation(exercice);
+
+        reporterApprobation(exercice, demande, ApprobationCaEvent.depuisCharge(demande.getPayload()));
+        exercice.setApprobationValideePar(validateur);
+        exercice.setApprobationValideeLe(horloge.instant());
+        try {
+            exerciceRepository.saveAndFlush(exercice);
+        } catch (OptimisticLockingFailureException e) {
+            throw new ConflitMetierException("EXERCICE_MODIFIE_ENTRE_TEMPS",
+                    "L'exercice " + exercice.getAnnee() + " vient de changer : rechargez-le avant de décider.");
+        }
+        log.info("Budget {} approuvé par le CA : résolution {} (demande {}).", exercice.getAnnee(),
+                exercice.getResolutionCaReference(), demande.getId());
+    }
+
+    /** Reporte la résolution sur l'exercice ; partagé par l'application et l'aperçu. */
+    private static void reporterApprobation(ExerciceBudgetaireEntity exercice, MakerCheckerRequestEntity demande,
+                                            ApprobationCaEvent charge) {
+        exercice.setEtat(EtatExercice.APPROUVE_CA);
+        exercice.setResolutionCaReference(charge.reference());
+        exercice.setResolutionCaDate(charge.date());
+        exercice.setResolutionCaDocumentId(charge.documentId());
+        exercice.setResolutionCaFichier(charge.fichier());
+        exercice.setDemandeApprobationId(demande.getId());
+        exercice.setApprobationSoumisePar(demande.getMakerId());
+        exercice.setApprobationSoumiseLe(demande.getCreatedAt());
+    }
+
+    /**
+     * Ce qui doit tenir à la soumission comme à la validation : l'exercice est
+     * en préparation, et son budget n'est pas vide (« une version budgétaire
+     * chargée », dit la story ; sans version, au moins une ligne).
+     */
+    private void controlerApprobation(ExerciceBudgetaireEntity exercice) {
+        if (exercice.getEtat() != EtatExercice.EN_PREPARATION) {
+            throw new ConflitMetierException("EXERCICE_PAS_EN_PREPARATION", switch (exercice.getEtat()) {
+                case APPROUVE_CA -> "Le budget " + exercice.getAnnee()
+                        + " est déjà approuvé par le Conseil d'Administration.";
+                case EXECUTOIRE -> "Le budget " + exercice.getAnnee() + " est déjà exécutoire.";
+                default -> "L'exercice " + exercice.getAnnee() + " est clos.";
+            });
+        }
+        if (!ligneRepository.existsByExerciceId(exercice.getId())) {
+            throw new ConflitMetierException("BUDGET_SANS_LIGNE",
+                    "Le budget " + exercice.getAnnee() + " n'a aucune ligne : chargez-le avant d'enregistrer"
+                            + " son approbation.");
+        }
+    }
+
+    /**
+     * Contrôle la saisie : numéro, date et document sont obligatoires, et les
+     * manquants sont tous signalés d'un coup, sous {@code details.champsManquants}.
+     * Le document doit être un PDF de taille raisonnable. Rend le numéro, sans
+     * espaces autour.
+     */
+    private static String controlerResolution(ApprouverExerciceInput input) {
+        String reference = input.reference() == null ? "" : input.reference().strip();
+        MultipartFile document = input.document();
+        List<String> manquants = new ArrayList<>();
+        if (reference.isEmpty()) {
+            manquants.add("reference");
+        }
+        if (input.dateResolution() == null) {
+            manquants.add("dateResolution");
+        }
+        if (document == null || document.isEmpty()) {
+            manquants.add("document");
+        }
+        if (!manquants.isEmpty()) {
+            throw new RequeteInvalideException("RESOLUTION_INCOMPLETE",
+                    "Indiquez le numéro de la résolution du CA, sa date et joignez le document signé.",
+                    Map.of("champsManquants", manquants));
+        }
+        if (reference.length() > REFERENCE_MAX) {
+            throw new RequeteInvalideException("RESOLUTION_REFERENCE_TROP_LONGUE",
+                    "Le numéro de la résolution ne dépasse pas " + REFERENCE_MAX + " caractères.");
+        }
+        if (document.getSize() > TAILLE_MAX_RESOLUTION) {
+            throw new RequeteInvalideException("RESOLUTION_TROP_VOLUMINEUSE",
+                    "La résolution dépasse " + TAILLE_MAX_RESOLUTION / (1024 * 1024) + " Mo.");
+        }
+        if (!estUnPdf(document)) {
+            throw new RequeteInvalideException("RESOLUTION_PAS_PDF", "Joignez la résolution signée au format PDF.");
+        }
+        return reference;
+    }
+
+    /**
+     * La résolution est un acte passé, et le budget N s'approuve au plus tôt
+     * pendant l'exercice N-1, au plus tard pendant l'exercice N.
+     */
+    private void controlerDateResolution(LocalDate date, int annee) {
+        if (date.isAfter(LocalDate.now(horloge))) {
+            throw new RequeteInvalideException("RESOLUTION_DATE_FUTURE",
+                    "La date de la résolution ne peut pas être postérieure à aujourd'hui.");
+        }
+        if (date.getYear() < annee - 1 || date.getYear() > annee) {
+            throw new RequeteInvalideException("RESOLUTION_DATE_HORS_PERIODE",
+                    "Une résolution approuvant le budget " + annee + " date de " + (annee - 1) + " ou de "
+                            + annee + ".");
+        }
+    }
+
+    /** Lu dans le contenu, pas dans le type déclaré par le navigateur. */
+    private static boolean estUnPdf(MultipartFile document) {
+        try (InputStream flux = document.getInputStream()) {
+            return Arrays.equals(flux.readNBytes(SIGNATURE_PDF.length), SIGNATURE_PDF);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private ExerciceBudgetaireEntity trouver(int annee) {
+        return exerciceRepository.findByAnnee(annee)
+                .orElseThrow(() -> new RessourceIntrouvableException("L'exercice " + annee + " n'existe pas."));
+    }
+
+    private static ConflitMetierException exerciceDisparu(MakerCheckerRequestEntity demande) {
+        return new ConflitMetierException("EXERCICE_INTROUVABLE",
+                "L'exercice visé par la demande " + demande.getId() + " n'existe plus.");
     }
 
     /**

@@ -12,6 +12,8 @@ import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudge
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.UserData;
+import com.sodepa.erp.ged.application.GedService;
+import com.sodepa.erp.share.MinioService;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.support.PostgresIntegrationTest;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -44,7 +46,7 @@ import static org.mockito.Mockito.when;
  * sur PostgreSQL, avec le circuit maker-checker réel.
  *
  * <p>
- * Deux composants sont doublés, parce qu'ils sortent de la base :
+ * Trois composants sont doublés, parce qu'ils sortent de la base :
  * </p>
  * <ul>
  *   <li>{@link WorkflowService}, le moteur générique (ClickHouse, MinIO,
@@ -52,6 +54,8 @@ import static org.mockito.Mockito.when;
  *       {@link CircuitReferentielBudgetaire} : la soumission écrit une vraie
  *       ligne dans {@code maker_checker_requests}, la décision la met à jour.
  *       Le contrôle d'expiration n'est pas rejoué ;</li>
+ *   <li>{@link MinioService}, le stockage des pièces de la GED : les
+ *       métadonnées et l'empreinte vont en base, le contenu nulle part ;</li>
  *   <li>{@link UtilsService}, qui lit l'utilisateur dans le jeton :
  *       {@link #connecte(String)} choisit qui agit. Les habilitations sont
  *       accordées : leur refus est couvert par les tests unitaires.</li>
@@ -73,6 +77,7 @@ import static org.mockito.Mockito.when;
         ExecutionBudgetaireAdapter.class,
         HistoriqueLigneAdapter.class,
         ExportTableaux.class,
+        GedService.class,
 })
 public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest {
 
@@ -95,6 +100,10 @@ public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest 
 
     @MockitoBean
     protected UtilsService utilsService;
+
+    /** Stockage des documents de la GED : aucun MinIO dans la tranche. */
+    @MockitoBean
+    protected MinioService minioService;
 
     @Autowired
     protected MakerCheckerRequestJpaRepo demandeRepository;

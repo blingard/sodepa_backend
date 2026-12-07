@@ -39,7 +39,7 @@ import java.util.UUID;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
+@Builder(toBuilder = true)
 public class ExerciceBudgetaireEntity {
 
     /** Identifiant, fixé dès la demande de création (voir {@code ExerciceBudgetaireAdapter}). */
@@ -79,6 +79,42 @@ public class ExerciceBudgetaireEntity {
 
     @Column(name = "valide_le", nullable = false)
     private Instant valideLe;
+
+    // ─── Approbation par le Conseil d'Administration (US-BUD-102, changelog 53.0) ───
+
+    /** Numéro de la résolution du CA qui approuve le budget, par exemple « RES-CA-2026-12 ». */
+    @Column(name = "resolution_ca_reference", length = 50)
+    private String resolutionCaReference;
+
+    /** Date de la résolution. */
+    @Column(name = "resolution_ca_date")
+    private LocalDate resolutionCaDate;
+
+    /** Résolution signée, archivée dans la GED et liée à l'exercice. */
+    @Column(name = "resolution_ca_document_id")
+    private UUID resolutionCaDocumentId;
+
+    /** Nom du fichier archivé : la fiche l'affiche sans relire la GED. */
+    @Column(name = "resolution_ca_fichier", length = 255)
+    private String resolutionCaFichier;
+
+    /** Demande maker-checker dont la validation a approuvé le budget. */
+    @Column(name = "demande_approbation_id")
+    private UUID demandeApprobationId;
+
+    /** Utilisateur qui a enregistré la résolution. */
+    @Column(name = "approbation_soumise_par", length = 100)
+    private String approbationSoumisePar;
+
+    @Column(name = "approbation_soumise_le")
+    private Instant approbationSoumiseLe;
+
+    /** Utilisateur qui a validé l'enregistrement, différent de son auteur. */
+    @Column(name = "approbation_validee_par", length = 100)
+    private String approbationValideePar;
+
+    @Column(name = "approbation_validee_le")
+    private Instant approbationValideeLe;
 
     /**
      * Verrou optimiste : deux transitions d'état concurrentes (approbation,

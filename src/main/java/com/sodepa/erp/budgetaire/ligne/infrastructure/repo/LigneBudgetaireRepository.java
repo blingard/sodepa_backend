@@ -16,6 +16,9 @@ import java.util.UUID;
 /** Accès aux lignes budgétaires. */
 public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaireEntity, UUID> {
 
+    /** Vrai si l'exercice a au moins une ligne : un budget vide ne s'approuve pas (US-BUD-102). */
+    boolean existsByExerciceId(UUID exerciceId);
+
     /** Vrai si la combinaison existe déjà dans l'exercice. */
     boolean existsByExerciceIdAndStructureIdAndElementIdAndNatureId(UUID exerciceId, UUID structureId, UUID elementId,
                                                                     UUID natureId);

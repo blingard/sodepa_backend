@@ -365,6 +365,11 @@ public enum Permissions {
     GET_BUDGET_EXERCICE_INFO(DomainePermission.BUDGET, "Consulter les exercices budgétaires."),
     /** Demander la création d'un exercice budgétaire (chef du Service du Budget). */
     INIT_CREATE_BUDGET_EXERCICE(DomainePermission.BUDGET, "Demander l'ouverture d'un exercice budgétaire."),
+    /**
+     * Enregistrer la résolution du CA qui approuve le budget (chef du Service
+     * du Budget, US-BUD-102). Provisoire, comme tout le module habilitations.
+     */
+    INIT_APPROUVER_BUDGET_EXERCICE(DomainePermission.BUDGET, "Enregistrer l'approbation du budget par le Conseil d'Administration."),
     /** Valider ou rejeter une demande portant sur un exercice budgétaire. */
     VALIDATE_OR_REJECT_BUDGET_EXERCICE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les exercices."),
     /** Lire la nomenclature budgétaire (programmes, actions) et ses fiches. */

@@ -426,8 +426,15 @@ public class LigneBudgetaireAdapter {
     /**
      * Une ligne ne change que pendant la préparation. Approuvé par le CA, le
      * budget est figé ; exécutoire, il ne bouge que par réallocation.
+     *
+     * <p>
+     * Il est figé dès que l'approbation est soumise (US-BUD-102) : le
+     * validateur doit approuver le budget que le CA a voté, pas un budget
+     * modifié entre-temps. Une demande sur une ligne soumise avant l'approbation
+     * est donc refusée à sa validation tant que celle-ci attend.
+     * </p>
      */
-    private static void exigerEnPreparation(ExerciceBudgetaireEntity exercice) {
+    private void exigerEnPreparation(ExerciceBudgetaireEntity exercice) {
         Integer annee = exercice.getAnnee();
         String message = switch (exercice.getEtat()) {
             case EN_PREPARATION -> null;
@@ -439,6 +446,11 @@ public class LigneBudgetaireAdapter {
         };
         if (message != null) {
             throw new ConflitMetierException("BUDGET_VERROUILLE", message);
+        }
+        if (circuit.demandeEnAttente(MakerCheckerEntityName.BUDGET_EXERCICE, exercice.getId())) {
+            throw new ConflitMetierException("BUDGET_EN_APPROBATION", "L'approbation du budget " + annee
+                    + " par le Conseil d'Administration attend sa validation : ses lignes ne changent plus,"
+                    + " sauf si elle est rejetée.");
         }
     }
 

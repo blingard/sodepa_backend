@@ -1,0 +1,75 @@
+# Changelog 53.0 — approbation du budget par le Conseil d'Administration (US-BUD-102).
+#
+# L'exercice garde la résolution qui a approuvé son budget : référence, date
+# et document signé archivé dans la GED (spécification § 4, attributs de
+# l'exercice). On garde aussi la demande maker-checker, son auteur et son
+# validateur, comme pour la création : la table des demandes ne suffit pas à
+# les retrouver une fois purgée.
+#
+# La clé étrangère vers ged_documents empêche d'effacer de la GED la
+# résolution d'un exercice approuvé. La contrainte de cohérence garantit
+# qu'un exercice sorti de la préparation porte sa résolution, sans figurer la
+# liste des états (voir la note du changelog 32.0).
+#
+# Numéro 53 et non 52 : le 52.0 est pris par la branche du ticket #212.
+databaseChangeLog:
+  - changeSet:
+      id: 53.0-01-resolution-ca-exercice
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: budget_exercice
+                columnName: resolution_ca_reference
+      changes:
+        - addColumn:
+            tableName: budget_exercice
+            columns:
+              - column:
+                  name: resolution_ca_reference
+                  type: varchar(50)
+                  remarks: Numéro de la résolution du CA qui approuve le budget
+              - column:
+                  name: resolution_ca_date
+                  type: date
+                  remarks: Date de la résolution
+              - column:
+                  name: resolution_ca_document_id
+                  type: uuid
+                  remarks: Résolution signée, archivée dans la GED
+              - column:
+                  name: resolution_ca_fichier
+                  type: varchar(255)
+                  remarks: Nom du fichier de la résolution, tel qu'archivé
+              - column:
+                  name: demande_approbation_id
+                  type: uuid
+                  remarks: Demande maker-checker dont la validation a approuvé le budget
+              - column:
+                  name: approbation_soumise_par
+                  type: varchar(100)
+              - column:
+                  name: approbation_soumise_le
+                  type: timestamp with time zone
+              - column:
+                  name: approbation_validee_par
+                  type: varchar(100)
+              - column:
+                  name: approbation_validee_le
+                  type: timestamp with time zone
+        - addForeignKeyConstraint:
+            baseTableName: budget_exercice
+            baseColumnNames: resolution_ca_document_id
+            constraintName: fk_budget_exercice_resolution_ca
+            referencedTableName: ged_documents
+            referencedColumnNames: id
+        - sql:
+            comment: Hors préparation, l'exercice porte la résolution qui a approuvé son budget.
+            sql: >
+              ALTER TABLE budget_exercice
+              ADD CONSTRAINT ck_budget_exercice_resolution_ca CHECK (
+                etat = 'EN_PREPARATION'
+                OR (resolution_ca_reference IS NOT NULL
+                    AND resolution_ca_date IS NOT NULL
+                    AND resolution_ca_document_id IS NOT NULL))
