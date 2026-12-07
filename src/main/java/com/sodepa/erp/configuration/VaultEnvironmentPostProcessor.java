@@ -29,12 +29,12 @@ public class VaultEnvironmentPostProcessor implements EnvironmentPostProcessor {
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
         String vaultUri = environment.getProperty("VAULT_URI", "http://localhost:8200");
-        boolean isProdProfile = java.util.Arrays.stream(environment.getActiveProfiles())
-                .anyMatch(p -> p.equalsIgnoreCase("prod") || p.equalsIgnoreCase("production"));
+        boolean isDevProfile = java.util.Arrays.stream(environment.getActiveProfiles())
+                .anyMatch(p -> p.equalsIgnoreCase("dev") || p.equalsIgnoreCase("local") || p.equalsIgnoreCase("test"));
         String vaultToken = environment.getProperty("VAULT_TOKEN");
         if (vaultToken == null || vaultToken.isBlank()) {
-            if (isProdProfile) {
-                log.warn("⚠️ VAULT_TOKEN absent en profil production : récupération Vault ignorée (aucun jeton par défaut autorisé).");
+            if (!isDevProfile) {
+                log.warn("⚠️ VAULT_TOKEN absent hors profil dev/local/test : récupération Vault ignorée (aucun jeton par défaut autorisé).");
                 return;
             }
             vaultToken = "sodepa-dev-token";
@@ -108,7 +108,7 @@ public class VaultEnvironmentPostProcessor implements EnvironmentPostProcessor {
                     log.error("❌ Échec du fallback KV v1. Status: {}", fallbackResponse.statusCode());
                 }
             } else {
-                log.error("❌ Impossible de charger les secrets depuis Vault. HTTP Status: {}, Body: {}", response.statusCode(), response.body());
+                log.error("❌ Impossible de charger les secrets depuis Vault. HTTP Status: {}", response.statusCode());
             }
         } catch (Exception e) {
             log.error("❌ Impossible de joindre HashiCorp Vault. L'application démarrera avec les valeurs par défaut. Erreur : {}", e.getMessage());

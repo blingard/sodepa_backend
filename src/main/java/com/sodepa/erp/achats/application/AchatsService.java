@@ -1241,9 +1241,23 @@ public class AchatsService {
         String cle = "";
         if (file != null && !file.isEmpty()) {
             try {
-                byte[] bytes = file.getBytes();
-                String hashSha256 = calculateSha256(bytes);
-                cle = "achats/dossiers/" + dossierId + "/proformas_" + System.currentTimeMillis() + "_" + file.getOriginalFilename();
+                String rawFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "proforma.pdf";
+                String safeFilename = java.nio.file.Paths.get(rawFilename.replace("\\", "/")).getFileName().toString()
+                        .replaceAll("[^a-zA-Z0-9._-]", "_");
+                String ext = safeFilename.contains(".")
+                        ? safeFilename.substring(safeFilename.lastIndexOf('.') + 1)
+                        : "pdf";
+                String verifiedContentType = com.sodepa.erp.share.FileUploadSecurityValidator
+                        .validateAndDetectContentType(file, ext);
+                String hashSha256;
+                long tailleOctets;
+                try (java.io.InputStream in = file.getInputStream()) {
+                    var hashResult = com.sodepa.erp.share.FileUploadSecurityValidator
+                            .computeSha256Streaming(in, com.sodepa.erp.share.FileUploadSecurityValidator.MAX_UPLOAD_BYTES);
+                    hashSha256 = hashResult.sha256Hex();
+                    tailleOctets = hashResult.sizeBytes();
+                }
+                cle = "achats/dossiers/" + dossierId + "/proformas_" + System.currentTimeMillis() + "_" + safeFilename;
                 String bucket = "sodepa-ged";
 
                 try {
@@ -1254,9 +1268,9 @@ public class AchatsService {
 
                 DocumentGedEntity docGed = DocumentGedEntity.builder()
                         .id(UUID.randomUUID())
-                        .nomFichier(file.getOriginalFilename())
-                        .tailleOctets(file.getSize())
-                        .contentType(file.getContentType() != null ? file.getContentType() : "application/pdf")
+                        .nomFichier(safeFilename)
+                        .tailleOctets(tailleOctets)
+                        .contentType(verifiedContentType)
                         .hashSha256(hashSha256)
                         .s3Cle(cle)
                         .s3Bucket(bucket)

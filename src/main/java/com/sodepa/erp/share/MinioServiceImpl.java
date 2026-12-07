@@ -44,6 +44,24 @@ public class MinioServiceImpl implements MinioService {
         this.minioProperties = minioProperties;
     }
 
+    private static final Duration DEFAULT_PRESIGNED_EXPIRY = Duration.ofMinutes(15);
+    private static final Duration MAX_PRESIGNED_EXPIRY = Duration.ofHours(1);
+
+    /**
+     * SEC-02 : valide une clé d'objet MinIO/S3 contre toute traversée de chemin ou injection de contrôle.
+     */
+    private String validateObjectName(String objectName) {
+        if (objectName == null || objectName.isBlank()) {
+            throw new IllegalArgumentException("Object name cannot be null or empty");
+        }
+        String trimmed = objectName.trim();
+        if (trimmed.startsWith("/") || trimmed.contains("..") || trimmed.contains("\\")
+                || trimmed.contains("//") || trimmed.chars().anyMatch(c -> c < 32 || c == 127)) {
+            throw new IllegalArgumentException("Invalid object key (path traversal or control characters rejected)");
+        }
+        return trimmed;
+    }
+
     @Override
     public String uploadFile(MultipartFile file, String objectName) {
         if (file == null || file.isEmpty()) {
@@ -55,6 +73,8 @@ public class MinioServiceImpl implements MinioService {
             String originalFilename = file.getOriginalFilename();
             String extension = getFileExtension(originalFilename);
             objectName = generateUniqueFileName(extension);
+        } else {
+            objectName = validateObjectName(objectName);
         }
 
         // Validate file extension
@@ -63,11 +83,8 @@ public class MinioServiceImpl implements MinioService {
             throw new IllegalArgumentException("File type not allowed: " + extension);
         }
 
-        // Validate MIME type
-        String contentType = file.getContentType();
-        if (contentType == null || contentType.isBlank()) {
-            contentType = "application/octet-stream";
-        }
+        // SEC-04 : vérification taille max + magic bytes + Content-Type canonique côté serveur
+        String contentType = FileUploadSecurityValidator.validateAndDetectContentType(file, extension);
 
         log.info("Uploading file to MinIO: {} (size: {} bytes, type: {})",objectName, file.getSize(), contentType);
 
@@ -100,9 +117,7 @@ public class MinioServiceImpl implements MinioService {
 
     @Override
     public InputStream downloadFile(String objectName) {
-        if (objectName == null || objectName.isBlank()) {
-            throw new IllegalArgumentException("Object name cannot be null or empty");
-        }
+        objectName = validateObjectName(objectName);
 
         log.info("Downloading file from MinIO: {}", objectName);
 
@@ -120,9 +135,7 @@ public class MinioServiceImpl implements MinioService {
 
     @Override
     public void deleteFile(String objectName) {
-        if (objectName == null || objectName.isBlank()) {
-            throw new IllegalArgumentException("Object name cannot be null or empty");
-        }
+        objectName = validateObjectName(objectName);
 
         log.info("Deleting file from MinIO: {}", objectName);
 
@@ -142,13 +155,13 @@ public class MinioServiceImpl implements MinioService {
 
     @Override
     public String getFileUrl(String objectName, Duration expiry) {
-        if (objectName == null || objectName.isBlank()) {
-            throw new IllegalArgumentException("Object name cannot be null or empty");
-        }
+        objectName = validateObjectName(objectName);
 
-        // Default expiry: 7 days
-        if (expiry == null) {
-            expiry = Duration.ofDays(7);
+        // SEC-08 : durée par défaut courte (15 min), plafonnée à 1 heure
+        if (expiry == null || expiry.isZero() || expiry.isNegative()) {
+            expiry = DEFAULT_PRESIGNED_EXPIRY;
+        } else if (expiry.compareTo(MAX_PRESIGNED_EXPIRY) > 0) {
+            expiry = MAX_PRESIGNED_EXPIRY;
         }
 
         // log.info("Generating pre-signed URL for: {} (expiry: {})", objectName,
@@ -237,9 +250,7 @@ public class MinioServiceImpl implements MinioService {
         if (data == null || data.length == 0) {
             throw new IllegalArgumentException("Data cannot be null or empty");
         }
-        if (objectName == null || objectName.isBlank()) {
-            throw new IllegalArgumentException("Object name cannot be null or empty");
-        }
+        objectName = validateObjectName(objectName);
         if (contentType == null || contentType.isBlank()) {
             contentType = "application/octet-stream";
         }

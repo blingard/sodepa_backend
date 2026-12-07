@@ -114,10 +114,19 @@ public class GestionnaireErreursApi {
                 "Le format du corps JSON ou des paramètres fournis est invalide.", null, requete);
     }
 
-    /** Paramètre de requête absent ou argument d'un type inattendu. */
+    /** Paramètre d'URL ou de requête dont le type ne correspond pas (message neutralisé sans nom de classe Java). */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> traiterTypeInvalide(
+            MethodArgumentTypeMismatchException ex, HttpServletRequest requete) {
+        log.warn("Type de paramètre invalide sur {} ({}) : {}", requete.getRequestURI(), ex.getName(), ex.getMessage());
+        String param = ex.getName() != null ? ex.getName() : "paramètre";
+        return reponse(HttpStatus.BAD_REQUEST, "REQUETE_INVALIDE",
+                "Le format du paramètre '" + param + "' est invalide.", null, requete);
+    }
+
+    /** Paramètre de requête absent ou argument métier invalide. */
     @ExceptionHandler({
             MissingServletRequestParameterException.class,
-            MethodArgumentTypeMismatchException.class,
             IllegalArgumentException.class
     })
     public ResponseEntity<Map<String, Object>> traiterRequeteInvalide(

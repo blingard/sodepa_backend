@@ -58,9 +58,16 @@ public class FileStorageService {
      */
     public String storeFileImage(MultipartFile file, String fileSubPath)  {
         String fileName = validateAndGetName(file);
-        String prefix = fileSubPath != null && !fileSubPath.isBlank()
-                ? fileSubPath.replaceAll("^/", "") + "/"
-                : PREFIX_DEFAULT;
+        String prefix = PREFIX_DEFAULT;
+        if (fileSubPath != null && !fileSubPath.isBlank()) {
+            String cleaned = fileSubPath.replace("\\", "/").replaceAll("^/+", "").replaceAll("/+$", "");
+            if (cleaned.contains("..")) {
+                throw new IllegalArgumentException("Sous-répertoire de stockage invalide");
+            }
+            if (!cleaned.isBlank()) {
+                prefix = cleaned + "/";
+            }
+        }
         String objectName = prefix + fileName;
         log.info("Stockage de l'image paragraphe dans MinIO : {}", objectName);
         try {
@@ -101,8 +108,10 @@ public class FileStorageService {
      * @return URL pré-signée
      */
     public String getPresignedUrl(String objectName, long durationHours)  {
-        Duration expiry = durationHours > 0 ? Duration.ofHours(durationHours) : Duration.ofHours(24);
-        log.info("Génération URL pré-signée pour {} (expiry: {}h)", objectName, expiry.toHours());
+        Duration expiry = durationHours > 0
+                ? Duration.ofHours(Math.min(durationHours, 1L))
+                : Duration.ofMinutes(15);
+        log.info("Génération URL pré-signée pour {} (expiry: {} min)", objectName, expiry.toMinutes());
         try {
             return minioService.getFileUrl(objectName, expiry);
         } catch (Exception e) {
