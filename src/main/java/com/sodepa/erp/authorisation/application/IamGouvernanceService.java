@@ -12,8 +12,11 @@ import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
 import com.sodepa.erp.notification.application.NotificationService;
 import com.sodepa.erp.organigramme.infrastructure.entities.AffectationPosteEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.DelegationPouvoirEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.StatutAffectation;
+import com.sodepa.erp.organigramme.infrastructure.entities.StatutDelegation;
+import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.AffectationPosteRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.rh.infrastructure.entities.ContratTravailEntity;
@@ -69,6 +72,13 @@ public class IamGouvernanceService {
 
     @Autowired(required = false)
     private UserManagementEnginePort userManagementEnginePort;
+
+    /**
+     * Délégations de pouvoir : un délégataire reçoit les postes du délégant, et
+     * donc les profils qui y sont rattachés (#221).
+     */
+    @Autowired(required = false)
+    private DelegationPouvoirRepository delegationPouvoirRepository;
 
     /**
      * Exige une permission précise de l'appelant, la même que celle de la route :
@@ -635,6 +645,85 @@ public class IamGouvernanceService {
                 .filter(r -> r.getProfil() != null && r.getProfil().isActif())
                 .map(r -> r.getProfil().getCode().toUpperCase())
                 .collect(Collectors.toSet());
+    }
+
+    /**
+     * Nombre de personnes qui tiennent un profil, ce que le valideur d'une
+     * modification doit mesurer avant de l'approuver (#221). Chacune n'est
+     * comptée qu'une fois, à son premier titre : porteur nommé, titulaire d'un
+     * poste rattaché, puis délégataire d'un tel titulaire.
+     *
+     * @param porteursDirects  comptes hors employé qui portent le profil nommément
+     * @param titulairesPostes employés qui occupent aujourd'hui un poste auquel le profil est rattaché
+     * @param delegataires     employés qui le reçoivent par une délégation en cours d'un titulaire
+     */
+    public record PorteursProfil(int porteursDirects, int titulairesPostes, int delegataires) {
+
+        /** Profil qui n'existe pas encore, ou que personne ne tient. */
+        public static final PorteursProfil AUCUN = new PorteursProfil(0, 0, 0);
+    }
+
+    /**
+     * Compte les porteurs d'un profil (#221). Aucun contrôle d'habilitation :
+     * l'appelant, la file des demandes à valider, a contrôlé le sien.
+     *
+     * @param profilId profil en vigueur ; {@code null} pour un profil à créer
+     */
+    @Transactional(readOnly = true)
+    public PorteursProfil porteursDuProfil(UUID profilId) {
+        if (profilId == null || affectationProfilRepository == null) {
+            return PorteursProfil.AUCUN;
+        }
+        Set<UUID> directs = affectationProfilRepository.findByProfilIdAndActifTrue(profilId).stream()
+                .map(AffectationProfilUtilisateurEntity::getUtilisateurId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<UUID> titulaires = new HashSet<>();
+        if (profilPosteRepository != null && affectationPosteRepository != null) {
+            for (ProfilPosteEntity rattachement : profilPosteRepository.findByProfilId(profilId)) {
+                affectationPosteRepository.findByPosteIdAndStatut(rattachement.getPosteId(), StatutAffectation.ACTIF).stream()
+                        .filter(IamGouvernanceService::enCours)
+                        .map(AffectationPosteEntity::compte)
+                        .filter(Objects::nonNull)
+                        .map(UtilisateurEntity::getId)
+                        .forEach(titulaires::add);
+            }
+        }
+        titulaires.removeAll(directs);
+        Set<UUID> delegataires = new HashSet<>();
+        if (delegationPouvoirRepository != null) {
+            for (UUID titulaire : titulaires) {
+                delegationsEnCours(delegationPouvoirRepository.findByDelegantIdAndStatut(titulaire, StatutDelegation.ACTIVE))
+                        .stream()
+                        .map(DelegationPouvoirEntity::getDelegataire)
+                        .filter(Objects::nonNull)
+                        .map(UtilisateurEntity::getId)
+                        .forEach(delegataires::add);
+            }
+        }
+        delegataires.removeAll(directs);
+        delegataires.removeAll(titulaires);
+        return new PorteursProfil(directs.size(), titulaires.size(), delegataires.size());
+    }
+
+    /** Une affectation active compte dans sa fenêtre de dates, bornes comprises. */
+    private static boolean enCours(AffectationPosteEntity affectation) {
+        LocalDate today = LocalDate.now();
+        return (affectation.getDateDebut() == null || !affectation.getDateDebut().isAfter(today))
+                && (affectation.getDateFin() == null || !affectation.getDateFin().isBefore(today));
+    }
+
+    /**
+     * Délégations actives dans leur fenêtre, comme les lit le calcul des droits
+     * ({@code UserManagementEngine}) : une délégation programmée ou échue ne
+     * transmet rien.
+     */
+    private static List<DelegationPouvoirEntity> delegationsEnCours(List<DelegationPouvoirEntity> delegations) {
+        Instant maintenant = Instant.now();
+        return delegations.stream()
+                .filter(d -> d.getDateDebut() == null || !d.getDateDebut().isAfter(maintenant))
+                .filter(d -> d.getDateFin() == null || !d.getDateFin().isBefore(maintenant))
+                .toList();
     }
 
     private void verifierRattachementConformeSod(PosteEntity poste, ProfilFonctionnelEntity profil,

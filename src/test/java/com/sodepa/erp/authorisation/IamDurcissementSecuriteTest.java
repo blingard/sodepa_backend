@@ -96,7 +96,7 @@ class IamDurcissementSecuriteTest {
         ProfilsSousControle controle = new ProfilsSousControle(
                 iam,
                 new CircuitReferentielBudgetaire(demandes, workflowService, utilsService, utilisateurs, HORLOGE),
-                demandes, utilisateurs, postes, profils, utilsService, HORLOGE
+                demandes, utilisateurs, postes, profils, mock(RegleSodRepository.class), utilsService, HORLOGE
         );
 
         when(iam.controlerProfilFonctionnel(any())).thenReturn(Optional.empty());
@@ -248,7 +248,7 @@ class IamDurcissementSecuriteTest {
         ProfilsSousControle controle = new ProfilsSousControle(
                 iamMock,
                 new CircuitReferentielBudgetaire(demandes, workflowService, utilsService, utilisateurs, HORLOGE),
-                demandes, utilisateurs, mock(PosteRepository.class), mock(ProfilFonctionnelRepository.class), utilsService, HORLOGE
+                demandes, utilisateurs, mock(PosteRepository.class), mock(ProfilFonctionnelRepository.class), mock(RegleSodRepository.class), utilsService, HORLOGE
         );
 
         UUID requestId = UUID.randomUUID();
