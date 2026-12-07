@@ -19,6 +19,32 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
     /** Vrai si l'exercice a au moins une ligne : un budget vide ne s'approuve pas (US-BUD-102). */
     boolean existsByExerciceId(UUID exerciceId);
 
+    /**
+     * Lignes de l'exercice dont le crédit initial dépasse le seuil, dans
+     * l'ordre des identifiants : la décision exécutoire ouvre les lignes à
+     * crédit non nul (US-BUD-103).
+     */
+    List<LigneBudgetaireEntity> findByExerciceIdAndCreditInitialGreaterThanOrderById(UUID exerciceId, long seuil);
+
+    /**
+     * Lignes de l'exercice dont une dimension est désactivée : chaque rang est
+     * {@code [code élément, code unité, code nature, structure active,
+     * élément actif, nature active, source active (null sans source)]}.
+     *
+     * <p>Avant la décision exécutoire, rien n'empêche de désactiver une
+     * dimension citée par une ligne ; la décision le vérifie (US-BUD-103).</p>
+     */
+    @Query("select e.code, u.code, n.code, s.actif, e.actif, n.actif, src.actif from LigneBudgetaireEntity l"
+            + " join StructureBudgetaireEntity s on s.id = l.structureId"
+            + " join UniteOrganisationnelleEntity u on u.id = s.uniteId"
+            + " join ElementProgrammatiqueEntity e on e.id = l.elementId"
+            + " join NatureBudgetaireEntity n on n.id = l.natureId"
+            + " left join SourceFinancementEntity src on src.id = l.sourceId"
+            + " where l.exerciceId = :exerciceId"
+            + " and (s.actif = false or e.actif = false or n.actif = false or src.actif = false)"
+            + " order by e.code, u.code, n.code")
+    List<Object[]> dimensionsInactives(@Param("exerciceId") UUID exerciceId);
+
     /** Vrai si la combinaison existe déjà dans l'exercice. */
     boolean existsByExerciceIdAndStructureIdAndElementIdAndNatureId(UUID exerciceId, UUID structureId, UUID elementId,
                                                                     UUID natureId);

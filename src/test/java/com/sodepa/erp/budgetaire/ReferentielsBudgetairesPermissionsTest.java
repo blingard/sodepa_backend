@@ -2,6 +2,7 @@ package com.sodepa.erp.budgetaire;
 
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
 import com.sodepa.erp.budgetaire.execution.presentation.rest.HistoriqueLigneRestController;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.DecisionExecutoireAdapter;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.exercice.presentation.rest.ExerciceBudgetaireRestController;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
@@ -35,6 +36,8 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -56,7 +59,8 @@ import static org.mockito.Mockito.verify;
  * même nom, appelée avec ses dépendances (hors {@link UtilsService}) et ses
  * arguments à {@code null} : un refus obtenu prouve que le contrôle passe avant
  * tout accès aux données. Une route ajoutée sans entrée dans la table fait
- * échouer le test.
+ * échouer le test. Un contrôleur dont les routes relèvent de plusieurs
+ * adaptateurs a une entrée par adaptateur : ensemble, elles couvrent ses routes.
  * </p>
  */
 @ExtendWith(MockitoExtension.class)
@@ -74,6 +78,8 @@ class ReferentielsBudgetairesPermissionsTest {
                     "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_EXERCICE,
                     "lister", GET_BUDGET_EXERCICE_INFO,
                     "consulter", GET_BUDGET_EXERCICE_INFO)),
+            new Referentiel(ExerciceBudgetaireRestController.class, DecisionExecutoireAdapter.class, Map.of(
+                    "rendreExecutoire", RENDRE_EXECUTOIRE_BUDGET_EXERCICE)),
             new Referentiel(LigneBudgetaireRestController.class, LigneBudgetaireAdapter.class, Map.of(
                     "initCreer", INIT_CREATE_BUDGET_LIGNE,
                     "initModifier", INIT_UPDATE_BUDGET_LIGNE,
@@ -139,23 +145,26 @@ class ReferentielsBudgetairesPermissionsTest {
     @DisplayName("chaque route exige exactement la permission de la table")
     void chaqueRouteExigeSaPermission() {
         List<String> ecarts = new ArrayList<>();
-        for (Referentiel r : REFERENTIELS) {
+        Map<Class<?>, Map<String, Permissions>> tables = new LinkedHashMap<>();
+        REFERENTIELS.forEach(r -> tables.computeIfAbsent(r.controleur(), c -> new HashMap<>()).putAll(r.routes()));
+        for (Map.Entry<Class<?>, Map<String, Permissions>> table : tables.entrySet()) {
+            Class<?> controleur = table.getKey();
             TreeSet<String> routes = new TreeSet<>();
-            for (Method m : r.controleur().getDeclaredMethods()) {
+            for (Method m : controleur.getDeclaredMethods()) {
                 if (!AnnotatedElementUtils.hasAnnotation(m, RequestMapping.class)) {
                     continue;
                 }
                 routes.add(m.getName());
-                Permissions attendue = r.routes().get(m.getName());
+                Permissions attendue = table.getValue().get(m.getName());
                 PreAuthorize annotation = m.getAnnotation(PreAuthorize.class);
                 String lue = annotation == null ? "aucune annotation" : annotation.value();
                 String voulue = "hasAuthority('" + attendue + "')";
                 if (!voulue.equals(lue)) {
-                    ecarts.add(r.controleur().getSimpleName() + "." + m.getName() + " : " + lue + " au lieu de " + voulue);
+                    ecarts.add(controleur.getSimpleName() + "." + m.getName() + " : " + lue + " au lieu de " + voulue);
                 }
             }
-            assertEquals(new TreeSet<>(r.routes().keySet()), routes,
-                    r.controleur().getSimpleName() + " : la table doit couvrir toutes ses routes, et elles seules");
+            assertEquals(new TreeSet<>(table.getValue().keySet()), routes,
+                    controleur.getSimpleName() + " : la table doit couvrir toutes ses routes, et elles seules");
         }
         assertEquals(List.of(), ecarts);
     }

@@ -226,11 +226,15 @@ class LigneBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
     }
 
     @Test
-    @DisplayName("Usage des référentiels : bloquant sur un exercice exécutoire, pas en préparation")
+    @DisplayName("Usage des référentiels : bloquant sur un budget approuvé ou exécutoire, pas en préparation")
     void usageDesReferentiels() {
         vaccinsValides();
         assertThat(usage.natureUtilisee(jeu.produitsVeterinaires)).isFalse();
         assertThat(usage.elementUtilise(jeu.programme)).isFalse();
+
+        jeu.exerciceA(EtatExercice.APPROUVE_CA);
+        assertThat(usage.natureUtilisee(jeu.produitsVeterinaires))
+                .as("approuvé, le budget attend sa décision exécutoire, qui refuserait la nature désactivée").isTrue();
 
         jeu.exerciceA(EtatExercice.EXECUTOIRE);
 

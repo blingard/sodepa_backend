@@ -525,12 +525,12 @@ class LigneBudgetaireAdapterTest {
     }
 
     @Test
-    @DisplayName("Usage : une ligne exécutoire sur une tâche bloque la désactivation de son action")
+    @DisplayName("Usage : une ligne approuvée ou exécutoire sur une tâche bloque la désactivation de son action")
     void usageRemonteLaBranche() {
         UsageReferentielsLignes usage = new UsageReferentielsLignes(ligneRepository, new BrancheNomenclature(elementRepository));
         when(elementRepository.findByParentIdIn(Set.of(ACTION))).thenReturn(List.of(elements.get(ACTIVITE)));
         when(elementRepository.findByParentIdIn(Set.of(ACTIVITE))).thenReturn(List.of(elements.get(TACHE)));
-        when(ligneRepository.elementsCites(Set.of(ACTION, ACTIVITE, TACHE), List.of(EtatExercice.EXECUTOIRE)))
+        when(ligneRepository.elementsCites(Set.of(ACTION, ACTIVITE, TACHE), List.of(EtatExercice.APPROUVE_CA, EtatExercice.EXECUTOIRE)))
                 .thenReturn(true);
 
         assertTrue(usage.elementUtilise(ACTION));

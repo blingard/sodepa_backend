@@ -37,25 +37,20 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
  * Règles de l'exercice budgétaire : droits, doublons, maker-checker
  * (US-BUD-101), approbation du budget par le Conseil d'Administration
- * (US-BUD-102).
+ * (US-BUD-102). La décision exécutoire (US-BUD-103), sans maker-checker, vit
+ * dans {@link DecisionExecutoireAdapter}.
  *
  * <p>
  * Un exercice n'existe qu'après validation par un second utilisateur. La
@@ -91,20 +86,13 @@ public class ExerciceBudgetaireAdapter {
     static final String CATEGORIE_RESOLUTION = "RESOLUTION_CA";
 
     /**
-     * Durée de conservation de la résolution, en années. Provisoire : la
+     * Durée de conservation de la résolution et de la décision exécutoire, en années. Provisoire : la
      * durée légale des pièces budgétaires reste à confirmer par la SODEPA ;
      * dix ans est celle des pièces comptables (OHADA).
      */
     static final int CONSERVATION_RESOLUTION_ANNEES = 10;
 
-    /** Taille maximale d'une résolution : un scan de quelques pages. */
-    static final long TAILLE_MAX_RESOLUTION = 10L * 1024 * 1024;
-
-    /** Longueur maximale du numéro de résolution (colonne {@code resolution_ca_reference}). */
-    static final int REFERENCE_MAX = 50;
-
-    private static final byte[] SIGNATURE_PDF = "%PDF-".getBytes(StandardCharsets.US_ASCII);
-    private static final DateTimeFormatter DATE_FR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    static final DateTimeFormatter DATE_FR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final ExerciceBudgetaireRepository exerciceRepository;
     private final LigneBudgetaireRepository ligneRepository;
@@ -202,7 +190,8 @@ public class ExerciceBudgetaireAdapter {
     public SubmissionOutput initApprouver(ApprouverExerciceInput input) {
         utilsService.hasPermission(Permissions.INIT_APPROUVER_BUDGET_EXERCICE);
 
-        String reference = controlerResolution(input);
+        String reference = ActeSigne.RESOLUTION_CA.controler(input.reference(), input.dateResolution(),
+                input.document());
         ExerciceBudgetaireEntity exercice = trouver(input.annee());
         controlerDateResolution(input.dateResolution(), exercice.getAnnee());
         controlerApprobation(exercice);
@@ -228,7 +217,8 @@ public class ExerciceBudgetaireAdapter {
 
     /**
      * Une pièce de l'exercice, telle qu'archivée dans la GED : la résolution
-     * en vigueur, ou celle d'une demande en attente que le validateur ouvre.
+     * en vigueur, celle d'une demande en attente que le validateur ouvre, ou
+     * la décision exécutoire.
      *
      * <p>
      * Seules les pièces liées à cet exercice se lisent ici : lire l'exercice
@@ -245,19 +235,9 @@ public class ExerciceBudgetaireAdapter {
                 .orElseThrow(() -> new RessourceIntrouvableException(
                         "Ce document n'est pas une pièce de l'exercice " + exercice.getAnnee() + "."));
         byte[] contenu = ged.lireContenu(document);
-        return new FichierExport(document.getNomFichier(), typeMime(contenu), contenu);
+        return new FichierExport(document.getNomFichier(), ActeSigne.typeMime(contenu), contenu);
     }
 
-    /**
-     * Type déduit du contenu, pas de celui déclaré par le navigateur à
-     * l'archivage : un type choisi par l'auteur de la pièce ne doit pas
-     * décider de la manière dont le navigateur du lecteur l'ouvre.
-     */
-    private static String typeMime(byte[] contenu) {
-        boolean pdf = contenu.length >= SIGNATURE_PDF.length
-                && Arrays.equals(Arrays.copyOf(contenu, SIGNATURE_PDF.length), SIGNATURE_PDF);
-        return pdf ? "application/pdf" : "application/octet-stream";
-    }
 
     /** Liste des exercices, du plus récent au plus ancien. */
     @Transactional(readOnly = true)
@@ -384,43 +364,6 @@ public class ExerciceBudgetaireAdapter {
         }
     }
 
-    /**
-     * Contrôle la saisie : numéro, date et document sont obligatoires, et les
-     * manquants sont tous signalés d'un coup, sous {@code details.champsManquants}.
-     * Le document doit être un PDF de taille raisonnable. Rend le numéro, sans
-     * espaces autour.
-     */
-    private static String controlerResolution(ApprouverExerciceInput input) {
-        String reference = input.reference() == null ? "" : input.reference().strip();
-        MultipartFile document = input.document();
-        List<String> manquants = new ArrayList<>();
-        if (reference.isEmpty()) {
-            manquants.add("reference");
-        }
-        if (input.dateResolution() == null) {
-            manquants.add("dateResolution");
-        }
-        if (document == null || document.isEmpty()) {
-            manquants.add("document");
-        }
-        if (!manquants.isEmpty()) {
-            throw new RequeteInvalideException("RESOLUTION_INCOMPLETE",
-                    "Indiquez le numéro de la résolution du CA, sa date et joignez le document signé.",
-                    Map.of("champsManquants", manquants));
-        }
-        if (reference.length() > REFERENCE_MAX) {
-            throw new RequeteInvalideException("RESOLUTION_REFERENCE_TROP_LONGUE",
-                    "Le numéro de la résolution ne dépasse pas " + REFERENCE_MAX + " caractères.");
-        }
-        if (document.getSize() > TAILLE_MAX_RESOLUTION) {
-            throw new RequeteInvalideException("RESOLUTION_TROP_VOLUMINEUSE",
-                    "La résolution dépasse " + TAILLE_MAX_RESOLUTION / (1024 * 1024) + " Mo.");
-        }
-        if (!estUnPdf(document)) {
-            throw new RequeteInvalideException("RESOLUTION_PAS_PDF", "Joignez la résolution signée au format PDF.");
-        }
-        return reference;
-    }
 
     /**
      * La résolution est un acte passé, et le budget N s'approuve au plus tôt
@@ -438,14 +381,6 @@ public class ExerciceBudgetaireAdapter {
         }
     }
 
-    /** Lu dans le contenu, pas dans le type déclaré par le navigateur. */
-    private static boolean estUnPdf(MultipartFile document) {
-        try (InputStream flux = document.getInputStream()) {
-            return Arrays.equals(flux.readNBytes(SIGNATURE_PDF.length), SIGNATURE_PDF);
-        } catch (IOException e) {
-            return false;
-        }
-    }
 
     private ExerciceBudgetaireEntity trouver(int annee) {
         return exerciceRepository.findByAnnee(annee)

@@ -7,6 +7,8 @@ import com.sodepa.erp.budgetaire.exercice.application.inputs.ApprouverExerciceIn
 import com.sodepa.erp.budgetaire.exercice.application.inputs.CreerExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.application.inputs.DeciderDemandeExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.application.inputs.DocumentExerciceInput;
+import com.sodepa.erp.budgetaire.exercice.application.inputs.RendreExecutoireInput;
+import com.sodepa.erp.budgetaire.exercice.application.outputs.BudgetExecutoireOutput;
 import com.sodepa.erp.budgetaire.exercice.application.outputs.ExerciceBudgetaireOutput;
 import com.sodepa.erp.budgetaire.exercice.application.usecase.ApprouverExerciceUseCase;
 import com.sodepa.erp.budgetaire.exercice.application.usecase.ConsulterExerciceUseCase;
@@ -14,9 +16,11 @@ import com.sodepa.erp.budgetaire.exercice.application.usecase.CreerExerciceUseCa
 import com.sodepa.erp.budgetaire.exercice.application.usecase.DeciderDemandeExerciceUseCase;
 import com.sodepa.erp.budgetaire.exercice.application.usecase.ListerDemandesExerciceEnAttenteUseCase;
 import com.sodepa.erp.budgetaire.exercice.application.usecase.ListerExercicesUseCase;
+import com.sodepa.erp.budgetaire.exercice.application.usecase.RendreExecutoireUseCase;
 import com.sodepa.erp.budgetaire.exercice.application.usecase.TelechargerDocumentExerciceUseCase;
 import com.sodepa.erp.budgetaire.exercice.presentation.requests.ApprouverExerciceRequest;
 import com.sodepa.erp.budgetaire.exercice.presentation.requests.CreerExerciceRequest;
+import com.sodepa.erp.budgetaire.exercice.presentation.requests.RendreExecutoireRequest;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.utils.PageRecord;
 import io.swagger.v3.oas.annotations.Operation;
@@ -65,6 +69,7 @@ public class ExerciceBudgetaireRestController {
     private final ListerDemandesExerciceEnAttenteUseCase listerDemandesExerciceEnAttenteUseCase;
     private final ApprouverExerciceUseCase approuverExerciceUseCase;
     private final TelechargerDocumentExerciceUseCase telechargerDocumentExerciceUseCase;
+    private final RendreExecutoireUseCase rendreExecutoireUseCase;
 
     /**
      * Demande la création d'un exercice.
@@ -99,10 +104,27 @@ public class ExerciceBudgetaireRestController {
     }
 
     /**
-     * Télécharge une pièce de l'exercice archivée dans la GED : la résolution
-     * du CA en vigueur, ou celle d'une demande en attente.
+     * Enregistre la décision exécutoire du Directeur Général (US-BUD-103) :
+     * numéro, date et décision signée en PDF.
+     *
+     * <p>Sans maker-checker : l'exercice devient exécutoire aussitôt, et les
+     * crédits de ses lignes s'ouvrent à la date de la décision. Répond 200
+     * avec l'exercice et le total ouvert.</p>
      */
-    @Operation(summary = "Télécharger une pièce d'un exercice budgétaire (résolution du CA)")
+    @Operation(summary = "Rendre le budget exécutoire (décision du Directeur Général)")
+    @PreAuthorize("hasAuthority('RENDRE_EXECUTOIRE_BUDGET_EXERCICE')")
+    @PostMapping(value = "/{annee}/rendre_executoire", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public BudgetExecutoireOutput rendreExecutoire(@PathVariable int annee,
+                                                   @Valid @ModelAttribute RendreExecutoireRequest request) {
+        return rendreExecutoireUseCase.execute(
+                new RendreExecutoireInput(annee, request.reference(), request.dateDecision(), request.document()));
+    }
+
+    /**
+     * Télécharge une pièce de l'exercice archivée dans la GED : la résolution
+     * du CA (en vigueur ou d'une demande en attente) ou la décision exécutoire.
+     */
+    @Operation(summary = "Télécharger une pièce d'un exercice budgétaire (résolution du CA, décision exécutoire)")
     @PreAuthorize("hasAuthority('GET_BUDGET_EXERCICE_INFO')")
     @GetMapping("/{annee}/documents/{documentId}")
     public ResponseEntity<byte[]> document(@PathVariable int annee, @PathVariable UUID documentId) {

@@ -308,6 +308,15 @@ app:
       # les soumissions en rafale.
       # Résolution du CA (US-BUD-102) : un PDF de quelques mégaoctets, une fois
       # par an. Placée avant la règle d'écriture : la première qui correspond l'emporte.
+      - name: sodepa-budget-exercices-executoire
+        path-patterns:
+          - /api/budget/exercices/*/rendre_executoire
+        methods:
+          - POST
+        limit: 5
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       - name: sodepa-budget-exercices-approbation
         path-patterns:
           - /api/budget/exercices/*/init_approuver

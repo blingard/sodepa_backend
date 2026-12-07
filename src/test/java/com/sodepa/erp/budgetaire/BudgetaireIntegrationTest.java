@@ -4,6 +4,7 @@ import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.export.ExportTableaux;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.ExecutionBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.DecisionExecutoireAdapter;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.BrancheNomenclature;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
@@ -70,6 +71,7 @@ import static org.mockito.Mockito.when;
         BudgetaireIntegrationTest.HorlogeDeTest.class,
         CircuitReferentielBudgetaire.class,
         ExerciceBudgetaireAdapter.class,
+        DecisionExecutoireAdapter.class,
         BrancheNomenclature.class,
         LigneBudgetaireAdapter.class,
         UsageReferentielsLignes.class,
