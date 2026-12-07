@@ -136,4 +136,47 @@ class ProfilsDesComptesTest {
                 () -> iam.retirerProfilDUtilisateur(UUID.randomUUID(), attribution.getId()));
         assertTrue(attribution.isActif());
     }
+
+    @Test
+    @DisplayName("#208 : un profil déjà attribué au compte est refusé (409)")
+    void profilDejaAttribue() {
+        UtilisateurEntity ewane = compte("m.ewane", NatureCompte.HORS_EMPLOYE, LocalDate.now().plusMonths(4));
+        when(affProfilRepo.findByUtilisateurIdAndActifTrue(ewane.getId())).thenReturn(List.of(
+                AffectationProfilUtilisateurEntity.builder().id(UUID.randomUUID()).utilisateurId(ewane.getId())
+                        .profil(consultation).dateDebut(LocalDate.now().minusDays(5)).actif(true).build()));
+
+        ConflitMetierException refus = assertThrows(ConflitMetierException.class, () -> iam.affecterProfilAUtilisateur(
+                ewane.getId(), "PROFIL_CONSULTATION_COMPTABLE", null, null, null, null));
+        assertEquals("PROFIL_DEJA_ATTRIBUE", refus.getCode());
+        verify(affProfilRepo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("#208 : un compte dont la fin d'accès est passée ne reçoit plus de profil (409), et un terme ne la dépasse pas")
+    void finDAcces() {
+        UtilisateurEntity echu = compte("echu", NatureCompte.HORS_EMPLOYE, LocalDate.now().minusDays(1));
+        ConflitMetierException refus = assertThrows(ConflitMetierException.class, () -> iam.affecterProfilAUtilisateur(
+                echu.getId(), "PROFIL_CONSULTATION_COMPTABLE", null, null, null, null));
+        assertEquals("FIN_ACCES_ECHUE", refus.getCode());
+
+        LocalDate finAcces = LocalDate.now().plusMonths(2);
+        UtilisateurEntity ewane = compte("m.ewane", NatureCompte.HORS_EMPLOYE, finAcces);
+        AffectationProfilUtilisateurEntity attribution = iam.affecterProfilAUtilisateur(
+                ewane.getId(), "PROFIL_CONSULTATION_COMPTABLE", null, null, null, finAcces.plusYears(1));
+        assertEquals(finAcces, attribution.getDateFin());
+    }
+
+    @Test
+    @DisplayName("#208 : le valideur ne s'attribue pas un profil à lui-même (409)")
+    void valideurBeneficiaire() {
+        UtilisateurEntity ewane = compte("m.ewane", NatureCompte.HORS_EMPLOYE, LocalDate.now().plusMonths(4));
+        com.sodepa.erp.share.UtilsService utils = mock(com.sodepa.erp.share.UtilsService.class);
+        when(utils.getCurrentUserIdOrNull()).thenReturn(ewane.getId());
+        ReflectionTestUtils.setField(iam, "utilsService", utils);
+
+        ConflitMetierException refus = assertThrows(ConflitMetierException.class, () -> iam.affecterProfilAUtilisateur(
+                ewane.getId(), "PROFIL_CONSULTATION_COMPTABLE", null, null, null, null));
+        assertEquals("AUTO_ATTRIBUTION_INTERDITE", refus.getCode());
+        verify(affProfilRepo, never()).save(any());
+    }
 }

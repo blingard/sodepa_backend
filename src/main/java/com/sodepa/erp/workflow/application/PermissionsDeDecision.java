@@ -61,6 +61,8 @@ public final class PermissionsDeDecision {
         TABLE.put(MakerCheckerEntityName.DEROGATION_PERMISSION, Permissions.VALIDATE_DEROGATION);
         TABLE.put(MakerCheckerEntityName.REGIE_APPROVISIONNEMENT, Permissions.VALIDATE_APPROVISIONNEMENT);
         TABLE.put(MakerCheckerEntityName.REGIE_DEPENSE, Permissions.VALIDATE_DEPENSE_REGIE);
+        TABLE.put(MakerCheckerEntityName.PROFIL_COMPTE, Permissions.VALIDATE_OR_REJECT_USER);
+        TABLE.put(MakerCheckerEntityName.PROFIL_POSTE, Permissions.VALIDATE_OR_REJECT_USER);
     }
 
     private PermissionsDeDecision() {

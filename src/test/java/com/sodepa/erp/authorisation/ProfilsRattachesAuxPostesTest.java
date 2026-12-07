@@ -253,18 +253,6 @@ class ProfilsRattachesAuxPostesTest {
             assertThrows(RessourceIntrouvableException.class, () -> iam.rattacherProfilAuPoste(POSTE_DAF_ID, "PROFIL_FANTOME"));
         }
 
-        @Test
-        @DisplayName("exige INIT_UPDATE_USER d'un appelant authentifié, comme la route")
-        void exigeLaPermissionDeLaRoute() {
-            SecurityContextHolder.getContext().setAuthentication(
-                    new UsernamePasswordAuthenticationToken("ayissi.mba", "jwt", List.of()));
-            doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(Permissions.INIT_UPDATE_USER);
-
-            assertThrows(AccesRefuseException.class, () -> iam.rattacherProfilAuPoste(POSTE_DAF_ID, "PROFIL_DG"));
-            assertThrows(AccesRefuseException.class, () -> iam.detacherProfilDuPoste(POSTE_DAF_ID, "PROFIL_DG"));
-            verify(profilPosteRepo, never()).save(any());
-            verify(profilPosteRepo, never()).delete(any());
-        }
     }
 
     @Nested

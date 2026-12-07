@@ -211,7 +211,9 @@ app:
       - name: sodepa-iam-profils-postes-read
         path-patterns:
           - /api/iam/postes/*/profils
+          - /api/iam/postes/*/profils/demandes
           - /api/v1/iam/postes/*/profils
+          - /api/v1/iam/postes/*/profils/demandes
         methods:
           - GET
         limit: 60
@@ -235,7 +237,9 @@ app:
       - name: sodepa-iam-profils-comptes-read
         path-patterns:
           - /api/iam/utilisateurs/*/profils
+          - /api/iam/utilisateurs/*/profils/demandes
           - /api/v1/iam/utilisateurs/*/profils
+          - /api/v1/iam/utilisateurs/*/profils/demandes
         methods:
           - GET
         limit: 60
@@ -251,6 +255,31 @@ app:
         methods:
           - POST
           - DELETE
+        limit: 15
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      # Demandes sur les profils des comptes et des postes (#208) : file et décision.
+      - name: sodepa-iam-demandes-profils-read
+        path-patterns:
+          - /api/iam/profils-comptes/pending
+          - /api/iam/profils-postes/pending
+          - /api/v1/iam/profils-comptes/pending
+          - /api/v1/iam/profils-postes/pending
+        methods:
+          - GET
+        limit: 60
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-iam-demandes-profils-decision
+        path-patterns:
+          - /api/iam/profils-comptes/validate_or_reject/*
+          - /api/iam/profils-postes/validate_or_reject/*
+          - /api/v1/iam/profils-comptes/validate_or_reject/*
+          - /api/v1/iam/profils-postes/validate_or_reject/*
+        methods:
+          - PUT
         limit: 15
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT

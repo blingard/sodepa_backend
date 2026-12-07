@@ -20,8 +20,8 @@ import com.sodepa.erp.rh.infrastructure.entities.ContratTravailEntity;
 import com.sodepa.erp.rh.infrastructure.entities.StatutContrat;
 import com.sodepa.erp.rh.infrastructure.repo.ContratTravailRepository;
 import com.sodepa.erp.share.UtilsService;
-import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.user.infrastructure.adapter.ComptesRacines;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
@@ -157,18 +157,37 @@ public class IamGouvernanceService {
     // ==========================================
 
     /**
-     * Attribue un profil fonctionnel à un utilisateur sur un périmètre multidimensionnel
-     * (unité organisationnelle, magasin/site, exercice budgétaire/comptable) après vérification bloquante
-     * de la matrice de Séparation des Tâches (SoD — {@code CA-REF-025-01} &amp; {@code CA-REF-027-01}).
+     * Contrôle une demande d'attribution avant sa soumission au maker-checker
+     * (#208) : les règles de {@link #affecterProfilAUtilisateur} sont vérifiées
+     * sans rien enregistrer, pour qu'une demande vouée au refus ne parte pas.
      *
-     * @param utilisateurId            Identifiant UUID de l'utilisateur cible.
-     * @param codeProfil               Code du profil fonctionnel à attribuer.
-     * @param uniteOrganisationnelleId Périmètre d'unité organisationnelle (optionnel).
-     * @param codeMagasinOuSite        Périmètre de site ou magasin (optionnel).
-     * @param exerciceAutorise         Millésime d'exercice autorisé (optionnel).
-     * @param dateFin                  Date d'expiration de l'habilitation (optionnelle).
-     * @return L'affectation {@link AffectationProfilUtilisateurEntity} crée.
-     * @throws IllegalStateException Si le cumul avec les profils/permissions existants enfreint la matrice SoD.
+     * @throws ConflitMetierException si le demandeur vise son propre compte ou si une règle refuse le profil
+     */
+    @Transactional(readOnly = true)
+    public void controlerAttribution(UUID utilisateurId, String codeProfil, LocalDate dateFin) {
+        preparerAttribution(utilisateurId, codeProfil, dateFin);
+    }
+
+    /**
+     * Attribue un profil fonctionnel à un compte hors employé, sur un périmètre
+     * multidimensionnel, après vérification bloquante de la matrice de séparation
+     * des tâches ({@code CA-REF-025-01} &amp; {@code CA-REF-027-01}).
+     * <p>
+     * Appelée à la validation de la demande (#208), jamais directement par une
+     * route : les règles sont rejouées, car le compte, le profil ou les droits du
+     * compte ont pu changer depuis la soumission. L'appelant est alors le
+     * valideur, qui ne peut pas être le bénéficiaire. Le droit de décider est
+     * contrôlé par {@link ProfilsSousControle}.
+     * </p>
+     *
+     * @param utilisateurId            compte bénéficiaire
+     * @param codeProfil               code du profil à attribuer
+     * @param uniteOrganisationnelleId périmètre d'unité organisationnelle (optionnel)
+     * @param codeMagasinOuSite        périmètre de site ou magasin (optionnel)
+     * @param exerciceAutorise         millésime d'exercice autorisé (optionnel)
+     * @param dateFin                  terme demandé ; sans terme, ou au-delà, la fin d'accès du compte
+     * @return l'attribution créée
+     * @throws IllegalStateException si le cumul avec les droits existants enfreint la matrice SoD
      */
     @Transactional
     public AffectationProfilUtilisateurEntity affecterProfilAUtilisateur(
@@ -178,30 +197,80 @@ public class IamGouvernanceService {
             String codeMagasinOuSite,
             Integer exerciceAutorise,
             LocalDate dateFin) {
-        exigerPermission(Permissions.INIT_UPDATE_USER);
+        AttributionPreparee preparee = preparerAttribution(utilisateurId, codeProfil, dateFin);
+        UtilisateurEntity user = preparee.compte();
+        ProfilFonctionnelEntity nouveauProfil = preparee.profil();
 
-        UUID actorId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
-        if (actorId != null && actorId.equals(utilisateurId) && !utilsService.isAdmin()) {
-            throw new AccesRefuseException("Auto-attribution de profil interdite (Principe des 4 yeux).");
+        AffectationProfilUtilisateurEntity affectation = AffectationProfilUtilisateurEntity.builder()
+                .utilisateurId(utilisateurId)
+                .profil(nouveauProfil)
+                .uniteOrganisationnelleId(uniteOrganisationnelleId != null ? uniteOrganisationnelleId : user.getUniteOrganisationnelleId())
+                .codeMagasinOuSite(codeMagasinOuSite)
+                .exerciceAutorise(exerciceAutorise)
+                .plafondSpecifiqueFcfa(nouveauProfil.getPlafondEngagementFcfa())
+                .dateDebut(LocalDate.now())
+                .dateFin(preparee.dateFin())
+                .actif(true)
+                .build();
+        affectation = affectationProfilRepository.save(affectation);
+
+        // Synchronisation du MFA sans figer les droits du profil dans le compte (résolution dynamique dans UserManagementEngine)
+        if (nouveauProfil.isMfaRequis() && !user.isMfaActive()) {
+            user.setMfaActive(true);
+            userRepository.save(user);
+        }
+        evictCacheSafe(utilisateurId);
+
+        return affectation;
+    }
+
+    /** Compte, profil et terme d'une attribution qui a passé toutes les règles. */
+    private record AttributionPreparee(UtilisateurEntity compte, ProfilFonctionnelEntity profil, LocalDate dateFin) {
+    }
+
+    /**
+     * Règles d'une attribution, communes à la soumission et à la validation :
+     * personne ne s'attribue un profil, le compte doit pouvoir le recevoir
+     * (nature, activité, fin d'accès), il ne l'a pas déjà, et le cumul respecte
+     * la matrice de séparation des tâches.
+     */
+    private AttributionPreparee preparerAttribution(UUID utilisateurId, String codeProfil, LocalDate dateFinDemandee) {
+        UUID acteurId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
+        if (acteurId != null && acteurId.equals(utilisateurId)) {
+            throw new ConflitMetierException("AUTO_ATTRIBUTION_INTERDITE",
+                    "Vous ne pouvez pas vous attribuer un profil : un autre administrateur doit le faire.");
         }
 
         UtilisateurEntity user = userRepository.findById(utilisateurId)
                 .orElseThrow(() -> new RessourceIntrouvableException("Utilisateur introuvable : " + utilisateurId + "."));
-        ProfilFonctionnelEntity nouveauProfil = profilRepository.findByCodeIgnoreCase(codeProfil)
+        ProfilFonctionnelEntity nouveauProfil = profilRepository.findByCodeIgnoreCase(codeProfil == null ? "" : codeProfil.trim())
                 .orElseThrow(() -> new RessourceIntrouvableException("Profil fonctionnel introuvable : " + codeProfil + "."));
         exigerProfilAttribuable(user, nouveauProfil);
-        if (dateFin == null) {
-            // Le profil ne survit pas au compte : sans terme demandé, il court jusqu'à la fin d'accès.
-            dateFin = user.getFinAcces();
-        }
 
-        // 1. Vérification de la Matrice SoD avant attribution (CA-REF-027-01 / RG-REF-021, 022, 027)
         LocalDate today = LocalDate.now();
+        if (user.getFinAcces() != null && user.getFinAcces().isBefore(today)) {
+            throw new ConflitMetierException("FIN_ACCES_ECHUE",
+                    "L'accès du compte " + user.getUsername() + " a pris fin le " + user.getFinAcces() + " : il ne reçoit plus de profil.");
+        }
+        if (dateFinDemandee != null && dateFinDemandee.isBefore(today)) {
+            throw new RequeteInvalideException("DATE_FIN_PASSEE", "La date de fin du profil est déjà passée.");
+        }
+        // Le profil ne survit pas au compte : sans terme demandé, ou au-delà, il court jusqu'à la fin d'accès.
+        LocalDate dateFin = dateFinDemandee == null
+                || (user.getFinAcces() != null && dateFinDemandee.isAfter(user.getFinAcces()))
+                ? user.getFinAcces()
+                : dateFinDemandee;
+
         List<AffectationProfilUtilisateurEntity> affectationsActuelles =
                 affectationProfilRepository.findByUtilisateurIdAndActifTrue(utilisateurId).stream()
                         .filter(a -> (a.getDateFin() == null || !a.getDateFin().isBefore(today)))
                         .toList();
+        if (affectationsActuelles.stream().anyMatch(a -> nouveauProfil.getCode().equalsIgnoreCase(a.getProfil().getCode()))) {
+            throw new ConflitMetierException("PROFIL_DEJA_ATTRIBUE",
+                    "Le compte " + user.getUsername() + " a déjà le profil " + nouveauProfil.getCode() + ".");
+        }
 
+        // Matrice SoD (CA-REF-027-01 / RG-REF-021, 022, 027)
         Set<String> codesProfilsCumules = affectationsActuelles.stream()
                 .map(a -> a.getProfil().getCode().toUpperCase())
                 .collect(Collectors.toSet());
@@ -217,29 +286,7 @@ public class IamGouvernanceService {
         nouveauProfil.getPermissions().forEach(p -> permissionsCumulees.add(p.name()));
 
         verifierConformiteMatriceSod(user.getUsername(), codesProfilsCumules, permissionsCumulees);
-
-        // 2. Enregistrement de l'affectation multidimensionnelle (unité, magasin/site, exercice)
-        AffectationProfilUtilisateurEntity affectation = AffectationProfilUtilisateurEntity.builder()
-                .utilisateurId(utilisateurId)
-                .profil(nouveauProfil)
-                .uniteOrganisationnelleId(uniteOrganisationnelleId != null ? uniteOrganisationnelleId : user.getUniteOrganisationnelleId())
-                .codeMagasinOuSite(codeMagasinOuSite)
-                .exerciceAutorise(exerciceAutorise)
-                .plafondSpecifiqueFcfa(nouveauProfil.getPlafondEngagementFcfa())
-                .dateDebut(LocalDate.now())
-                .dateFin(dateFin)
-                .actif(true)
-                .build();
-        affectation = affectationProfilRepository.save(affectation);
-
-        // 3. Synchronisation du MFA sans figer les droits du profil dans user.getPermissions() (résolution dynamique dans UserManagementEngine)
-        if (nouveauProfil.isMfaRequis() && !user.isMfaActive()) {
-            user.setMfaActive(true);
-            userRepository.save(user);
-        }
-        evictCacheSafe(utilisateurId);
-
-        return affectation;
+        return new AttributionPreparee(user, nouveauProfil, dateFin);
     }
 
     /**
@@ -268,8 +315,21 @@ public class IamGouvernanceService {
     }
 
     /**
+     * Contrôle une demande de retrait avant sa soumission (#208).
+     *
+     * @return l'attribution visée, active et propre au compte
+     * @throws RessourceIntrouvableException si l'attribution n'existe pas, n'est plus active, ou vise un autre compte
+     */
+    @Transactional(readOnly = true)
+    public AffectationProfilUtilisateurEntity controlerRetrait(UUID utilisateurId, UUID affectationId) {
+        return attributionActive(utilisateurId, affectationId);
+    }
+
+    /**
      * Retire un profil attribué à un compte : l'attribution est close à la date
      * du jour, et le compte perd aussitôt les habilitations qu'elle lui donnait.
+     * Appelée à la validation de la demande (#208) ; l'attribution a pu être
+     * retirée entre-temps, d'où le contrôle rejoué.
      *
      * @param utilisateurId compte concerné
      * @param affectationId attribution à retirer
@@ -277,16 +337,19 @@ public class IamGouvernanceService {
      */
     @Transactional
     public void retirerProfilDUtilisateur(UUID utilisateurId, UUID affectationId) {
-        exigerPermission(Permissions.INIT_UPDATE_USER);
-        AffectationProfilUtilisateurEntity affectation = affectationProfilRepository.findById(affectationId)
-                .filter(a -> a.isActif() && utilisateurId.equals(a.getUtilisateurId()))
-                .orElseThrow(() -> new RessourceIntrouvableException(
-                        "Aucune attribution de profil active " + affectationId + " pour ce compte."));
+        AffectationProfilUtilisateurEntity affectation = attributionActive(utilisateurId, affectationId);
         affectation.setActif(false);
         affectation.setDateFin(LocalDate.now());
         affectationProfilRepository.save(affectation);
         evictCacheSafe(utilisateurId);
         log.info("Profil {} retiré du compte {}.", affectation.getProfil().getCode(), utilisateurId);
+    }
+
+    private AffectationProfilUtilisateurEntity attributionActive(UUID utilisateurId, UUID affectationId) {
+        return affectationProfilRepository.findById(affectationId)
+                .filter(a -> a.isActif() && utilisateurId.equals(a.getUtilisateurId()))
+                .orElseThrow(() -> new RessourceIntrouvableException(
+                        "Aucune attribution de profil active " + affectationId + " pour ce compte."));
     }
 
     /**
@@ -323,6 +386,15 @@ public class IamGouvernanceService {
     }
 
     /**
+     * Contrôle une demande de rattachement avant sa soumission (#208), sans
+     * rien enregistrer.
+     */
+    @Transactional(readOnly = true)
+    public void controlerRattachement(UUID posteId, String codeProfil) {
+        preparerRattachement(posteId, codeProfil);
+    }
+
+    /**
      * Rattache un profil fonctionnel à un poste : tout titulaire actif du poste,
      * présent ou futur, en reçoit les permissions.
      * <p>
@@ -334,8 +406,10 @@ public class IamGouvernanceService {
      * des conflits, et bloquer tout rattachement à ce poste ne le corrigerait pas.
      * </p>
      * <p>
-     * Le titulaire d'un poste ne peut pas y rattacher lui-même un profil : ce
-     * serait une auto-attribution.
+     * Appelée à la validation de la demande (#208) et par le peuplement des
+     * profils au démarrage, jamais directement par une route. Le titulaire d'un
+     * poste ne peut ni demander ni valider un rattachement à son propre poste :
+     * ce serait une auto-attribution.
      * </p>
      *
      * @param posteId    poste cible
@@ -347,7 +421,25 @@ public class IamGouvernanceService {
      */
     @Transactional
     public ProfilPosteResponse rattacherProfilAuPoste(UUID posteId, String codeProfil) {
-        exigerPermission(Permissions.INIT_UPDATE_USER);
+        RattachementPrepare prepare = preparerRattachement(posteId, codeProfil);
+        UUID acteurId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
+        ProfilPosteEntity rattachement = profilPosteRepository.save(ProfilPosteEntity.builder()
+                .posteId(posteId)
+                .profil(prepare.profil())
+                .dateRattachement(Instant.now())
+                .rattachePar(acteurId)
+                .build());
+        synchroniserTitulaires(prepare.titulaires(), prepare.profil());
+        log.info("Profil {} rattaché au poste {} ({} titulaire(s) actif(s)).",
+                prepare.profil().getCode(), prepare.poste().getCodePoste(), prepare.titulaires().size());
+        return ProfilPosteResponse.depuis(rattachement);
+    }
+
+    /** Poste, profil et titulaires d'un rattachement qui a passé toutes les règles. */
+    private record RattachementPrepare(PosteEntity poste, ProfilFonctionnelEntity profil, List<AffectationPosteEntity> titulaires) {
+    }
+
+    private RattachementPrepare preparerRattachement(UUID posteId, String codeProfil) {
         PosteEntity poste = chargerPoste(posteId);
         ProfilFonctionnelEntity profil = profilRepository.findByCodeIgnoreCase(codeProfil == null ? "" : codeProfil.trim())
                 .orElseThrow(() -> new RessourceIntrouvableException("Profil fonctionnel introuvable : " + codeProfil + "."));
@@ -368,22 +460,24 @@ public class IamGouvernanceService {
         }
 
         verifierRattachementConformeSod(poste, profil, titulaires);
+        return new RattachementPrepare(poste, profil, titulaires);
+    }
 
-        ProfilPosteEntity rattachement = profilPosteRepository.save(ProfilPosteEntity.builder()
-                .posteId(posteId)
-                .profil(profil)
-                .dateRattachement(Instant.now())
-                .rattachePar(acteurId)
-                .build());
-        synchroniserTitulaires(titulaires, profil);
-        log.info("Profil {} rattaché au poste {} ({} titulaire(s) actif(s)).",
-                profil.getCode(), poste.getCodePoste(), titulaires.size());
-        return ProfilPosteResponse.depuis(rattachement);
+    /**
+     * Contrôle une demande de détachement avant sa soumission (#208).
+     *
+     * @return le rattachement visé
+     * @throws RessourceIntrouvableException si le poste n'existe pas ou si le profil n'y est pas rattaché
+     */
+    @Transactional(readOnly = true)
+    public ProfilPosteEntity controlerDetachement(UUID posteId, String codeProfil) {
+        return rattachementExistant(posteId, codeProfil);
     }
 
     /**
      * Détache un profil d'un poste. Les titulaires perdent aussitôt les
-     * permissions qu'ils ne tenaient que de ce profil.
+     * permissions qu'ils ne tenaient que de ce profil. Appelée à la validation
+     * de la demande (#208).
      *
      * @param posteId    poste concerné
      * @param codeProfil code du profil à détacher
@@ -391,15 +485,18 @@ public class IamGouvernanceService {
      */
     @Transactional
     public void detacherProfilDuPoste(UUID posteId, String codeProfil) {
-        exigerPermission(Permissions.INIT_UPDATE_USER);
-        PosteEntity poste = chargerPoste(posteId);
-        ProfilPosteEntity rattachement = profilPosteRepository.findByPosteIdAndProfilCodeIgnoreCase(posteId, codeProfil)
-                .orElseThrow(() -> new RessourceIntrouvableException(
-                        "Le profil " + codeProfil + " n'est pas rattaché au poste " + poste.getCodePoste() + "."));
+        ProfilPosteEntity rattachement = rattachementExistant(posteId, codeProfil);
         profilPosteRepository.delete(rattachement);
         // Délégataires compris : le cache entier est invalidé, il ne vit que quelques secondes.
         evictCacheSafe(null);
-        log.info("Profil {} détaché du poste {}.", rattachement.getProfil().getCode(), poste.getCodePoste());
+        log.info("Profil {} détaché du poste {}.", rattachement.getProfil().getCode(), posteId);
+    }
+
+    private ProfilPosteEntity rattachementExistant(UUID posteId, String codeProfil) {
+        PosteEntity poste = chargerPoste(posteId);
+        return profilPosteRepository.findByPosteIdAndProfilCodeIgnoreCase(posteId, codeProfil)
+                .orElseThrow(() -> new RessourceIntrouvableException(
+                        "Le profil " + codeProfil + " n'est pas rattaché au poste " + poste.getCodePoste() + "."));
     }
 
     private PosteEntity chargerPoste(UUID posteId) {
