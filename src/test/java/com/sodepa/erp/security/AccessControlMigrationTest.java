@@ -20,6 +20,7 @@ import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirReposito
 import com.sodepa.erp.organigramme.infrastructure.repo.DerogationPermissionRepository;
 import com.sodepa.erp.share.*;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
@@ -252,7 +253,7 @@ class AccessControlMigrationTest {
         assertTrue(daf.getPermissions().contains(Permissions.SIGNER_DAF_APPROVISIONNEMENT));
         assertFalse(daf.getPermissions().contains(Permissions.SIGNER_DG_APPROVISIONNEMENT));
         assertTrue(seededRules.stream().anyMatch(r -> "SOD-TRE-001".equals(r.getCodeRegle())));
-        assertThrows(IllegalStateException.class, () -> iam.verifierConformiteMatriceSod("UTILISATEUR:cumul", Set.of(),
+        assertThrows(ConflitMetierException.class, () -> iam.verifierConformiteMatriceSod("UTILISATEUR:cumul", Set.of(),
                 Set.of(Permissions.SIGNER_DAF_APPROVISIONNEMENT.name(), Permissions.SIGNER_DG_APPROVISIONNEMENT.name())));
     }
 

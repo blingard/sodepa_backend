@@ -21,6 +21,7 @@ import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -216,7 +217,7 @@ public class ProfilsSousControle {
     public SubmissionOutput demanderProfilFonctionnel(DemandeProfilFonctionnelRequest request) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
         if (request == null || request.code() == null || request.code().isBlank()) {
-            throw new IllegalArgumentException("Le code du profil fonctionnel est obligatoire.");
+            throw new RequeteInvalideException("CODE_PROFIL_OBLIGATOIRE", "Le code du profil fonctionnel est obligatoire.");
         }
         String normalizedCode = request.code().trim().toUpperCase(java.util.Locale.ROOT);
         ProfilFonctionnelEntity candidat = ProfilFonctionnelEntity.builder()
@@ -280,7 +281,7 @@ public class ProfilsSousControle {
     public SubmissionOutput demanderRegleSod(DemandeRegleSodRequest request) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
         if (request == null || request.codeRegle() == null || request.codeRegle().isBlank()) {
-            throw new IllegalArgumentException("Le code de règle SoD est obligatoire.");
+            throw new RequeteInvalideException("CODE_REGLE_SOD_OBLIGATOIRE", "Le code de la règle SoD est obligatoire.");
         }
         String normalizedCode = request.codeRegle().trim().toUpperCase(java.util.Locale.ROOT);
         RegleSodEntity candidate = RegleSodEntity.builder()
@@ -630,11 +631,11 @@ public class ProfilsSousControle {
     private DemandeRegleSodOutput versSortieRegleSod(MakerCheckerRequestEntity d) {
         Map<String, Object> c = d.getPayload() == null ? Map.of() : d.getPayload();
         String code = texte(c, CODE_PROFIL);
-        FicheRegleSod proposition = operation(c) == OperationProfil.CREER_OU_MODIFIER_REGLE_SOD
-                ? normalisee(reglePropose(c))
-                : null;
         FicheRegleSod actuel = code == null ? null
                 : regles.findByCodeRegleIgnoreCase(code).map(FicheRegleSod::depuis).orElse(null);
+        FicheRegleSod proposition = operation(c) == OperationProfil.CREER_OU_MODIFIER_REGLE_SOD
+                ? normalisee(reglePropose(c), actuel != null && actuel.socle())
+                : null;
         return new DemandeRegleSodOutput(
                 d.getId(),
                 d.getEntityName(),
@@ -652,14 +653,15 @@ public class ProfilsSousControle {
     /**
      * Règle proposée telle qu'{@link IamGouvernanceService#creerRegleSod}
      * l'enregistrera : type par défaut et majuscules, pour que le valideur
-     * compare ce qui sera réellement en vigueur.
+     * compare ce qui sera réellement en vigueur. Une demande ne fait ni ne
+     * défait une règle socle : la proposition garde ce caractère de la règle en vigueur.
      */
-    private static FicheRegleSod normalisee(RegleSodEntity r) {
+    private static FicheRegleSod normalisee(RegleSodEntity r, boolean socle) {
         String type = r.getTypeIncompatibilite() == null || r.getTypeIncompatibilite().isBlank()
                 ? "PERMISSION_VS_PERMISSION"
                 : r.getTypeIncompatibilite().trim().toUpperCase(java.util.Locale.ROOT);
         return new FicheRegleSod(r.getCodeRegle(), r.getLibelle() == null ? null : r.getLibelle().trim(), type,
-                majuscules(r.getElementA()), majuscules(r.getElementB()), r.isBloquant(), r.getRegleGestionRef(),
+                majuscules(r.getElementA()), majuscules(r.getElementB()), r.isBloquant(), socle, r.getRegleGestionRef(),
                 r.getRisqueMetier());
     }
 

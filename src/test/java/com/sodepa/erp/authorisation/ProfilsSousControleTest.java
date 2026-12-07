@@ -492,7 +492,7 @@ class ProfilsSousControleTest {
             DemandeRegleSodOutput d = controle.reglesSodAValider(PageRequest.of(0, 20)).content().get(0);
 
             assertEquals(new FicheRegleSod("SOD-TEST-001", "Saisie et validation", "PERMISSION_VS_PERMISSION",
-                    "INIT_UPDATE_USER", "GET_FULL_USER_INFO", true, "RG-REF-021", "Fraude"), d.proposition());
+                    "INIT_UPDATE_USER", "GET_FULL_USER_INFO", true, false, "RG-REF-021", "Fraude"), d.proposition());
             assertEquals(FicheRegleSod.depuis(enVigueur), d.actuel());
             assertEquals("SOD-TEST-001", d.codeRegle());
         }

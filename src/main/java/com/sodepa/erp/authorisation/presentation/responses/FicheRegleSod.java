@@ -12,6 +12,7 @@ import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
  * @param elementA            premier élément incompatible (permission ou code de profil)
  * @param elementB            second élément incompatible
  * @param bloquant            la règle refuse-t-elle le cumul, ou le signale-t-elle seulement ?
+ * @param socle               règle socle du contrôle interne : type, éléments et caractère bloquant inaltérables
  * @param regleGestionRef     règle de gestion d'origine
  * @param risqueMetier        risque que la règle prévient
  */
@@ -22,6 +23,7 @@ public record FicheRegleSod(
         String elementA,
         String elementB,
         boolean bloquant,
+        boolean socle,
         String regleGestionRef,
         String risqueMetier
 ) {
@@ -29,7 +31,7 @@ public record FicheRegleSod(
     /** Fiche d'une règle en vigueur. */
     public static FicheRegleSod depuis(RegleSodEntity regle) {
         return new FicheRegleSod(regle.getCodeRegle(), regle.getLibelle(), regle.getTypeIncompatibilite(),
-                regle.getElementA(), regle.getElementB(), regle.isBloquant(), regle.getRegleGestionRef(),
+                regle.getElementA(), regle.getElementB(), regle.isBloquant(), regle.isSocle(), regle.getRegleGestionRef(),
                 regle.getRisqueMetier());
     }
 }
