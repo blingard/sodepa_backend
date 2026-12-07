@@ -1,0 +1,39 @@
+# Changelog 55.0 — règles socles de la matrice de séparation des tâches (#221, lot 4.2).
+#
+# Les règles SOD-REF-001 à 006 portent les incompatibilités fondatrices du
+# contrôle interne : saisie contre validation d'un tiers, d'un fournisseur,
+# d'une liquidation, d'une écriture ; administration technique contre
+# validation métier ; gestion de stock contre contrôle d'inventaire. #218
+# interdisait seulement de les rendre non bloquantes, par une liste écrite dans
+# le code : leurs éléments et leur type restaient modifiables, de quoi vider
+# une règle en changeant ce qu'elle oppose.
+#
+# La colonne socle marque ces règles en base ; le service refuse toute
+# modification de leur type, de leurs éléments et de leur caractère bloquant.
+# Le peuplement la pose sur une base neuve ; ce changeSet, sur une base existante.
+databaseChangeLog:
+  - changeSet:
+      id: 55.0-01-regle-sod-socle
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: iam_matrice_sod
+                columnName: socle
+      changes:
+        - addColumn:
+            tableName: iam_matrice_sod
+            columns:
+              - column:
+                  name: socle
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+        - sql:
+            comment: Règles socles semées par Ref05Ref06Ref07Seeder.
+            sql: >
+              UPDATE iam_matrice_sod SET socle = TRUE
+              WHERE code_regle IN ('SOD-REF-001', 'SOD-REF-002', 'SOD-REF-003',
+                                   'SOD-REF-004', 'SOD-REF-005', 'SOD-REF-006')

@@ -6,8 +6,14 @@ import com.sodepa.erp.authorisation.application.ProfilsSousControle;
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
+import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
+import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
+import com.sodepa.erp.authorisation.presentation.responses.DemandeProfilFonctionnelOutput;
 import com.sodepa.erp.authorisation.presentation.responses.DemandeProfilOutput;
+import com.sodepa.erp.authorisation.presentation.responses.DemandeRegleSodOutput;
+import com.sodepa.erp.authorisation.presentation.responses.FicheProfilFonctionnel;
+import com.sodepa.erp.authorisation.presentation.responses.FicheRegleSod;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
@@ -33,7 +39,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -44,6 +53,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -75,11 +85,12 @@ class ProfilsSousControleTest {
     private final UserRepository utilisateurs = mock(UserRepository.class);
     private final PosteRepository postes = mock(PosteRepository.class);
     private final ProfilFonctionnelRepository profils = mock(ProfilFonctionnelRepository.class);
+    private final RegleSodRepository regles = mock(RegleSodRepository.class);
     private final Clock horloge = Clock.fixed(MAINTENANT, ZoneId.of("Africa/Douala"));
 
     private final ProfilsSousControle controle = new ProfilsSousControle(iam,
             new CircuitReferentielBudgetaire(demandes, workflowService, utilsService, utilisateurs, horloge),
-            demandes, utilisateurs, postes, profils, utilsService, horloge);
+            demandes, utilisateurs, postes, profils, regles, utilsService, horloge);
 
     private final UUID compteId = UUID.randomUUID();
     private final UUID posteId = UUID.randomUUID();
@@ -320,11 +331,15 @@ class ProfilsSousControleTest {
         cas.put("décision poste", () -> controle.deciderProfilPoste(requestId, MakerCheckerStatus.ACCEPTED, null));
         cas.put("file des comptes", () -> controle.demandesAValider(MakerCheckerEntityName.PROFIL_COMPTE, null));
         cas.put("demandes d'un compte", () -> controle.demandesEnCours(MakerCheckerEntityName.PROFIL_COMPTE, compteId));
+        cas.put("file des profils fonctionnels", () -> controle.profilsFonctionnelsAValider(null));
+        cas.put("file des règles SoD", () -> controle.reglesSodAValider(null));
         Map<String, Permissions> attendues = Map.of(
                 "attribution", Permissions.INIT_UPDATE_USER, "retrait", Permissions.INIT_UPDATE_USER,
                 "rattachement", Permissions.INIT_UPDATE_USER, "détachement", Permissions.INIT_UPDATE_USER,
                 "décision compte", Permissions.VALIDATE_OR_REJECT_USER, "décision poste", Permissions.VALIDATE_OR_REJECT_USER,
-                "file des comptes", Permissions.VALIDATE_OR_REJECT_USER, "demandes d'un compte", Permissions.GET_FULL_USER_INFO);
+                "file des comptes", Permissions.VALIDATE_OR_REJECT_USER, "demandes d'un compte", Permissions.GET_FULL_USER_INFO,
+                "file des profils fonctionnels", Permissions.VALIDATE_OR_REJECT_USER,
+                "file des règles SoD", Permissions.VALIDATE_OR_REJECT_USER);
 
         doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(any());
         cas.forEach((nom, appel) -> {
@@ -367,5 +382,134 @@ class ProfilsSousControleTest {
         assertEquals("Audit externe", d.libelleProfil());
         assertEquals(LocalDate.of(2027, 3, 31), d.dateFin());
         assertEquals("Paul Mbarga", d.auteurNom());
+    }
+
+    /**
+     * #221 : le valideur d'une définition de profil ou de règle SoD voit ce
+     * qu'il approuve, et non plus le seul code de l'objet.
+     */
+    @Nested
+    @DisplayName("Files du valideur (#221)")
+    class FilesDuValideur {
+
+        private final UUID profilId = UUID.randomUUID();
+
+        private MakerCheckerRequestEntity demande(MakerCheckerEntityName type, MakerCheckerOperationType operation,
+                                                  Map<String, Object> charge) {
+            return MakerCheckerRequestEntity.builder().id(requestId).entityName(type).entityPk(profilId.toString())
+                    .makerId(AUTEUR).status(MakerCheckerStatus.PENDING).checkerOperationType(operation)
+                    .payload(new HashMap<>(charge)).createdAt(MAINTENANT).expiredAt(MAINTENANT.plus(30, ChronoUnit.DAYS))
+                    .build();
+        }
+
+        private void enFile(MakerCheckerEntityName type, MakerCheckerRequestEntity... liste) {
+            when(demandes.findAllByEntityNameAndStatusAndMakerIdNot(eq(type), eq(MakerCheckerStatus.PENDING), eq(VALIDEUR), any()))
+                    .thenReturn(new PageImpl<>(List.of(liste), PageRequest.of(0, 20), liste.length));
+        }
+
+        @Test
+        @DisplayName("modification d'un profil : fiche proposée, fiche en vigueur, écarts de permissions et porteurs touchés")
+        void modificationDUnProfil() {
+            connecte(VALIDEUR);
+            ProfilFonctionnelEntity enVigueur = ProfilFonctionnelEntity.builder().id(profilId).code("PROFIL_AUDIT")
+                    .libelle("Audit externe").plafondEngagementFcfa(new BigDecimal("1000000")).mfaRequis(false)
+                    .permissions(new java.util.HashSet<>(Set.of(Permissions.GET_FULL_USER_INFO, Permissions.INIT_UPDATE_USER)))
+                    .actif(true).build();
+            when(profils.findByCodeIgnoreCase("PROFIL_AUDIT")).thenReturn(Optional.of(enVigueur));
+            when(iam.porteursDuProfil(profilId)).thenReturn(new IamGouvernanceService.PorteursProfil(2, 3, 1));
+            when(utilisateurs.findById(UUID.fromString(AUTEUR))).thenReturn(Optional.of(
+                    UtilisateurEntity.builder().id(UUID.fromString(AUTEUR)).prenom("Paul").nom("Mbarga").build()));
+            enFile(MakerCheckerEntityName.PROFIL_FONCTIONNEL, demande(MakerCheckerEntityName.PROFIL_FONCTIONNEL,
+                    MakerCheckerOperationType.UPDATE, charge(OperationProfil.CREER_OU_MODIFIER_PROFIL, "PROFIL_AUDIT",
+                            "libelle", "Audit externe renforcé", "plafondEngagementFcfa", "5000000", "mfaRequis", true,
+                            "permissions", List.of("VALIDATE_OR_REJECT_USER", "GET_FULL_USER_INFO"))));
+
+            List<DemandeProfilFonctionnelOutput> file = controle.profilsFonctionnelsAValider(PageRequest.of(0, 20)).content();
+
+            assertEquals(1, file.size());
+            DemandeProfilFonctionnelOutput d = file.get(0);
+            assertEquals(MakerCheckerOperationType.UPDATE, d.checkerOperationType());
+            assertEquals("Paul Mbarga", d.auteurNom());
+            assertEquals(new FicheProfilFonctionnel("PROFIL_AUDIT", "Audit externe renforcé", null, new BigDecimal("5000000"),
+                    true, List.of("GET_FULL_USER_INFO", "VALIDATE_OR_REJECT_USER")), d.proposition());
+            assertEquals(new FicheProfilFonctionnel("PROFIL_AUDIT", "Audit externe", null, new BigDecimal("1000000"),
+                    false, List.of("GET_FULL_USER_INFO", "INIT_UPDATE_USER")), d.actuel());
+            assertEquals(List.of("VALIDATE_OR_REJECT_USER"), d.permissionsAjoutees());
+            assertEquals(List.of("INIT_UPDATE_USER"), d.permissionsRetirees());
+            assertEquals(List.of(2, 3, 1), List.of(d.porteursDirects(), d.titulairesPostes(), d.delegataires()));
+        }
+
+        @Test
+        @DisplayName("création d'un profil : pas de fiche en vigueur, toutes les permissions sont gagnées, personne n'est touché")
+        void creationDUnProfil() {
+            connecte(VALIDEUR);
+            when(profils.findByCodeIgnoreCase("PROFIL_NEUF")).thenReturn(Optional.empty());
+            enFile(MakerCheckerEntityName.PROFIL_FONCTIONNEL, demande(MakerCheckerEntityName.PROFIL_FONCTIONNEL,
+                    MakerCheckerOperationType.CREATE, charge(OperationProfil.CREER_OU_MODIFIER_PROFIL, "PROFIL_NEUF",
+                            "libelle", "Neuf", "mfaRequis", false, "permissions", List.of("GET_FULL_USER_INFO"))));
+
+            DemandeProfilFonctionnelOutput d = controle.profilsFonctionnelsAValider(PageRequest.of(0, 20)).content().get(0);
+
+            assertNull(d.actuel());
+            assertEquals(List.of("GET_FULL_USER_INFO"), d.permissionsAjoutees());
+            assertEquals(List.of(), d.permissionsRetirees());
+            assertEquals(List.of(0, 0, 0), List.of(d.porteursDirects(), d.titulairesPostes(), d.delegataires()));
+            verify(iam, never()).porteursDuProfil(any());
+        }
+
+        @Test
+        @DisplayName("une permission inconnue reste affichée, et une charge illisible laisse la demande listée sans proposition")
+        void chargesDifficiles() {
+            connecte(VALIDEUR);
+            when(profils.findByCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
+            MakerCheckerRequestEntity ancienne = demande(MakerCheckerEntityName.PROFIL_FONCTIONNEL, MakerCheckerOperationType.CREATE,
+                    charge(OperationProfil.CREER_OU_MODIFIER_PROFIL, "PROFIL_A", "permissions", List.of("PERMISSION_RETIREE")));
+            MakerCheckerRequestEntity illisible = demande(MakerCheckerEntityName.PROFIL_FONCTIONNEL, MakerCheckerOperationType.CREATE,
+                    charge(OperationProfil.CREER_OU_MODIFIER_PROFIL, "PROFIL_B", "plafondEngagementFcfa", "beaucoup"));
+            enFile(MakerCheckerEntityName.PROFIL_FONCTIONNEL, ancienne, illisible);
+
+            List<DemandeProfilFonctionnelOutput> file = controle.profilsFonctionnelsAValider(PageRequest.of(0, 20)).content();
+
+            assertEquals(List.of("PERMISSION_RETIREE"), file.get(0).proposition().permissions());
+            assertNull(file.get(1).proposition());
+            assertEquals("PROFIL_B", file.get(1).codeProfil());
+        }
+
+        @Test
+        @DisplayName("règle SoD : la proposition est montrée telle qu'elle sera enregistrée, face à la règle en vigueur")
+        void regleSod() {
+            connecte(VALIDEUR);
+            RegleSodEntity enVigueur = RegleSodEntity.builder().codeRegle("SOD-TEST-001").libelle("Saisie et validation")
+                    .typeIncompatibilite("PERMISSION_VS_PERMISSION").elementA("INIT_UPDATE_USER")
+                    .elementB("VALIDATE_OR_REJECT_USER").bloquant(true).regleGestionRef("RG-REF-021").risqueMetier("Fraude")
+                    .build();
+            when(regles.findByCodeRegleIgnoreCase("SOD-TEST-001")).thenReturn(Optional.of(enVigueur));
+            enFile(MakerCheckerEntityName.REGLE_SOD, demande(MakerCheckerEntityName.REGLE_SOD, MakerCheckerOperationType.UPDATE,
+                    charge(OperationProfil.CREER_OU_MODIFIER_REGLE_SOD, "SOD-TEST-001", "libelle", "Saisie et validation",
+                            "elementA", "INIT_UPDATE_USER", "elementB", "GET_FULL_USER_INFO", "regleGestionRef", "RG-REF-021",
+                            "risqueMetier", "Fraude", "bloquant", true)));
+
+            DemandeRegleSodOutput d = controle.reglesSodAValider(PageRequest.of(0, 20)).content().get(0);
+
+            assertEquals(new FicheRegleSod("SOD-TEST-001", "Saisie et validation", "PERMISSION_VS_PERMISSION",
+                    "INIT_UPDATE_USER", "GET_FULL_USER_INFO", true, false, "RG-REF-021", "Fraude"), d.proposition());
+            assertEquals(FicheRegleSod.depuis(enVigueur), d.actuel());
+            assertEquals("SOD-TEST-001", d.codeRegle());
+        }
+
+        @Test
+        @DisplayName("la décision applique exactement la fiche montrée au valideur")
+        void decisionAppliqueLaFiche() {
+            enAttente(MakerCheckerEntityName.PROFIL_FONCTIONNEL, profilId, charge(OperationProfil.CREER_OU_MODIFIER_PROFIL,
+                    "PROFIL_AUDIT", "libelle", "Audit", "mfaRequis", true, "permissions", List.of("GET_FULL_USER_INFO")), AUTEUR);
+            connecte(VALIDEUR);
+
+            controle.deciderProfilFonctionnel(requestId, MakerCheckerStatus.ACCEPTED, null);
+
+            ArgumentCaptor<ProfilFonctionnelEntity> applique = ArgumentCaptor.forClass(ProfilFonctionnelEntity.class);
+            verify(iam).creerOuMettreAJourProfil(applique.capture());
+            assertEquals(new FicheProfilFonctionnel("PROFIL_AUDIT", "Audit", null, null, true, List.of("GET_FULL_USER_INFO")),
+                    FicheProfilFonctionnel.depuis(applique.getValue()));
+        }
     }
 }

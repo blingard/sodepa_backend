@@ -2,7 +2,9 @@ package com.sodepa.erp.authorisation.presentation.rest;
 
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.application.ProfilsSousControle;
+import com.sodepa.erp.authorisation.presentation.responses.DemandeProfilFonctionnelOutput;
 import com.sodepa.erp.authorisation.presentation.responses.DemandeProfilOutput;
+import com.sodepa.erp.authorisation.presentation.responses.DemandeRegleSodOutput;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeRequest;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -88,13 +90,17 @@ public class IamGouvernanceRestController {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(profilsSousControle.demanderProfilFonctionnel(request));
     }
 
-    /** Demandes de création/modification de profils fonctionnels que l'appelant peut trancher. */
+    /**
+     * Demandes de création/modification de profils fonctionnels que l'appelant
+     * peut trancher, avec la fiche proposée, la fiche en vigueur et le nombre
+     * de porteurs touchés (#221).
+     */
     @GetMapping("/profils/pending")
     @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
-    @Operation(summary = "Demandes de profils fonctionnels en attente de validation")
-    public ResponseEntity<PageRecord<DemandeProfilOutput>> demandesProfilsFonctionnelsAValider(
+    @Operation(summary = "Demandes de profils fonctionnels en attente de validation, avec leur contenu")
+    public ResponseEntity<PageRecord<DemandeProfilFonctionnelOutput>> demandesProfilsFonctionnelsAValider(
             @PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(profilsSousControle.demandesAValider(MakerCheckerEntityName.PROFIL_FONCTIONNEL, pageable));
+        return ResponseEntity.ok(profilsSousControle.profilsFonctionnelsAValider(pageable));
     }
 
     /** Valide ou rejette une demande de création/modification de profil fonctionnel (#217, CRIT-01). */
@@ -307,13 +313,13 @@ public class IamGouvernanceRestController {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(profilsSousControle.demanderRegleSod(request));
     }
 
-    /** Demandes de règles SoD en attente que l'appelant peut trancher. */
+    /** Demandes de règles SoD en attente que l'appelant peut trancher, avec la règle proposée et la règle en vigueur (#221). */
     @GetMapping("/sod/regles/pending")
     @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
-    @Operation(summary = "Demandes de règles SoD en attente de validation")
-    public ResponseEntity<PageRecord<DemandeProfilOutput>> demandesReglesSodAValider(
+    @Operation(summary = "Demandes de règles SoD en attente de validation, avec leur contenu")
+    public ResponseEntity<PageRecord<DemandeRegleSodOutput>> demandesReglesSodAValider(
             @PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(profilsSousControle.demandesAValider(MakerCheckerEntityName.REGLE_SOD, pageable));
+        return ResponseEntity.ok(profilsSousControle.reglesSodAValider(pageable));
     }
 
     /** Valide ou rejette une demande sur une règle de la matrice SoD (#217, HIGH-01). */

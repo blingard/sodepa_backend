@@ -5,9 +5,14 @@ import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEnt
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
+import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
 import com.sodepa.erp.authorisation.presentation.requests.DemandeProfilFonctionnelRequest;
 import com.sodepa.erp.authorisation.presentation.requests.DemandeRegleSodRequest;
+import com.sodepa.erp.authorisation.presentation.responses.DemandeProfilFonctionnelOutput;
 import com.sodepa.erp.authorisation.presentation.responses.DemandeProfilOutput;
+import com.sodepa.erp.authorisation.presentation.responses.DemandeRegleSodOutput;
+import com.sodepa.erp.authorisation.presentation.responses.FicheProfilFonctionnel;
+import com.sodepa.erp.authorisation.presentation.responses.FicheRegleSod;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
@@ -16,6 +21,7 @@ import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -38,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Maker-checker sur les écritures qui donnent des droits par profil (#208) :
@@ -95,6 +102,7 @@ public class ProfilsSousControle {
     private final UserRepository utilisateurs;
     private final PosteRepository postes;
     private final ProfilFonctionnelRepository profils;
+    private final RegleSodRepository regles;
     private final UtilsService utilsService;
     private final Clock horloge;
 
@@ -209,7 +217,7 @@ public class ProfilsSousControle {
     public SubmissionOutput demanderProfilFonctionnel(DemandeProfilFonctionnelRequest request) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
         if (request == null || request.code() == null || request.code().isBlank()) {
-            throw new IllegalArgumentException("Le code du profil fonctionnel est obligatoire.");
+            throw new RequeteInvalideException("CODE_PROFIL_OBLIGATOIRE", "Le code du profil fonctionnel est obligatoire.");
         }
         String normalizedCode = request.code().trim().toUpperCase(java.util.Locale.ROOT);
         ProfilFonctionnelEntity candidat = ProfilFonctionnelEntity.builder()
@@ -258,17 +266,7 @@ public class ProfilsSousControle {
             if (operationLisible(demande) != OperationProfil.CREER_OU_MODIFIER_PROFIL) {
                 throw demandeIllisible(demande);
             }
-            Map<String, Object> c = demande.getPayload();
-            ProfilFonctionnelEntity candidat = ProfilFonctionnelEntity.builder()
-                    .code(texte(c, CODE_PROFIL))
-                    .libelle(texte(c, LIBELLE))
-                    .description(texte(c, DESCRIPTION))
-                    .plafondEngagementFcfa(decimal(c, PLAFOND_ENGAGEMENT))
-                    .mfaRequis(booleen(c, MFA_REQUIS, false))
-                    .permissions(permissions(c, PERMISSIONS))
-                    .actif(true)
-                    .build();
-            iam.creerOuMettreAJourProfil(candidat);
+            iam.creerOuMettreAJourProfil(profilPropose(demande.getPayload()));
         }
         circuit.cloturer(ouverte, notes);
     }
@@ -283,7 +281,7 @@ public class ProfilsSousControle {
     public SubmissionOutput demanderRegleSod(DemandeRegleSodRequest request) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
         if (request == null || request.codeRegle() == null || request.codeRegle().isBlank()) {
-            throw new IllegalArgumentException("Le code de règle SoD est obligatoire.");
+            throw new RequeteInvalideException("CODE_REGLE_SOD_OBLIGATOIRE", "Le code de la règle SoD est obligatoire.");
         }
         String normalizedCode = request.codeRegle().trim().toUpperCase(java.util.Locale.ROOT);
         RegleSodEntity candidate = RegleSodEntity.builder()
@@ -332,19 +330,7 @@ public class ProfilsSousControle {
             if (operationLisible(demande) != OperationProfil.CREER_OU_MODIFIER_REGLE_SOD) {
                 throw demandeIllisible(demande);
             }
-            Map<String, Object> c = demande.getPayload();
-            RegleSodEntity candidate = RegleSodEntity.builder()
-                    .codeRegle(texte(c, CODE_PROFIL))
-                    .libelle(texte(c, LIBELLE))
-                    .typeIncompatibilite(texte(c, TYPE_INCOMPATIBILITE))
-                    .elementA(texte(c, ELEMENT_A))
-                    .elementB(texte(c, ELEMENT_B))
-                    .regleGestionRef(texte(c, REGLE_GESTION_REF))
-                    .risqueMetier(texte(c, RISQUE_METIER))
-                    .bloquant(booleen(c, BLOQUANT, true))
-                    .actif(true)
-                    .build();
-            iam.creerRegleSod(candidate);
+            iam.creerRegleSod(reglePropose(demande.getPayload()));
         }
         circuit.cloturer(ouverte, notes);
     }
@@ -359,12 +345,36 @@ public class ProfilsSousControle {
      */
     @Transactional(readOnly = true)
     public PageRecord<DemandeProfilOutput> demandesAValider(MakerCheckerEntityName type, Pageable pageable) {
+        return aValider(type, pageable, this::versSortie);
+    }
+
+    /**
+     * Demandes de création ou de modification d'un profil fonctionnel que
+     * l'appelant peut trancher, avec la fiche proposée, la fiche en vigueur,
+     * les permissions gagnées et perdues, et le nombre de porteurs (#221).
+     */
+    @Transactional(readOnly = true)
+    public PageRecord<DemandeProfilFonctionnelOutput> profilsFonctionnelsAValider(Pageable pageable) {
+        return aValider(MakerCheckerEntityName.PROFIL_FONCTIONNEL, pageable, this::versSortieProfilFonctionnel);
+    }
+
+    /**
+     * Demandes sur la matrice de séparation des tâches que l'appelant peut
+     * trancher, avec la règle proposée et la règle en vigueur (#221).
+     */
+    @Transactional(readOnly = true)
+    public PageRecord<DemandeRegleSodOutput> reglesSodAValider(Pageable pageable) {
+        return aValider(MakerCheckerEntityName.REGLE_SOD, pageable, this::versSortieRegleSod);
+    }
+
+    private <T> PageRecord<T> aValider(MakerCheckerEntityName type, Pageable pageable,
+                                       Function<MakerCheckerRequestEntity, T> versSortie) {
         utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_USER);
         String moi = utilsService.getCurrentUserData().userId();
         return CircuitReferentielBudgetaire.versPageRecord(demandes
                 .findAllByEntityNameAndStatusAndMakerIdNot(type, MakerCheckerStatus.PENDING, moi,
                         CircuitReferentielBudgetaire.page(pageable, Sort.by(Sort.Direction.DESC, "createdAt")))
-                .map(this::versSortie));
+                .map(versSortie));
     }
 
     /**
@@ -489,6 +499,37 @@ public class ProfilsSousControle {
         return result;
     }
 
+    /**
+     * Profil tel que la demande l'appliquera : la validation et la fiche
+     * montrée au valideur lisent la charge de la même façon.
+     */
+    private static ProfilFonctionnelEntity profilPropose(Map<String, Object> c) {
+        return ProfilFonctionnelEntity.builder()
+                .code(texte(c, CODE_PROFIL))
+                .libelle(texte(c, LIBELLE))
+                .description(texte(c, DESCRIPTION))
+                .plafondEngagementFcfa(decimal(c, PLAFOND_ENGAGEMENT))
+                .mfaRequis(booleen(c, MFA_REQUIS, false))
+                .permissions(permissions(c, PERMISSIONS))
+                .actif(true)
+                .build();
+    }
+
+    /** Règle telle que la demande l'appliquera (voir {@link #profilPropose}). */
+    private static RegleSodEntity reglePropose(Map<String, Object> c) {
+        return RegleSodEntity.builder()
+                .codeRegle(texte(c, CODE_PROFIL))
+                .libelle(texte(c, LIBELLE))
+                .typeIncompatibilite(texte(c, TYPE_INCOMPATIBILITE))
+                .elementA(texte(c, ELEMENT_A))
+                .elementB(texte(c, ELEMENT_B))
+                .regleGestionRef(texte(c, REGLE_GESTION_REF))
+                .risqueMetier(texte(c, RISQUE_METIER))
+                .bloquant(booleen(c, BLOQUANT, true))
+                .actif(true)
+                .build();
+    }
+
     private static UUID objetIdPourCode(String prefix, String codeNormalise) {
         return UUID.nameUUIDFromBytes((prefix + ":" + codeNormalise).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
@@ -511,9 +552,6 @@ public class ProfilsSousControle {
                 ? utilisateurs.findById(objetId) : Optional.empty();
         Optional<PosteEntity> poste = d.getEntityName() == MakerCheckerEntityName.PROFIL_POSTE && objetId != null
                 ? postes.findById(objetId) : Optional.empty();
-        UUID auteurId = uuidOuRien(d.getMakerId());
-        String auteurNom = auteurId == null ? null
-                : utilisateurs.findById(auteurId).map(CircuitReferentielBudgetaire::nomComplet).orElse(null);
         return new DemandeProfilOutput(
                 d.getId(),
                 d.getEntityName(),
@@ -528,9 +566,113 @@ public class ProfilsSousControle {
                 dateOuRien(texte(c, DATE_FIN)),
                 uuidOuRien(texte(c, AFFECTATION_ID)),
                 d.getMakerId(),
-                auteurNom,
+                auteurNom(d),
                 d.getCreatedAt(),
                 d.getExpiredAt());
+    }
+
+    /**
+     * Fiche d'une demande de profil fonctionnel pour le valideur (#221). Le
+     * profil en vigueur se cherche par code, et non par l'objet de la demande :
+     * un profil créé entre la soumission et la décision est ainsi montré.
+     */
+    private DemandeProfilFonctionnelOutput versSortieProfilFonctionnel(MakerCheckerRequestEntity d) {
+        Map<String, Object> c = d.getPayload() == null ? Map.of() : d.getPayload();
+        String code = texte(c, CODE_PROFIL);
+        FicheProfilFonctionnel proposition = ficheProposee(c);
+        Optional<ProfilFonctionnelEntity> enVigueur = code == null ? Optional.empty() : profils.findByCodeIgnoreCase(code);
+        FicheProfilFonctionnel actuel = enVigueur.map(FicheProfilFonctionnel::depuis).orElse(null);
+        List<String> proposees = proposition == null ? List.of() : proposition.permissions();
+        List<String> actuelles = actuel == null ? List.of() : actuel.permissions();
+        IamGouvernanceService.PorteursProfil porteurs = enVigueur
+                .map(p -> iam.porteursDuProfil(p.getId()))
+                .orElse(IamGouvernanceService.PorteursProfil.AUCUN);
+        return new DemandeProfilFonctionnelOutput(
+                d.getId(),
+                d.getEntityName(),
+                d.getEntityPk(),
+                d.getCheckerOperationType(),
+                code,
+                d.getMakerId(),
+                auteurNom(d),
+                d.getCreatedAt(),
+                d.getExpiredAt(),
+                proposition,
+                actuel,
+                proposition == null ? List.of() : proposees.stream().filter(p -> !actuelles.contains(p)).toList(),
+                proposition == null ? List.of() : actuelles.stream().filter(p -> !proposees.contains(p)).toList(),
+                porteurs.porteursDirects(),
+                porteurs.titulairesPostes(),
+                porteurs.delegataires());
+    }
+
+    /**
+     * Fiche proposée, lue sans convertir les permissions : un nom retiré du
+     * code depuis la soumission reste affiché. {@code null} si la charge ne se
+     * relit plus (opération inattendue, plafond illisible).
+     */
+    private static FicheProfilFonctionnel ficheProposee(Map<String, Object> c) {
+        if (operation(c) != OperationProfil.CREER_OU_MODIFIER_PROFIL) {
+            return null;
+        }
+        try {
+            Object valeurs = c.get(PERMISSIONS);
+            List<String> noms = valeurs instanceof java.util.Collection<?> items
+                    ? items.stream().filter(java.util.Objects::nonNull).map(Object::toString).toList()
+                    : List.of();
+            return new FicheProfilFonctionnel(texte(c, CODE_PROFIL), texte(c, LIBELLE), texte(c, DESCRIPTION),
+                    decimal(c, PLAFOND_ENGAGEMENT), booleen(c, MFA_REQUIS, false), FicheProfilFonctionnel.triees(noms));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Fiche d'une demande sur la matrice SoD pour le valideur (#221). */
+    private DemandeRegleSodOutput versSortieRegleSod(MakerCheckerRequestEntity d) {
+        Map<String, Object> c = d.getPayload() == null ? Map.of() : d.getPayload();
+        String code = texte(c, CODE_PROFIL);
+        FicheRegleSod actuel = code == null ? null
+                : regles.findByCodeRegleIgnoreCase(code).map(FicheRegleSod::depuis).orElse(null);
+        FicheRegleSod proposition = operation(c) == OperationProfil.CREER_OU_MODIFIER_REGLE_SOD
+                ? normalisee(reglePropose(c), actuel != null && actuel.socle())
+                : null;
+        return new DemandeRegleSodOutput(
+                d.getId(),
+                d.getEntityName(),
+                d.getEntityPk(),
+                d.getCheckerOperationType(),
+                code,
+                d.getMakerId(),
+                auteurNom(d),
+                d.getCreatedAt(),
+                d.getExpiredAt(),
+                proposition,
+                actuel);
+    }
+
+    /**
+     * Règle proposée telle qu'{@link IamGouvernanceService#creerRegleSod}
+     * l'enregistrera : type par défaut et majuscules, pour que le valideur
+     * compare ce qui sera réellement en vigueur. Une demande ne fait ni ne
+     * défait une règle socle : la proposition garde ce caractère de la règle en vigueur.
+     */
+    private static FicheRegleSod normalisee(RegleSodEntity r, boolean socle) {
+        String type = r.getTypeIncompatibilite() == null || r.getTypeIncompatibilite().isBlank()
+                ? "PERMISSION_VS_PERMISSION"
+                : r.getTypeIncompatibilite().trim().toUpperCase(java.util.Locale.ROOT);
+        return new FicheRegleSod(r.getCodeRegle(), r.getLibelle() == null ? null : r.getLibelle().trim(), type,
+                majuscules(r.getElementA()), majuscules(r.getElementB()), r.isBloquant(), socle, r.getRegleGestionRef(),
+                r.getRisqueMetier());
+    }
+
+    private static String majuscules(String valeur) {
+        return valeur == null ? null : valeur.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    private String auteurNom(MakerCheckerRequestEntity d) {
+        UUID auteurId = uuidOuRien(d.getMakerId());
+        return auteurId == null ? null
+                : utilisateurs.findById(auteurId).map(CircuitReferentielBudgetaire::nomComplet).orElse(null);
     }
 
     private static UUID uuidOuRien(String valeur) {

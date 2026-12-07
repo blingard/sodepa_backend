@@ -96,7 +96,7 @@ class IamDurcissementSecuriteTest {
         ProfilsSousControle controle = new ProfilsSousControle(
                 iam,
                 new CircuitReferentielBudgetaire(demandes, workflowService, utilsService, utilisateurs, HORLOGE),
-                demandes, utilisateurs, postes, profils, utilsService, HORLOGE
+                demandes, utilisateurs, postes, profils, mock(RegleSodRepository.class), utilsService, HORLOGE
         );
 
         when(iam.controlerProfilFonctionnel(any())).thenReturn(Optional.empty());
@@ -231,7 +231,7 @@ class IamDurcissementSecuriteTest {
         );
         RegleSodEntity socle = RegleSodEntity.builder()
                 .id(UUID.randomUUID()).codeRegle("SOD-REF-001").libelle("Incompatibilité")
-                .elementA("CREATE_EXPRESSION").elementB("VALIDATE_EXPRESSION").bloquant(true).actif(true).build();
+                .elementA("CREATE_EXPRESSION").elementB("VALIDATE_EXPRESSION").bloquant(true).socle(true).actif(true).build();
         when(regleRepo.findByCodeRegleIgnoreCase("SOD-REF-001")).thenReturn(Optional.of(socle));
 
         RegleSodEntity tentativeDesactivation = RegleSodEntity.builder()
@@ -248,7 +248,7 @@ class IamDurcissementSecuriteTest {
         ProfilsSousControle controle = new ProfilsSousControle(
                 iamMock,
                 new CircuitReferentielBudgetaire(demandes, workflowService, utilsService, utilisateurs, HORLOGE),
-                demandes, utilisateurs, mock(PosteRepository.class), mock(ProfilFonctionnelRepository.class), utilsService, HORLOGE
+                demandes, utilisateurs, mock(PosteRepository.class), mock(ProfilFonctionnelRepository.class), mock(RegleSodRepository.class), utilsService, HORLOGE
         );
 
         UUID requestId = UUID.randomUUID();
@@ -303,9 +303,15 @@ class IamDurcissementSecuriteTest {
     @DisplayName("MED-03 : application.yml borne explicitement max-page-size et multipart")
     void applicationYmlDeclaresPageableAndMultipartLimits() throws Exception {
         String yml = Files.readString(Path.of("src/main/resources/application.yml"));
-        assertTrue(yml.contains("max-page-size: 100"), "max-page-size: 100 doit être configuré dans application.yml");
-        assertTrue(yml.contains("max-file-size: 20MB"), "max-file-size: 20MB doit être configuré dans application.yml");
-        assertTrue(yml.contains("max-request-size: 25MB"), "max-request-size: 25MB doit être configuré dans application.yml");
+        // #221 : les plafonds viennent de l'environnement, les valeurs de #218 restent les défauts.
+        assertTrue(yml.contains("default-page-size: ${PAGE_DEFAULT_SIZE:20}"), "default-page-size doit lire PAGE_DEFAULT_SIZE (20 par défaut)");
+        assertTrue(yml.contains("max-page-size: ${PAGE_MAX_SIZE:100}"), "max-page-size doit lire PAGE_MAX_SIZE (100 par défaut)");
+        assertTrue(yml.contains("max-file-size: ${MULTIPART_MAX_FILE_SIZE:20MB}"), "max-file-size doit lire MULTIPART_MAX_FILE_SIZE (20MB par défaut)");
+        assertTrue(yml.contains("max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:25MB}"), "max-request-size doit lire MULTIPART_MAX_REQUEST_SIZE (25MB par défaut)");
+        String exemple = Files.readString(Path.of(".env.example"));
+        for (String variable : List.of("PAGE_DEFAULT_SIZE", "PAGE_MAX_SIZE", "MULTIPART_MAX_FILE_SIZE", "MULTIPART_MAX_REQUEST_SIZE")) {
+            assertTrue(exemple.contains(variable + "="), variable + " doit figurer dans .env.example");
+        }
     }
 
     private static UserData userData(UUID id) {

@@ -12,8 +12,11 @@ import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
 import com.sodepa.erp.notification.application.NotificationService;
 import com.sodepa.erp.organigramme.infrastructure.entities.AffectationPosteEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.DelegationPouvoirEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.StatutAffectation;
+import com.sodepa.erp.organigramme.infrastructure.entities.StatutDelegation;
+import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.AffectationPosteRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.rh.infrastructure.entities.ContratTravailEntity;
@@ -71,6 +74,13 @@ public class IamGouvernanceService {
     private UserManagementEnginePort userManagementEnginePort;
 
     /**
+     * Délégations de pouvoir : un délégataire reçoit les postes du délégant, et
+     * donc les profils qui y sont rattachés (#221).
+     */
+    @Autowired(required = false)
+    private DelegationPouvoirRepository delegationPouvoirRepository;
+
+    /**
      * Exige une permission précise de l'appelant, la même que celle de la route :
      * {@code GET_FULL_USER_INFO} pour lire (profils, affectations, règles et
      * conflits de séparation des tâches), {@code INIT_UPDATE_USER} pour écrire.
@@ -107,18 +117,17 @@ public class IamGouvernanceService {
         return profilRepository.findByActifTrueOrderByCodeAsc();
     }
 
-    private static final Set<String> REGLES_SOD_SOCLES = Set.of(
-            "SOD-REF-001", "SOD-REF-002", "SOD-REF-003", "SOD-REF-004", "SOD-REF-005", "SOD-REF-006"
-    );
+    /** Types d'incompatibilité que le contrôle SoD sait lire. */
+    private static final Set<String> TYPES_INCOMPATIBILITE = Set.of("PERMISSION_VS_PERMISSION", "PROFIL_VS_PROFIL");
 
     /**
      * Contrôle la création ou modification d'un profil fonctionnel avant soumission
      * et à la validation du workflow (#217, CRIT-01) :
      * <ul>
-     *   <li>interdiction d'auto-élévation : un utilisateur porteur du profil (directement ou via un poste actif)
-     *       ne peut ni proposer ni valider sa modification ;</li>
+     *   <li>interdiction d'auto-élévation : un utilisateur porteur du profil (directement, par un poste
+     *       qu'il occupe ou par un poste reçu en délégation, #221) ne peut ni proposer ni valider sa modification ;</li>
      *   <li>contrôle SoD interne du profil ;</li>
-     *   <li>contrôle SoD croisé sur tous les porteurs directs et titulaires de postes rattachés.</li>
+     *   <li>contrôle SoD croisé sur tous les porteurs directs, titulaires de postes rattachés et leurs délégataires.</li>
      * </ul>
      *
      * @return le profil existant s'il s'agit d'une mise à jour (résolu uniquement par code)
@@ -126,15 +135,15 @@ public class IamGouvernanceService {
     @Transactional(readOnly = true)
     public Optional<ProfilFonctionnelEntity> controlerProfilFonctionnel(ProfilFonctionnelEntity input) {
         if (input == null || input.getCode() == null || input.getCode().isBlank()) {
-            throw new IllegalArgumentException("Le code du profil fonctionnel est obligatoire.");
+            throw new RequeteInvalideException("CODE_PROFIL_OBLIGATOIRE", "Le code du profil fonctionnel est obligatoire.");
         }
         if (input.getLibelle() == null || input.getLibelle().isBlank()) {
-            throw new IllegalArgumentException("Le libellé du profil fonctionnel est obligatoire.");
+            throw new RequeteInvalideException("LIBELLE_PROFIL_OBLIGATOIRE", "Le libellé du profil fonctionnel est obligatoire.");
         }
         String normalizedCode = input.getCode().trim().toUpperCase(Locale.ROOT);
         Optional<ProfilFonctionnelEntity> existantOpt = profilRepository.findByCodeIgnoreCase(normalizedCode);
 
-        // CRIT-01 : bloquer toute auto-élévation sur un profil porté par l'appelant (directement ou via poste)
+        // CRIT-01 : bloquer toute auto-élévation sur un profil porté par l'appelant (directement, par poste ou délégation)
         UUID acteurId = utilsService != null ? utilsService.getCurrentUserIdOrNull() : null;
         if (acteurId != null) {
             boolean porteDirectement = affectationProfilRepository != null
@@ -168,41 +177,81 @@ public class IamGouvernanceService {
         return existantOpt;
     }
 
+    /**
+     * Contrôle SoD croisé d'une modification de profil (#217, #221) : aucun
+     * poste rattaché, et aucune personne qui tient le profil (porteur nommé,
+     * titulaire d'un poste rattaché, délégataire d'un tel titulaire), ne doit
+     * y gagner un cumul interdit qu'il n'avait pas.
+     * <p>
+     * L'état « après » se calcule sans l'ancienne version du profil : les
+     * permissions qu'il perd ne comptent plus. Sinon, remplacer une permission
+     * X par une permission Y incompatible avec X serait refusé, alors que
+     * personne ne cumulerait X et Y.
+     * </p>
+     */
     private void verifierModificationProfilConformeSodPorteurs(
             ProfilFonctionnelEntity existant,
             ProfilFonctionnelEntity candidat) {
         if (existant.getId() == null) {
             return;
         }
+        Set<String> permsProposees = noms(candidat.getPermissions());
+        Map<UUID, UtilisateurEntity> personnes = new LinkedHashMap<>();
         if (affectationProfilRepository != null && userRepository != null) {
-            List<AffectationProfilUtilisateurEntity> porteursDirects =
-                    affectationProfilRepository.findByProfilIdAndActifTrue(existant.getId());
-            for (AffectationProfilUtilisateurEntity aff : porteursDirects) {
-                userRepository.findById(aff.getUtilisateurId()).ifPresent(u -> {
-                    Set<String> codesAvant = affectationProfilRepository.findByUtilisateurIdAndActifTrue(u.getId()).stream()
-                            .filter(a -> a.getProfil() != null)
-                            .map(a -> a.getProfil().getCode().toUpperCase(Locale.ROOT))
-                            .collect(Collectors.toCollection(HashSet::new));
-                    codesAvant.addAll(codesProfilsDesPostesOccupes(u.getId()));
-                    Set<String> permsAvant = new HashSet<>();
-                    if (userManagementEnginePort != null) {
-                        userManagementEnginePort.resolveEffectivePermissions(u.getId()).forEach(p -> permsAvant.add(p.name()));
-                    }
-                    verifierAucunNouveauConflitSod(u.getUsername(), codesAvant, permsAvant, candidat);
-                });
+            for (AffectationProfilUtilisateurEntity aff : affectationProfilRepository.findByProfilIdAndActifTrue(existant.getId())) {
+                userRepository.findById(aff.getUtilisateurId()).ifPresent(u -> personnes.putIfAbsent(u.getId(), u));
             }
         }
-
         if (profilPosteRepository != null && affectationPosteRepository != null && posteRepository != null) {
-            List<ProfilPosteEntity> rattachements = profilPosteRepository.findByProfilId(existant.getId());
-            for (ProfilPosteEntity rattachement : rattachements) {
+            List<UtilisateurEntity> titulaires = new ArrayList<>();
+            for (ProfilPosteEntity rattachement : profilPosteRepository.findByProfilId(existant.getId())) {
                 posteRepository.findById(rattachement.getPosteId()).ifPresent(poste -> {
-                    List<AffectationPosteEntity> titulaires =
-                            affectationPosteRepository.findByPosteIdAndStatut(poste.getId(), StatutAffectation.ACTIF);
-                    verifierRattachementConformeSod(poste, candidat, titulaires);
+                    verifierPosteApresModification(poste, existant, candidat);
+                    titulaires.addAll(titulairesEnCours(poste.getId()));
                 });
             }
+            titulaires.forEach(u -> personnes.putIfAbsent(u.getId(), u));
+            delegatairesDe(titulaires).forEach(u -> personnes.putIfAbsent(u.getId(), u));
         }
+        for (UtilisateurEntity personne : personnes.values()) {
+            Set<String> codes = codesProfilsDe(personne.getId());
+            Set<String> permsApres = new HashSet<>(permsProposees);
+            if (userManagementEnginePort != null) {
+                userManagementEnginePort.resolveEffectivePermissionsSansProfil(personne.getId(), existant.getId())
+                        .forEach(p -> permsApres.add(p.name()));
+            }
+            verifierAucunNouveauConflitSod(personne.getUsername(), codes, permissionsEffectives(personne.getId()),
+                    codes, permsApres, candidat.getCode());
+        }
+    }
+
+    /**
+     * Un poste auquel le profil modifié est rattaché : ses permissions propres
+     * et celles de ses autres profils, plus l'ancienne puis la nouvelle version
+     * du profil.
+     */
+    private void verifierPosteApresModification(PosteEntity poste, ProfilFonctionnelEntity existant,
+                                                ProfilFonctionnelEntity candidat) {
+        Set<String> codes = new HashSet<>();
+        Set<String> permsSansLeProfil = new HashSet<>(noms(poste.getPermissions()));
+        for (ProfilPosteEntity rattachement : profilPosteRepository.findByPosteId(poste.getId())) {
+            ProfilFonctionnelEntity profil = rattachement.getProfil();
+            if (profil == null || !profil.isActif()) {
+                continue;
+            }
+            codes.add(profil.getCode().toUpperCase(Locale.ROOT));
+            if (!existant.getId().equals(profil.getId())) {
+                permsSansLeProfil.addAll(noms(profil.getPermissions()));
+            }
+        }
+        Set<String> permsAvant = new HashSet<>(permsSansLeProfil);
+        if (existant.isActif()) {
+            permsAvant.addAll(noms(existant.getPermissions()));
+        }
+        Set<String> permsApres = new HashSet<>(permsSansLeProfil);
+        permsApres.addAll(noms(candidat.getPermissions()));
+        verifierAucunNouveauConflitSod("POSTE:" + poste.getCodePoste(), codes, permsAvant, codes, permsApres,
+                candidat.getCode());
     }
 
     /**
@@ -295,7 +344,7 @@ public class IamGouvernanceService {
      * @param exerciceAutorise         millésime d'exercice autorisé (optionnel)
      * @param dateFin                  terme demandé ; sans terme, ou au-delà, la fin d'accès du compte
      * @return l'attribution créée
-     * @throws IllegalStateException si le cumul avec les droits existants enfreint la matrice SoD
+     * @throws ConflitMetierException {@code CONFLIT_SOD} si le cumul avec les droits existants enfreint la matrice SoD
      */
     @Transactional
     public AffectationProfilUtilisateurEntity affecterProfilAUtilisateur(
@@ -525,7 +574,7 @@ public class IamGouvernanceService {
      * @return le rattachement créé
      * @throws RessourceIntrouvableException si le poste ou le profil n'existe pas
      * @throws ConflitMetierException        si le profil est inactif, déjà rattaché, ou si l'appelant occupe le poste
-     * @throws IllegalStateException         si le rattachement crée un cumul interdit par la matrice SoD
+     * @throws ConflitMetierException        {@code CONFLIT_SOD} si le rattachement crée un cumul interdit par la matrice SoD
      */
     @Transactional
     public ProfilPosteResponse rattacherProfilAuPoste(UUID posteId, String codeProfil) {
@@ -614,20 +663,24 @@ public class IamGouvernanceService {
 
     /**
      * Codes des profils rattachés aux postes qu'un utilisateur occupe
-     * aujourd'hui. Ils comptent dans les règles « profil contre profil » au
-     * même titre que les profils attribués nommément.
+     * aujourd'hui, ou qu'il reçoit par une délégation en cours (#221) : le
+     * délégataire tient alors les droits du poste du délégant. Ils comptent
+     * dans les règles « profil contre profil » et dans l'interdiction
+     * d'auto-élévation, au même titre que les profils attribués nommément.
      */
     private Set<String> codesProfilsDesPostesOccupes(UUID utilisateurId) {
         if (affectationPosteRepository == null || profilPosteRepository == null) {
             return Set.of();
         }
-        LocalDate today = LocalDate.now();
-        Set<UUID> posteIds = affectationPosteRepository.findByEmployeUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF).stream()
-                .filter(a -> a.getDateDebut() == null || !a.getDateDebut().isAfter(today))
-                .filter(a -> a.getDateFin() == null || !a.getDateFin().isBefore(today))
-                .filter(a -> a.getPoste() != null && a.getPoste().getId() != null)
-                .map(a -> a.getPoste().getId())
-                .collect(Collectors.toSet());
+        Set<UUID> posteIds = new HashSet<>(postesEnCours(utilisateurId));
+        if (delegationPouvoirRepository != null) {
+            for (DelegationPouvoirEntity delegation : delegationsEnCours(
+                    delegationPouvoirRepository.findByDelegataireIdAndStatut(utilisateurId, StatutDelegation.ACTIVE))) {
+                if (delegation.getDelegant() != null && delegation.getDelegant().getId() != null) {
+                    posteIds.addAll(postesEnCours(delegation.getDelegant().getId()));
+                }
+            }
+        }
         if (posteIds.isEmpty()) {
             return Set.of();
         }
@@ -635,6 +688,139 @@ public class IamGouvernanceService {
                 .filter(r -> r.getProfil() != null && r.getProfil().isActif())
                 .map(r -> r.getProfil().getCode().toUpperCase())
                 .collect(Collectors.toSet());
+    }
+
+    /** Postes qu'un utilisateur occupe aujourd'hui, par une affectation active dans sa fenêtre. */
+    private Set<UUID> postesEnCours(UUID utilisateurId) {
+        return affectationPosteRepository.findByEmployeUtilisateurIdAndStatut(utilisateurId, StatutAffectation.ACTIF).stream()
+                .filter(IamGouvernanceService::enCours)
+                .filter(a -> a.getPoste() != null && a.getPoste().getId() != null)
+                .map(a -> a.getPoste().getId())
+                .collect(Collectors.toSet());
+    }
+
+    /** Comptes des titulaires d'un poste aujourd'hui. */
+    private List<UtilisateurEntity> titulairesEnCours(UUID posteId) {
+        return affectationPosteRepository.findByPosteIdAndStatut(posteId, StatutAffectation.ACTIF).stream()
+                .filter(IamGouvernanceService::enCours)
+                .map(AffectationPosteEntity::compte)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    /**
+     * Délégataires en cours de ces titulaires, qui ne sont pas eux-mêmes
+     * titulaires : ils reçoivent les postes du délégant, et donc ses profils
+     * de poste (#221).
+     */
+    private List<UtilisateurEntity> delegatairesDe(Collection<UtilisateurEntity> titulaires) {
+        if (delegationPouvoirRepository == null) {
+            return List.of();
+        }
+        Set<UUID> dejaComptes = titulaires.stream().map(UtilisateurEntity::getId).collect(Collectors.toSet());
+        Map<UUID, UtilisateurEntity> delegataires = new LinkedHashMap<>();
+        for (UtilisateurEntity titulaire : titulaires) {
+            for (DelegationPouvoirEntity delegation : delegationsEnCours(
+                    delegationPouvoirRepository.findByDelegantIdAndStatut(titulaire.getId(), StatutDelegation.ACTIVE))) {
+                UtilisateurEntity delegataire = delegation.getDelegataire();
+                if (delegataire != null && !dejaComptes.contains(delegataire.getId())) {
+                    delegataires.putIfAbsent(delegataire.getId(), delegataire);
+                }
+            }
+        }
+        return List.copyOf(delegataires.values());
+    }
+
+    /** Profils d'une personne : attributions nommées actives, profils des postes occupés ou reçus en délégation. */
+    private Set<String> codesProfilsDe(UUID utilisateurId) {
+        Set<String> codes = new HashSet<>();
+        if (affectationProfilRepository != null) {
+            affectationProfilRepository.findByUtilisateurIdAndActifTrue(utilisateurId).stream()
+                    .filter(a -> a.getProfil() != null)
+                    .map(a -> a.getProfil().getCode().toUpperCase(Locale.ROOT))
+                    .forEach(codes::add);
+        }
+        codes.addAll(codesProfilsDesPostesOccupes(utilisateurId));
+        return codes;
+    }
+
+    private Set<String> permissionsEffectives(UUID utilisateurId) {
+        Set<String> permissions = new HashSet<>();
+        if (userManagementEnginePort != null) {
+            userManagementEnginePort.resolveEffectivePermissions(utilisateurId).forEach(p -> permissions.add(p.name()));
+        }
+        return permissions;
+    }
+
+    private static Set<String> noms(Collection<Permissions> permissions) {
+        return permissions == null ? new HashSet<>()
+                : permissions.stream().filter(Objects::nonNull).map(Enum::name).collect(Collectors.toCollection(HashSet::new));
+    }
+
+    /**
+     * Nombre de personnes qui tiennent un profil, ce que le valideur d'une
+     * modification doit mesurer avant de l'approuver (#221). Chacune n'est
+     * comptée qu'une fois, à son premier titre : porteur nommé, titulaire d'un
+     * poste rattaché, puis délégataire d'un tel titulaire.
+     *
+     * @param porteursDirects  comptes hors employé qui portent le profil nommément
+     * @param titulairesPostes employés qui occupent aujourd'hui un poste auquel le profil est rattaché
+     * @param delegataires     employés qui le reçoivent par une délégation en cours d'un titulaire
+     */
+    public record PorteursProfil(int porteursDirects, int titulairesPostes, int delegataires) {
+
+        /** Profil qui n'existe pas encore, ou que personne ne tient. */
+        public static final PorteursProfil AUCUN = new PorteursProfil(0, 0, 0);
+    }
+
+    /**
+     * Compte les porteurs d'un profil (#221). Aucun contrôle d'habilitation :
+     * l'appelant, la file des demandes à valider, a contrôlé le sien.
+     *
+     * @param profilId profil en vigueur ; {@code null} pour un profil à créer
+     */
+    @Transactional(readOnly = true)
+    public PorteursProfil porteursDuProfil(UUID profilId) {
+        if (profilId == null || affectationProfilRepository == null) {
+            return PorteursProfil.AUCUN;
+        }
+        Set<UUID> directs = affectationProfilRepository.findByProfilIdAndActifTrue(profilId).stream()
+                .map(AffectationProfilUtilisateurEntity::getUtilisateurId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, UtilisateurEntity> titulaires = new LinkedHashMap<>();
+        if (profilPosteRepository != null && affectationPosteRepository != null) {
+            for (ProfilPosteEntity rattachement : profilPosteRepository.findByProfilId(profilId)) {
+                titulairesEnCours(rattachement.getPosteId()).forEach(u -> titulaires.putIfAbsent(u.getId(), u));
+            }
+        }
+        Set<UUID> delegataires = delegatairesDe(titulaires.values()).stream()
+                .map(UtilisateurEntity::getId)
+                .collect(Collectors.toCollection(HashSet::new));
+        Set<UUID> titulairesNonComptes = new HashSet<>(titulaires.keySet());
+        titulairesNonComptes.removeAll(directs);
+        delegataires.removeAll(directs);
+        return new PorteursProfil(directs.size(), titulairesNonComptes.size(), delegataires.size());
+    }
+
+    /** Une affectation active compte dans sa fenêtre de dates, bornes comprises. */
+    private static boolean enCours(AffectationPosteEntity affectation) {
+        LocalDate today = LocalDate.now();
+        return (affectation.getDateDebut() == null || !affectation.getDateDebut().isAfter(today))
+                && (affectation.getDateFin() == null || !affectation.getDateFin().isBefore(today));
+    }
+
+    /**
+     * Délégations actives dans leur fenêtre, comme les lit le calcul des droits
+     * ({@code UserManagementEngine}) : une délégation programmée ou échue ne
+     * transmet rien.
+     */
+    private static List<DelegationPouvoirEntity> delegationsEnCours(List<DelegationPouvoirEntity> delegations) {
+        Instant maintenant = Instant.now();
+        return delegations.stream()
+                .filter(d -> d.getDateDebut() == null || !d.getDateDebut().isAfter(maintenant))
+                .filter(d -> d.getDateFin() == null || !d.getDateFin().isBefore(maintenant))
+                .toList();
     }
 
     private void verifierRattachementConformeSod(PosteEntity poste, ProfilFonctionnelEntity profil,
@@ -652,21 +838,16 @@ public class IamGouvernanceService {
         }
         verifierAucunNouveauConflitSod("POSTE:" + poste.getCodePoste(), codesAvant, permsAvant, profil);
 
-        for (AffectationPosteEntity affectation : titulaires) {
-            UtilisateurEntity titulaire = affectation.compte();
-            if (titulaire == null) {
-                continue;
-            }
-            Set<String> codesTitulaire = affectationProfilRepository.findByUtilisateurIdAndActifTrue(titulaire.getId()).stream()
-                    .filter(a -> a.getProfil() != null)
-                    .map(a -> a.getProfil().getCode().toUpperCase())
-                    .collect(Collectors.toCollection(HashSet::new));
-            codesTitulaire.addAll(codesProfilsDesPostesOccupes(titulaire.getId()));
-            Set<String> permsTitulaire = new HashSet<>();
-            if (userManagementEnginePort != null) {
-                userManagementEnginePort.resolveEffectivePermissions(titulaire.getId()).forEach(p -> permsTitulaire.add(p.name()));
-            }
-            verifierAucunNouveauConflitSod(titulaire.getUsername(), codesTitulaire, permsTitulaire, profil);
+        // Titulaires, puis leurs délégataires en cours (#221) : eux aussi reçoivent le profil.
+        List<UtilisateurEntity> comptesTitulaires = titulaires.stream()
+                .map(AffectationPosteEntity::compte)
+                .filter(Objects::nonNull)
+                .toList();
+        List<UtilisateurEntity> personnes = new ArrayList<>(comptesTitulaires);
+        personnes.addAll(delegatairesDe(comptesTitulaires));
+        for (UtilisateurEntity personne : personnes) {
+            verifierAucunNouveauConflitSod(personne.getUsername(), codesProfilsDe(personne.getId()),
+                    permissionsEffectives(personne.getId()), profil);
         }
     }
 
@@ -679,7 +860,20 @@ public class IamGouvernanceService {
         Set<String> codesApres = new HashSet<>(codesAvant);
         codesApres.add(ajout.getCode().toUpperCase());
         Set<String> permsApres = new HashSet<>(permsAvant);
-        ajout.getPermissions().forEach(p -> permsApres.add(p.name()));
+        permsApres.addAll(noms(ajout.getPermissions()));
+        verifierAucunNouveauConflitSod(cible, codesAvant, permsAvant, codesApres, permsApres, ajout.getCode());
+    }
+
+    /**
+     * Refuse un changement qui fait apparaître un cumul interdit absent avant
+     * lui. Un conflit déjà présent relève de l'audit des conflits : le
+     * refuser ici bloquerait toute écriture sans le corriger.
+     *
+     * @param codeProfil profil ajouté ou modifié, cité dans le refus
+     * @throws ConflitMetierException {@code CONFLIT_SOD}, avec la règle, la cible et les deux éléments
+     */
+    private void verifierAucunNouveauConflitSod(String cible, Set<String> codesAvant, Set<String> permsAvant,
+                                                Set<String> codesApres, Set<String> permsApres, String codeProfil) {
         for (RegleSodEntity r : regleSodRepository.findByActifTrueOrderByCodeRegleAsc()) {
             if (!r.isBloquant() || r.getElementA() == null || r.getElementB() == null) {
                 continue;
@@ -692,11 +886,40 @@ public class IamGouvernanceService {
             boolean conflitAvant = avant.contains(a) && avant.contains(b);
             boolean conflitApres = apres.contains(a) && apres.contains(b);
             if (conflitApres && !conflitAvant) {
-                throw new IllegalStateException(String.format(
-                        "Conflit de séparation des tâches (%s / %s) sur [%s] : le profil %s ferait cumuler [%s] et [%s]. Risque : %s",
-                        r.getCodeRegle(), r.getRegleGestionRef(), cible, ajout.getCode(), a, b, r.getRisqueMetier()));
+                throw conflitSod(r, cible, codeProfil);
             }
         }
+    }
+
+    /**
+     * Refus d'un cumul interdit (#221) : un 409 que le front sait lire, avec
+     * la règle, la personne ou le poste concerné et les deux éléments
+     * incompatibles dans {@code details}.
+     */
+    private static ConflitMetierException conflitSod(RegleSodEntity r, String cible, String codeProfil) {
+        String a = r.getElementA().toUpperCase();
+        String b = r.getElementB().toUpperCase();
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("regle", r.getCodeRegle());
+        if (r.getRegleGestionRef() != null) {
+            details.put("regleGestionRef", r.getRegleGestionRef());
+        }
+        details.put("cible", cible);
+        details.put("elementA", a);
+        details.put("elementB", b);
+        if (codeProfil != null) {
+            details.put("profil", codeProfil);
+        }
+        if (r.getRisqueMetier() != null) {
+            details.put("risque", r.getRisqueMetier());
+        }
+        String cause = codeProfil != null
+                ? "le profil " + codeProfil + " ferait cumuler " + a + " et " + b
+                : "impossible de cumuler " + a + " et " + b;
+        return new ConflitMetierException("CONFLIT_SOD",
+                "Séparation des tâches (" + r.getCodeRegle() + ") sur " + cible + " : " + cause + "."
+                        + (r.getRisqueMetier() != null ? " Risque : " + r.getRisqueMetier() : ""),
+                details);
     }
 
     /** Active le MFA exigé par le profil chez les titulaires et invalide le cache des droits. */
@@ -728,33 +951,74 @@ public class IamGouvernanceService {
 
     /**
      * Contrôle la création ou mise à jour d'une règle SoD avant soumission et à la validation
-     * du workflow (#217, HIGH-01). Interdit la rétrogradation en non bloquante des règles socles
-     * ({@code SOD-REF-001}..{@code 006}) et de toute règle bloquante existante.
+     * du workflow (#217, HIGH-01 ; #221) :
+     * <ul>
+     *   <li>code, libellé et éléments obligatoires, type d'incompatibilité connu ;</li>
+     *   <li>une règle socle ({@link RegleSodEntity#isSocle()}) garde son type, ses éléments et son
+     *       caractère bloquant : seuls son libellé, sa référence et son risque se modifient ;</li>
+     *   <li>une règle bloquante ne redevient pas non bloquante.</li>
+     * </ul>
      */
     @Transactional(readOnly = true)
     public Optional<RegleSodEntity> controlerRegleSod(RegleSodEntity input) {
         if (input == null || input.getCodeRegle() == null || input.getCodeRegle().isBlank()) {
-            throw new IllegalArgumentException("Le code de règle SoD est obligatoire.");
+            throw new RequeteInvalideException("CODE_REGLE_SOD_OBLIGATOIRE", "Le code de la règle SoD est obligatoire.");
         }
         if (input.getLibelle() == null || input.getLibelle().isBlank()) {
-            throw new IllegalArgumentException("Le libellé de la règle SoD est obligatoire.");
+            throw new RequeteInvalideException("LIBELLE_REGLE_SOD_OBLIGATOIRE", "Le libellé de la règle SoD est obligatoire.");
         }
         if (input.getElementA() == null || input.getElementA().isBlank()
                 || input.getElementB() == null || input.getElementB().isBlank()) {
-            throw new IllegalArgumentException("Les éléments A et B de la règle SoD sont obligatoires.");
+            throw new RequeteInvalideException("ELEMENTS_REGLE_SOD_OBLIGATOIRES",
+                    "Les éléments A et B de la règle SoD sont obligatoires.");
+        }
+        String type = typeIncompatibilite(input.getTypeIncompatibilite());
+        if (!TYPES_INCOMPATIBILITE.contains(type)) {
+            throw new RequeteInvalideException("TYPE_REGLE_SOD_INCONNU",
+                    "Le type d'incompatibilité est PERMISSION_VS_PERMISSION ou PROFIL_VS_PROFIL.");
         }
         String code = input.getCodeRegle().trim().toUpperCase(Locale.ROOT);
         Optional<RegleSodEntity> existanteOpt = regleSodRepository.findByCodeRegleIgnoreCase(code);
-
-        if (REGLES_SOD_SOCLES.contains(code) && !input.isBloquant()) {
-            throw new ConflitMetierException("REGLE_SOD_SOCLE_INALTERABLE",
-                    "La règle SoD socle " + code + " ne peut pas être rendue non bloquante.");
+        if (existanteOpt.isEmpty()) {
+            return existanteOpt;
         }
-        if (existanteOpt.isPresent() && existanteOpt.get().isBloquant() && !input.isBloquant()) {
+        RegleSodEntity existante = existanteOpt.get();
+        if (existante.isSocle()) {
+            List<String> champs = new ArrayList<>();
+            if (!input.isBloquant()) {
+                champs.add("bloquant");
+            }
+            if (!type.equalsIgnoreCase(existante.getTypeIncompatibilite())) {
+                champs.add("typeIncompatibilite");
+            }
+            if (!paire(input.getElementA(), input.getElementB()).equals(paire(existante.getElementA(), existante.getElementB()))) {
+                champs.add("elements");
+            }
+            if (!champs.isEmpty()) {
+                throw new ConflitMetierException("REGLE_SOD_SOCLE_INALTERABLE",
+                        "La règle socle " + code + " garde son type, ses éléments et son caractère bloquant : "
+                                + "seuls son libellé, sa référence et son risque se modifient.",
+                        Map.of("regle", code, "champs", champs));
+            }
+        }
+        if (existante.isBloquant() && !input.isBloquant()) {
             throw new ConflitMetierException("RETROGRADATION_REGLE_SOD_INTERDITE",
                     "La règle SoD bloquante " + code + " ne peut pas être rétrogradée en non bloquante.");
         }
         return existanteOpt;
+    }
+
+    /** Type saisi, en majuscules ; sans type, une incompatibilité entre permissions. */
+    private static String typeIncompatibilite(String saisi) {
+        return saisi == null || saisi.isBlank() ? "PERMISSION_VS_PERMISSION" : saisi.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /** Les deux éléments d'une règle, sans ordre : A contre B vaut B contre A. */
+    private static Set<String> paire(String a, String b) {
+        Set<String> elements = new HashSet<>();
+        elements.add(a == null ? "" : a.trim().toUpperCase(Locale.ROOT));
+        elements.add(b == null ? "" : b.trim().toUpperCase(Locale.ROOT));
+        return elements;
     }
 
     /**
@@ -768,9 +1032,7 @@ public class IamGouvernanceService {
         RegleSodEntity target = existanteOpt.orElseGet(RegleSodEntity::new);
         target.setCodeRegle(code);
         target.setLibelle(input.getLibelle().trim());
-        target.setTypeIncompatibilite(input.getTypeIncompatibilite() != null
-                ? input.getTypeIncompatibilite().trim().toUpperCase(Locale.ROOT)
-                : "PERMISSION_VS_PERMISSION");
+        target.setTypeIncompatibilite(typeIncompatibilite(input.getTypeIncompatibilite()));
         target.setElementA(input.getElementA().trim().toUpperCase(Locale.ROOT));
         target.setElementB(input.getElementB().trim().toUpperCase(Locale.ROOT));
         target.setRegleGestionRef(input.getRegleGestionRef());
@@ -800,7 +1062,7 @@ public class IamGouvernanceService {
      * @param cible        Identifiant ou nom d'utilisateur contrôlé.
      * @param codesProfils Ensemble des codes de profils cumulés.
      * @param permissions  Ensemble des permissions cumulées.
-     * @throws IllegalStateException Si une incompatibilité bloquante est détectée.
+     * @throws ConflitMetierException {@code CONFLIT_SOD} si une incompatibilité bloquante est détectée
      */
     public void verifierConformiteMatriceSod(String cible, Set<String> codesProfils, Set<String> permissions) {
         List<RegleSodEntity> regles = regleSodRepository.findByActifTrueOrderByCodeRegleAsc();
@@ -814,10 +1076,7 @@ public class IamGouvernanceService {
                 conflit = permissions.contains(a) && permissions.contains(b);
             }
             if (conflit && r.isBloquant()) {
-                throw new IllegalStateException(
-                        String.format("Conflit de Séparation des Tâches (SoD — %s / %s / CA-REF-027-01) détecté sur [%s] : "
-                                + "impossible de cumuler [%s] et [%s]. Risque : %s",
-                                r.getCodeRegle(), r.getRegleGestionRef(), cible, a, b, r.getRisqueMetier()));
+                throw conflitSod(r, cible, null);
             }
         }
     }

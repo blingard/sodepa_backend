@@ -80,7 +80,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                             .elementB(Permissions.VALIDATE_OR_REJECT_TIERS.name())
                             .regleGestionRef("RG-REF-020")
                             .risqueMetier("Création et validation d'un tiers fictif par le même agent")
-                            .bloquant(true).actif(true).build(),
+                            .bloquant(true).socle(true).actif(true).build(),
                     RegleSodEntity.builder().codeRegle("SOD-REF-002")
                             .libelle("Incompatibilité Création vs Validation d'un Fournisseur (Achats)")
                             .typeIncompatibilite("PERMISSION_VS_PERMISSION")
@@ -88,7 +88,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                             .elementB(Permissions.VALIDATE_PROVIDER.name())
                             .regleGestionRef("RG-REF-020")
                             .risqueMetier("Agrément frauduleux d'un fournisseur sans contrôle contradictoire")
-                            .bloquant(true).actif(true).build(),
+                            .bloquant(true).socle(true).actif(true).build(),
                     RegleSodEntity.builder().codeRegle("SOD-REF-003")
                             .libelle("Incompatibilité Préparation Liquidation vs Validation Liquidation / Paiement")
                             .typeIncompatibilite("PERMISSION_VS_PERMISSION")
@@ -96,7 +96,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                             .elementB(Permissions.VALIDATE_LIQUIDATION.name())
                             .regleGestionRef("RG-REF-021")
                             .risqueMetier("Un agent préparant une liquidation ou un paiement ne peut le valider seul")
-                            .bloquant(true).actif(true).build(),
+                            .bloquant(true).socle(true).actif(true).build(),
                     RegleSodEntity.builder().codeRegle("SOD-REF-004")
                             .libelle("Incompatibilité Saisie vs Validation d'Écriture Comptable")
                             .typeIncompatibilite("PERMISSION_VS_PERMISSION")
@@ -104,7 +104,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                             .elementB(Permissions.VALIDATE_OR_REJECT_ECRITURE.name())
                             .regleGestionRef("RG-REF-019")
                             .risqueMetier("Imputation comptable sans revue du Chef de Service Comptable ou DAF")
-                            .bloquant(true).actif(true).build(),
+                            .bloquant(true).socle(true).actif(true).build(),
                     RegleSodEntity.builder().codeRegle("SOD-REF-005")
                             .libelle("Séparation Administration Technique (Cellule Informatique) vs Validation Métier")
                             .typeIncompatibilite("PROFIL_VS_PROFIL")
@@ -112,7 +112,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                             .elementB("PROFIL_DAF_VALIDATION")
                             .regleGestionRef("RG-REF-027")
                             .risqueMetier("La Cellule Informatique administre la plateforme mais ne validée jamais le contenu métier")
-                            .bloquant(true).actif(true).build(),
+                            .bloquant(true).socle(true).actif(true).build(),
                     RegleSodEntity.builder().codeRegle("SOD-REF-006")
                             .libelle("Incompatibilité Gestionnaire de Stock vs Validateur d'Écarts d'Inventaire")
                             .typeIncompatibilite("PROFIL_VS_PROFIL")
@@ -120,7 +120,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                             .elementB("PROFIL_CONTROLEUR_INVENTAIRE")
                             .regleGestionRef("RG-REF-022")
                             .risqueMetier("Un gestionnaire de stock ne peut valider seul ses écarts d'inventaire")
-                            .bloquant(true).actif(true).build()
+                            .bloquant(true).socle(true).actif(true).build()
             ));
             log.info("Matrice de Séparation des Tâches (SoD) initialisée (CA-REF-027-01 & 02).");
         }
@@ -340,7 +340,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                 }
                 try {
                     iamGouvernanceService.rattacherProfilAuPoste(poste.get().getId(), codeProfil);
-                } catch (ApiException | IllegalStateException refus) {
+                } catch (ApiException refus) {
                     log.warn("Profil {} non rattaché au poste {} : {}", codeProfil, codePoste, refus.getMessage());
                 }
             }
