@@ -116,6 +116,38 @@ public class ExerciceBudgetaireEntity {
     @Column(name = "approbation_validee_le")
     private Instant approbationValideeLe;
 
+    // ─── Décision exécutoire du Directeur Général (US-BUD-103, changelog 54.0) ───
+
+    /** Numéro de la décision qui rend le budget exécutoire, par exemple « DG-2026-087 ». */
+    @Column(name = "decision_executoire_reference", length = 50)
+    private String decisionExecutoireReference;
+
+    /** Date de la décision : les crédits s'ouvrent à cette date (RG-BUD-038). */
+    @Column(name = "decision_executoire_date")
+    private LocalDate decisionExecutoireDate;
+
+    /** Décision signée, archivée dans la GED et liée à l'exercice. */
+    @Column(name = "decision_executoire_document_id")
+    private UUID decisionExecutoireDocumentId;
+
+    /** Nom du fichier archivé. */
+    @Column(name = "decision_executoire_fichier", length = 255)
+    private String decisionExecutoireFichier;
+
+    /**
+     * Utilisateur qui a enregistré la décision : le DG lui-même, l'acte
+     * n'ayant pas de second regard dans l'ERP (voir {@code DecisionExecutoireAdapter}).
+     */
+    @Column(name = "rendu_executoire_par", length = 100)
+    private String renduExecutoirePar;
+
+    @Column(name = "rendu_executoire_le")
+    private Instant renduExecutoireLe;
+
+    /** Opération du journal (US-BUD-113) qui a ouvert les crédits des lignes. */
+    @Column(name = "operation_ouverture_id")
+    private UUID operationOuvertureId;
+
     /**
      * Verrou optimiste : deux transitions d'état concurrentes (approbation,
      * décision exécutoire) ne peuvent pas s'écraser.

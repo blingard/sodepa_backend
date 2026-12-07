@@ -370,6 +370,12 @@ public enum Permissions {
      * du Budget, US-BUD-102). Provisoire, comme tout le module habilitations.
      */
     INIT_APPROUVER_BUDGET_EXERCICE(DomainePermission.BUDGET, "Enregistrer l'approbation du budget par le Conseil d'Administration."),
+    /**
+     * Enregistrer la décision exécutoire du budget et ouvrir ses crédits
+     * (Directeur Général, US-BUD-103). Sans maker-checker : à ne donner
+     * qu'au profil du DG. Provisoire, comme tout le module habilitations.
+     */
+    RENDRE_EXECUTOIRE_BUDGET_EXERCICE(DomainePermission.BUDGET, "Rendre le budget exécutoire (décision du Directeur Général)."),
     /** Valider ou rejeter une demande portant sur un exercice budgétaire. */
     VALIDATE_OR_REJECT_BUDGET_EXERCICE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les exercices."),
     /** Lire la nomenclature budgétaire (programmes, actions) et ses fiches. */

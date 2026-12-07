@@ -1,0 +1,70 @@
+# Changelog 54.0 — décision exécutoire du budget (US-BUD-103).
+#
+# L'exercice garde la décision du Directeur Général qui a rendu son budget
+# exécutoire : référence, date (celle de l'ouverture des crédits, RG-BUD-038)
+# et document signé archivé dans la GED. Le DG l'enregistre lui-même, sans
+# maker-checker : on garde donc son auteur et l'instant de l'enregistrement,
+# mais ni demande ni validateur.
+#
+# L'opération d'ouverture des crédits (journal de US-BUD-113) est citée sans
+# clé étrangère : le journal ne se vide que par TRUNCATE, qu'une clé
+# étrangère vers budget_operation ferait échouer.
+#
+# Comme en 53.0, la contrainte de cohérence garantit qu'un exercice
+# exécutoire ou clos porte sa décision.
+databaseChangeLog:
+  - changeSet:
+      id: 54.0-01-decision-executoire-exercice
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: budget_exercice
+                columnName: decision_executoire_reference
+      changes:
+        - addColumn:
+            tableName: budget_exercice
+            columns:
+              - column:
+                  name: decision_executoire_reference
+                  type: varchar(50)
+                  remarks: Numéro de la décision du DG qui rend le budget exécutoire
+              - column:
+                  name: decision_executoire_date
+                  type: date
+                  remarks: Date de la décision, qui ouvre les crédits
+              - column:
+                  name: decision_executoire_document_id
+                  type: uuid
+                  remarks: Décision signée, archivée dans la GED
+              - column:
+                  name: decision_executoire_fichier
+                  type: varchar(255)
+                  remarks: Nom du fichier de la décision, tel qu'archivé
+              - column:
+                  name: rendu_executoire_par
+                  type: varchar(100)
+                  remarks: Utilisateur qui a enregistré la décision
+              - column:
+                  name: rendu_executoire_le
+                  type: timestamp with time zone
+              - column:
+                  name: operation_ouverture_id
+                  type: uuid
+                  remarks: Opération du journal qui a ouvert les crédits (budget_operation, sans clé étrangère)
+        - addForeignKeyConstraint:
+            baseTableName: budget_exercice
+            baseColumnNames: decision_executoire_document_id
+            constraintName: fk_budget_exercice_decision_executoire
+            referencedTableName: ged_documents
+            referencedColumnNames: id
+        - sql:
+            comment: Exécutoire ou clos, l'exercice porte la décision qui a ouvert ses crédits.
+            sql: >
+              ALTER TABLE budget_exercice
+              ADD CONSTRAINT ck_budget_exercice_decision_executoire CHECK (
+                etat IN ('EN_PREPARATION', 'APPROUVE_CA')
+                OR (decision_executoire_reference IS NOT NULL
+                    AND decision_executoire_date IS NOT NULL
+                    AND decision_executoire_document_id IS NOT NULL))
