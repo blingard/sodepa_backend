@@ -44,9 +44,113 @@ class GedLot1PostgresIntegrationTest extends PostgresIntegrationTest {
     private GedAuditEvenementRepository auditRepository;
 
     @Test
-    @DisplayName("La contrainte PostgreSQL chk_ged_doc_public_externe_guard bloque toute publication externe non autorisée")
-    void postgresCheckConstraintBlocksUnsafeExternalPublication() {
-        GedTypeDocumentEntity type = typeRepository.saveAndFlush(GedTypeDocumentEntity.builder()
+    @DisplayName("Le compteur chronologique s'incrémente séquentiellement et atomiquement sous PostgreSQL")
+    void atomicChronoIncrementsSequentiallyInPostgres() {
+        GedTypeDocumentEntity type = creerTypePublication();
+        GedChronoService chronoService = new GedChronoService(compteurRepository);
+
+        String c1 = chronoService.nextChrono("default", type, "DG", LocalDate.of(2026, 12, 8));
+        String c2 = chronoService.nextChrono("default", type, "DG", LocalDate.of(2026, 12, 8));
+
+        assertThat(c1).isEqualTo("PUB/2026/0001");
+        assertThat(c2).isEqualTo("PUB/2026/0002");
+    }
+
+    @Test
+    @DisplayName("La contrainte PostgreSQL chk_ged_doc_public_externe_guard bloque un brouillon marqué publié en externe")
+    void postgresCheckConstraintBlocksDraftExternalPublication() {
+        GedTypeDocumentEntity type = creerTypePublication();
+        String chrono = new GedChronoService(compteurRepository)
+                .nextChrono("default", type, "DG", LocalDate.of(2026, 12, 8));
+
+        GedDocumentEntity unsafeDraft = GedDocumentEntity.builder()
+                .id(UUID.randomUUID())
+                .tenantId("default")
+                .numeroChrono(chrono)
+                .publicSlug("unsafe-draft-1")
+                .titre("Brouillon interdit en externe")
+                .typeDocument(type)
+                .statutCycleVie(DocumentLifecycleStatus.BROUILLON)
+                .niveauConfidentialite(ConfidentialityLevel.PUBLIC_EXTERNE)
+                .auteurId("u1")
+                .publieExterneLe(Instant.now())
+                .creeLe(Instant.now())
+                .build();
+
+        DataIntegrityViolationException ex = assertThrows(
+                DataIntegrityViolationException.class,
+                () -> documentRepository.saveAndFlush(unsafeDraft));
+        assertThat(chainMessages(ex)).contains("chk_ged_doc_public_externe_guard");
+    }
+
+    @Test
+    @DisplayName("La contrainte PostgreSQL chk_ged_doc_public_externe_guard bloque un document confidentiel publié en externe")
+    void postgresCheckConstraintBlocksConfidentialExternalPublication() {
+        GedTypeDocumentEntity type = creerTypePublication();
+        String chrono = new GedChronoService(compteurRepository)
+                .nextChrono("default", type, "DG", LocalDate.of(2026, 12, 8));
+
+        GedDocumentEntity unsafeConf = GedDocumentEntity.builder()
+                .id(UUID.randomUUID())
+                .tenantId("default")
+                .numeroChrono(chrono)
+                .publicSlug("unsafe-conf-2")
+                .titre("Confidentiel interdit en externe")
+                .typeDocument(type)
+                .statutCycleVie(DocumentLifecycleStatus.VALIDE_PUBLIE)
+                .niveauConfidentialite(ConfidentialityLevel.CONFIDENTIEL)
+                .auteurId("u1")
+                .publieExterneLe(Instant.now())
+                .creeLe(Instant.now())
+                .build();
+
+        DataIntegrityViolationException ex = assertThrows(
+                DataIntegrityViolationException.class,
+                () -> documentRepository.saveAndFlush(unsafeConf));
+        assertThat(chainMessages(ex)).contains("chk_ged_doc_public_externe_guard");
+    }
+
+    @Test
+    @DisplayName("La contrainte PostgreSQL autorise une publication PUBLIC_EXTERNE valide et chaîne l'audit SHA-256")
+    void postgresCheckConstraintAllowsValidExternalPublicationAndAuditChaining() {
+        GedTypeDocumentEntity type = creerTypePublication();
+        String chrono = new GedChronoService(compteurRepository)
+                .nextChrono("default", type, "DG", LocalDate.of(2026, 12, 8));
+
+        GedDocumentEntity validDoc = documentRepository.saveAndFlush(GedDocumentEntity.builder()
+                .id(UUID.randomUUID())
+                .tenantId("default")
+                .numeroChrono(chrono)
+                .publicSlug("valid-pub-" + UUID.randomUUID().toString().substring(0, 8))
+                .titre("Communiqué public autorisé")
+                .typeDocument(type)
+                .statutCycleVie(DocumentLifecycleStatus.VALIDE_PUBLIE)
+                .niveauConfidentialite(ConfidentialityLevel.PUBLIC_EXTERNE)
+                .auteurId("u1")
+                .publieExterneLe(Instant.now())
+                .creeLe(Instant.now())
+                .build());
+
+        assertThat(validDoc.getId()).isNotNull();
+        assertThat(validDoc.getPublieExterneLe()).isNotNull();
+
+        PostgresGedAuditAnalyticsAdapter pgAnalytics = new PostgresGedAuditAnalyticsAdapter(auditRepository);
+        GedAuditChainService auditChainService = new GedAuditChainService(auditRepository, pgAnalytics);
+        auditChainService.record("default", validDoc.getId(), null, "DOCUMENT_CREATED", "u1", "user1", "DG",
+                ConfidentialityLevel.PUBLIC_EXTERNE, DocumentLifecycleStatus.VALIDE_PUBLIE, true, true, "127.0.0.1", Map.of());
+        auditChainService.record("default", validDoc.getId(), null, "DOCUMENT_READ", "u1", "user1", "DG",
+                ConfidentialityLevel.PUBLIC_EXTERNE, DocumentLifecycleStatus.VALIDE_PUBLIE, true, true, "127.0.0.1", Map.of());
+
+        List<GedAuditEvenementEntity> trail = auditChainService.listDocumentAudit("default", validDoc.getId(), 10);
+        assertThat(trail).hasSize(2);
+        assertThat(trail.get(0).getHashChainage())
+                .hasSize(64)
+                .isNotEqualTo(trail.get(1).getHashChainage());
+        assertThat(trail.get(1).getHashChainage()).hasSize(64);
+    }
+
+    private GedTypeDocumentEntity creerTypePublication() {
+        return typeRepository.saveAndFlush(GedTypeDocumentEntity.builder()
                 .id(UUID.randomUUID())
                 .code("IT_TYPE_PUB_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
                 .libelle("Type Test Pub")
@@ -57,56 +161,17 @@ class GedLot1PostgresIntegrationTest extends PostgresIntegrationTest {
                 .sortFinal(DocumentRetentionDisposition.CONSERVATION_DEFINITIVE)
                 .creeLe(Instant.now())
                 .build());
+    }
 
-        GedChronoService chronoService = new GedChronoService(compteurRepository);
-        String c1 = chronoService.nextChrono("default", type, "DG", LocalDate.of(2026, 12, 8));
-        String c2 = chronoService.nextChrono("default", type, "DG", LocalDate.of(2026, 12, 8));
-        assertThat(c1).isEqualTo("PUB/2026/0001");
-        assertThat(c2).isEqualTo("PUB/2026/0002");
-
-        // 1. Brouillon avec publie_externe_le non nul -> rejeté au niveau SQL
-        GedDocumentEntity unsafeDraft = GedDocumentEntity.builder()
-                .id(UUID.randomUUID())
-                .tenantId("default")
-                .numeroChrono(c1)
-                .publicSlug("unsafe-draft-1")
-                .titre("Brouillon interdit en externe")
-                .typeDocument(type)
-                .statutCycleVie(DocumentLifecycleStatus.BROUILLON)
-                .niveauConfidentialite(ConfidentialityLevel.PUBLIC_EXTERNE)
-                .auteurId("u1")
-                .publieExterneLe(Instant.now())
-                .creeLe(Instant.now())
-                .build();
-        assertThrows(DataIntegrityViolationException.class, () -> documentRepository.saveAndFlush(unsafeDraft));
-
-        // 2. Document CONFIDENTIEL VALIDE_PUBLIE avec publie_externe_le non nul -> rejeté au niveau SQL
-        GedDocumentEntity unsafeConf = GedDocumentEntity.builder()
-                .id(UUID.randomUUID())
-                .tenantId("default")
-                .numeroChrono(c2)
-                .publicSlug("unsafe-conf-2")
-                .titre("Confidentiel interdit en externe")
-                .typeDocument(type)
-                .statutCycleVie(DocumentLifecycleStatus.VALIDE_PUBLIE)
-                .niveauConfidentialite(ConfidentialityLevel.CONFIDENTIEL)
-                .auteurId("u1")
-                .publieExterneLe(Instant.now())
-                .creeLe(Instant.now())
-                .build();
-        assertThrows(DataIntegrityViolationException.class, () -> documentRepository.saveAndFlush(unsafeConf));
-
-        // 3. Chaînage SHA-256 réel en base PostgreSQL
-        PostgresGedAuditAnalyticsAdapter pgAnalytics = new PostgresGedAuditAnalyticsAdapter(auditRepository);
-        GedAuditChainService auditChainService = new GedAuditChainService(auditRepository, pgAnalytics);
-        UUID docRef = UUID.randomUUID();
-        auditChainService.record("default", docRef, null, "DOCUMENT_CREATED", "u1", "user1", "DG",
-                ConfidentialityLevel.PUBLIC_EXTERNE, DocumentLifecycleStatus.BROUILLON, false, true, "127.0.0.1", Map.of());
-        auditChainService.record("default", docRef, null, "DOCUMENT_READ", "u1", "user1", "DG",
-                ConfidentialityLevel.TRES_CONFIDENTIEL, DocumentLifecycleStatus.VALIDE_PUBLIE, false, true, "127.0.0.1", Map.of());
-
-        List<GedAuditEvenementEntity> trail = auditChainService.listDocumentAudit("default", docRef, 10);
-        assertThat(trail).hasSize(2);
-        assertThat(trail.get(0).getHashChainage()).hasSize(64).isNotEqualTo(trail.get(1).getHashChainage());
+    private static String chainMessages(Throwable throwable) {
+        StringBuilder sb = new StringBuilder();
+        Throwable current = throwable;
+        while (current != null) {
+            if (current.getMessage() != null) {
+                sb.append(current.getMessage()).append('\n');
+            }
+            current = current.getCause();
+        }
+        return sb.toString();
     }
 }
