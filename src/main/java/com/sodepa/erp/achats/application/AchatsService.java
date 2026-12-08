@@ -85,6 +85,9 @@ public class AchatsService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CodeSequenceService codeSequenceService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.sodepa.erp.ged.adapters.sodepa.SodepaGedAchatsBridge gedAchatsBridge;
+
     // ==========================================
     // FOURNISSEURS
     // ==========================================
@@ -1281,6 +1284,10 @@ public class AchatsService {
                         .dateUpload(LocalDateTime.now())
                         .build();
                 documentGedRepository.save(docGed);
+                if (gedAchatsBridge != null) {
+                    gedAchatsBridge.enregistrerPieceAchat(
+                            docGed, dossierId, dossier.getNumeroDossier(), docGed.getUploadPar());
+                }
                 log.info("Pièce jointe proforma archivée en GED MinIO avec hash SHA-256: {}", hashSha256);
             } catch (Exception e) {
                 log.error("Erreur lors de l'archivage GED de la proforma", e);

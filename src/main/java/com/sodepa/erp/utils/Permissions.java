@@ -424,6 +424,14 @@ public enum Permissions {
     SIGN_DOCUMENT_GED(DomainePermission.GED, "Sceller un document de la GED par une signature électronique."),
     /** Supprimer un document de la GED dont la durée légale de conservation est échue. */
     DELETE_DOCUMENT_GED(DomainePermission.GED, "Supprimer un document de la GED dont la durée de conservation est échue."),
+    /** Administrer les types de documents, schémas de métadonnées et modèles GED. */
+    ADMIN_GED_TYPES(DomainePermission.GED, "Administrer les types de documents, schémas de métadonnées et modèles GED."),
+    /** Créer, renommer et organiser les dossiers du plan de classement GED. */
+    MANAGE_GED_DOSSIERS(DomainePermission.GED, "Créer, renommer et organiser les dossiers du plan de classement GED."),
+    /** Gérer les règles de contrôle d'accès (ACL) sur les dossiers et documents GED. */
+    MANAGE_GED_ACL(DomainePermission.GED, "Gérer les règles de contrôle d'accès (ACL) sur les dossiers et documents GED."),
+    /** Publier ou retirer un document validé sur le portail public externe GED. */
+    PUBLISH_PUBLIC_GED(DomainePermission.GED, "Publier ou retirer un document validé sur le portail public externe GED."),
 
     // Workflow Universel
     /**

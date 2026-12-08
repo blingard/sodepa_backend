@@ -1,21 +1,33 @@
 package com.sodepa.erp.ged;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.Table;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("Structure et garde-fous sécurité du changelog Liquibase GED 52.0")
+@DisplayName("Structure, parité JPA et garde-fous sécurité du changelog Liquibase GED 52.0")
 class GedLiquibaseChangelogStructureTest {
 
     private static final Path MASTER = Path.of("src/main/resources/db/changelog/db-changelog-master.yaml");
@@ -67,5 +79,79 @@ class GedLiquibaseChangelogStructureTest {
         assertThat(raw52).contains("chk_ged_acl_droit");
         assertThat(raw52).doesNotContain("DROP TABLE IF EXISTS ged_documents");
         assertThat(raw52).doesNotContain("ALTER TABLE ged_documents");
+    }
+
+    @Test
+    @DisplayName("Chaque table et colonne des 15 entités JPA ged.core correspond exactement 1-à-1 à db-changelog-52.0.yaml")
+    @SuppressWarnings("unchecked")
+    void jpaEntitiesMatchChangelog52ColumnsOneToOne() throws Exception {
+        Map<String, Set<String>> liquibaseTables = new TreeMap<>();
+        try (InputStream in = Files.newInputStream(CHANGELOG_52)) {
+            Map<String, Object> root = new Yaml().load(in);
+            for (Map<String, Object> entry : (List<Map<String, Object>>) root.get("databaseChangeLog")) {
+                Map<String, Object> changeSet = (Map<String, Object>) entry.get("changeSet");
+                List<Map<String, Object>> preConditions = (List<Map<String, Object>>) changeSet.get("preConditions");
+                assertThat(preConditions).as("preConditions manquante pour %s", changeSet.get("id")).isNotEmpty();
+
+                for (Map<String, Object> change : (List<Map<String, Object>>) changeSet.get("changes")) {
+                    Map<String, Object> createTable = (Map<String, Object>) change.get("createTable");
+                    if (createTable == null) {
+                        continue;
+                    }
+                    String tableName = String.valueOf(createTable.get("tableName")).toLowerCase(Locale.ROOT);
+                    Set<String> cols = liquibaseTables.computeIfAbsent(tableName, k -> new TreeSet<>());
+                    for (Map<String, Object> colWrapper : (List<Map<String, Object>>) createTable.get("columns")) {
+                        Map<String, Object> col = (Map<String, Object>) colWrapper.get("column");
+                        cols.add(String.valueOf(col.get("name")).toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+        }
+
+        ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
+        Map<String, Set<String>> jpaTables = new TreeMap<>();
+        for (BeanDefinition def : scanner.findCandidateComponents("com.sodepa.erp.ged.core")) {
+            Class<?> entityClass = Class.forName(def.getBeanClassName());
+            Table tableAnn = entityClass.getAnnotation(Table.class);
+            assertThat(tableAnn).as("@Table manquante sur %s", entityClass.getName()).isNotNull();
+            String tableName = tableAnn.name().toLowerCase(Locale.ROOT);
+            Set<String> cols = jpaTables.computeIfAbsent(tableName, k -> new TreeSet<>());
+            for (Field field : entityClass.getDeclaredFields()) {
+                Column colAnn = field.getAnnotation(Column.class);
+                if (colAnn != null && !colAnn.name().isBlank()) {
+                    cols.add(colAnn.name().toLowerCase(Locale.ROOT));
+                }
+                JoinColumn joinAnn = field.getAnnotation(JoinColumn.class);
+                if (joinAnn != null && !joinAnn.name().isBlank()) {
+                    cols.add(joinAnn.name().toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+
+        assertThat(jpaTables.keySet()).isEqualTo(EXPECTED_TABLES);
+        assertThat(liquibaseTables.keySet()).isEqualTo(EXPECTED_TABLES);
+
+        Map<String, Set<String>> missingInLiquibase = new LinkedHashMap<>();
+        Map<String, Set<String>> missingInJpa = new LinkedHashMap<>();
+        for (String table : EXPECTED_TABLES) {
+            Set<String> jpaCols = jpaTables.get(table);
+            Set<String> liqCols = liquibaseTables.get(table);
+
+            Set<String> diffLiq = new TreeSet<>(jpaCols);
+            diffLiq.removeAll(liqCols);
+            if (!diffLiq.isEmpty()) {
+                missingInLiquibase.put(table, diffLiq);
+            }
+
+            Set<String> diffJpa = new TreeSet<>(liqCols);
+            diffJpa.removeAll(jpaCols);
+            if (!diffJpa.isEmpty()) {
+                missingInJpa.put(table, diffJpa);
+            }
+        }
+
+        assertThat(missingInLiquibase).as("Colonnes JPA absentes de db-changelog-52.0.yaml").isEmpty();
+        assertThat(missingInJpa).as("Colonnes Liquibase absentes des entités JPA").isEmpty();
     }
 }

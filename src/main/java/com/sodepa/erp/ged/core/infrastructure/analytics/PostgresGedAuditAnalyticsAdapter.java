@@ -125,7 +125,7 @@ public class PostgresGedAuditAnalyticsAdapter implements GedAuditAnalyticsPort {
         return List.of();
     }
 
-    static String computeChainedHash(
+    public static String computeChainedHash(
             String previousHash,
             String tenantId,
             UUID documentId,

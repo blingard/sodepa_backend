@@ -19,5 +19,11 @@ public interface GedAuditEvenementRepository extends JpaRepository<GedAuditEvene
 
     List<GedAuditEvenementEntity> findByTenantIdOrderByHorodatageDesc(String tenantId, Pageable pageable);
 
+    List<GedAuditEvenementEntity> findByTenantIdAndDocumentIdOrderByHorodatageDesc(
+            String tenantId,
+            UUID documentId,
+            Pageable pageable
+    );
+
     List<GedAuditEvenementEntity> findByOrderByHorodatageDesc(Pageable pageable);
 }

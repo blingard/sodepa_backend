@@ -45,6 +45,9 @@ public class SecurityConfig {
     @Value("${springdoc.swagger-ui.enabled:false}")
     private boolean swaggerUiEnabled;
 
+    @Value("${ged.public-portal.enabled:false}")
+    private boolean gedPublicPortalEnabled;
+
     private static final String[] SWAGGER_ENDPOINTS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**"
     };
@@ -82,6 +85,13 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(authorize -> {
                 authorize.requestMatchers(PUBLIC_ENDPOINTS).permitAll();
+                if (gedPublicPortalEnabled) {
+                    authorize.requestMatchers(
+                            org.springframework.http.HttpMethod.GET,
+                            "/api/public/ged/documents/*",
+                            "/api/public/ged/documents/*/download"
+                    ).permitAll();
+                }
                 if (swaggerUiEnabled) {
                     authorize.requestMatchers(SWAGGER_ENDPOINTS).permitAll();
                 }

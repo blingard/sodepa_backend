@@ -89,3 +89,8 @@ POST /api/workflows/instances
 POST /api/v1/workflows/instances
 POST /api/workflows/metiers/demarrer
 POST /api/v1/workflows/metiers/demarrer
+
+# Portail public externe GED (fail-closed : activé uniquement si ged.public-portal.enabled=true,
+# et ne sert exclusivement que le PDF/A-2b officiel des documents PUBLIC_EXTERNE publiés).
+GET /api/public/ged/documents/{publicSlug}
+GET /api/public/ged/documents/{publicSlug}/download
