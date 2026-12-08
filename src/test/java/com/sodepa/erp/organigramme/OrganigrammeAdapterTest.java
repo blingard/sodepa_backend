@@ -345,6 +345,112 @@ class OrganigrammeAdapterTest {
         verifyNoInteractions(workflowService);
     }
 
+    // ─── #227 : seule la délégation totale est appliquée ────────────────────
+
+    private CreerDelegationInput delegation(TypeDelegation type, BigDecimal plafond) {
+        return CreerDelegationInput.builder()
+                .delegantId(userDG.getId())
+                .delegataireId(userChefRanch.getId())
+                .typeDelegation(type)
+                .plafondMontant(plafond)
+                .dateDebut(Instant.now())
+                .dateFin(Instant.now().plus(10, ChronoUnit.DAYS))
+                .build();
+    }
+
+    @Test
+    @DisplayName("#227 : une délégation limitée à un type est refusée (400), rien n'est soumis")
+    void delegationLimiteeRefusee() {
+        com.sodepa.erp.share.erreurs.RequeteInvalideException refus = assertThrows(
+                com.sodepa.erp.share.erreurs.RequeteInvalideException.class,
+                () -> adapter.creerDelegation(delegation(TypeDelegation.RH_CONGES, null)));
+
+        assertEquals("TYPE_DELEGATION_NON_APPLIQUE", refus.getCode());
+        assertTrue(refus.getMessage().contains("tous les droits"), refus.getMessage());
+        verifyNoInteractions(workflowService);
+    }
+
+    @Test
+    @DisplayName("#227 : une délégation totale plafonnée est refusée (400), le plafond n'étant pas appliqué")
+    void delegationPlafonneeRefusee() {
+        com.sodepa.erp.share.erreurs.RequeteInvalideException refus = assertThrows(
+                com.sodepa.erp.share.erreurs.RequeteInvalideException.class,
+                () -> adapter.creerDelegation(delegation(TypeDelegation.TOTALE, BigDecimal.valueOf(5_000_000))));
+
+        assertEquals("PLAFOND_DELEGATION_NON_APPLIQUE", refus.getCode());
+        verifyNoInteractions(workflowService);
+    }
+
+    private com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput
+            demandeEnAttente(String type, com.sodepa.erp.utils.MakerCheckerStatus decision) {
+        UUID demande = UUID.randomUUID();
+        UUID valideur = UUID.randomUUID();
+        Map<String, Object> charge = new HashMap<>();
+        charge.put("delegantId", userDG.getId().toString());
+        charge.put("delegataireId", userChefRanch.getId().toString());
+        charge.put("typeDelegation", type);
+        when(workflowService.findById(demande, com.sodepa.erp.utils.MakerCheckerEntityName.DELEGATION_SIGNATURE))
+                .thenReturn(new com.sodepa.erp.share.MakerCheckerOutput(demande,
+                        com.sodepa.erp.utils.MakerCheckerEntityName.DELEGATION_SIGNATURE, UUID.randomUUID().toString(),
+                        null, null, com.sodepa.erp.utils.MakerCheckerStatus.PENDING, charge, null, Instant.now(), null,
+                        Instant.now().plus(1, ChronoUnit.DAYS), com.sodepa.erp.utils.MakerCheckerOperationType.CREATE));
+        when(utilsService.getCurrentUserData()).thenReturn(new com.sodepa.erp.share.UserData("checker", "Checker",
+                valideur.toString(), Set.of(), null, Set.of(), "s", "j", UUID.randomUUID().toString(), Set.of()));
+        return new com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput(
+                demande, decision, "Essai", com.sodepa.erp.utils.MakerCheckerOperationType.CREATE);
+    }
+
+    @Test
+    @DisplayName("#227 : une demande limitée soumise avant la règle n'est pas acceptée (409), rien n'est créé")
+    void demandeLimiteeEnAttenteNonAcceptee() {
+        var decision = demandeEnAttente("ACHATS", com.sodepa.erp.utils.MakerCheckerStatus.ACCEPTED);
+
+        com.sodepa.erp.share.erreurs.ConflitMetierException refus = assertThrows(
+                com.sodepa.erp.share.erreurs.ConflitMetierException.class,
+                () -> adapter.validateOrRejectDelegation(decision));
+
+        assertEquals("TYPE_DELEGATION_NON_APPLIQUE", refus.getCode());
+        verify(delegationRepository, never()).save(any());
+        verify(workflowService, never()).update(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("#227 : la même demande se rejette normalement")
+    void demandeLimiteeEnAttenteRejetee() {
+        var decision = demandeEnAttente("ACHATS", com.sodepa.erp.utils.MakerCheckerStatus.REJECTED);
+
+        adapter.validateOrRejectDelegation(decision);
+
+        verify(workflowService).update(decision.id(), com.sodepa.erp.utils.MakerCheckerStatus.REJECTED, "Essai",
+                utilsService.getCurrentUserData().userId());
+        verify(delegationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("#227 : une délégation limitée existante est signalée, ni supprimée ni modifiée")
+    void delegationLimiteeExistanteSignalee() {
+        DelegationPouvoirEntity limitee = DelegationPouvoirEntity.builder().id(UUID.randomUUID())
+                .delegant(userDG).delegataire(userChefRanch).typeDelegation(TypeDelegation.RH_CONGES)
+                .dateDebut(Instant.now()).dateFin(Instant.now().plus(5, ChronoUnit.DAYS))
+                .statut(StatutDelegation.ACTIVE).build();
+        DelegationPouvoirEntity plafonnee = DelegationPouvoirEntity.builder().id(UUID.randomUUID())
+                .delegant(userDG).delegataire(userChefRanch).typeDelegation(TypeDelegation.TOTALE)
+                .plafondMontant(BigDecimal.valueOf(5_000_000))
+                .dateDebut(Instant.now()).dateFin(Instant.now().plus(5, ChronoUnit.DAYS))
+                .statut(StatutDelegation.ACTIVE).build();
+        DelegationPouvoirEntity totale = DelegationPouvoirEntity.builder().id(UUID.randomUUID())
+                .delegant(userDG).delegataire(userChefRanch).typeDelegation(TypeDelegation.TOTALE)
+                .dateDebut(Instant.now()).dateFin(Instant.now().plus(5, ChronoUnit.DAYS))
+                .statut(StatutDelegation.ACTIVE).build();
+        when(delegationRepository.findAll()).thenReturn(List.of(limitee, plafonnee, totale));
+
+        List<DelegationOutput> sorties = adapter.listerDelegationsActives();
+
+        assertEquals(List.of(true, true, false), sorties.stream().map(DelegationOutput::limiteNonAppliquee).toList());
+        assertEquals(TypeDelegation.RH_CONGES, sorties.get(0).typeDelegation());
+        verify(delegationRepository, never()).save(any());
+    }
+
     @Test
     @DisplayName("Résolution managériale N+1 directe")
     void testResolutionManagerDirect() {
