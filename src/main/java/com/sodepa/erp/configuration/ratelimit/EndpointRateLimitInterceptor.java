@@ -14,7 +14,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Composant applicatif `EndpointRateLimitInterceptor` du système ERP SODEPA.
+ * Applique à chaque route la première règle de limitation de débit qui lui
+ * correspond ({@code app.interceptor-throttle.rules}), sinon la règle par défaut.
+ *
+ * <p>L'adresse du client est celle de la connexion TCP, que Tomcat ne remplace
+ * par {@code X-Forwarded-For} que pour un proxy déclaré
+ * ({@code server.tomcat.remoteip.internal-proxies}, #225) : un client ne peut pas
+ * se forger une adresse pour échapper à son compteur.</p>
  */
 public class EndpointRateLimitInterceptor implements HandlerInterceptor {
 
@@ -49,6 +55,14 @@ public class EndpointRateLimitInterceptor implements HandlerInterceptor {
             }
         }
 
+        if (ThrottleKeyType.PUBLIC_IP_AND_USERNAME.equals(rule.getKeyType())) {
+            if (adresseEtIdentifiantAutorises(rule, request)) {
+                return true;
+            }
+            responseWriter.writeRateLimited(request, response, rule.getErrorCode(), rule.getMessage());
+            return false;
+        }
+
         String key = resolveKey(rule, request, requestPath);
         if (throttleService.isAllowed(rule, key)) {
             return true;
@@ -56,6 +70,34 @@ public class EndpointRateLimitInterceptor implements HandlerInterceptor {
 
         responseWriter.writeRateLimited(request, response, rule.getErrorCode(), rule.getMessage());
         return false;
+    }
+
+    /**
+     * Deux compteurs : l'adresse et l'identifiant (le plafond de la règle),
+     * puis l'adresse seule (son {@code ip-limit}). Les deux sont comptés à
+     * chaque appel ; l'un épuisé suffit à refuser.
+     */
+    private boolean adresseEtIdentifiantAutorises(EndpointThrottleProperties.Rule rule, HttpServletRequest request) {
+        String adresse = getClientIp(request);
+        Object identifiant = request.getAttribute(IdentifiantConnexionFilter.ATTRIBUT_IDENTIFIANT);
+        String compte = identifiant instanceof String texte ? sanitize(texte) : "inconnu";
+        if (compte.length() > 150) {
+            compte = compte.substring(0, 150);
+        }
+        boolean parCompte = throttleService.isAllowed(rule, adresse + "_" + compte);
+        boolean parAdresse = rule.getIpLimit() <= 0 || throttleService.isAllowed(regleDeLAdresse(rule), adresse);
+        return parCompte && parAdresse;
+    }
+
+    /** La règle de l'adresse seule : même fenêtre, compteur à part ({@code <nom>-adresse}). */
+    static EndpointThrottleProperties.Rule regleDeLAdresse(EndpointThrottleProperties.Rule rule) {
+        EndpointThrottleProperties.Rule parAdresse = new EndpointThrottleProperties.Rule();
+        parAdresse.setName(rule.getName() + "-adresse");
+        parAdresse.setLimit(rule.getIpLimit());
+        parAdresse.setDurationSeconds(rule.getDurationSeconds());
+        parAdresse.setKeyType(ThrottleKeyType.PUBLIC_ENDPOINT);
+        parAdresse.setFailurePolicy(rule.getFailurePolicy());
+        return parAdresse;
     }
 
     private EndpointThrottleProperties.Rule findRule(String requestPath, String method) {
@@ -139,8 +181,8 @@ public class EndpointRateLimitInterceptor implements HandlerInterceptor {
     }
 
     private String getClientIp(HttpServletRequest request) {
-        // S'appuie sur remoteAddr (résolu par Tomcat via server.forward-headers-strategy=native pour les proxies de confiance)
-        // afin d'empêcher tout contournement de rate-limiting par spoofing de l'en-tête X-Forwarded-For.
+        // Adresse TCP, remplacée par X-Forwarded-For seulement si la connexion vient d'un proxy déclaré
+        // (server.tomcat.remoteip.internal-proxies, vide par défaut) : un en-tête forgé ne change pas le compteur.
         return sanitize(request.getRemoteAddr());
     }
 
