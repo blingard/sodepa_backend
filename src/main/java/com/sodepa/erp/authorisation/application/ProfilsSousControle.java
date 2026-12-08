@@ -118,7 +118,7 @@ public class ProfilsSousControle {
     public SubmissionOutput demanderAttribution(UUID compteId, String codeProfil, UUID uniteOrganisationnelleId,
                                                 String codeMagasinOuSite, Integer exerciceAutorise, LocalDate dateFin) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
-        refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_COMPTE, compteId, "ce compte");
+        refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_COMPTE, compteId, "les profils de ce compte");
         iam.controlerAttribution(compteId, codeProfil, dateFin);
 
         Map<String, Object> charge = charge(OperationProfil.ATTRIBUER, codeProfil);
@@ -133,7 +133,7 @@ public class ProfilsSousControle {
     @Transactional
     public SubmissionOutput demanderRetrait(UUID compteId, UUID affectationId) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
-        refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_COMPTE, compteId, "ce compte");
+        refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_COMPTE, compteId, "les profils de ce compte");
         AffectationProfilUtilisateurEntity attribution = iam.controlerRetrait(compteId, affectationId);
 
         Map<String, Object> charge = charge(OperationProfil.RETIRER, attribution.getProfil().getCode());
@@ -171,7 +171,7 @@ public class ProfilsSousControle {
     @Transactional
     public SubmissionOutput demanderRattachement(UUID posteId, String codeProfil) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
-        refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_POSTE, posteId, "ce poste");
+        refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_POSTE, posteId, "les profils de ce poste");
         iam.controlerRattachement(posteId, codeProfil);
         return soumettre(MakerCheckerEntityName.PROFIL_POSTE, posteId,
                 charge(OperationProfil.RATTACHER, codeProfil), MakerCheckerOperationType.CREATE);
@@ -181,7 +181,7 @@ public class ProfilsSousControle {
     @Transactional
     public SubmissionOutput demanderDetachement(UUID posteId, String codeProfil) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
-        refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_POSTE, posteId, "ce poste");
+        refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_POSTE, posteId, "les profils de ce poste");
         ProfilPosteEntity rattachement = iam.controlerDetachement(posteId, codeProfil);
         return soumettre(MakerCheckerEntityName.PROFIL_POSTE, posteId,
                 charge(OperationProfil.DETACHER, rattachement.getProfil().getCode()), MakerCheckerOperationType.DELETE);
@@ -394,9 +394,13 @@ public class ProfilsSousControle {
 
     // ─── Outils ─────────────────────────────────────────────────────────────
 
+    /**
+     * Refuse une seconde demande sur le même objet. {@code objet} complète « Une demande sur… » :
+     * « les profils de ce compte », « le profil X », « la règle SoD X ».
+     */
     private void refuserSiDemandeEnAttente(MakerCheckerEntityName type, UUID objetId, String objet) {
         circuit.refuserSiDemandeEnAttente(type, objetId, "DEMANDE_EN_ATTENTE",
-                "Une demande sur les profils de " + objet + " attend déjà sa validation : faites-la trancher d'abord.");
+                "Une demande sur " + objet + " attend déjà sa validation : faites-la trancher d'abord.");
     }
 
     private SubmissionOutput soumettre(MakerCheckerEntityName type, UUID objetId, Map<String, Object> charge,
