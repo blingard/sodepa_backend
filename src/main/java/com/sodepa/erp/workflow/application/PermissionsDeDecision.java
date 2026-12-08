@@ -65,6 +65,7 @@ public final class PermissionsDeDecision {
         TABLE.put(MakerCheckerEntityName.PROFIL_POSTE, Permissions.VALIDATE_OR_REJECT_USER);
         TABLE.put(MakerCheckerEntityName.PROFIL_FONCTIONNEL, Permissions.VALIDATE_OR_REJECT_USER);
         TABLE.put(MakerCheckerEntityName.REGLE_SOD, Permissions.VALIDATE_OR_REJECT_USER);
+        TABLE.put(MakerCheckerEntityName.MOT_DE_PASSE_PROVISOIRE, Permissions.VALIDATE_OR_REJECT_USER);
     }
 
     private PermissionsDeDecision() {

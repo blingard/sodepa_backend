@@ -3,12 +3,14 @@ package com.sodepa.erp.user.presentation.rest;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.share.MakerCheckerSmartOutput;
 import com.sodepa.erp.share.SubmissionOutput;
+import com.sodepa.erp.budgetaire.commun.DeciderDemandeRequest;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.user.application.inputs.*;
 import com.sodepa.erp.user.application.outputs.AnnuaireUtilisateurOutput;
 import com.sodepa.erp.user.application.outputs.FinInitialisationOutput;
 import com.sodepa.erp.user.application.outputs.HabilitationOutput;
-import com.sodepa.erp.user.application.outputs.MotDePasseProvisoireOutput;
+import com.sodepa.erp.user.application.outputs.DemandeRemiseMotDePasseOutput;
+import com.sodepa.erp.user.application.outputs.RemiseMotDePasseOutput;
 import com.sodepa.erp.user.application.outputs.UserOutput;
 import com.sodepa.erp.user.application.usecase.*;
 import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
@@ -60,6 +62,8 @@ public class UserRestController {
     private final GetPendingUserRequestsUseCase getPendingUserRequestsUseCase;
     private final RechercherAnnuaireUseCase rechercherAnnuaireUseCase;
     private final RemettreMotDePasseProvisoireUseCase remettreMotDePasseProvisoireUseCase;
+    private final DeciderRemiseMotDePasseUseCase deciderRemiseMotDePasseUseCase;
+    private final DemandesRemiseMotDePasseUseCase demandesRemiseMotDePasseUseCase;
 
     /**
      * Initie une demande de creation de compte hors employe (consultant, auditeur) dans le circuit a 4 yeux.
@@ -254,23 +258,57 @@ public class UserRestController {
     }
 
     /**
-     * Remet un mot de passe provisoire à un compte jamais activé (#219).
+     * Remet un mot de passe provisoire à un compte jamais activé (#219, #224).
      * <p>
      * Le recours quand le courriel de création n'est pas arrivé ou que le compte
-     * n'a pas d'adresse. Le mot de passe n'est affiché qu'une fois, et la réponse
-     * ne doit être gardée par aucun cache. Refusée (409 {@code COMPTE_DEJA_ACTIVE})
-     * dès que le compte a défini son mot de passe.
+     * n'a pas d'adresse. Refusée (409 {@code COMPTE_DEJA_ACTIVE}) dès que le
+     * compte a défini son mot de passe.
+     * <ul>
+     *   <li>compte ordinaire : 200 {@code REMIS}, le mot de passe affiché une
+     *       seule fois ; la réponse ne doit être gardée par aucun cache ;</li>
+     *   <li>compte sensible (il valide, approuve, signe ou administre les accès) :
+     *       202 {@code SOUMIS}, la remise attend un second administrateur
+     *       ({@code /mot-de-passe-provisoire/validate_or_reject/{requestId}}).</li>
+     * </ul>
      *
      * @param id identifiant du compte
-     * @return le nom d'utilisateur et le mot de passe provisoire
      */
     @PostMapping("/{id}/mot-de-passe-provisoire")
     @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
-    @Operation(summary = "Remettre un mot de passe provisoire à un compte jamais activé")
-    public ResponseEntity<MotDePasseProvisoireOutput> remettreMotDePasseProvisoire(@PathVariable UUID id) {
+    @Operation(summary = "Remettre un mot de passe provisoire à un compte jamais activé (quatre yeux pour un compte sensible)")
+    public ResponseEntity<RemiseMotDePasseOutput> remettreMotDePasseProvisoire(@PathVariable UUID id) {
+        RemiseMotDePasseOutput remise = remettreMotDePasseProvisoireUseCase.execute(id);
+        HttpStatus statut = remise.statut() == RemiseMotDePasseOutput.StatutRemise.SOUMIS ? HttpStatus.ACCEPTED : HttpStatus.OK;
+        return ResponseEntity.status(statut).cacheControl(CacheControl.noStore()).body(remise);
+    }
+
+    /**
+     * Demandes de remise de mot de passe provisoire que l'appelant peut
+     * trancher (#224) : les siennes sont écartées.
+     */
+    @GetMapping("/mot-de-passe-provisoire/pending")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
+    @Operation(summary = "Lister les remises de mot de passe provisoire à valider (comptes sensibles)")
+    public ResponseEntity<PageRecord<DemandeRemiseMotDePasseOutput>> demandesRemiseMotDePasse(Pageable pageable) {
+        return ResponseEntity.ok(demandesRemiseMotDePasseUseCase.execute(pageable));
+    }
+
+    /**
+     * Valide ou rejette la remise du mot de passe provisoire d'un compte
+     * sensible (#224). Validée, le mot de passe part au titulaire par courriel
+     * s'il a une adresse ; sinon il est rendu ici, une seule fois, au valideur.
+     *
+     * @param requestId identifiant de la demande, jamais celui du compte
+     */
+    @PutMapping("/mot-de-passe-provisoire/validate_or_reject/{requestId}")
+    @PreAuthorize("hasAuthority('VALIDATE_OR_REJECT_USER')")
+    @Operation(summary = "Valider ou rejeter la remise du mot de passe provisoire d'un compte sensible")
+    public ResponseEntity<RemiseMotDePasseOutput> deciderRemiseMotDePasse(@PathVariable UUID requestId,
+                                                                          @Valid @RequestBody DeciderDemandeRequest request) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(remettreMotDePasseProvisoireUseCase.execute(id));
+                .body(deciderRemiseMotDePasseUseCase.execute(
+                        new DeciderRemiseMotDePasseInput(requestId, request.decision(), request.notes())));
     }
 
     /**
