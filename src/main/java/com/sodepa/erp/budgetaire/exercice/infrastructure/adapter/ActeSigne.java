@@ -32,6 +32,12 @@ enum ActeSigne {
     /** Longueur maximale du numéro (colonnes {@code *_reference}). */
     static final int REFERENCE_MAX = 50;
 
+    /**
+     * Extension sous laquelle la GED archive l'acte : sa nature est contrôlée
+     * ici, par sa signature, et non par le nom du fichier envoyé (#223).
+     */
+    static final String EXTENSION = "pdf";
+
     private static final byte[] SIGNATURE_PDF = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     /** Préfixe des codes d'erreur : {@code RESOLUTION_PAS_PDF}, {@code DECISION_PAS_PDF}… */

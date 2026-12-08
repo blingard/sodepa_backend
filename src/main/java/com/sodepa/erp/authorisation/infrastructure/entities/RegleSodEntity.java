@@ -91,7 +91,7 @@ public class RegleSodEntity {
     private boolean bloquant = true;
 
     /**
-     * Règle socle du contrôle interne (SOD-REF-001 à 006, #221) : ni son type,
+     * Règle socle du contrôle interne (SOD-REF-001 à 006, #221 ; SOD-TRE-001, #223) : ni son type,
      * ni ses éléments, ni son caractère bloquant ne se modifient. Posée par le
      * peuplement et le changelog 55.0, jamais par une demande.
      */

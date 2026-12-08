@@ -132,7 +132,7 @@ class DecisionExecutoireAdapterTest {
         when(exerciceRepository.findByAnnee(2027)).thenReturn(Optional.of(exercice));
         when(ligneRepository.dimensionsInactives(EXERCICE_2027)).thenReturn(List.of());
         when(ligneRepository.findByExerciceIdAndCreditInitialGreaterThanOrderById(EXERCICE_2027, 0L)).thenReturn(lignes);
-        when(ged.archiverPieceMetier(any(), eq("BUDGET_EXERCICE"), eq(EXERCICE_2027), eq("DECISION_EXECUTOIRE"),
+        when(ged.archiverPieceMetier(any(), eq("pdf"), eq("BUDGET_EXERCICE"), eq(EXERCICE_2027), eq("DECISION_EXECUTOIRE"),
                 anyString(), anyString(), eq(10)))
                 .thenReturn(DocumentGedEntity.builder().id(DOCUMENT).nomFichier("DG-2026-087.pdf").build());
         return exercice;

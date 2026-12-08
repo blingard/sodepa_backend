@@ -252,7 +252,10 @@ class AccessControlMigrationTest {
         assertFalse(dg.getPermissions().contains(Permissions.SIGNER_DAF_APPROVISIONNEMENT));
         assertTrue(daf.getPermissions().contains(Permissions.SIGNER_DAF_APPROVISIONNEMENT));
         assertFalse(daf.getPermissions().contains(Permissions.SIGNER_DG_APPROVISIONNEMENT));
-        assertTrue(seededRules.stream().anyMatch(r -> "SOD-TRE-001".equals(r.getCodeRegle())));
+        assertTrue(seededRules.stream().anyMatch(r -> "SOD-TRE-001".equals(r.getCodeRegle()) && r.isSocle()),
+                "SOD-TRE-001 est une règle socle (#223)");
+        assertTrue(seededRules.stream().filter(r -> r.getCodeRegle().startsWith("SOD-REF-")).allMatch(r -> r.isSocle()),
+                "les règles SOD-REF sont socles (#221)");
         assertThrows(ConflitMetierException.class, () -> iam.verifierConformiteMatriceSod("UTILISATEUR:cumul", Set.of(),
                 Set.of(Permissions.SIGNER_DAF_APPROVISIONNEMENT.name(), Permissions.SIGNER_DG_APPROVISIONNEMENT.name())));
     }

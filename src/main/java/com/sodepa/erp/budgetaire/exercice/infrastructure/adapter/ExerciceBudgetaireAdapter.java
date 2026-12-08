@@ -199,7 +199,7 @@ public class ExerciceBudgetaireAdapter {
                 "EXERCICE_DEMANDE_EN_ATTENTE",
                 "L'approbation du budget " + exercice.getAnnee() + " attend déjà sa validation.");
 
-        DocumentGedEntity document = ged.archiverPieceMetier(input.document(), TYPE_GED, exercice.getId(),
+        DocumentGedEntity document = ged.archiverPieceMetier(input.document(), ActeSigne.EXTENSION, TYPE_GED, exercice.getId(),
                 CATEGORIE_RESOLUTION,
                 "Résolution n° " + reference + " du Conseil d'Administration du "
                         + DATE_FR.format(input.dateResolution()) + " approuvant le budget " + exercice.getAnnee(),

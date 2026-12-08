@@ -420,7 +420,7 @@ class ExerciceBudgetaireAdapterTest {
             MockMultipartFile fichier = resolution(PDF);
             when(exerciceRepository.findByAnnee(2027)).thenReturn(Optional.of(exercice(EtatExercice.EN_PREPARATION)));
             when(ligneRepository.existsByExerciceId(EXERCICE_2027)).thenReturn(true);
-            when(ged.archiverPieceMetier(eq(fichier), eq("BUDGET_EXERCICE"), eq(EXERCICE_2027), eq("RESOLUTION_CA"),
+            when(ged.archiverPieceMetier(eq(fichier), eq("pdf"), eq("BUDGET_EXERCICE"), eq(EXERCICE_2027), eq("RESOLUTION_CA"),
                     anyString(), anyString(), eq(10)))
                     .thenReturn(DocumentGedEntity.builder().id(DOCUMENT).nomFichier("RES-CA-2026-12.pdf").build());
             UUID demandeId = UUID.randomUUID();

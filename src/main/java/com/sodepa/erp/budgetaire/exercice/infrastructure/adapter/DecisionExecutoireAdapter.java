@@ -116,7 +116,7 @@ public class DecisionExecutoireAdapter {
         controlerDimensions(exercice);
         List<LigneBudgetaireEntity> lignes = lignesAOuvrir(exercice);
 
-        DocumentGedEntity document = ged.archiverPieceMetier(input.document(), ExerciceBudgetaireAdapter.TYPE_GED,
+        DocumentGedEntity document = ged.archiverPieceMetier(input.document(), ActeSigne.EXTENSION, ExerciceBudgetaireAdapter.TYPE_GED,
                 exercice.getId(), CATEGORIE_DECISION,
                 "Décision n° " + reference + " du Directeur Général du "
                         + ExerciceBudgetaireAdapter.DATE_FR.format(input.dateDecision())

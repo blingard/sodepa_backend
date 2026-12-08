@@ -5,6 +5,7 @@ import com.sodepa.erp.ged.infrastructure.repo.DocumentGedRepository;
 import com.sodepa.erp.share.MinioService;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.ServiceIndisponibleException;
 import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
@@ -106,6 +107,16 @@ public class GedService {
         return (fallback != null && !fallback.isBlank()) ? fallback : "SYSTEM";
     }
 
+    /** Remplace l'extension d'un nom de fichier, ou le laisse tel quel sans extension imposée. */
+    private static String avecExtension(String nom, String extension) {
+        if (extension == null || extension.isBlank()) {
+            return nom;
+        }
+        int point = nom.lastIndexOf('.');
+        String base = point > 0 ? nom.substring(0, point) : nom;
+        return base + "." + extension.toLowerCase(java.util.Locale.ROOT);
+    }
+
     private String sanitizeFilename(String rawName) {
         if (rawName == null || rawName.isBlank()) {
             return "document-" + UUID.randomUUID() + ".pdf";
@@ -129,7 +140,7 @@ public class GedService {
             Integer dureeConservationAnnees,
             String uploadPar) {
         exiger(Permissions.ARCHIVE_DOCUMENT_GED);
-        return archiver(file, typeEntite, entiteId, categorieDocumentaire, description, motsClesIndexation,
+        return archiver(file, null, typeEntite, entiteId, categorieDocumentaire, description, motsClesIndexation,
                 dureeConservationAnnees, uploadPar);
     }
 
@@ -143,17 +154,30 @@ public class GedService {
      * d'archiver n'importe quel document dans la GED. La pièce n'est rattachée
      * qu'à l'objet du module qui l'archive.
      * </p>
+     *
+     * <p>
+     * {@code extension} est celle sous laquelle la pièce est archivée, quel que
+     * soit le nom du fichier envoyé : le module a déjà contrôlé la nature de la
+     * pièce (ainsi {@code ActeSigne} vérifie qu'une résolution est un PDF). Sans
+     * elle, un PDF scanné sous le nom {@code scan.jpg} serait contrôlé comme
+     * une image et refusé (#223).
+     * </p>
+     *
+     * @param extension extension imposée, sans le point ({@code pdf})
+     * @throws RequeteInvalideException {@code FICHIER_NON_CONFORME} si le
+     *         contenu ne correspond pas à l'extension
      */
     @Transactional
     public DocumentGedEntity archiverPieceMetier(
             MultipartFile file,
+            String extension,
             String typeEntite,
             UUID entiteId,
             String categorieDocumentaire,
             String description,
             String motsClesIndexation,
             Integer dureeConservationAnnees) {
-        return archiver(file, typeEntite, entiteId, categorieDocumentaire, description, motsClesIndexation,
+        return archiver(file, extension, typeEntite, entiteId, categorieDocumentaire, description, motsClesIndexation,
                 dureeConservationAnnees, null);
     }
 
@@ -186,8 +210,20 @@ public class GedService {
         return contenu;
     }
 
+    /**
+     * Archive un fichier, versionné par son nom.
+     *
+     * <p>Un fichier refusé par le contrôle de contenu (taille, signature
+     * binaire, extension) est une erreur de l'utilisateur : 400
+     * {@code FICHIER_NON_CONFORME}, avec la raison, et non une erreur interne
+     * (#223).</p>
+     *
+     * @param extensionImposee extension sous laquelle archiver, ou {@code null}
+     *                         pour celle du nom du fichier
+     */
     private DocumentGedEntity archiver(
             MultipartFile file,
+            String extensionImposee,
             String typeEntite,
             UUID entiteId,
             String categorieDocumentaire,
@@ -200,7 +236,8 @@ public class GedService {
         }
 
         try {
-            String originalName = sanitizeFilename(file != null ? file.getOriginalFilename() : null);
+            String originalName = avecExtension(sanitizeFilename(file != null ? file.getOriginalFilename() : null),
+                    extensionImposee);
             String actorName = resolveActorOrFallback(uploadPar);
             String contentType = "application/pdf";
             String sha256;
@@ -210,13 +247,16 @@ public class GedService {
                 String ext = originalName.contains(".")
                         ? originalName.substring(originalName.lastIndexOf('.') + 1)
                         : "pdf";
-                contentType = com.sodepa.erp.share.FileUploadSecurityValidator
-                        .validateAndDetectContentType(file, ext);
                 try (java.io.InputStream in = file.getInputStream()) {
+                    contentType = com.sodepa.erp.share.FileUploadSecurityValidator
+                            .validateAndDetectContentType(file, ext);
                     var hashResult = com.sodepa.erp.share.FileUploadSecurityValidator
-                            .computeSha256Streaming(in, com.sodepa.erp.share.FileUploadSecurityValidator.MAX_UPLOAD_BYTES);
+                            .computeSha256Streaming(in, com.sodepa.erp.share.FileUploadSecurityValidator.plafondOctets());
                     sha256 = hashResult.sha256Hex();
                     tailleOctets = hashResult.sizeBytes();
+                } catch (IllegalArgumentException refus) {
+                    throw new RequeteInvalideException("FICHIER_NON_CONFORME",
+                            "Le fichier « " + originalName + " » est refusé : " + refus.getMessage());
                 }
             } else {
                 sha256 = calculerSha256(new byte[0]);
@@ -272,6 +312,8 @@ public class GedService {
                     .build();
 
             return documentGedRepository.save(doc);
+        } catch (RequeteInvalideException refus) {
+            throw refus;
         } catch (Exception e) {
             throw new RuntimeException("Erreur lors de l'archivage GED du document : " + e.getMessage(), e);
         }
