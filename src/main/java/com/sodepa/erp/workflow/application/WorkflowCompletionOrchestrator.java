@@ -266,6 +266,12 @@ public class WorkflowCompletionOrchestrator {
                 case PROFIL_POSTE -> profilsSousControle.deciderProfilPoste(req.getId(), decision, notes);
                 case PROFIL_FONCTIONNEL -> profilsSousControle.deciderProfilFonctionnel(req.getId(), decision, notes);
                 case REGLE_SOD -> profilsSousControle.deciderRegleSod(req.getId(), decision, notes);
+                // Le mot de passe se remet à celui qui décide, sur l'écran des comptes : clos ici, la demande
+                // passerait « acceptée » sans que personne ne reçoive le mot de passe (#224).
+                case MOT_DE_PASSE_PROVISOIRE -> throw new com.sodepa.erp.share.erreurs.ConflitMetierException(
+                        "DECISION_PAR_ECRAN_COMPTES",
+                        "La remise d'un mot de passe provisoire se tranche depuis l'écran des comptes, "
+                                + "où le mot de passe est remis.");
                 default -> {
                     req.setStatus(decision);
                     req.setNotes(notes);

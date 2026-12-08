@@ -14,6 +14,8 @@ public enum MakerCheckerEntityName {
     // Profils d'un compte (attribution, retrait), d'un poste (rattachement, détachement),
     // création/modification d'un profil fonctionnel et matrice SoD (#208, #217).
     PROFIL_COMPTE, PROFIL_POSTE, PROFIL_FONCTIONNEL, REGLE_SOD,
+    // Remise d'un mot de passe provisoire à un compte sensible, sous quatre yeux (#224).
+    MOT_DE_PASSE_PROVISOIRE,
     /*
      * Types de l'ancien paquet budget/, supprimé. Plus aucun code ne les soumet ni ne les
      * valide ; ils restent déclarés parce que maker_checker_requests.entity_name est lu en
