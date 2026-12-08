@@ -1253,7 +1253,7 @@ public class AchatsService {
                 long tailleOctets;
                 try (java.io.InputStream in = file.getInputStream()) {
                     var hashResult = com.sodepa.erp.share.FileUploadSecurityValidator
-                            .computeSha256Streaming(in, com.sodepa.erp.share.FileUploadSecurityValidator.MAX_UPLOAD_BYTES);
+                            .computeSha256Streaming(in, com.sodepa.erp.share.FileUploadSecurityValidator.plafondOctets());
                     hashSha256 = hashResult.sha256Hex();
                     tailleOctets = hashResult.sizeBytes();
                 }

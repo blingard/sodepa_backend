@@ -131,7 +131,9 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                 .elementB(Permissions.SIGNER_DG_APPROVISIONNEMENT.name())
                 .regleGestionRef("RG-REF-021")
                 .risqueMetier("Déblocage des fonds d'une régie par une seule personne, sans double signature effective")
-                .bloquant(true).actif(true).build());
+                // Socle depuis #223 : la double signature des régies protège la trésorerie au même rang
+                // que SOD-REF-001 à 006 (changelog 56.0 sur une base existante).
+                .bloquant(true).socle(true).actif(true).build());
     }
 
     /**

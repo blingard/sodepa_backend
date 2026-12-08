@@ -12,7 +12,6 @@ import com.sodepa.erp.authentication.presentation.requests.LoginRequest;
 import com.sodepa.erp.authentication.presentation.requests.LogoutRequest;
 import com.sodepa.erp.authentication.presentation.requests.PremierMotDePasseRequest;
 import com.sodepa.erp.authentication.presentation.requests.RefreshRequest;
-import com.sodepa.erp.share.password.StrongPassword;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -144,7 +143,7 @@ public class AuthenticationRestController {
      */
     @PostMapping("/change-password")
     @Operation(summary = "Changer le mot de passe de l'utilisateur connecté")
-    public void changePassword(@RequestBody @Valid @StrongPassword ChangePasswordRequest request) {
+    public void changePassword(@RequestBody @Valid ChangePasswordRequest request) {
         var userData = utilsService.getCurrentUserData();
         changePasswordUseCase.execute(
                 new ChangePasswordInput(userData.iamId(), request.password(), userData.username(), request.currentPassword())
