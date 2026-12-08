@@ -22,10 +22,12 @@ public class RabbitMqConfig {
     public static final String AUDIT_DLQ = "sodepa.audit.dlq";
 
     public static final String MAKER_CHECKER_QUEUE = "sodepa.audit.makerchecker.queue";
+    public static final String GED_AUDIT_QUEUE = "sodepa.ged.audit.queue";
 
     public static final String ROUTING_TRANSACTION = "audit.transaction";
     public static final String ROUTING_ACTIVITY = "audit.activity";
     public static final String ROUTING_MAKER_CHECKER = "audit.makerchecker";
+    public static final String ROUTING_GED_AUDIT = "audit.ged";
     public static final String ROUTING_DLQ = "audit.dlq";
 
     public static final String NOTIF_EXCHANGE = "sodepa.notifications.exchange";
@@ -97,6 +99,25 @@ public class RabbitMqConfig {
     @Bean
     public Binding bindingMakerChecker(Queue makerCheckerQueue, TopicExchange auditExchange) {
         return BindingBuilder.bind(makerCheckerQueue).to(auditExchange).with(ROUTING_MAKER_CHECKER);
+    }
+
+    /**
+     * File d'attente durable dédiée à la réplication analytique GED / Service Courrier vers ClickHouse.
+     */
+    @Bean
+    public Queue gedAuditQueue() {
+        return QueueBuilder.durable(GED_AUDIT_QUEUE)
+                .deadLetterExchange(AUDIT_DLX_EXCHANGE)
+                .deadLetterRoutingKey(ROUTING_DLQ)
+                .build();
+    }
+
+    /**
+     * Lie la file d'audit GED à l'échangeur d'audit avec la clé de routage dédiée.
+     */
+    @Bean
+    public Binding bindingGedAudit(Queue gedAuditQueue, TopicExchange auditExchange) {
+        return BindingBuilder.bind(gedAuditQueue).to(auditExchange).with(ROUTING_GED_AUDIT);
     }
 
     /**

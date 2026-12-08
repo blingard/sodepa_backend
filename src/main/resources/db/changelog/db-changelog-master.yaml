@@ -101,3 +101,5 @@ databaseChangeLog:
       file: db/changelog/db-changelog-50.0.yaml
   - include:
       file: db/changelog/db-changelog-51.0.yaml
+  - include:
+      file: db/changelog/db-changelog-52.0.yaml

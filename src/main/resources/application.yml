@@ -561,6 +561,39 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # ── GED & Service Courrier (Portail Public / Privé) ──
+      - name: sodepa-ged-public
+        path-patterns:
+          - /api/public/ged/**
+        methods:
+          - GET
+        limit: 60
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-ged-read
+        path-patterns:
+          - /api/ged/**
+          - /api/v1/ged/**
+        methods:
+          - GET
+        limit: 60
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-ged-write
+        path-patterns:
+          - /api/ged/**
+          - /api/v1/ged/**
+        methods:
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+        limit: 30
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
 
 management:
   endpoints:
@@ -658,3 +691,39 @@ sodepa:
         account-sid: ${WA_TWILIO_ACCOUNT_SID:}
         auth-token: ${WA_TWILIO_AUTH_TOKEN:}
         from-number: ${WA_TWILIO_FROM:}
+
+ged:
+  multi-tenant:
+    enabled: ${GED_MULTI_TENANT_ENABLED:false}
+    default-tenant-id: ${GED_DEFAULT_TENANT:default}
+  courrier:
+    enabled: ${GED_COURRIER_ENABLED:true}
+    unite-courrier-code: ${GED_COURRIER_UNITE_CODE:SERV_COURRIER}
+    sla-defaut-jours: ${GED_COURRIER_SLA_JOURS:5}
+    relance-avant-echeance-jours: ${GED_COURRIER_RELANCE_JOURS:2}
+  public-portal:
+    enabled: ${GED_PUBLIC_PORTAL_ENABLED:false}
+    rate-limit-per-min: ${GED_PUBLIC_PORTAL_RATE_LIMIT:60}
+  storage:
+    provider: ${GED_STORAGE_PROVIDER:MINIO}
+    bucket-travail: ${GED_BUCKET_TRAVAIL:sodepa-ged-travail}
+    bucket-archives: ${GED_BUCKET_ARCHIVES:sodepa-ged-archives}
+    worm-mode: ${GED_WORM_MODE:GOVERNANCE}
+    max-file-size-mb: ${GED_MAX_FILE_SIZE_MB:20}
+  editor:
+    provider: ${GED_EDITOR_PROVIDER:COLLABORA}
+    lock-ttl-minutes: ${GED_EDITOR_LOCK_TTL_MINUTES:30}
+    exclusive-lock: ${GED_EDITOR_EXCLUSIVE_LOCK:true}
+    watermark-on-view: ${GED_EDITOR_WATERMARK_ON_VIEW:true}
+  search:
+    provider: ${GED_SEARCH_PROVIDER:OPENSEARCH}
+    ocr-enabled: ${GED_OCR_ENABLED:true}
+    ocr-languages: ${GED_OCR_LANGUAGES:fra+eng}
+  signature:
+    provider: ${GED_SIGNATURE_PROVIDER:INTERNAL_PADES}
+    verify-base-url: ${GED_VERIFY_BASE_URL:}
+  analytics:
+    provider: ${GED_ANALYTICS_PROVIDER:CLICKHOUSE}
+    outbox-replay-cron: ${GED_ANALYTICS_OUTBOX_CRON:0 */1 * * * *}
+    outbox-batch-size: ${GED_ANALYTICS_OUTBOX_BATCH_SIZE:100}
+    outbox-max-retries: ${GED_ANALYTICS_OUTBOX_MAX_RETRIES:5}

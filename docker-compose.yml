@@ -137,6 +137,9 @@ services:
         sleep 2;
       done;
       /usr/bin/mc mb --ignore-existing myminio/avatars;
+      /usr/bin/mc mb --ignore-existing myminio/sodepa-ged-travail;
+      /usr/bin/mc version enable myminio/sodepa-ged-travail;
+      /usr/bin/mc mb --ignore-existing --with-lock myminio/sodepa-ged-archives;
       exit 0;
       "
     networks:
@@ -244,6 +247,64 @@ services:
       timeout: 5s
       retries: 3
 
+  collabora:
+    image: collabora/code:24.04.10.2.1
+    container_name: sodepa-collabora
+    profiles: ["ged", "ged-editor"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9980:9980"
+    environment:
+      aliasgroup1: ${COLLABORA_WOPI_HOST:-http://host\.docker\.internal:8087}
+      DONT_GEN_SSL_CERT: "true"
+      extra_params: "--o:ssl.enable=false --o:ssl.termination=true"
+    networks:
+      - sodepa-net-app
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 1536M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9980/hosting/discovery"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  opensearch:
+    image: opensearchproject/opensearch:2.18.0
+    container_name: sodepa-opensearch
+    profiles: ["ged", "ged-search"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9200:9200"
+    environment:
+      discovery.type: single-node
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+      # Fail-closed : aucun mot de passe faible par défaut ; définir OPENSEARCH_INITIAL_ADMIN_PASSWORD pour démarrer.
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_INITIAL_ADMIN_PASSWORD:-}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    networks:
+      - sodepa-net-db
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sk https://localhost:9200 >/dev/null || curl -sf http://localhost:9200 >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
 volumes:
   minio_data:
   redis_data:
@@ -252,6 +313,7 @@ volumes:
   db_data:
   clickhouse_data:
   rabbitmq_data:
+  opensearch_data:
 
 networks:
   sodepa-net-db:

@@ -1,0 +1,542 @@
+# Changelog 52.0 — Socle Hexagonal GED / Service Courrier (GEC) / Archivage Probant (SAE) — Lot 0.
+#
+# Préserve intégralement l'historique `ged_documents` (rattaché aux Achats) tout en créant
+# le nouveau modèle normalisé (15 tables) avec défense en profondeur SQL (contraintes CHECK,
+# dont l'interdiction stricte d'exposer en PUBLIC_EXTERNE un document non publié/archivé).
+databaseChangeLog:
+  - changeSet:
+      id: 52.0-01-ged-type-document
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ged_type_document
+      changes:
+        - createTable:
+            tableName: ged_type_document
+            remarks: Catalogue paramétrable des types de documents GED/GEC (schéma JSON, chrono, DUA)
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_type_document, nullable: false } }
+              - column: { name: code, type: varchar(60), constraints: { nullable: false } }
+              - column: { name: libelle, type: varchar(150), constraints: { nullable: false } }
+              - column: { name: famille, type: varchar(60), constraints: { nullable: false } }
+              - column: { name: pattern_chrono, type: varchar(120), constraints: { nullable: false } }
+              - column: { name: metadata_schema, type: jsonb }
+              - column: { name: workflow_def_id, type: uuid }
+              - column: { name: confidentialite_defaut, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: dua_annees, type: int, defaultValueNumeric: 10, constraints: { nullable: false } }
+              - column: { name: sort_final, type: varchar(40), constraints: { nullable: false } }
+              - column: { name: signature_requise, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: pdfa_obligatoire, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: modele_s3_key, type: varchar(500) }
+              - column: { name: actif, type: boolean, defaultValueBoolean: true, constraints: { nullable: false } }
+              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
+              - column: { name: modifie_le, type: timestamp with time zone }
+        - addUniqueConstraint:
+            tableName: ged_type_document
+            columnNames: code
+            constraintName: uk_ged_type_code
+        - sql:
+            sql: >
+              ALTER TABLE ged_type_document
+              ADD CONSTRAINT chk_ged_type_conf CHECK (confidentialite_defaut IN ('PUBLIC_EXTERNE','PUBLIC_INTERNE','RESTREINT_UNITE','CONFIDENTIEL','TRES_CONFIDENTIEL')),
+              ADD CONSTRAINT chk_ged_type_sort CHECK (sort_final IN ('CONSERVATION_DEFINITIVE','ELIMINATION','TRI')),
+              ADD CONSTRAINT chk_ged_type_dua CHECK (dua_annees >= 0)
+
+  - changeSet:
+      id: 52.0-02-ged-chrono-compteur
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ged_chrono_compteur
+      changes:
+        - createTable:
+            tableName: ged_chrono_compteur
+            remarks: Compteurs séquentiels atomiques pour la numérotation chronologique sans trou ni doublon
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_chrono_compteur, nullable: false } }
+              - column: { name: tenant_id, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: type_document_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_ged_chrono_type, references: ged_type_document(id) } }
+              - column: { name: annee, type: int, constraints: { nullable: false } }
+              - column: { name: unite_code, type: varchar(50), constraints: { nullable: false } }
+              - column: { name: dernier_numero, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: version, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: ged_chrono_compteur
+            columnNames: tenant_id, type_document_id, annee, unite_code
+            constraintName: uk_ged_chrono_scope
+        - sql:
+            sql: >
+              ALTER TABLE ged_chrono_compteur
+              ADD CONSTRAINT chk_ged_chrono_non_negatif CHECK (dernier_numero >= 0 AND annee >= 1970)
+
+  - changeSet:
+      id: 52.0-03-ged-dossier
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ged_dossier
+      changes:
+        - createTable:
+            tableName: ged_dossier
+            remarks: Plan de classement hiérarchique avec chemin matérialisé et héritage ACL
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_dossier, nullable: false } }
+              - column: { name: tenant_id, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: parent_id, type: uuid, constraints: { foreignKeyName: fk_ged_dossier_parent, references: ged_dossier(id) } }
+              - column: { name: code, type: varchar(80), constraints: { nullable: false } }
+              - column: { name: nom, type: varchar(200), constraints: { nullable: false } }
+              - column: { name: materialized_path, type: varchar(1000), constraints: { nullable: false } }
+              - column: { name: unite_proprietaire_code, type: varchar(50) }
+              - column: { name: confidentialite_defaut, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: herite_acl, type: boolean, defaultValueBoolean: true, constraints: { nullable: false } }
+              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: ged_dossier
+            columnNames: tenant_id, code
+            constraintName: uk_ged_dossier_tenant_code
+        - createIndex:
+            tableName: ged_dossier
+            indexName: idx_ged_dossier_path
+            columns:
+              - column: { name: materialized_path }
+        - createIndex:
+            tableName: ged_dossier
+            indexName: idx_ged_dossier_parent
+            columns:
+              - column: { name: parent_id }
+        - sql:
+            sql: >
+              ALTER TABLE ged_dossier
+              ADD CONSTRAINT chk_ged_dossier_conf CHECK (confidentialite_defaut IN ('PUBLIC_EXTERNE','PUBLIC_INTERNE','RESTREINT_UNITE','CONFIDENTIEL','TRES_CONFIDENTIEL'))
+
+  - changeSet:
+      id: 52.0-04-ged-document
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ged_document
+      changes:
+        - createTable:
+            tableName: ged_document
+            remarks: Enveloppe logique GED (cycle de vie, 5 niveaux de confidentialité, métadonnées JSONB)
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_document, nullable: false } }
+              - column: { name: tenant_id, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: numero_chrono, type: varchar(120), constraints: { nullable: false } }
+              - column: { name: public_slug, type: varchar(160) }
+              - column: { name: titre, type: varchar(300), constraints: { nullable: false } }
+              - column: { name: description, type: text }
+              - column: { name: type_document_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_ged_doc_type, references: ged_type_document(id) } }
+              - column: { name: dossier_id, type: uuid, constraints: { foreignKeyName: fk_ged_doc_dossier, references: ged_dossier(id) } }
+              - column: { name: statut_cycle_vie, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: niveau_confidentialite, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: metadonnees, type: jsonb }
+              - column: { name: version_courante_id, type: uuid }
+              - column: { name: workflow_instance_id, type: uuid }
+              - column: { name: unite_emettrice_code, type: varchar(50) }
+              - column: { name: auteur_id, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: publie_externe_le, type: timestamp with time zone }
+              - column: { name: date_fin_dua, type: date }
+              - column: { name: legal_hold, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
+              - column: { name: modifie_le, type: timestamp with time zone }
+        - addUniqueConstraint:
+            tableName: ged_document
+            columnNames: tenant_id, numero_chrono
+            constraintName: uk_ged_document_chrono
+        - addUniqueConstraint:
+            tableName: ged_document
+            columnNames: public_slug
+            constraintName: uk_ged_doc_public_slug
+        - createIndex:
+            tableName: ged_document
+            indexName: idx_ged_doc_statut_conf
+            columns:
+              - column: { name: statut_cycle_vie }
+              - column: { name: niveau_confidentialite }
+        - createIndex:
+            tableName: ged_document
+            indexName: idx_ged_doc_dossier
+            columns:
+              - column: { name: dossier_id }
+        - createIndex:
+            tableName: ged_document
+            indexName: idx_ged_doc_dua
+            columns:
+              - column: { name: date_fin_dua }
+        - sql:
+            sql: >
+              ALTER TABLE ged_document
+              ADD CONSTRAINT chk_ged_doc_confidentialite CHECK (niveau_confidentialite IN ('PUBLIC_EXTERNE','PUBLIC_INTERNE','RESTREINT_UNITE','CONFIDENTIEL','TRES_CONFIDENTIEL')),
+              ADD CONSTRAINT chk_ged_doc_statut CHECK (statut_cycle_vie IN ('BROUILLON','EN_VALIDATION','EN_REVISION','A_SIGNER','VALIDE_PUBLIE','ARCHIVE_PROBANT','OBSOLETE','ELIMINABLE','DETRUIT')),
+              ADD CONSTRAINT chk_ged_doc_public_externe_guard CHECK (publie_externe_le IS NULL OR (niveau_confidentialite = 'PUBLIC_EXTERNE' AND statut_cycle_vie IN ('VALIDE_PUBLIE', 'ARCHIVE_PROBANT')))
+
+  - changeSet:
+      id: 52.0-05-ged-document-version
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ged_document_version
+      changes:
+        - createTable:
+            tableName: ged_document_version
+            remarks: Versions physiques majeures/mineures stockées dans MinIO/S3 avec empreinte SHA-256 et WORM
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_document_version, nullable: false } }
+              - column: { name: document_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_ged_version_doc, references: ged_document(id) } }
+              - column: { name: numero_majeur, type: int, constraints: { nullable: false } }
+              - column: { name: numero_mineur, type: int, constraints: { nullable: false } }
+              - column: { name: numero_affiche, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: bucket_s3, type: varchar(100), constraints: { nullable: false } }
+              - column: { name: s3_object_key, type: varchar(600), constraints: { nullable: false } }
+              - column: { name: s3_version_id, type: varchar(200) }
+              - column: { name: nom_fichier, type: varchar(255), constraints: { nullable: false } }
+              - column: { name: mime_type, type: varchar(120), constraints: { nullable: false } }
+              - column: { name: taille_octets, type: bigint, constraints: { nullable: false } }
+              - column: { name: sha256_hash, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: est_pdfa, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: est_signe_pades, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: est_worm_verrouille, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: statut_ocr, type: varchar(30), defaultValue: NON_REQUIS, constraints: { nullable: false } }
+              - column: { name: texte_extrait_ref, type: varchar(500) }
+              - column: { name: auteur_id, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: commentaire_version, type: varchar(500) }
+              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: ged_document_version
+            columnNames: document_id, numero_majeur, numero_mineur
+            constraintName: uk_ged_version_doc_maj_min
+        - createIndex:
+            tableName: ged_document_version
+            indexName: idx_ged_version_sha256
+            columns:
+              - column: { name: sha256_hash }
+        - sql:
+            sql: >
+              ALTER TABLE ged_document_version
+              ADD CONSTRAINT chk_ged_version_non_negatif CHECK (numero_majeur >= 0 AND numero_mineur >= 0 AND taille_octets >= 0)
+
+  - changeSet:
+      id: 52.0-06-ged-document-lien
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ged_document_lien
+      changes:
+        - createTable:
+            tableName: ged_document_lien
+            remarks: Liens transverses entre documents GED et entités métier (Achats, Budget, RH, etc.)
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_document_lien, nullable: false } }
+              - column: { name: document_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_ged_lien_doc, references: ged_document(id) } }
+              - column: { name: type_cible, type: varchar(60), constraints: { nullable: false } }
+              - column: { name: cible_id, type: varchar(120), constraints: { nullable: false } }
+              - column: { name: role_lien, type: varchar(60), constraints: { nullable: false } }
+              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: ged_document_lien
+            columnNames: document_id, type_cible, cible_id, role_lien
+            constraintName: uk_ged_lien_cible
+        - createIndex:
+            tableName: ged_document_lien
+            indexName: idx_ged_lien_cible
+            columns:
+              - column: { name: type_cible }
+              - column: { name: cible_id }
+
+  - changeSet:
+      id: 52.0-07-ged-acl
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ged_acl
+      changes:
+        - createTable:
+            tableName: ged_acl
+            remarks: Droits granulaires ALLOW / DENY par dossier ou document
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_acl, nullable: false } }
+              - column: { name: cible_type, type: varchar(20), constraints: { nullable: false } }
+              - column: { name: cible_id, type: uuid, constraints: { nullable: false } }
+              - column: { name: principal_type, type: varchar(20), constraints: { nullable: false } }
+              - column: { name: principal_id, type: varchar(120), constraints: { nullable: false } }
+              - column: { name: droit, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: deny, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: expire_le, type: timestamp with time zone }
+              - column: { name: accorde_par, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: ged_acl
+            columnNames: cible_type, cible_id, principal_type, principal_id, droit
+            constraintName: uk_ged_acl_regle
+        - createIndex:
+            tableName: ged_acl
+            indexName: idx_ged_acl_cible
+            columns:
+              - column: { name: cible_type }
+              - column: { name: cible_id }
+        - sql:
+            sql: >
+              ALTER TABLE ged_acl
+              ADD CONSTRAINT chk_ged_acl_cible_type CHECK (cible_type IN ('DOSSIER','DOCUMENT')),
+              ADD CONSTRAINT chk_ged_acl_principal_type CHECK (principal_type IN ('USER','ROLE','UNIT','POSTE')),
+              ADD CONSTRAINT chk_ged_acl_droit CHECK (droit IN ('READ','DOWNLOAD','COMMENT','WRITE','VALIDATE','SIGN','MANAGE_ACL'))
+
+  - changeSet:
+      id: 52.0-08-ged-verrou
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ged_verrou
+      changes:
+        - createTable:
+            tableName: ged_verrou
+            remarks: Verrouillage exclusif Check-Out / Check-In pour l'édition Collabora Online
+            columns:
+              - column: { name: document_id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_verrou, nullable: false, foreignKeyName: fk_ged_verrou_doc, references: ged_document(id) } }
+              - column: { name: lock_token, type: varchar(120), constraints: { nullable: false } }
+              - column: { name: detenteur_id, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: detenteur_nom, type: varchar(150), constraints: { nullable: false } }
+              - column: { name: acquis_le, type: timestamp with time zone, constraints: { nullable: false } }
+              - column: { name: expire_le, type: timestamp with time zone, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: ged_verrou
+            columnNames: lock_token
+            constraintName: uk_ged_verrou_token
+        - createIndex:
+            tableName: ged_verrou
+            indexName: idx_ged_verrou_exp
+            columns:
+              - column: { name: expire_le }
+
+  - changeSet:
+      id: 52.0-09-ged-audit-evenement
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ged_audit_evenement
+      changes:
+        - createTable:
+            tableName: ged_audit_evenement
+            remarks: Journal d'audit probant PostgreSQL avec chaînage cryptographique SHA-256
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_audit_evenement, nullable: false } }
+              - column: { name: tenant_id, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: document_id, type: uuid }
+              - column: { name: action, type: varchar(60), constraints: { nullable: false } }
+              - column: { name: acteur_id, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: adresse_ip, type: varchar(64) }
+              - column: { name: details, type: jsonb }
+              - column: { name: hash_chainage, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: horodatage, type: timestamp with time zone, constraints: { nullable: false } }
+        - createIndex:
+            tableName: ged_audit_evenement
+            indexName: idx_ged_audit_doc_date
+            columns:
+              - column: { name: document_id }
+              - column: { name: horodatage }
+        - createIndex:
+            tableName: ged_audit_evenement
+            indexName: idx_ged_audit_tenant_date
+            columns:
+              - column: { name: tenant_id }
+              - column: { name: horodatage }
+
+  - changeSet:
+      id: 52.0-10-ged-audit-outbox
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ged_audit_outbox
+      changes:
+        - createTable:
+            tableName: ged_audit_outbox
+            remarks: Tampon Outbox PostgreSQL pour réplication résiliente vers ClickHouse via RabbitMQ
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_audit_outbox, nullable: false } }
+              - column: { name: event_type, type: varchar(40), constraints: { nullable: false } }
+              - column: { name: payload, type: jsonb, constraints: { nullable: false } }
+              - column: { name: synced, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: retry_count, type: int, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: last_error, type: text }
+              - column: { name: created_at, type: timestamp with time zone, constraints: { nullable: false } }
+              - column: { name: synced_at, type: timestamp with time zone }
+        - createIndex:
+            tableName: ged_audit_outbox
+            indexName: idx_ged_audit_outbox_pending
+            columns:
+              - column: { name: synced }
+              - column: { name: retry_count }
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 52.0-11-gec-correspondant
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: gec_correspondant
+      changes:
+        - createTable:
+            tableName: gec_correspondant
+            remarks: Référentiel des correspondants externes du Service Courrier (GEC)
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_gec_correspondant, nullable: false } }
+              - column: { name: tenant_id, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: type_correspondant, type: varchar(40), constraints: { nullable: false } }
+              - column: { name: raison_sociale, type: varchar(200), constraints: { nullable: false } }
+              - column: { name: contact_nom, type: varchar(150) }
+              - column: { name: email, type: varchar(180) }
+              - column: { name: telephone, type: varchar(40) }
+              - column: { name: adresse, type: varchar(400) }
+              - column: { name: actif, type: boolean, defaultValueBoolean: true, constraints: { nullable: false } }
+              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
+
+  - changeSet:
+      id: 52.0-12-gec-courrier
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: gec_courrier
+      changes:
+        - createTable:
+            tableName: gec_courrier
+            remarks: Registre des courriers Arrivée / Départ / Interne du Service Courrier
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_gec_courrier, nullable: false } }
+              - column: { name: document_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_gec_courrier_doc, references: ged_document(id) } }
+              - column: { name: sens, type: varchar(20), constraints: { nullable: false } }
+              - column: { name: numero_registre, type: varchar(100), constraints: { nullable: false } }
+              - column: { name: canal, type: varchar(40), constraints: { nullable: false } }
+              - column: { name: priorite, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: correspondant_id, type: uuid, constraints: { foreignKeyName: fk_gec_courrier_corresp, references: gec_correspondant(id) } }
+              - column: { name: reference_externe, type: varchar(120) }
+              - column: { name: date_courrier, type: date, constraints: { nullable: false } }
+              - column: { name: date_reception_envoi, type: date, constraints: { nullable: false } }
+              - column: { name: date_echeance_sla, type: date }
+              - column: { name: statut_traitement, type: varchar(40), constraints: { nullable: false } }
+              - column: { name: courrier_lie_id, type: uuid }
+        - addUniqueConstraint:
+            tableName: gec_courrier
+            columnNames: document_id
+            constraintName: uk_gec_courrier_doc
+        - addUniqueConstraint:
+            tableName: gec_courrier
+            columnNames: numero_registre
+            constraintName: uk_gec_courrier_registre
+        - createIndex:
+            tableName: gec_courrier
+            indexName: idx_gec_courrier_sla
+            columns:
+              - column: { name: statut_traitement }
+              - column: { name: date_echeance_sla }
+        - sql:
+            sql: >
+              ALTER TABLE gec_courrier
+              ADD CONSTRAINT chk_gec_courrier_sens CHECK (sens IN ('ARRIVEE','DEPART','INTERNE'))
+
+  - changeSet:
+      id: 52.0-13-gec-imputation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: gec_imputation
+      changes:
+        - createTable:
+            tableName: gec_imputation
+            remarks: Imputations hiérarchiques et sous-imputations arborescentes des courriers
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_gec_imputation, nullable: false } }
+              - column: { name: courrier_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_gec_imp_courrier, references: gec_courrier(id) } }
+              - column: { name: parent_imputation_id, type: uuid, constraints: { foreignKeyName: fk_gec_imp_parent, references: gec_imputation(id) } }
+              - column: { name: emetteur_id, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: unite_destinataire_code, type: varchar(50), constraints: { nullable: false } }
+              - column: { name: poste_destinataire_code, type: varchar(50) }
+              - column: { name: type_action, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: instruction, type: text }
+              - column: { name: date_echeance, type: date }
+              - column: { name: statut, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
+              - column: { name: traitee_le, type: timestamp with time zone }
+        - createIndex:
+            tableName: gec_imputation
+            indexName: idx_gec_imp_dest
+            columns:
+              - column: { name: unite_destinataire_code }
+              - column: { name: statut }
+        - sql:
+            sql: >
+              ALTER TABLE gec_imputation
+              ADD CONSTRAINT chk_gec_imp_action CHECK (type_action IN ('POUR_ACTION','POUR_AVIS','POUR_INFORMATION','POUR_SUIVI','URGENT'))
+
+  - changeSet:
+      id: 52.0-14-gec-bordereau
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: gec_bordereau
+      changes:
+        - createTable:
+            tableName: gec_bordereau
+            remarks: Bordereaux de transmission et d'expédition du Service Courrier
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_gec_bordereau, nullable: false } }
+              - column: { name: numero_bordereau, type: varchar(100), constraints: { nullable: false } }
+              - column: { name: type_bordereau, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: unite_destinataire_code, type: varchar(50) }
+              - column: { name: document_pdf_id, type: uuid }
+              - column: { name: statut_remise, type: varchar(30), constraints: { nullable: false } }
+              - column: { name: cree_par, type: varchar(64), constraints: { nullable: false } }
+              - column: { name: genere_le, type: timestamp with time zone, constraints: { nullable: false } }
+        - addUniqueConstraint:
+            tableName: gec_bordereau
+            columnNames: numero_bordereau
+            constraintName: uk_gec_bordereau_num
+
+  - changeSet:
+      id: 52.0-15-gec-bordereau-courrier
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: gec_bordereau_courrier
+      changes:
+        - createTable:
+            tableName: gec_bordereau_courrier
+            remarks: Table de liaison entre bordereaux et courriers transmis
+            columns:
+              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_gec_bordereau_courrier, nullable: false } }
+              - column: { name: bordereau_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_gec_bc_bordereau, references: gec_bordereau(id) } }
+              - column: { name: courrier_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_gec_bc_courrier, references: gec_courrier(id) } }
+        - addUniqueConstraint:
+            tableName: gec_bordereau_courrier
+            columnNames: bordereau_id, courrier_id
+            constraintName: uk_gec_bordereau_courrier

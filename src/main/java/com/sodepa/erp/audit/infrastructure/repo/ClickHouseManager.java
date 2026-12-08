@@ -69,6 +69,8 @@ public class ClickHouseManager {
                         "timestamp DateTime) ENGINE = MergeTree() ORDER BY (timestamp, action_type)");
                 createWorkflowEntityStatesTable(stmt);
                 workflowStatesTableReady = true;
+                createGedAnalyticsTables(stmt);
+                gedAnalyticsTablesReady = true;
             }
         } catch (Exception e) {
             // Log d'erreur silencieux au démarrage si ClickHouse n'est pas encore lancé
@@ -77,6 +79,7 @@ public class ClickHouseManager {
     }
 
     private volatile boolean workflowStatesTableReady = false;
+    private volatile boolean gedAnalyticsTablesReady = false;
     private volatile long circuitOpenUntilMillis = 0L;
     private volatile com.zaxxer.hikari.HikariDataSource clickhousePool;
     private static final long CIRCUIT_OPEN_COOLDOWN_MS = 15_000L;
@@ -87,6 +90,7 @@ public class ClickHouseManager {
 
     private void openCircuitBreaker(String context, Exception e) {
         workflowStatesTableReady = false;
+        gedAnalyticsTablesReady = false;
         boolean newlyOpened = !isCircuitOpen();
         if (newlyOpened) {
             circuitOpenUntilMillis = System.currentTimeMillis() + CIRCUIT_OPEN_COOLDOWN_MS;
@@ -602,6 +606,322 @@ public class ClickHouseManager {
         } catch (SQLException e) {
             openCircuitBreaker("queryRecentRows", e);
             log.warn("Lecture ClickHouse indisponible (LIMIT {}) : {}", safeLimit, e.getMessage());
+        }
+        return rows;
+    }
+
+    private void createGedAnalyticsTables(Statement stmt) throws SQLException {
+        stmt.execute("CREATE TABLE IF NOT EXISTS clickhouse_ged_audit_events (" +
+                "id UUID, " +
+                "tenant_id String, " +
+                "document_id Nullable(UUID), " +
+                "version_id Nullable(UUID), " +
+                "action String, " +
+                "acteur_id Nullable(String), " +
+                "acteur_username Nullable(String), " +
+                "unite_code Nullable(String), " +
+                "niveau_confidentialite Nullable(String), " +
+                "statut_cycle_vie Nullable(String), " +
+                "public_externe UInt8, " +
+                "succes UInt8, " +
+                "adresse_ip Nullable(String), " +
+                "details_json Nullable(String), " +
+                "horodatage DateTime64(3, 'UTC')" +
+                ") ENGINE = MergeTree() PARTITION BY toYYYYMM(horodatage) ORDER BY (tenant_id, action, horodatage, id)");
+
+        stmt.execute("CREATE TABLE IF NOT EXISTS clickhouse_gec_courrier_metrics (" +
+                "id UUID, " +
+                "tenant_id String, " +
+                "courrier_id UUID, " +
+                "document_id UUID, " +
+                "sens String, " +
+                "unite_code String, " +
+                "priorite Nullable(String), " +
+                "statut_sla String, " +
+                "delai_imputation_heures Nullable(Float64), " +
+                "delai_traitement_heures Nullable(Float64), " +
+                "correspondant_id Nullable(UUID), " +
+                "horodatage DateTime64(3, 'UTC')" +
+                ") ENGINE = MergeTree() PARTITION BY toYYYYMM(horodatage) ORDER BY (unite_code, sens, statut_sla, horodatage, id)");
+
+        stmt.execute("CREATE TABLE IF NOT EXISTS clickhouse_ged_storage_snapshots (" +
+                "id UUID, " +
+                "tenant_id String, " +
+                "snapshot_date Date, " +
+                "type_document_code String, " +
+                "niveau_confidentialite String, " +
+                "nb_documents UInt64, " +
+                "nb_versions UInt64, " +
+                "taille_travail_octets UInt64, " +
+                "taille_archives_worm_octets UInt64, " +
+                "nb_ocr_succes UInt64, " +
+                "nb_ocr_echec UInt64, " +
+                "nb_dua_echue_30j UInt64, " +
+                "nb_dua_echue_90j UInt64, " +
+                "nb_dua_echue_365j UInt64" +
+                ") ENGINE = MergeTree() ORDER BY (snapshot_date, type_document_code, niveau_confidentialite, tenant_id)");
+    }
+
+    private void ensureGedAnalyticsTables(Connection conn) throws SQLException {
+        if (!gedAnalyticsTablesReady) {
+            try (Statement stmt = conn.createStatement()) {
+                createGedAnalyticsTables(stmt);
+                gedAnalyticsTablesReady = true;
+            }
+        }
+    }
+
+    /**
+     * Persiste un événement d'audit comportemental GED dans ClickHouse.
+     * Propage {@link SQLException} en cas d'indisponibilité afin de préserver l'Outbox PostgreSQL pour rejeu.
+     */
+    public void saveGedAuditEvent(
+            UUID eventId,
+            String tenantId,
+            UUID documentId,
+            UUID versionId,
+            String action,
+            String acteurId,
+            String acteurUsername,
+            String uniteCode,
+            String niveauConfidentialite,
+            String statutCycleVie,
+            boolean publicExterne,
+            boolean succes,
+            String adresseIp,
+            String detailsJson,
+            java.time.Instant horodatage
+    ) throws SQLException {
+        if (isCircuitOpen()) {
+            throw new SQLException("Circuit breaker ClickHouse actif : événement d'audit GED maintenu en Outbox.");
+        }
+        String sql = "INSERT INTO clickhouse_ged_audit_events (" +
+                "id, tenant_id, document_id, version_id, action, acteur_id, acteur_username, unite_code, " +
+                "niveau_confidentialite, statut_cycle_vie, public_externe, succes, adresse_ip, details_json, horodatage" +
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        try (Connection conn = getConnection()) {
+            ensureGedAnalyticsTables(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, (eventId != null ? eventId : UUID.randomUUID()).toString());
+                ps.setString(2, tenantId != null && !tenantId.isBlank() ? tenantId : "default");
+                setNullableString(ps, 3, documentId != null ? documentId.toString() : null);
+                setNullableString(ps, 4, versionId != null ? versionId.toString() : null);
+                ps.setString(5, action != null && !action.isBlank() ? action : "UNKNOWN");
+                setNullableString(ps, 6, acteurId);
+                setNullableString(ps, 7, acteurUsername);
+                setNullableString(ps, 8, uniteCode);
+                setNullableString(ps, 9, niveauConfidentialite);
+                setNullableString(ps, 10, statutCycleVie);
+                ps.setInt(11, publicExterne ? 1 : 0);
+                ps.setInt(12, succes ? 1 : 0);
+                setNullableString(ps, 13, adresseIp);
+                setNullableString(ps, 14, detailsJson);
+                ps.setString(15, CH_DATETIME64_UTC.format(horodatage != null ? horodatage : java.time.Instant.now()));
+                ps.executeUpdate();
+                resetCircuitBreaker();
+            }
+        } catch (SQLException e) {
+            openCircuitBreaker("saveGedAuditEvent", e);
+            throw e;
+        }
+    }
+
+    /**
+     * Persiste une métrique de suivi SLA / traitement Service Courrier dans ClickHouse.
+     */
+    public void saveGecCourrierMetric(
+            UUID metricId,
+            String tenantId,
+            UUID courrierId,
+            UUID documentId,
+            String sens,
+            String uniteCode,
+            String priorite,
+            String statutSla,
+            Double delaiImputationHeures,
+            Double delaiTraitementHeures,
+            UUID correspondantId,
+            java.time.Instant horodatage
+    ) throws SQLException {
+        if (isCircuitOpen()) {
+            throw new SQLException("Circuit breaker ClickHouse actif : métrique courrier maintenue en Outbox.");
+        }
+        String sql = "INSERT INTO clickhouse_gec_courrier_metrics (" +
+                "id, tenant_id, courrier_id, document_id, sens, unite_code, priorite, statut_sla, " +
+                "delai_imputation_heures, delai_traitement_heures, correspondant_id, horodatage" +
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        try (Connection conn = getConnection()) {
+            ensureGedAnalyticsTables(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, (metricId != null ? metricId : UUID.randomUUID()).toString());
+                ps.setString(2, tenantId != null && !tenantId.isBlank() ? tenantId : "default");
+                ps.setString(3, (courrierId != null ? courrierId : UUID.randomUUID()).toString());
+                ps.setString(4, (documentId != null ? documentId : UUID.randomUUID()).toString());
+                ps.setString(5, sens != null && !sens.isBlank() ? sens : "ARRIVEE");
+                ps.setString(6, uniteCode != null && !uniteCode.isBlank() ? uniteCode : "SERV_COURRIER");
+                setNullableString(ps, 7, priorite);
+                ps.setString(8, statutSla != null && !statutSla.isBlank() ? statutSla : "A_TEMPS");
+                if (delaiImputationHeures == null) {
+                    ps.setNull(9, Types.DOUBLE);
+                } else {
+                    ps.setDouble(9, delaiImputationHeures);
+                }
+                if (delaiTraitementHeures == null) {
+                    ps.setNull(10, Types.DOUBLE);
+                } else {
+                    ps.setDouble(10, delaiTraitementHeures);
+                }
+                setNullableString(ps, 11, correspondantId != null ? correspondantId.toString() : null);
+                ps.setString(12, CH_DATETIME64_UTC.format(horodatage != null ? horodatage : java.time.Instant.now()));
+                ps.executeUpdate();
+                resetCircuitBreaker();
+            }
+        } catch (SQLException e) {
+            openCircuitBreaker("saveGecCourrierMetric", e);
+            throw e;
+        }
+    }
+
+    /**
+     * Persiste un instantané quotidien de volumétrie et échéances DUA GED dans ClickHouse.
+     */
+    public void saveGedStorageSnapshot(
+            UUID snapshotId,
+            String tenantId,
+            LocalDate snapshotDate,
+            String typeDocumentCode,
+            String niveauConfidentialite,
+            long nbDocuments,
+            long nbVersions,
+            long tailleTravailOctets,
+            long tailleArchivesWormOctets,
+            long nbOcrSucces,
+            long nbOcrEchec,
+            long nbDuaEchue30j,
+            long nbDuaEchue90j,
+            long nbDuaEchue365j
+    ) throws SQLException {
+        if (isCircuitOpen()) {
+            throw new SQLException("Circuit breaker ClickHouse actif : snapshot stockage maintenu en Outbox.");
+        }
+        String sql = "INSERT INTO clickhouse_ged_storage_snapshots (" +
+                "id, tenant_id, snapshot_date, type_document_code, niveau_confidentialite, " +
+                "nb_documents, nb_versions, taille_travail_octets, taille_archives_worm_octets, " +
+                "nb_ocr_succes, nb_ocr_echec, nb_dua_echue_30j, nb_dua_echue_90j, nb_dua_echue_365j" +
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        try (Connection conn = getConnection()) {
+            ensureGedAnalyticsTables(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, (snapshotId != null ? snapshotId : UUID.randomUUID()).toString());
+                ps.setString(2, tenantId != null && !tenantId.isBlank() ? tenantId : "default");
+                ps.setDate(3, Date.valueOf(snapshotDate != null ? snapshotDate : LocalDate.now()));
+                ps.setString(4, typeDocumentCode != null && !typeDocumentCode.isBlank() ? typeDocumentCode : "ALL");
+                ps.setString(5, niveauConfidentialite != null && !niveauConfidentialite.isBlank() ? niveauConfidentialite : "PUBLIC_INTERNE");
+                ps.setLong(6, Math.max(0L, nbDocuments));
+                ps.setLong(7, Math.max(0L, nbVersions));
+                ps.setLong(8, Math.max(0L, tailleTravailOctets));
+                ps.setLong(9, Math.max(0L, tailleArchivesWormOctets));
+                ps.setLong(10, Math.max(0L, nbOcrSucces));
+                ps.setLong(11, Math.max(0L, nbOcrEchec));
+                ps.setLong(12, Math.max(0L, nbDuaEchue30j));
+                ps.setLong(13, Math.max(0L, nbDuaEchue90j));
+                ps.setLong(14, Math.max(0L, nbDuaEchue365j));
+                ps.executeUpdate();
+                resetCircuitBreaker();
+            }
+        } catch (SQLException e) {
+            openCircuitBreaker("saveGedStorageSnapshot", e);
+            throw e;
+        }
+    }
+
+    /**
+     * Liste de façon sécurisée (requête paramétrée et limite bornée 1..500) les événements GED récents.
+     */
+    public java.util.List<java.util.Map<String, Object>> listGedAuditEvents(String tenantId, int limit) {
+        if (isCircuitOpen()) {
+            return java.util.List.of();
+        }
+        int safeLimit = Math.max(1, Math.min(limit, 500));
+        boolean hasTenant = tenantId != null && !tenantId.isBlank();
+        String sql = hasTenant
+                ? "SELECT id, tenant_id, document_id, version_id, action, acteur_id, acteur_username, unite_code, " +
+                  "niveau_confidentialite, statut_cycle_vie, public_externe, succes, adresse_ip, horodatage " +
+                  "FROM clickhouse_ged_audit_events WHERE tenant_id = ? ORDER BY horodatage DESC LIMIT ?"
+                : "SELECT id, tenant_id, document_id, version_id, action, acteur_id, acteur_username, unite_code, " +
+                  "niveau_confidentialite, statut_cycle_vie, public_externe, succes, adresse_ip, horodatage " +
+                  "FROM clickhouse_ged_audit_events ORDER BY horodatage DESC LIMIT ?";
+        java.util.List<java.util.Map<String, Object>> rows = new java.util.ArrayList<>();
+        try (Connection conn = getConnection()) {
+            ensureGedAnalyticsTables(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                if (hasTenant) {
+                    ps.setString(1, tenantId);
+                    ps.setInt(2, safeLimit);
+                } else {
+                    ps.setInt(1, safeLimit);
+                }
+                rows.addAll(extractResultRows(ps));
+            }
+            resetCircuitBreaker();
+        } catch (SQLException e) {
+            openCircuitBreaker("listGedAuditEvents", e);
+            log.warn("Lecture ClickHouse événements GED indisponible : {}", e.getMessage());
+        }
+        return rows;
+    }
+
+    /**
+     * Agrège de façon sécurisée les indicateurs SLA du Service Courrier par unité, sens et statut.
+     */
+    public java.util.List<java.util.Map<String, Object>> listGecCourrierSlaKpis(String uniteCode, int limit) {
+        if (isCircuitOpen()) {
+            return java.util.List.of();
+        }
+        int safeLimit = Math.max(1, Math.min(limit, 500));
+        boolean hasUnite = uniteCode != null && !uniteCode.isBlank();
+        String sql = hasUnite
+                ? "SELECT unite_code, sens, statut_sla, count() AS total, " +
+                  "avg(delai_imputation_heures) AS avg_imputation_h, avg(delai_traitement_heures) AS avg_traitement_h " +
+                  "FROM clickhouse_gec_courrier_metrics WHERE unite_code = ? " +
+                  "GROUP BY unite_code, sens, statut_sla ORDER BY total DESC LIMIT ?"
+                : "SELECT unite_code, sens, statut_sla, count() AS total, " +
+                  "avg(delai_imputation_heures) AS avg_imputation_h, avg(delai_traitement_heures) AS avg_traitement_h " +
+                  "FROM clickhouse_gec_courrier_metrics " +
+                  "GROUP BY unite_code, sens, statut_sla ORDER BY total DESC LIMIT ?";
+        java.util.List<java.util.Map<String, Object>> rows = new java.util.ArrayList<>();
+        try (Connection conn = getConnection()) {
+            ensureGedAnalyticsTables(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                if (hasUnite) {
+                    ps.setString(1, uniteCode);
+                    ps.setInt(2, safeLimit);
+                } else {
+                    ps.setInt(1, safeLimit);
+                }
+                rows.addAll(extractResultRows(ps));
+            }
+            resetCircuitBreaker();
+        } catch (SQLException e) {
+            openCircuitBreaker("listGecCourrierSlaKpis", e);
+            log.warn("Lecture ClickHouse KPIs Service Courrier indisponible : {}", e.getMessage());
+        }
+        return rows;
+    }
+
+    private java.util.List<java.util.Map<String, Object>> extractResultRows(PreparedStatement ps) throws SQLException {
+        java.util.List<java.util.Map<String, Object>> rows = new java.util.ArrayList<>();
+        try (ResultSet rs = ps.executeQuery()) {
+            ResultSetMetaData meta = rs.getMetaData();
+            int cols = meta.getColumnCount();
+            while (rs.next()) {
+                java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+                for (int i = 1; i <= cols; i++) {
+                    Object val = rs.getObject(i);
+                    row.put(meta.getColumnName(i), val instanceof UUID ? val.toString() : val);
+                }
+                rows.add(row);
+            }
         }
         return rows;
     }
