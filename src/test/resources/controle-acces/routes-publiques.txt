@@ -94,3 +94,10 @@ POST /api/v1/workflows/metiers/demarrer
 # et ne sert exclusivement que le PDF/A-2b officiel des documents PUBLIC_EXTERNE publiés).
 GET /api/public/ged/documents/{publicSlug}
 GET /api/public/ged/documents/{publicSlug}/download
+
+# Hôte WOPI Collabora Online (fail-closed : authentification stricte par jeton signé HMAC-SHA256
+# et preuve RSA MS-WOPI dans GedWopiHostService ; routes ouvertes dans SecurityConfig uniquement si ged.editor.provider=COLLABORA).
+GET /wopi/files/{fileId}
+POST /wopi/files/{fileId}
+GET /wopi/files/{fileId}/contents
+POST /wopi/files/{fileId}/contents

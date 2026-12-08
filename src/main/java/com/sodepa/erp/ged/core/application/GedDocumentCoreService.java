@@ -129,6 +129,72 @@ public class GedDocumentCoreService {
         GedFileSecurityValidator.ValidatedFilePayload payload = GedFileSecurityValidator.validateAndBuffer(
                 filename, fileStream, properties.getStorage().getMaxFileSizeMb());
 
+        LocalDate today = LocalDate.now();
+        String chrono = chronoService.nextChrono(tenantId, typeDoc, uniteEmettrice, today);
+
+        return persistDocumentWithPayload(
+                actor, tenantId, typeDoc, dossier, uniteEmettrice, level, cmd, chrono, payload, "DOCUMENT_CREATED", clientIp);
+    }
+
+    @Transactional
+    public DocumentCreationResult creerDocumentAvecChrono(
+            CreateDocumentCommand cmd,
+            String reservedChrono,
+            GedTypeDocumentEntity resolvedType,
+            String filename,
+            InputStream fileStream,
+            String auditAction,
+            String clientIp
+    ) {
+        identityPort.requirePermission("ARCHIVE_DOCUMENT_GED");
+        GedActor actor = identityPort.requireCurrentActor();
+        String tenantId = resolveTenant(actor);
+
+        if (cmd == null || cmd.titre() == null || cmd.titre().isBlank() || cmd.titre().length() > 300) {
+            throw new GedValidationException("Le titre du document est obligatoire (max 300 caractères).");
+        }
+        if (reservedChrono == null || reservedChrono.isBlank()) {
+            throw new GedValidationException("Le numéro chrono réservé est obligatoire.");
+        }
+
+        GedTypeDocumentEntity typeDoc = resolvedType != null ? resolvedType : resolveActiveType(cmd);
+        if (!typeDoc.isActif()) {
+            throw new GedValidationException("Le type de document '" + typeDoc.getCode() + "' est désactivé.");
+        }
+        schemaValidator.validateMetadata(typeDoc.getMetadataSchema(), cmd.metadonnees());
+
+        GedDossierEntity dossier = null;
+        if (cmd.dossierId() != null) {
+            dossier = dossierRepository.findByTenantIdAndId(tenantId, cmd.dossierId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Dossier GED cible introuvable."));
+        }
+
+        String uniteEmettrice = resolveUniteEmettrice(cmd.uniteEmettriceCode(), actor);
+        ConfidentialityLevel level = cmd.niveauConfidentialite() != null
+                ? cmd.niveauConfidentialite()
+                : typeDoc.getConfidentialiteDefaut();
+
+        GedFileSecurityValidator.ValidatedFilePayload payload = GedFileSecurityValidator.validateAndBuffer(
+                filename, fileStream, properties.getStorage().getMaxFileSizeMb());
+
+        String action = (auditAction != null && !auditAction.isBlank()) ? auditAction : "DOCUMENT_CREATED";
+        return persistDocumentWithPayload(
+                actor, tenantId, typeDoc, dossier, uniteEmettrice, level, cmd, reservedChrono.trim(), payload, action, clientIp);
+    }
+
+    private DocumentCreationResult persistDocumentWithPayload(
+            GedActor actor,
+            String tenantId,
+            GedTypeDocumentEntity typeDoc,
+            GedDossierEntity dossier,
+            String uniteEmettrice,
+            ConfidentialityLevel level,
+            CreateDocumentCommand cmd,
+            String chrono,
+            GedFileSecurityValidator.ValidatedFilePayload payload,
+            String auditAction,
+            String clientIp
+    ) {
         List<UUID> duplicateDocIds = versionRepository.findBySha256Hash(payload.sha256Hex())
                 .stream()
                 .map(v -> v.getDocument().getId())
@@ -136,8 +202,6 @@ public class GedDocumentCoreService {
                 .toList();
 
         LocalDate today = LocalDate.now();
-        String chrono = chronoService.nextChrono(tenantId, typeDoc, uniteEmettrice, today);
-
         UUID documentId = UUID.randomUUID();
         UUID versionId = UUID.randomUUID();
         Instant now = Instant.now();
@@ -220,7 +284,7 @@ public class GedDocumentCoreService {
                 tenantId,
                 document.getId(),
                 version.getId(),
-                "DOCUMENT_CREATED",
+                auditAction,
                 actor.userId(),
                 actor.username(),
                 uniteEmettrice,

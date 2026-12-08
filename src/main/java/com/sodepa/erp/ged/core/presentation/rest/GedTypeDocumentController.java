@@ -1,6 +1,8 @@
 package com.sodepa.erp.ged.core.presentation.rest;
 
+import com.sodepa.erp.ged.core.application.GedTemplateMergeService;
 import com.sodepa.erp.ged.core.application.GedTypeDocumentService;
+import com.sodepa.erp.ged.core.domain.GedValidationException;
 import com.sodepa.erp.ged.core.presentation.dto.GedDtos.TypeDocumentResponse;
 import com.sodepa.erp.ged.core.presentation.dto.GedDtos.UpsertTypeDocumentRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -9,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,8 +21,12 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,6 +40,7 @@ import java.util.UUID;
 public class GedTypeDocumentController {
 
     private final GedTypeDocumentService typeDocumentService;
+    private final GedTemplateMergeService templateMergeService;
 
     @GetMapping
     @PreAuthorize("hasAuthority('VIEW_DOCUMENT_GED')")
@@ -69,6 +77,23 @@ public class GedTypeDocumentController {
             HttpServletRequest httpRequest) {
         var updated = typeDocumentService.updateType(id, toCommand(req), httpRequest.getRemoteAddr());
         return ResponseEntity.ok(TypeDocumentResponse.from(updated));
+    }
+
+    @PostMapping(value = "/{id}/modele", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('ADMIN_GED_TYPES')")
+    @Operation(summary = "Téléverser un modèle bureautique (.docx / .xlsx) associé au type de document")
+    public ResponseEntity<TypeDocumentResponse> uploadTemplate(
+            @PathVariable UUID id,
+            @RequestPart("file") MultipartFile file,
+            HttpServletRequest httpRequest) throws IOException {
+        if (file == null || file.isEmpty()) {
+            throw new GedValidationException("Le fichier modèle (.docx ou .xlsx) est obligatoire.");
+        }
+        try (InputStream in = file.getInputStream()) {
+            var updated = templateMergeService.uploadTypeTemplate(
+                    id, file.getOriginalFilename(), in, httpRequest.getRemoteAddr());
+            return ResponseEntity.ok(TypeDocumentResponse.from(updated));
+        }
     }
 
     private static GedTypeDocumentService.UpsertTypeDocumentCommand toCommand(UpsertTypeDocumentRequest req) {

@@ -12,6 +12,7 @@ import com.sodepa.erp.ged.core.infrastructure.entities.GedDocumentLienEntity;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedDocumentVersionEntity;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedDossierEntity;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedTypeDocumentEntity;
+import com.sodepa.erp.ged.core.infrastructure.entities.GedVerrouEntity;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -62,16 +63,18 @@ public final class GedDtos {
             DocumentRetentionDisposition sortFinal,
             boolean signatureRequise,
             boolean pdfaObligatoire,
+            boolean hasModele,
             boolean actif,
             Instant creeLe,
             Instant modifieLe
     ) {
         public static TypeDocumentResponse from(GedTypeDocumentEntity e) {
+            boolean hasModele = e.getModeleS3Key() != null && !e.getModeleS3Key().isBlank();
             return new TypeDocumentResponse(
                     e.getId(), e.getCode(), e.getLibelle(), e.getFamille(), e.getPatternChrono(),
                     e.getMetadataSchema(), e.getWorkflowDefId(), e.getConfidentialiteDefaut(),
                     e.getDuaAnnees(), e.getSortFinal(), e.isSignatureRequise(), e.isPdfaObligatoire(),
-                    e.isActif(), e.getCreeLe(), e.getModifieLe()
+                    hasModele, e.isActif(), e.getCreeLe(), e.getModifieLe()
             );
         }
     }
@@ -298,5 +301,92 @@ public final class GedDtos {
                     a.getHorodatage()
             );
         }
+    }
+
+    public record LockStatusResponse(
+            boolean locked,
+            UUID documentId,
+            String lockToken,
+            String detenteurId,
+            String detenteurNom,
+            Instant acquisLe,
+            Instant expireLe,
+            boolean ownedByCurrentUser
+    ) {
+        public static LockStatusResponse unlocked(UUID documentId) {
+            return new LockStatusResponse(false, documentId, null, null, null, null, null, false);
+        }
+
+        public static LockStatusResponse from(GedVerrouEntity lock, String currentUserId) {
+            if (lock == null) {
+                return unlocked(null);
+            }
+            boolean owned = currentUserId != null && currentUserId.equals(lock.getDetenteurId());
+            // Ne jamais divulguer le lockToken actif à un tiers.
+            return new LockStatusResponse(
+                    true,
+                    lock.getDocumentId(),
+                    owned ? lock.getLockToken() : null,
+                    lock.getDetenteurId(),
+                    lock.getDetenteurNom(),
+                    lock.getAcquisLe(),
+                    lock.getExpireLe(),
+                    owned
+            );
+        }
+    }
+
+    public record CollaboraSessionRequest(
+            @Size(max = 10) String mode
+    ) {
+    }
+
+    /**
+     * Paramètres de session Collabora Online (`accessTokenTtlMs` = expiration Unix en ms selon MS-WOPI).
+     */
+    public record CollaboraSessionResponse(
+            UUID documentId,
+            String modeEffectif,
+            String readOnlyReason,
+            String actionUrl,
+            String accessToken,
+            long accessTokenTtlMs,
+            String lockToken,
+            Instant lockExpireLe,
+            String watermarkText,
+            LockStatusResponse activeLock
+    ) {
+    }
+
+    public record HeartbeatLockRequest(
+            @Size(max = 120) String lockToken
+    ) {
+    }
+
+    public record CheckInRequest(
+            @Size(max = 120) String lockToken,
+            @Size(max = 500) String commentaire
+    ) {
+    }
+
+    public record ForceUnlockRequest(
+            @NotBlank @Size(min = 5, max = 500) String motif
+    ) {
+    }
+
+    public record CreateFromTemplateRequest(
+            UUID typeDocumentId,
+            @Size(max = 60) String typeDocumentCode,
+            UUID dossierId,
+            @NotBlank @Size(max = 300) String titre,
+            @Size(max = 2000) String description,
+            @Size(max = 50) String uniteEmettriceCode,
+            ConfidentialityLevel niveauConfidentialite,
+            @Size(max = 150) String signataire,
+            Map<String, Object> metadonnees,
+            @Size(max = 60) String typeCibleLien,
+            @Size(max = 120) String cibleIdLien,
+            @Size(max = 60) String roleLien
+    ) {
     }
 }

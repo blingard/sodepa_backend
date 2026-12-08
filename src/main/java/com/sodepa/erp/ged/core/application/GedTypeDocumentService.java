@@ -136,8 +136,6 @@ public class GedTypeDocumentService {
 
         if (cmd.modeleS3Key() != null && !cmd.modeleS3Key().isBlank()) {
             entity.setModeleS3Key(GedFileSecurityValidator.sanitizeObjectKey(cmd.modeleS3Key()));
-        } else {
-            entity.setModeleS3Key(null);
         }
 
         entity.setLibelle(cmd.libelle().trim());

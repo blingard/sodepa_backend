@@ -184,7 +184,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.WORKFLOW_DECISION, Permissions.AUDIT_GLOBAL_READ,
                                 Permissions.VIEW_REGIE, Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VALIDATE_SITE_EXPLOITATION,
                                 Permissions.VIEW_REFERENTIEL_TECHNIQUE, Permissions.CREATE_REFERENTIEL_TECHNIQUE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
-                                Permissions.SIGN_DOCUMENT_GED, Permissions.PUBLISH_PUBLIC_GED,
+                                Permissions.SIGN_DOCUMENT_GED, Permissions.PUBLISH_PUBLIC_GED, Permissions.FORCE_UNLOCK_GED,
                                 Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.APPROUVER_PLAN_FORMATION_DG,
                                 Permissions.VIEW_FORMATION, Permissions.ACCORDER_RALLONGE_STAGE_DG,
                                 Permissions.VALIDER_RECLASSEMENT_DG,
@@ -294,7 +294,8 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.SYSTEM_CONFIG, Permissions.SYSTEM_MONITORING, Permissions.AUDIT_GLOBAL_READ,
                                 Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM, Permissions.MANAGE_REFERENTIEL_MDM,
                                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
-                                Permissions.ADMIN_GED_TYPES, Permissions.MANAGE_GED_DOSSIERS, Permissions.MANAGE_GED_ACL)))
+                                Permissions.ADMIN_GED_TYPES, Permissions.MANAGE_GED_DOSSIERS, Permissions.MANAGE_GED_ACL,
+                                Permissions.FORCE_UNLOCK_GED)))
                         .actif(true).build()
         );
     }

@@ -48,6 +48,9 @@ public class SecurityConfig {
     @Value("${ged.public-portal.enabled:false}")
     private boolean gedPublicPortalEnabled;
 
+    @Value("${ged.editor.provider:COLLABORA}")
+    private String gedEditorProvider;
+
     private static final String[] SWAGGER_ENDPOINTS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**"
     };
@@ -90,6 +93,18 @@ public class SecurityConfig {
                             org.springframework.http.HttpMethod.GET,
                             "/api/public/ged/documents/*",
                             "/api/public/ged/documents/*/download"
+                    ).permitAll();
+                }
+                if ("COLLABORA".equalsIgnoreCase(gedEditorProvider)) {
+                    authorize.requestMatchers(
+                            org.springframework.http.HttpMethod.GET,
+                            "/wopi/files/*",
+                            "/wopi/files/*/contents"
+                    ).permitAll();
+                    authorize.requestMatchers(
+                            org.springframework.http.HttpMethod.POST,
+                            "/wopi/files/*",
+                            "/wopi/files/*/contents"
                     ).permitAll();
                 }
                 if (swaggerUiEnabled) {

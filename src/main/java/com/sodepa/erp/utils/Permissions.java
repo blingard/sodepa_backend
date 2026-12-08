@@ -432,6 +432,8 @@ public enum Permissions {
     MANAGE_GED_ACL(DomainePermission.GED, "Gérer les règles de contrôle d'accès (ACL) sur les dossiers et documents GED."),
     /** Publier ou retirer un document validé sur le portail public externe GED. */
     PUBLISH_PUBLIC_GED(DomainePermission.GED, "Publier ou retirer un document validé sur le portail public externe GED."),
+    /** Forcer la libération d'un verrou d'édition exclusif sur un document GED (action auditée). */
+    FORCE_UNLOCK_GED(DomainePermission.GED, "Forcer la libération d'un verrou d'édition exclusif sur un document GED (action auditée)."),
 
     // Workflow Universel
     /**

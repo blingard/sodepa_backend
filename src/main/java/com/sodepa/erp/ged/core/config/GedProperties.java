@@ -140,6 +140,17 @@ public class GedProperties {
         private boolean exclusiveLock = true;
 
         private boolean watermarkOnView = true;
+
+        private String collaboraPublicUrl = "";
+
+        private String collaboraDiscoveryUrl = "";
+
+        private String wopiBaseUrl = "";
+
+        /** Secret HMAC-SHA256 (>= 32 octets UTF-8). Vide par défaut (fail-closed). */
+        private String wopiTokenSecret = "";
+
+        private boolean requireWopiProof = false;
     }
 
     @Getter

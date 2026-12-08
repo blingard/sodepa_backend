@@ -594,6 +594,16 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      - name: sodepa-ged-wopi
+        path-patterns:
+          - /wopi/files/**
+        methods:
+          - GET
+          - POST
+        limit: 300
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+        failure-policy: FAIL_CLOSED
 
 management:
   endpoints:
@@ -715,6 +725,11 @@ ged:
     lock-ttl-minutes: ${GED_EDITOR_LOCK_TTL_MINUTES:30}
     exclusive-lock: ${GED_EDITOR_EXCLUSIVE_LOCK:true}
     watermark-on-view: ${GED_EDITOR_WATERMARK_ON_VIEW:true}
+    collabora-public-url: ${GED_COLLABORA_PUBLIC_URL:${COLLABORA_URL:}}
+    collabora-discovery-url: ${GED_COLLABORA_DISCOVERY_URL:${COLLABORA_URL:}}
+    wopi-base-url: ${GED_WOPI_BASE_URL:${BACK_END_BASE_URL:}}
+    wopi-token-secret: ${GED_WOPI_TOKEN_SECRET:}
+    require-wopi-proof: ${GED_WOPI_REQUIRE_PROOF:false}
   search:
     provider: ${GED_SEARCH_PROVIDER:OPENSEARCH}
     ocr-enabled: ${GED_OCR_ENABLED:true}
