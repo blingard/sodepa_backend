@@ -9,6 +9,8 @@ import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
 import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
+import com.sodepa.erp.authorisation.presentation.requests.DemandeProfilFonctionnelRequest;
+import com.sodepa.erp.authorisation.presentation.requests.DemandeRegleSodRequest;
 import com.sodepa.erp.authorisation.presentation.responses.DemandeProfilFonctionnelOutput;
 import com.sodepa.erp.authorisation.presentation.responses.DemandeProfilOutput;
 import com.sodepa.erp.authorisation.presentation.responses.DemandeRegleSodOutput;
@@ -510,6 +512,48 @@ class ProfilsSousControleTest {
             verify(iam).creerOuMettreAJourProfil(applique.capture());
             assertEquals(new FicheProfilFonctionnel("PROFIL_AUDIT", "Audit", null, null, true, List.of("GET_FULL_USER_INFO")),
                     FicheProfilFonctionnel.depuis(applique.getValue()));
+        }
+    }
+
+    @Nested
+    @DisplayName("message d'une seconde demande sur le même objet")
+    class MessageDemandeEnAttente {
+
+        @BeforeEach
+        void uneDemandeAttendDeja() {
+            when(demandes.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(anyString(), any(), any()))
+                    .thenReturn(List.of(MakerCheckerRequestEntity.builder().expiredAt(MAINTENANT.plusSeconds(60)).build()));
+        }
+
+        private String message(org.junit.jupiter.api.function.Executable demande) {
+            ConflitMetierException refus = assertThrows(ConflitMetierException.class, demande);
+            assertEquals("DEMANDE_EN_ATTENTE", refus.getCode());
+            return refus.getMessage();
+        }
+
+        @Test
+        @DisplayName("sur un profil : « Une demande sur le profil X »")
+        void profil() {
+            assertEquals("Une demande sur le profil PROFIL_AUDIT attend déjà sa validation : faites-la trancher d'abord.",
+                    message(() -> controle.demanderProfilFonctionnel(
+                            new DemandeProfilFonctionnelRequest("profil_audit", "Audit", null, null, false, Set.of()))));
+        }
+
+        @Test
+        @DisplayName("sur une règle SoD : « Une demande sur la règle SoD X »")
+        void regleSod() {
+            assertEquals("Une demande sur la règle SoD SOD-X attend déjà sa validation : faites-la trancher d'abord.",
+                    message(() -> controle.demanderRegleSod(new DemandeRegleSodRequest("sod-x", "Règle",
+                            "PERMISSION_VS_PERMISSION", "INIT_CREATE_TIERS", "VALIDATE_OR_REJECT_TIERS", null, null, true))));
+        }
+
+        @Test
+        @DisplayName("sur un compte et sur un poste : « les profils de ce compte », « de ce poste »")
+        void compteEtPoste() {
+            assertEquals("Une demande sur les profils de ce compte attend déjà sa validation : faites-la trancher d'abord.",
+                    message(() -> controle.demanderAttribution(compteId, "PROFIL_AUDIT", null, null, null, null)));
+            assertEquals("Une demande sur les profils de ce poste attend déjà sa validation : faites-la trancher d'abord.",
+                    message(() -> controle.demanderRattachement(posteId, "PROFIL_AUDIT")));
         }
     }
 }
