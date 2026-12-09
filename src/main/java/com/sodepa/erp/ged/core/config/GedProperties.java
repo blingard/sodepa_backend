@@ -166,6 +166,36 @@ public class GedProperties {
 
         @NotBlank
         private String ocrLanguages = "fra+eng";
+
+        private String opensearchUrl = "";
+
+        @NotBlank
+        private String opensearchIndex = "sodepa-ged-documents";
+
+        private String opensearchUsername = "";
+
+        private String opensearchPassword = "";
+
+        private String tikaUrl = "";
+
+        @NotBlank
+        private String tesseractCommand = "tesseract";
+
+        @Min(72)
+        @Max(600)
+        private int ocrDpi = 300;
+
+        @Min(5)
+        @Max(300)
+        private int ocrTimeoutSeconds = 60;
+
+        @Min(1)
+        @Max(200)
+        private int maxOcrPages = 50;
+
+        @Min(1000)
+        @Max(2000000)
+        private int maxExtractedChars = 500000;
     }
 
     @Getter
@@ -210,6 +240,9 @@ public class GedProperties {
         @Min(1)
         @Max(20)
         private int outboxMaxRetries = 5;
+
+        @NotBlank
+        private String storageSnapshotCron = "0 15 2 * * *";
     }
 
     public enum StorageProvider {

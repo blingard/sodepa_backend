@@ -1,0 +1,32 @@
+# Changelog 54.0 — Lot 5 GED : texte extrait OCR/natif, erreur OCR et horodatage traitement sur versions.
+databaseChangeLog:
+  - changeSet:
+      id: 54.0-01-ged-document-version-ocr-text
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: ged_document_version
+                columnName: texte_extrait
+      changes:
+        - addColumn:
+            tableName: ged_document_version
+            columns:
+              - column:
+                  name: texte_extrait
+                  type: text
+                  remarks: Texte extrait (natif PDFBox/POI ou OCR Tesseract/Tika) utilisé pour l'indexation plein texte et le repli PostgreSQL
+              - column:
+                  name: ocr_erreur
+                  type: varchar(500)
+                  remarks: Message d'erreur synthétique en cas d'échec du traitement OCR
+              - column:
+                  name: ocr_traite_le
+                  type: timestamp with time zone
+                  remarks: Horodatage UTC de fin du dernier traitement d'extraction/OCR
+        - createIndex:
+            tableName: ged_document_version
+            indexName: idx_ged_version_statut_ocr
+            columns:
+              - column: { name: statut_ocr }

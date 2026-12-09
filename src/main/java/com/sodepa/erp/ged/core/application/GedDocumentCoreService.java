@@ -6,6 +6,7 @@ import com.sodepa.erp.ged.core.domain.DocumentLifecycleStatus;
 import com.sodepa.erp.ged.core.domain.GedAccessDeniedException;
 import com.sodepa.erp.ged.core.domain.GedAclRight;
 import com.sodepa.erp.ged.core.domain.GedAclTargetType;
+import com.sodepa.erp.ged.core.domain.GedPipelineEvents.GedDocumentIndexEvent;
 import com.sodepa.erp.ged.core.domain.GedValidationException;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedAclEntity;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedAuditEvenementEntity;
@@ -24,6 +25,7 @@ import com.sodepa.erp.ged.core.spi.GedBinaryStoragePort;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort.GedActor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -71,6 +73,7 @@ public class GedDocumentCoreService {
     private final GedAuditChainService auditChainService;
     private final GedProperties properties;
     private final GedPdfWatermarkService pdfWatermarkService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
     public GedDocumentCoreService(
@@ -88,7 +91,8 @@ public class GedDocumentCoreService {
             GedAclEvaluator aclEvaluator,
             GedAuditChainService auditChainService,
             GedProperties properties,
-            GedPdfWatermarkService pdfWatermarkService
+            GedPdfWatermarkService pdfWatermarkService,
+            @Autowired(required = false) ApplicationEventPublisher eventPublisher
     ) {
         this.documentRepository = documentRepository;
         this.versionRepository = versionRepository;
@@ -105,6 +109,29 @@ public class GedDocumentCoreService {
         this.auditChainService = auditChainService;
         this.properties = properties;
         this.pdfWatermarkService = pdfWatermarkService != null ? pdfWatermarkService : new GedPdfWatermarkService();
+        this.eventPublisher = eventPublisher;
+    }
+
+    public GedDocumentCoreService(
+            GedDocumentRepository documentRepository,
+            GedDocumentVersionRepository versionRepository,
+            GedDocumentLienRepository lienRepository,
+            GedTypeDocumentRepository typeRepository,
+            GedDossierRepository dossierRepository,
+            GedAclRepository aclRepository,
+            GedDossierService dossierService,
+            GedBinaryStoragePort storagePort,
+            GedIdentityPort identityPort,
+            GedMetadataSchemaValidator schemaValidator,
+            GedChronoService chronoService,
+            GedAclEvaluator aclEvaluator,
+            GedAuditChainService auditChainService,
+            GedProperties properties,
+            GedPdfWatermarkService pdfWatermarkService
+    ) {
+        this(documentRepository, versionRepository, lienRepository, typeRepository, dossierRepository, aclRepository,
+                dossierService, storagePort, identityPort, schemaValidator, chronoService, aclEvaluator,
+                auditChainService, properties, pdfWatermarkService, null);
     }
 
     public GedDocumentCoreService(
@@ -362,6 +389,7 @@ public class GedDocumentCoreService {
                 )
         );
 
+        publishIndexEvent(document.getId(), version.getId(), tenantId, true);
         return new DocumentCreationResult(document, version, duplicateDocIds);
     }
 
@@ -446,6 +474,7 @@ public class GedDocumentCoreService {
                 clientIp,
                 Map.of("version", label, "sha256", stored.sha256Hex())
         );
+        publishIndexEvent(doc.getId(), version.getId(), tenantId, true);
         return version;
     }
 
@@ -542,6 +571,7 @@ public class GedDocumentCoreService {
                 clientIp,
                 Map.of("sourceVersionId", source.getId().toString(), "sourceLabel", source.getNumeroAffiche(), "newLabel", label)
         );
+        publishIndexEvent(doc.getId(), restored.getId(), tenantId, false);
         return restored;
     }
 
@@ -789,6 +819,7 @@ public class GedDocumentCoreService {
                 clientIp,
                 Map.of("publicSlug", slug)
         );
+        publishIndexEvent(saved.getId(), currentVersion.getId(), tenantId, false);
         return saved;
     }
 
@@ -818,6 +849,7 @@ public class GedDocumentCoreService {
                 clientIp,
                 Map.of("chrono", saved.getNumeroChrono())
         );
+        publishIndexEvent(saved.getId(), saved.getVersionCouranteId(), tenantId, false);
         return saved;
     }
 
@@ -893,6 +925,12 @@ public class GedDocumentCoreService {
 
     public String resolveTenantForActor(GedActor actor) {
         return resolveTenant(actor);
+    }
+
+    private void publishIndexEvent(UUID documentId, UUID versionId, String tenantId, boolean runOcr) {
+        if (eventPublisher != null && documentId != null) {
+            eventPublisher.publishEvent(new GedDocumentIndexEvent(documentId, versionId, tenantId, runOcr, false));
+        }
     }
 
     private List<GedDocumentEntity> filterReadableDocuments(GedActor actor, String tenantId, List<GedDocumentEntity> docs) {

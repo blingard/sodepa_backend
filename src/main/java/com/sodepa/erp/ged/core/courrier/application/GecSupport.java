@@ -7,6 +7,7 @@ import com.sodepa.erp.ged.core.domain.GedAccessDeniedException;
 import com.sodepa.erp.ged.core.domain.GedAclRight;
 import com.sodepa.erp.ged.core.domain.GedPrincipalType;
 import com.sodepa.erp.ged.core.domain.GedAclTargetType;
+import com.sodepa.erp.ged.core.domain.GedPipelineEvents.GedDocumentIndexEvent;
 import com.sodepa.erp.ged.core.domain.GedValidationException;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedAclEntity;
 import com.sodepa.erp.ged.core.infrastructure.repo.GedAclRepository;
@@ -15,9 +16,10 @@ import com.sodepa.erp.ged.core.spi.GedDirectoryPort;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort.GedActor;
 import com.sodepa.erp.ged.core.spi.GedNotificationPort;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -33,7 +35,6 @@ import java.util.UUID;
  */
 @Component
 @ConditionalOnProperty(prefix = "ged.courrier", name = "enabled", havingValue = "true", matchIfMissing = true)
-@RequiredArgsConstructor
 @Slf4j
 public class GecSupport {
 
@@ -44,6 +45,34 @@ public class GecSupport {
     private final GedAclRepository aclRepository;
     private final GedAuditAnalyticsPort analyticsPort;
     private final GedNotificationPort notificationPort;
+    private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    public GecSupport(
+            GedProperties gedProperties,
+            GedDirectoryPort directoryPort,
+            GedAclRepository aclRepository,
+            GedAuditAnalyticsPort analyticsPort,
+            GedNotificationPort notificationPort,
+            @Autowired(required = false) ApplicationEventPublisher eventPublisher
+    ) {
+        this.gedProperties = gedProperties;
+        this.directoryPort = directoryPort;
+        this.aclRepository = aclRepository;
+        this.analyticsPort = analyticsPort;
+        this.notificationPort = notificationPort;
+        this.eventPublisher = eventPublisher;
+    }
+
+    public GecSupport(
+            GedProperties gedProperties,
+            GedDirectoryPort directoryPort,
+            GedAclRepository aclRepository,
+            GedAuditAnalyticsPort analyticsPort,
+            GedNotificationPort notificationPort
+    ) {
+        this(gedProperties, directoryPort, aclRepository, analyticsPort, notificationPort, null);
+    }
 
     public GedActor requireAnyPermission(GedIdentityPort identityPort, String... permissions) {
         GedActor actor = identityPort.requireCurrentActor();
@@ -112,6 +141,7 @@ public class GecSupport {
         String safePrincipal = principalId.trim();
         String safeGrantor = (grantorUserId == null || grantorUserId.isBlank()) ? "SYSTEM" : grantorUserId;
         List<GedAclEntity> existing = aclRepository.findByCibleTypeAndCibleId(GedAclTargetType.DOCUMENT, documentId);
+        boolean added = false;
         for (GedAclRight right : rights) {
             boolean alreadyExists = existing.stream().anyMatch(rule ->
                     !rule.isDeny()
@@ -133,7 +163,11 @@ public class GecSupport {
                         .creeLe(now)
                         .build());
                 existing.add(saved);
+                added = true;
             }
+        }
+        if (added && eventPublisher != null) {
+            eventPublisher.publishEvent(new GedDocumentIndexEvent(documentId, null, null, false, false));
         }
     }
 

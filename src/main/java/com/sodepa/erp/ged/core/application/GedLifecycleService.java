@@ -6,6 +6,7 @@ import com.sodepa.erp.ged.core.domain.DocumentRetentionDisposition;
 import com.sodepa.erp.ged.core.domain.GedAccessDeniedException;
 import com.sodepa.erp.ged.core.domain.GedAclRight;
 import com.sodepa.erp.ged.core.domain.GedAclTargetType;
+import com.sodepa.erp.ged.core.domain.GedPipelineEvents.GedDocumentIndexEvent;
 import com.sodepa.erp.ged.core.domain.GedValidationException;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedAclEntity;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedDocumentEntity;
@@ -28,6 +29,7 @@ import com.sodepa.erp.ged.core.spi.GedPdfConversionPort;
 import com.sodepa.erp.ged.core.spi.GedSignaturePort;
 import com.sodepa.erp.ged.core.spi.GedWorkflowPort;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -72,6 +74,7 @@ public class GedLifecycleService {
     private final GedWorkflowPort workflowPort;
     private final GedAuditChainService auditChainService;
     private final PlatformTransactionManager transactionManager;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
     public GedLifecycleService(
@@ -88,7 +91,8 @@ public class GedLifecycleService {
             GedSignaturePort signaturePort,
             GedWorkflowPort workflowPort,
             GedAuditChainService auditChainService,
-            @Autowired(required = false) PlatformTransactionManager transactionManager
+            @Autowired(required = false) PlatformTransactionManager transactionManager,
+            @Autowired(required = false) ApplicationEventPublisher eventPublisher
     ) {
         this.properties = properties;
         this.documentRepository = documentRepository;
@@ -104,6 +108,28 @@ public class GedLifecycleService {
         this.workflowPort = workflowPort;
         this.auditChainService = auditChainService;
         this.transactionManager = transactionManager;
+        this.eventPublisher = eventPublisher;
+    }
+
+    public GedLifecycleService(
+            GedProperties properties,
+            GedDocumentRepository documentRepository,
+            GedDocumentVersionRepository versionRepository,
+            GedDossierService dossierService,
+            GedAclRepository aclRepository,
+            GedAclEvaluator aclEvaluator,
+            GedIdentityPort identityPort,
+            GedLockService lockService,
+            GedBinaryStoragePort storagePort,
+            GedPdfConversionPort pdfConversionPort,
+            GedSignaturePort signaturePort,
+            GedWorkflowPort workflowPort,
+            GedAuditChainService auditChainService,
+            PlatformTransactionManager transactionManager
+    ) {
+        this(properties, documentRepository, versionRepository, dossierService, aclRepository, aclEvaluator,
+                identityPort, lockService, storagePort, pdfConversionPort, signaturePort, workflowPort,
+                auditChainService, transactionManager, null);
     }
 
     public GedLifecycleService(
@@ -211,6 +237,7 @@ public class GedLifecycleService {
                 clientIp,
                 auditDetails
         );
+        publishIndexEvent(saved.getId(), saved.getVersionCouranteId(), tenantId);
         return saved;
     }
 
@@ -318,6 +345,9 @@ public class GedLifecycleService {
                 .estSignePades(false)
                 .estWormVerrouille(false)
                 .statutOcr(current.getStatutOcr())
+                .texteExtraitRef(current.getTexteExtraitRef())
+                .texteExtrait(current.getTexteExtrait())
+                .ocrTraiteLe(current.getOcrTraiteLe())
                 .auteurId(actor.userId())
                 .commentaireVersion("Conversion PDF/A-2b depuis " + current.getNumeroAffiche())
                 .creeLe(now)
@@ -346,6 +376,7 @@ public class GedLifecycleService {
                         "sha256", stored.sha256Hex()
                 )
         );
+        publishIndexEvent(doc.getId(), savedVer.getId(), tenantId);
         return savedVer;
     }
 
@@ -478,6 +509,9 @@ public class GedLifecycleService {
                 .estSignePades(true)
                 .estWormVerrouille(stored.wormLocked())
                 .statutOcr(current.getStatutOcr())
+                .texteExtraitRef(current.getTexteExtraitRef())
+                .texteExtrait(current.getTexteExtrait())
+                .ocrTraiteLe(current.getOcrTraiteLe())
                 .auteurId(actor.userId())
                 .commentaireVersion("Signature PAdES + Archivage WORM (" + versionLabel + ")")
                 .codeVerification(signedResult.verificationCode())
@@ -519,6 +553,7 @@ public class GedLifecycleService {
                         "retainUntil", retainUntil.toString()
                 )
         );
+        publishIndexEvent(doc.getId(), archiveVersion.getId(), tenantId);
         return archiveVersion;
     }
 
@@ -606,6 +641,7 @@ public class GedLifecycleService {
                 clientIp,
                 Map.of("motif", motif.trim())
         );
+        publishIndexEvent(saved.getId(), saved.getVersionCouranteId(), tenantId);
         return saved;
     }
 
@@ -652,6 +688,7 @@ public class GedLifecycleService {
                 Map.of("chrono", saved.getNumeroChrono(),
                         "commentaire", commentaire != null ? commentaire.trim() : "")
         );
+        publishIndexEvent(saved.getId(), saved.getVersionCouranteId(), tenantId);
         return saved;
     }
 
@@ -697,6 +734,7 @@ public class GedLifecycleService {
                 clientIp,
                 Map.of("motif", motif.trim())
         );
+        publishIndexEvent(saved.getId(), saved.getVersionCouranteId(), tenantId);
         return saved;
     }
 
@@ -822,6 +860,7 @@ public class GedLifecycleService {
                     clientIp,
                     Map.of("chrono", saved.getNumeroChrono())
             );
+            publishIndexEvent(saved.getId(), saved.getVersionCouranteId(), tenantId);
             return saved;
         }
 
@@ -852,7 +891,14 @@ public class GedLifecycleService {
                         "wormLocked", archived.isEstWormVerrouille()
                 )
         );
+        publishIndexEvent(saved.getId(), archived.getId(), tenantId);
         return saved;
+    }
+
+    private void publishIndexEvent(UUID documentId, UUID versionId, String tenantId) {
+        if (eventPublisher != null && documentId != null) {
+            eventPublisher.publishEvent(new GedDocumentIndexEvent(documentId, versionId, tenantId, false, false));
+        }
     }
 
     private GedDocumentVersionEntity archiveUnsignedVersionInWorm(

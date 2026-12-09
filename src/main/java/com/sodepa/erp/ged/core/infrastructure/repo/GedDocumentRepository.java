@@ -35,4 +35,8 @@ public interface GedDocumentRepository extends JpaRepository<GedDocumentEntity, 
     );
 
     long countByTypeDocumentId(UUID typeDocumentId);
+
+    List<GedDocumentEntity> findByTenantIdAndDossierIdIn(String tenantId, java.util.Collection<UUID> dossierIds);
+
+    List<GedDocumentEntity> findByTenantId(String tenantId);
 }

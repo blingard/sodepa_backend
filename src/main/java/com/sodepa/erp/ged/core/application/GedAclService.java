@@ -4,6 +4,8 @@ import com.sodepa.erp.ged.core.config.GedProperties;
 import com.sodepa.erp.ged.core.domain.ConfidentialityLevel;
 import com.sodepa.erp.ged.core.domain.GedAclRight;
 import com.sodepa.erp.ged.core.domain.GedAclTargetType;
+import com.sodepa.erp.ged.core.domain.GedPipelineEvents.GedDocumentIndexEvent;
+import com.sodepa.erp.ged.core.domain.GedPipelineEvents.GedFolderAclChangedEvent;
 import com.sodepa.erp.ged.core.domain.GedPrincipalType;
 import com.sodepa.erp.ged.core.domain.GedValidationException;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedAclEntity;
@@ -12,7 +14,8 @@ import com.sodepa.erp.ged.core.infrastructure.repo.GedDocumentRepository;
 import com.sodepa.erp.ged.core.infrastructure.repo.GedDossierRepository;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort.GedActor;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +30,6 @@ import java.util.UUID;
  * Service d'administration des règles ACL granulaires (exige {@code MANAGE_GED_ACL}).
  */
 @Service
-@RequiredArgsConstructor
 public class GedAclService {
 
     private final GedAclRepository aclRepository;
@@ -36,6 +38,37 @@ public class GedAclService {
     private final GedIdentityPort identityPort;
     private final GedAuditChainService auditChainService;
     private final GedProperties properties;
+    private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    public GedAclService(
+            GedAclRepository aclRepository,
+            GedDocumentRepository documentRepository,
+            GedDossierRepository dossierRepository,
+            GedIdentityPort identityPort,
+            GedAuditChainService auditChainService,
+            GedProperties properties,
+            @Autowired(required = false) ApplicationEventPublisher eventPublisher
+    ) {
+        this.aclRepository = aclRepository;
+        this.documentRepository = documentRepository;
+        this.dossierRepository = dossierRepository;
+        this.identityPort = identityPort;
+        this.auditChainService = auditChainService;
+        this.properties = properties;
+        this.eventPublisher = eventPublisher;
+    }
+
+    public GedAclService(
+            GedAclRepository aclRepository,
+            GedDocumentRepository documentRepository,
+            GedDossierRepository dossierRepository,
+            GedIdentityPort identityPort,
+            GedAuditChainService auditChainService,
+            GedProperties properties
+    ) {
+        this(aclRepository, documentRepository, dossierRepository, identityPort, auditChainService, properties, null);
+    }
 
     public record GrantAclCommand(
             GedAclTargetType cibleType,
@@ -124,6 +157,7 @@ public class GedAclService {
                         "deny", saved.isDeny()
                 )
         );
+        publishAclReindexEvent(tenantId, saved.getCibleType(), saved.getCibleId());
         return saved;
     }
 
@@ -158,6 +192,18 @@ public class GedAclService {
                         "droit", acl.getDroit().name()
                 )
         );
+        publishAclReindexEvent(tenantId, acl.getCibleType(), acl.getCibleId());
+    }
+
+    private void publishAclReindexEvent(String tenantId, GedAclTargetType targetType, UUID cibleId) {
+        if (eventPublisher == null || cibleId == null) {
+            return;
+        }
+        if (targetType == GedAclTargetType.DOCUMENT) {
+            eventPublisher.publishEvent(new GedDocumentIndexEvent(cibleId, null, tenantId, false, false));
+        } else if (targetType == GedAclTargetType.DOSSIER) {
+            eventPublisher.publishEvent(new GedFolderAclChangedEvent(cibleId, tenantId));
+        }
     }
 
     private void verifyTargetExists(String tenantId, GedAclTargetType type, UUID cibleId) {

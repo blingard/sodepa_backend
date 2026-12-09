@@ -305,6 +305,26 @@ services:
       timeout: 5s
       retries: 5
 
+  tika:
+    image: apache/tika:3.0.0.0-full
+    container_name: sodepa-tika
+    profiles: ["ged", "ged-search", "ged-ocr"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9998:9998"
+    networks:
+      - sodepa-net-db
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9998/tika >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
 volumes:
   minio_data:
   redis_data:

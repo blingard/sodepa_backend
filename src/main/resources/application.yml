@@ -735,6 +735,16 @@ ged:
     provider: ${GED_SEARCH_PROVIDER:OPENSEARCH}
     ocr-enabled: ${GED_OCR_ENABLED:true}
     ocr-languages: ${GED_OCR_LANGUAGES:fra+eng}
+    opensearch-url: ${GED_OPENSEARCH_URL:${OPENSEARCH_URL:}}
+    opensearch-index: ${GED_OPENSEARCH_INDEX:sodepa-ged-documents}
+    opensearch-username: ${GED_OPENSEARCH_USERNAME:}
+    opensearch-password: ${GED_OPENSEARCH_PASSWORD:}
+    tika-url: ${GED_TIKA_URL:}
+    tesseract-command: ${GED_TESSERACT_COMMAND:tesseract}
+    ocr-dpi: ${GED_OCR_DPI:300}
+    ocr-timeout-seconds: ${GED_OCR_TIMEOUT_SECONDS:60}
+    max-ocr-pages: ${GED_MAX_OCR_PAGES:50}
+    max-extracted-chars: ${GED_MAX_EXTRACTED_CHARS:500000}
   signature:
     provider: ${GED_SIGNATURE_PROVIDER:INTERNAL_PADES}
     verify-base-url: ${GED_VERIFY_BASE_URL:}
@@ -750,3 +760,4 @@ ged:
     outbox-replay-cron: ${GED_ANALYTICS_OUTBOX_CRON:0 */1 * * * *}
     outbox-batch-size: ${GED_ANALYTICS_OUTBOX_BATCH_SIZE:100}
     outbox-max-retries: ${GED_ANALYTICS_OUTBOX_MAX_RETRIES:5}
+    storage-snapshot-cron: ${GED_STORAGE_SNAPSHOT_CRON:0 15 2 * * *}

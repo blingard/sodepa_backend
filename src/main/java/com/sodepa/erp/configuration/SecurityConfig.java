@@ -95,7 +95,8 @@ public class SecurityConfig {
                     authorize.requestMatchers(
                             org.springframework.http.HttpMethod.GET,
                             "/api/public/ged/documents/*",
-                            "/api/public/ged/documents/*/download"
+                            "/api/public/ged/documents/*/download",
+                            "/api/public/ged/search"
                     ).permitAll();
                 }
                 if (gedPublicVerifyEnabled) {

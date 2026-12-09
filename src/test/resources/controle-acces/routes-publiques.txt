@@ -94,6 +94,7 @@ POST /api/v1/workflows/metiers/demarrer
 # et ne sert exclusivement que le PDF/A-2b officiel des documents PUBLIC_EXTERNE publiés).
 GET /api/public/ged/documents/{publicSlug}
 GET /api/public/ged/documents/{publicSlug}/download
+GET /api/public/ged/search
 
 # Vérification publique d'authenticité PAdES / QR Code (fail-closed : activée uniquement si
 # ged.signature.public-verify-enabled=true ; n'expose jamais de titre confidentiel ni le binaire).

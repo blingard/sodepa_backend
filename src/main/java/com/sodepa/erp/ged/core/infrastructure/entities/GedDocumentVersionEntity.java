@@ -88,6 +88,15 @@ public class GedDocumentVersionEntity {
     @Column(name = "texte_extrait_ref", length = 500)
     private String texteExtraitRef;
 
+    @Column(name = "texte_extrait", columnDefinition = "text")
+    private String texteExtrait;
+
+    @Column(name = "ocr_erreur", length = 500)
+    private String ocrErreur;
+
+    @Column(name = "ocr_traite_le")
+    private Instant ocrTraiteLe;
+
     @Column(name = "auteur_id", nullable = false, length = 64)
     private String auteurId;
 
