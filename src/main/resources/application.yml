@@ -761,3 +761,5 @@ ged:
     outbox-batch-size: ${GED_ANALYTICS_OUTBOX_BATCH_SIZE:100}
     outbox-max-retries: ${GED_ANALYTICS_OUTBOX_MAX_RETRIES:5}
     storage-snapshot-cron: ${GED_STORAGE_SNAPSHOT_CRON:0 15 2 * * *}
+  retention:
+    dua-check-cron: ${GED_RETENTION_DUA_CRON:0 30 1 * * *}

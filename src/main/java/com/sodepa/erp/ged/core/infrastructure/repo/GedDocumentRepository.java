@@ -39,4 +39,9 @@ public interface GedDocumentRepository extends JpaRepository<GedDocumentEntity, 
     List<GedDocumentEntity> findByTenantIdAndDossierIdIn(String tenantId, java.util.Collection<UUID> dossierIds);
 
     List<GedDocumentEntity> findByTenantId(String tenantId);
+
+    List<GedDocumentEntity> findByLegalHoldFalseAndStatutCycleVieInAndDateFinDuaLessThanEqual(
+            java.util.Collection<DocumentLifecycleStatus> statuts,
+            java.time.LocalDate referenceDate
+    );
 }

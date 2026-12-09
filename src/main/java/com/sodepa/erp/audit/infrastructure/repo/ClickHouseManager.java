@@ -477,6 +477,9 @@ public class ClickHouseManager {
      * Enregistre un événement Maker-Checker dans la table analytique ClickHouse.
      */
     public void saveMakerChecker(MakerCheckerMessageInput input) {
+        if (isCircuitOpen()) {
+            throw new IllegalStateException("Circuit breaker ClickHouse actif : événement Maker-Checker maintenu en Outbox.");
+        }
         String sql = "INSERT INTO clickhouse_maker_checker (id, entity_name, entity_pk, payload, date, maker_id, checker_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = getConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setObject(1, input.id());

@@ -21,6 +21,10 @@ public interface GedAuditAnalyticsPort {
 
     void recordStorageSnapshot(GedStorageSnapshotEvent snapshot);
 
+    default void recordMakerCheckerEvent(GedMakerCheckerEvent event) {
+        // Implémentation par défaut no-op pour les adaptateurs simplifiés.
+    }
+
     List<Map<String, Object>> queryRecentAuditEvents(String tenantId, int limit);
 
     List<Map<String, Object>> queryCourrierSlaKpis(String uniteCode, int limit);
@@ -75,6 +79,17 @@ public interface GedAuditAnalyticsPort {
             long nbDuaEchue30j,
             long nbDuaEchue90j,
             long nbDuaEchue365j
+    ) {
+    }
+
+    record GedMakerCheckerEvent(
+            UUID eventId,
+            String entityName,
+            String entityPk,
+            String makerId,
+            String checkerId,
+            Map<String, Object> payload,
+            Instant horodatage
     ) {
     }
 }

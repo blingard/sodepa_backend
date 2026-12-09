@@ -34,6 +34,7 @@ class GedLiquibaseChangelogStructureTest {
     private static final Path CHANGELOG_52 = Path.of("src/main/resources/db/changelog/db-changelog-52.0.yaml");
     private static final Path CHANGELOG_53 = Path.of("src/main/resources/db/changelog/db-changelog-53.0.yaml");
     private static final Path CHANGELOG_54 = Path.of("src/main/resources/db/changelog/db-changelog-54.0.yaml");
+    private static final Path CHANGELOG_55 = Path.of("src/main/resources/db/changelog/db-changelog-55.0.yaml");
 
     private static final Set<String> EXPECTED_TABLES = Set.of(
             "ged_type_document",
@@ -46,6 +47,8 @@ class GedLiquibaseChangelogStructureTest {
             "ged_verrou",
             "ged_audit_evenement",
             "ged_audit_outbox",
+            "ged_bordereau_elimination",
+            "ged_bordereau_elimination_item",
             "gec_correspondant",
             "gec_courrier",
             "gec_imputation",
@@ -72,16 +75,21 @@ class GedLiquibaseChangelogStructureTest {
         assertThat(includedFiles).contains(
                 "db/changelog/db-changelog-52.0.yaml",
                 "db/changelog/db-changelog-53.0.yaml",
-                "db/changelog/db-changelog-54.0.yaml");
+                "db/changelog/db-changelog-54.0.yaml",
+                "db/changelog/db-changelog-55.0.yaml");
 
         String raw52 = Files.readString(CHANGELOG_52, StandardCharsets.UTF_8);
+        String raw55 = Files.readString(CHANGELOG_55, StandardCharsets.UTF_8);
+        String rawCombined = raw52 + "\n" + raw55;
         for (String table : EXPECTED_TABLES) {
-            assertThat(raw52).contains("tableName: " + table);
+            assertThat(rawCombined).contains("tableName: " + table);
         }
         assertThat(raw52).contains("chk_ged_doc_public_externe_guard");
         assertThat(raw52).contains("chk_ged_doc_confidentialite");
         assertThat(raw52).contains("chk_ged_doc_statut");
         assertThat(raw52).contains("chk_ged_acl_droit");
+        assertThat(raw55).contains("chk_ged_elim_maker_checker_diff");
+        assertThat(raw55).contains("chk_ged_elim_statut");
         assertThat(raw52).doesNotContain("DROP TABLE IF EXISTS ged_documents");
         assertThat(raw52).doesNotContain("ALTER TABLE ged_documents");
     }
@@ -91,7 +99,7 @@ class GedLiquibaseChangelogStructureTest {
     @SuppressWarnings("unchecked")
     void jpaEntitiesMatchChangelog52ColumnsOneToOne() throws Exception {
         Map<String, Set<String>> liquibaseTables = new TreeMap<>();
-        for (Path changelog : List.of(CHANGELOG_52, CHANGELOG_53, CHANGELOG_54)) {
+        for (Path changelog : List.of(CHANGELOG_52, CHANGELOG_53, CHANGELOG_54, CHANGELOG_55)) {
             try (InputStream in = Files.newInputStream(changelog)) {
                 Map<String, Object> root = new Yaml().load(in);
                 for (Map<String, Object> entry : (List<Map<String, Object>>) root.get("databaseChangeLog")) {

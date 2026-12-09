@@ -56,6 +56,10 @@ public class GedProperties {
     @NotNull
     private Analytics analytics = new Analytics();
 
+    @Valid
+    @NotNull
+    private Retention retention = new Retention();
+
     @AssertTrue(message = "ged.storage.bucket-travail et ged.storage.bucket-archives doivent être distincts.")
     public boolean isDistinctStorageBuckets() {
         if (storage.getBucketTravail() == null || storage.getBucketArchives() == null) {
@@ -243,6 +247,13 @@ public class GedProperties {
 
         @NotBlank
         private String storageSnapshotCron = "0 15 2 * * *";
+    }
+
+    @Getter
+    @Setter
+    public static class Retention {
+        @NotBlank
+        private String duaCheckCron = "0 30 1 * * *";
     }
 
     public enum StorageProvider {

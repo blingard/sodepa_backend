@@ -101,6 +101,18 @@ public class GedDocumentEntity {
     @Builder.Default
     private boolean legalHold = false;
 
+    @Column(name = "legal_hold_motif", length = 500)
+    private String legalHoldMotif;
+
+    @Column(name = "legal_hold_par", length = 64)
+    private String legalHoldPar;
+
+    @Column(name = "legal_hold_le")
+    private Instant legalHoldLe;
+
+    @Column(name = "detruit_le")
+    private Instant detruitLe;
+
     @Column(name = "cree_le", nullable = false)
     private Instant creeLe;
 

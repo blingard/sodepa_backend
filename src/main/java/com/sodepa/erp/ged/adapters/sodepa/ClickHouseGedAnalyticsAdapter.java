@@ -2,6 +2,7 @@ package com.sodepa.erp.ged.adapters.sodepa;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
 import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedAuditOutboxEntity;
 import com.sodepa.erp.ged.core.infrastructure.repo.GedAuditOutboxRepository;
@@ -15,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +40,7 @@ public class ClickHouseGedAnalyticsAdapter implements GedAuditAnalyticsPort {
     static final String TYPE_AUDIT_EVENT = "AUDIT_EVENT";
     static final String TYPE_COURRIER_METRIC = "COURRIER_METRIC";
     static final String TYPE_STORAGE_SNAPSHOT = "STORAGE_SNAPSHOT";
+    static final String TYPE_MAKER_CHECKER = "MAKER_CHECKER";
 
     private final GedAuditOutboxRepository outboxRepository;
     private final ClickHouseManager clickHouseManager;
@@ -125,6 +129,27 @@ public class ClickHouseGedAnalyticsAdapter implements GedAuditAnalyticsPort {
         payload.put("nbDuaEchue365j", snapshot.nbDuaEchue365j());
 
         persistAndPublishOutbox(TYPE_STORAGE_SNAPSHOT, payload);
+    }
+
+    @Override
+    @Transactional
+    public void recordMakerCheckerEvent(GedMakerCheckerEvent event) {
+        if (event == null) {
+            return;
+        }
+        UUID id = event.eventId() != null ? event.eventId() : UUID.randomUUID();
+        Instant horodatage = event.horodatage() != null ? event.horodatage() : Instant.now();
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventId", id.toString());
+        payload.put("entityName", safeText(event.entityName(), "GED_BORDEREAU_ELIMINATION"));
+        payload.put("entityPk", event.entityPk());
+        payload.put("makerId", event.makerId());
+        payload.put("checkerId", event.checkerId());
+        payload.put("details", event.payload());
+        payload.put("horodatage", horodatage.toString());
+
+        persistAndPublishOutbox(TYPE_MAKER_CHECKER, payload);
     }
 
     @Override
@@ -230,6 +255,17 @@ public class ClickHouseGedAnalyticsAdapter implements GedAuditAnalyticsPort {
                     asLong(payload.get("nbDuaEchue30j")),
                     asLong(payload.get("nbDuaEchue90j")),
                     asLong(payload.get("nbDuaEchue365j"))
+            );
+            case TYPE_MAKER_CHECKER -> clickHouseManager.saveMakerChecker(
+                    MakerCheckerMessageInput.builder()
+                            .id(asUuid(payload.get("eventId")))
+                            .entityName(asString(payload.get("entityName")))
+                            .entityPk(asString(payload.get("entityPk")))
+                            .payload(serializeDetails(payload.get("details")))
+                            .maker_id(asString(payload.get("makerId")))
+                            .checker_id(asString(payload.get("checkerId")))
+                            .timestamp(LocalDateTime.ofInstant(asInstant(payload.get("horodatage")), ZoneOffset.UTC))
+                            .build()
             );
             default -> throw new IllegalArgumentException("Type d'événement Outbox GED inconnu : " + eventType);
         }
