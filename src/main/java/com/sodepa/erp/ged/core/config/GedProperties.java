@@ -93,6 +93,9 @@ public class GedProperties {
         @Min(0)
         @Max(30)
         private int relanceAvantEcheanceJours = 2;
+
+        @NotBlank
+        private String slaCheckCron = "0 0/30 * * * *";
     }
 
     @Getter

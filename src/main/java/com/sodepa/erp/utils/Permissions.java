@@ -434,6 +434,10 @@ public enum Permissions {
     PUBLISH_PUBLIC_GED(DomainePermission.GED, "Publier ou retirer un document validé sur le portail public externe GED."),
     /** Forcer la libération d'un verrou d'édition exclusif sur un document GED (action auditée). */
     FORCE_UNLOCK_GED(DomainePermission.GED, "Forcer la libération d'un verrou d'édition exclusif sur un document GED (action auditée)."),
+    /** Enregistrer le courrier entrant/sortant/interne, gérer les correspondants et générer les bordereaux PDF GEC. */
+    MANAGE_GEC_COURRIER(DomainePermission.GED, "Enregistrer les courriers GEC, gérer les correspondants, les bannettes et générer les bordereaux PDF."),
+    /** Ventiler et sous-imputer un courrier GEC vers les unités organisationnelles et postes destinataires. */
+    IMPUTER_COURRIER_GEC(DomainePermission.GED, "Ventiler et sous-imputer les courriers GEC vers les directions, services et postes."),
 
     // Workflow Universel
     /**

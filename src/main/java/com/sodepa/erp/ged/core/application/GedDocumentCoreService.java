@@ -167,36 +167,7 @@ public class GedDocumentCoreService {
             InputStream fileStream,
             String clientIp
     ) {
-        identityPort.requirePermission("ARCHIVE_DOCUMENT_GED");
-        GedActor actor = identityPort.requireCurrentActor();
-        String tenantId = resolveTenant(actor);
-
-        if (cmd == null || cmd.titre() == null || cmd.titre().isBlank() || cmd.titre().length() > 300) {
-            throw new GedValidationException("Le titre du document est obligatoire (max 300 caractères).");
-        }
-
-        GedTypeDocumentEntity typeDoc = resolveActiveType(cmd);
-        schemaValidator.validateMetadata(typeDoc.getMetadataSchema(), cmd.metadonnees());
-
-        GedDossierEntity dossier = null;
-        if (cmd.dossierId() != null) {
-            dossier = dossierRepository.findByTenantIdAndId(tenantId, cmd.dossierId())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Dossier GED cible introuvable."));
-        }
-
-        String uniteEmettrice = resolveUniteEmettrice(cmd.uniteEmettriceCode(), actor);
-        ConfidentialityLevel level = cmd.niveauConfidentialite() != null
-                ? cmd.niveauConfidentialite()
-                : typeDoc.getConfidentialiteDefaut();
-
-        GedFileSecurityValidator.ValidatedFilePayload payload = GedFileSecurityValidator.validateAndBuffer(
-                filename, fileStream, properties.getStorage().getMaxFileSizeMb());
-
-        LocalDate today = LocalDate.now();
-        String chrono = chronoService.nextChrono(tenantId, typeDoc, uniteEmettrice, today);
-
-        return persistDocumentWithPayload(
-                actor, tenantId, typeDoc, dossier, uniteEmettrice, level, cmd, chrono, payload, "DOCUMENT_CREATED", clientIp);
+        return creerDocumentModule(cmd, "ARCHIVE_DOCUMENT_GED", null, null, filename, fileStream, "DOCUMENT_CREATED", clientIp);
     }
 
     @Transactional
@@ -209,15 +180,36 @@ public class GedDocumentCoreService {
             String auditAction,
             String clientIp
     ) {
-        identityPort.requirePermission("ARCHIVE_DOCUMENT_GED");
+        if (reservedChrono == null || reservedChrono.isBlank()) {
+            throw new GedValidationException("Le numéro chrono réservé est obligatoire.");
+        }
+        return creerDocumentModule(cmd, "ARCHIVE_DOCUMENT_GED", reservedChrono, resolvedType, filename, fileStream, auditAction, clientIp);
+    }
+
+    /**
+     * Crée un document logique et sa version v0.1 pour un module GED autorisé (ex. Service Courrier GEC).
+     * L'appelant doit passer la permission métier explicite exigée par ce module.
+     */
+    @Transactional
+    public DocumentCreationResult creerDocumentModule(
+            CreateDocumentCommand cmd,
+            String requiredPermission,
+            String reservedChrono,
+            GedTypeDocumentEntity resolvedType,
+            String filename,
+            InputStream fileStream,
+            String auditAction,
+            String clientIp
+    ) {
+        if (requiredPermission == null || requiredPermission.isBlank()) {
+            throw new GedValidationException("La permission métier du module est obligatoire.");
+        }
+        identityPort.requirePermission(requiredPermission);
         GedActor actor = identityPort.requireCurrentActor();
         String tenantId = resolveTenant(actor);
 
         if (cmd == null || cmd.titre() == null || cmd.titre().isBlank() || cmd.titre().length() > 300) {
             throw new GedValidationException("Le titre du document est obligatoire (max 300 caractères).");
-        }
-        if (reservedChrono == null || reservedChrono.isBlank()) {
-            throw new GedValidationException("Le numéro chrono réservé est obligatoire.");
         }
 
         GedTypeDocumentEntity typeDoc = resolvedType != null ? resolvedType : resolveActiveType(cmd);
@@ -240,9 +232,14 @@ public class GedDocumentCoreService {
         GedFileSecurityValidator.ValidatedFilePayload payload = GedFileSecurityValidator.validateAndBuffer(
                 filename, fileStream, properties.getStorage().getMaxFileSizeMb());
 
+        LocalDate today = LocalDate.now();
+        String chrono = (reservedChrono != null && !reservedChrono.isBlank())
+                ? reservedChrono.trim()
+                : chronoService.nextChrono(tenantId, typeDoc, uniteEmettrice, today);
+
         String action = (auditAction != null && !auditAction.isBlank()) ? auditAction : "DOCUMENT_CREATED";
         return persistDocumentWithPayload(
-                actor, tenantId, typeDoc, dossier, uniteEmettrice, level, cmd, reservedChrono.trim(), payload, action, clientIp);
+                actor, tenantId, typeDoc, dossier, uniteEmettrice, level, cmd, chrono, payload, action, clientIp);
     }
 
     private DocumentCreationResult persistDocumentWithPayload(
@@ -873,6 +870,29 @@ public class GedDocumentCoreService {
             );
             throw new GedAccessDeniedException("Accès refusé sur le document GED (" + right.name() + ").");
         }
+    }
+
+    public boolean hasDocumentRight(GedActor actor, GedDocumentEntity doc, GedAclRight right) {
+        if (actor == null || doc == null || right == null) {
+            return false;
+        }
+        List<GedDossierEntity> ancestors = dossierService.getAncestorChain(doc.getTenantId(), doc.getDossier());
+        List<GedAclEntity> acls = collectApplicableAcls(doc.getId(), ancestors);
+        return aclEvaluator.isAllowed(actor, doc, ancestors, acls, right, Instant.now());
+    }
+
+    public void enforceDocumentRight(
+            GedActor actor,
+            GedDocumentEntity doc,
+            GedAclRight right,
+            String deniedAction,
+            String clientIp
+    ) {
+        requireDocumentAcl(actor, doc, right, deniedAction, clientIp);
+    }
+
+    public String resolveTenantForActor(GedActor actor) {
+        return resolveTenant(actor);
     }
 
     private List<GedDocumentEntity> filterReadableDocuments(GedActor actor, String tenantId, List<GedDocumentEntity> docs) {

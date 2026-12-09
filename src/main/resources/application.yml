@@ -711,6 +711,7 @@ ged:
     unite-courrier-code: ${GED_COURRIER_UNITE_CODE:SERV_COURRIER}
     sla-defaut-jours: ${GED_COURRIER_SLA_JOURS:5}
     relance-avant-echeance-jours: ${GED_COURRIER_RELANCE_JOURS:2}
+    sla-check-cron: ${GED_COURRIER_SLA_CRON:0 0/30 * * * *}
   public-portal:
     enabled: ${GED_PUBLIC_PORTAL_ENABLED:false}
     rate-limit-per-min: ${GED_PUBLIC_PORTAL_RATE_LIMIT:60}

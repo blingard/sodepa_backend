@@ -185,6 +185,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.VIEW_REGIE, Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VALIDATE_SITE_EXPLOITATION,
                                 Permissions.VIEW_REFERENTIEL_TECHNIQUE, Permissions.CREATE_REFERENTIEL_TECHNIQUE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.SIGN_DOCUMENT_GED, Permissions.PUBLISH_PUBLIC_GED, Permissions.FORCE_UNLOCK_GED,
+                                Permissions.MANAGE_GEC_COURRIER, Permissions.IMPUTER_COURRIER_GEC,
                                 Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.APPROUVER_PLAN_FORMATION_DG,
                                 Permissions.VIEW_FORMATION, Permissions.ACCORDER_RALLONGE_STAGE_DG,
                                 Permissions.VALIDER_RECLASSEMENT_DG,
@@ -216,7 +217,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.GET_BUDGET_LIGNE_INFO, Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE,
                                 Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_DECISION,
                                 Permissions.VIEW_REGIE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
-                                Permissions.SIGN_DOCUMENT_GED,
+                                Permissions.SIGN_DOCUMENT_GED, Permissions.IMPUTER_COURRIER_GEC,
                                 Permissions.BUDGET_CLOTURE_EXERCICE, Permissions.VISER_PLAN_FORMATION_DAF, Permissions.VIEW_FORMATION,
                                 Permissions.VIEW_ANALYTIQUE,
                                 Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM, Permissions.VALIDATE_FICHE_MDM,
@@ -238,7 +239,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.CREATE_AFFECTATION, Permissions.UPDATE_AFFECTATION,
                                 Permissions.SYSTEM_CONFIG, Permissions.WORKFLOW_DECISION,
                                 Permissions.MANAGE_OBJECTIF_UNITE, Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
-                                Permissions.SIGN_DOCUMENT_GED,
+                                Permissions.SIGN_DOCUMENT_GED, Permissions.IMPUTER_COURRIER_GEC,
                                 Permissions.VISER_PLAN_FORMATION_SDRH,
                                 Permissions.VIEW_FORMATION, Permissions.MANAGE_FORMATION,
                                 Permissions.VIEW_REFERENTIEL_MDM, Permissions.INIT_FICHE_MDM, Permissions.VALIDATE_FICHE_MDM,
@@ -296,6 +297,13 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                                 Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
                                 Permissions.ADMIN_GED_TYPES, Permissions.MANAGE_GED_DOSSIERS, Permissions.MANAGE_GED_ACL,
                                 Permissions.FORCE_UNLOCK_GED)))
+                        .actif(true).build(),
+                ProfilFonctionnelEntity.builder().code("PROFIL_AGENT_COURRIER").libelle("Agent du Service Courrier (GEC)")
+                        .description("Enregistrement du courrier arrivée/départ/interne, correspondants, numérisation et bordereaux PDF de transmission")
+                        .plafondEngagementFcfa(BigDecimal.ZERO).mfaRequis(false)
+                        .permissions(new HashSet<>(Set.of(
+                                Permissions.VIEW_DOCUMENT_GED, Permissions.ARCHIVE_DOCUMENT_GED,
+                                Permissions.MANAGE_GEC_COURRIER)))
                         .actif(true).build()
         );
     }
