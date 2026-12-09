@@ -1,12 +1,14 @@
 package com.sodepa.erp.ged.core.config;
 
 import com.sodepa.erp.ged.core.spi.GedDistributedLockPort;
+import com.sodepa.erp.ged.core.spi.GedWorkflowPort;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -41,6 +43,26 @@ public class GedCoreAutoConfiguration {
             @Override
             public void forceRelease(UUID documentId) {
                 // Repli PostgreSQL uniquement.
+            }
+        };
+    }
+
+    /**
+     * Implémentation de repli fail-closed lorsqu'aucun moteur de workflow externe n'est branché.
+     */
+    @Bean
+    @ConditionalOnMissingBean(GedWorkflowPort.class)
+    public GedWorkflowPort noOpGedWorkflowPort() {
+        return new GedWorkflowPort() {
+            @Override
+            public GedWorkflowInstanceRef startWorkflow(GedWorkflowStartCommand command) {
+                throw new UnsupportedOperationException(
+                        "Aucun moteur de workflow externe n'est configuré (GedWorkflowPort absent).");
+            }
+
+            @Override
+            public Optional<GedWorkflowStatus> findWorkflowStatus(UUID workflowInstanceId) {
+                return Optional.empty();
             }
         };
     }

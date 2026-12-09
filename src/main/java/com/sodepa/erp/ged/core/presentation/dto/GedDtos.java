@@ -16,6 +16,7 @@ import com.sodepa.erp.ged.core.infrastructure.entities.GedVerrouEntity;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -167,6 +168,7 @@ public final class GedDtos {
             ConfidentialityLevel niveauConfidentialite,
             Map<String, Object> metadonnees,
             UUID versionCouranteId,
+            UUID workflowInstanceId,
             String uniteEmettriceCode,
             String auteurId,
             Instant publieExterneLe,
@@ -190,6 +192,7 @@ public final class GedDtos {
                     doc.getNiveauConfidentialite(),
                     doc.getMetadonnees(),
                     doc.getVersionCouranteId(),
+                    doc.getWorkflowInstanceId(),
                     doc.getUniteEmettriceCode(),
                     doc.getAuteurId(),
                     doc.getPublieExterneLe(),
@@ -218,6 +221,11 @@ public final class GedDtos {
             String statutOcr,
             String auteurId,
             String commentaireVersion,
+            String codeVerification,
+            String signataireNom,
+            Instant signeLe,
+            String signatureCertificatSujet,
+            String signatureEmpreinteSha256,
             Instant creeLe
     ) {
         public static VersionResponse from(GedDocumentVersionEntity v) {
@@ -237,6 +245,11 @@ public final class GedDtos {
                     v.getStatutOcr(),
                     v.getAuteurId(),
                     v.getCommentaireVersion(),
+                    v.getCodeVerification(),
+                    v.getSignataireNom(),
+                    v.getSigneLe(),
+                    v.getSignatureCertificatSujet(),
+                    v.getSignatureEmpreinteSha256(),
                     v.getCreeLe()
             );
         }
@@ -387,6 +400,116 @@ public final class GedDtos {
             @Size(max = 60) String typeCibleLien,
             @Size(max = 120) String cibleIdLien,
             @Size(max = 60) String roleLien
+    ) {
+    }
+
+    // ─── Lot 3 : Cycle de vie, Workflow DOCUMENT_GED, PAdES, WORM & Parapheur ─
+
+    public record SubmitValidationRequest(
+            UUID workflowDefIdOverride,
+            @Size(max = 500) String commentaire
+    ) {
+    }
+
+    public record ValidationDecisionRequest(
+            boolean approved,
+            @Size(max = 500) String motif
+    ) {
+    }
+
+    public record SignDocumentRequest(
+            @Size(max = 200) String raison,
+            @Size(max = 120) String lieu,
+            Boolean archiverImmediatement
+    ) {
+    }
+
+    public record BatchSignRequest(
+            @NotEmpty @Size(min = 1, max = 50) List<UUID> documentIds,
+            @Size(max = 200) String raison,
+            @Size(max = 120) String lieu,
+            Boolean archiverImmediatement
+    ) {
+    }
+
+    public record BatchSignItemResponse(
+            UUID documentId,
+            String numeroChrono,
+            boolean succes,
+            String statutCycleVie,
+            String versionAffiche,
+            String codeVerification,
+            String message
+    ) {
+    }
+
+    public record BatchSignResponse(
+            int total,
+            int succesCount,
+            int echecCount,
+            List<BatchSignItemResponse> resultats
+    ) {
+    }
+
+    public record RejectSignatureRequest(
+            @NotBlank @Size(min = 5, max = 500) String motif
+    ) {
+    }
+
+    public record ArchiveWormRequest(
+            @Size(max = 500) String commentaire
+    ) {
+    }
+
+    public record MarkObsoleteRequest(
+            @NotBlank @Size(min = 5, max = 500) String motif
+    ) {
+    }
+
+    public record ParapheurItemResponse(
+            DocumentResponse document,
+            VersionResponse versionCourante,
+            boolean canSign
+    ) {
+    }
+
+    public record SignatureIntegrityResponse(
+            UUID documentId,
+            UUID versionId,
+            String numeroAffiche,
+            boolean estSignePades,
+            boolean estPdfa,
+            boolean estWormVerrouille,
+            boolean sha256Intact,
+            boolean signatureCryptographiqueValide,
+            String sha256Attendu,
+            String sha256Calcule,
+            String codeVerification,
+            String signataireNom,
+            Instant signeLe,
+            String certificatSujet,
+            String message
+    ) {
+    }
+
+    public record PublicVerifyCertificateResponse(
+            boolean valide,
+            boolean integriteCryptographiqueVerifiee,
+            boolean estWormVerrouille,
+            boolean estPdfa,
+            String codeVerification,
+            String numeroChrono,
+            String typeDocumentCode,
+            String typeDocumentLibelle,
+            String statutCycleVie,
+            String versionAffiche,
+            String signataireNom,
+            Instant signeLe,
+            String certificatSujet,
+            String empreinteSha256,
+            String titre,
+            String publicSlug,
+            String message
     ) {
     }
 }

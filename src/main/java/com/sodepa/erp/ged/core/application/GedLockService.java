@@ -464,6 +464,40 @@ public class GedLockService {
         }
     }
 
+    /**
+     * Vérifie lors du gel documentaire (soumission en validation) qu'aucun tiers ne détient un verrou
+     * actif ; si l'acteur courant le détient lui-même, le verrou est automatiquement libéré.
+     */
+    @Transactional
+    public void ensureUnlockedOrCheckInOwn(GedActor actor, GedDocumentEntity doc, String clientIp) {
+        Instant now = Instant.now();
+        GedVerrouEntity existing = verrouRepository.findForUpdate(doc.getId()).orElse(null);
+        if (existing == null) {
+            distributedLockPort.forceRelease(doc.getId());
+            return;
+        }
+        if (!isActive(existing, now)) {
+            purgeIfExpired(doc.getId(), existing, now);
+            return;
+        }
+        if (!existing.getDetenteurId().equals(actor.userId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Document actuellement verrouillé en édition par " + existing.getDetenteurNom()
+                            + ". Libérez le verrou (Check-In) avant soumission.");
+        }
+        String releasedToken = existing.getLockToken();
+        verrouRepository.delete(existing);
+        verrouRepository.flush();
+        distributedLockPort.release(doc.getId(), releasedToken);
+
+        auditChainService.record(
+                doc.getTenantId(), doc.getId(), doc.getVersionCouranteId(), "LOCK_RELEASED",
+                actor.userId(), actor.username(), doc.getUniteEmettriceCode(),
+                doc.getNiveauConfidentialite(), doc.getStatutCycleVie(), false, true, clientIp,
+                Map.of("commentaire", "Libération automatique à la soumission en validation")
+        );
+    }
+
     private boolean isActive(GedVerrouEntity lock, Instant now) {
         return lock != null && lock.getExpireLe() != null && lock.getExpireLe().isAfter(now);
     }

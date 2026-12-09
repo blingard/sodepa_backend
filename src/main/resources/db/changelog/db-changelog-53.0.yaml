@@ -1,0 +1,44 @@
+# Changelog 53.0 — Lot 3 GED : métadonnées de signature PAdES et code de vérification QR Code.
+databaseChangeLog:
+  - changeSet:
+      id: 53.0-01-ged-document-version-signature
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: ged_document_version
+                columnName: code_verification
+      changes:
+        - addColumn:
+            tableName: ged_document_version
+            columns:
+              - column:
+                  name: code_verification
+                  type: varchar(64)
+                  remarks: Code aléatoire de vérification publique par QR Code / portail
+              - column:
+                  name: signataire_nom
+                  type: varchar(200)
+                  remarks: Nom complet affiché du signataire PAdES
+              - column:
+                  name: signe_le
+                  type: timestamp with time zone
+                  remarks: Horodatage UTC de la signature PAdES
+              - column:
+                  name: signature_certificat_sujet
+                  type: varchar(500)
+                  remarks: Distinguished Name (DN) du certificat X.509 signataire
+              - column:
+                  name: signature_empreinte_sha256
+                  type: varchar(64)
+                  remarks: Empreinte SHA-256 du binaire PDF signé PAdES
+        - addUniqueConstraint:
+            tableName: ged_document_version
+            columnNames: code_verification
+            constraintName: uk_ged_version_code_verification
+        - createIndex:
+            tableName: ged_document_version
+            indexName: idx_ged_version_code_verification
+            columns:
+              - column: { name: code_verification }

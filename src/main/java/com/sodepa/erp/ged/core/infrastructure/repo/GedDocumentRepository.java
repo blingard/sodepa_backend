@@ -1,5 +1,6 @@
 package com.sodepa.erp.ged.core.infrastructure.repo;
 
+import com.sodepa.erp.ged.core.domain.DocumentLifecycleStatus;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedDocumentEntity;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -26,6 +27,12 @@ public interface GedDocumentRepository extends JpaRepository<GedDocumentEntity, 
     List<GedDocumentEntity> findByTenantIdAndDossierIdOrderByCreeLeDesc(String tenantId, UUID dossierId);
 
     List<GedDocumentEntity> findByTenantIdOrderByCreeLeDesc(String tenantId, Pageable pageable);
+
+    List<GedDocumentEntity> findByTenantIdAndStatutCycleVieOrderByModifieLeDesc(
+            String tenantId,
+            DocumentLifecycleStatus statutCycleVie,
+            Pageable pageable
+    );
 
     long countByTypeDocumentId(UUID typeDocumentId);
 }

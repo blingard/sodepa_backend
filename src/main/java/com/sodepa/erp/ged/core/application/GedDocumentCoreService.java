@@ -23,7 +23,7 @@ import com.sodepa.erp.ged.core.infrastructure.repo.GedTypeDocumentRepository;
 import com.sodepa.erp.ged.core.spi.GedBinaryStoragePort;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort.GedActor;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,9 +31,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,10 +50,11 @@ import java.util.regex.Pattern;
  * liens transverses et publication externe sécurisée.
  */
 @Service
-@RequiredArgsConstructor
 public class GedDocumentCoreService {
 
     private static final Pattern SLUG_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]{3,120}$");
+    private static final DateTimeFormatter WATERMARK_UTC = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'")
+            .withZone(ZoneOffset.UTC);
 
     private final GedDocumentRepository documentRepository;
     private final GedDocumentVersionRepository versionRepository;
@@ -66,6 +70,63 @@ public class GedDocumentCoreService {
     private final GedAclEvaluator aclEvaluator;
     private final GedAuditChainService auditChainService;
     private final GedProperties properties;
+    private final GedPdfWatermarkService pdfWatermarkService;
+
+    @Autowired
+    public GedDocumentCoreService(
+            GedDocumentRepository documentRepository,
+            GedDocumentVersionRepository versionRepository,
+            GedDocumentLienRepository lienRepository,
+            GedTypeDocumentRepository typeRepository,
+            GedDossierRepository dossierRepository,
+            GedAclRepository aclRepository,
+            GedDossierService dossierService,
+            GedBinaryStoragePort storagePort,
+            GedIdentityPort identityPort,
+            GedMetadataSchemaValidator schemaValidator,
+            GedChronoService chronoService,
+            GedAclEvaluator aclEvaluator,
+            GedAuditChainService auditChainService,
+            GedProperties properties,
+            GedPdfWatermarkService pdfWatermarkService
+    ) {
+        this.documentRepository = documentRepository;
+        this.versionRepository = versionRepository;
+        this.lienRepository = lienRepository;
+        this.typeRepository = typeRepository;
+        this.dossierRepository = dossierRepository;
+        this.aclRepository = aclRepository;
+        this.dossierService = dossierService;
+        this.storagePort = storagePort;
+        this.identityPort = identityPort;
+        this.schemaValidator = schemaValidator;
+        this.chronoService = chronoService;
+        this.aclEvaluator = aclEvaluator;
+        this.auditChainService = auditChainService;
+        this.properties = properties;
+        this.pdfWatermarkService = pdfWatermarkService != null ? pdfWatermarkService : new GedPdfWatermarkService();
+    }
+
+    public GedDocumentCoreService(
+            GedDocumentRepository documentRepository,
+            GedDocumentVersionRepository versionRepository,
+            GedDocumentLienRepository lienRepository,
+            GedTypeDocumentRepository typeRepository,
+            GedDossierRepository dossierRepository,
+            GedAclRepository aclRepository,
+            GedDossierService dossierService,
+            GedBinaryStoragePort storagePort,
+            GedIdentityPort identityPort,
+            GedMetadataSchemaValidator schemaValidator,
+            GedChronoService chronoService,
+            GedAclEvaluator aclEvaluator,
+            GedAuditChainService auditChainService,
+            GedProperties properties
+    ) {
+        this(documentRepository, versionRepository, lienRepository, typeRepository, dossierRepository, aclRepository,
+                dossierService, storagePort, identityPort, schemaValidator, chronoService, aclEvaluator,
+                auditChainService, properties, new GedPdfWatermarkService());
+    }
 
     public record CreateDocumentCommand(
             UUID typeDocumentId,
@@ -93,7 +154,9 @@ public class GedDocumentCoreService {
     public record VersionDownloadHandle(
             GedDocumentEntity document,
             GedDocumentVersionEntity version,
-            InputStream stream
+            InputStream stream,
+            long contentLength,
+            boolean watermarked
     ) {
     }
 
@@ -555,7 +618,28 @@ public class GedDocumentCoreService {
         GedDocumentVersionEntity version = versionRepository.findByDocumentIdAndId(doc.getId(), targetVersionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Version introuvable."));
 
-        InputStream stream = storagePort.openStream(version.getBucketS3(), version.getS3ObjectKey(), version.getS3VersionId());
+        boolean applyWatermark = shouldWatermarkInternalDownload(doc, version);
+        InputStream outStream;
+        long outLength;
+        if (applyWatermark) {
+            try (InputStream rawStream = storagePort.openStream(version.getBucketS3(), version.getS3ObjectKey(), version.getS3VersionId())) {
+                byte[] pdfBytes = rawStream.readAllBytes();
+                String prefix = doc.getNiveauConfidentialite().requiresDynamicWatermark()
+                        ? doc.getNiveauConfidentialite().name()
+                        : doc.getStatutCycleVie().name();
+                String wmText = prefix + " - Consulte par " + actor.username()
+                        + " le " + WATERMARK_UTC.format(Instant.now()) + " - " + doc.getNumeroChrono();
+                byte[] watermarkedBytes = pdfWatermarkService.applyDiagonalWatermark(pdfBytes, wmText);
+                outStream = new ByteArrayInputStream(watermarkedBytes);
+                outLength = watermarkedBytes.length;
+            } catch (IOException ex) {
+                throw new IllegalStateException("Impossible d'appliquer le filigrane de téléchargement.", ex);
+            }
+        } else {
+            outStream = storagePort.openStream(version.getBucketS3(), version.getS3ObjectKey(), version.getS3VersionId());
+            outLength = version.getTailleOctets();
+        }
+
         auditChainService.record(
                 tenantId,
                 doc.getId(),
@@ -569,9 +653,24 @@ public class GedDocumentCoreService {
                 false,
                 true,
                 clientIp,
-                Map.of("version", version.getNumeroAffiche(), "watermarkRequired", doc.getNiveauConfidentialite().requiresDynamicWatermark())
+                Map.of(
+                        "version", version.getNumeroAffiche(),
+                        "watermarkRequired", applyWatermark
+                )
         );
-        return new VersionDownloadHandle(doc, version, stream);
+        return new VersionDownloadHandle(doc, version, outStream, outLength, applyWatermark);
+    }
+
+    private boolean shouldWatermarkInternalDownload(GedDocumentEntity doc, GedDocumentVersionEntity version) {
+        if (!properties.getEditor().isWatermarkOnView()) {
+            return false;
+        }
+        if (!"application/pdf".equalsIgnoreCase(version.getMimeType())) {
+            return false;
+        }
+        return doc.getNiveauConfidentialite().requiresDynamicWatermark()
+                || doc.getStatutCycleVie() == DocumentLifecycleStatus.BROUILLON
+                || doc.getStatutCycleVie() == DocumentLifecycleStatus.EN_REVISION;
     }
 
     @Transactional

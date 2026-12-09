@@ -42,6 +42,7 @@ public class GedCapabilitiesController {
                 properties.getSearch().getProvider().name(),
                 properties.getSearch().isOcrEnabled(),
                 properties.getSignature().getProvider().name(),
+                properties.getSignature().isPublicVerifyEnabled(),
                 properties.getAnalytics().getProvider().name(),
                 properties.getStorage().getMaxFileSizeMb(),
                 Arrays.stream(ConfidentialityLevel.values()).map(Enum::name).toList()
@@ -58,6 +59,7 @@ public class GedCapabilitiesController {
             String searchProvider,
             boolean ocrEnabled,
             String signatureProvider,
+            boolean publicVerifyEnabled,
             String analyticsProvider,
             int maxFileSizeMb,
             List<String> confidentialityLevels

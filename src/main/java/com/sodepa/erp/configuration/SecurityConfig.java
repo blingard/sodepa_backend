@@ -48,6 +48,9 @@ public class SecurityConfig {
     @Value("${ged.public-portal.enabled:false}")
     private boolean gedPublicPortalEnabled;
 
+    @Value("${ged.signature.public-verify-enabled:false}")
+    private boolean gedPublicVerifyEnabled;
+
     @Value("${ged.editor.provider:COLLABORA}")
     private String gedEditorProvider;
 
@@ -93,6 +96,12 @@ public class SecurityConfig {
                             org.springframework.http.HttpMethod.GET,
                             "/api/public/ged/documents/*",
                             "/api/public/ged/documents/*/download"
+                    ).permitAll();
+                }
+                if (gedPublicVerifyEnabled) {
+                    authorize.requestMatchers(
+                            org.springframework.http.HttpMethod.GET,
+                            "/api/public/ged/verify/*"
                     ).permitAll();
                 }
                 if ("COLLABORA".equalsIgnoreCase(gedEditorProvider)) {

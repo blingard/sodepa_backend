@@ -737,6 +737,13 @@ ged:
   signature:
     provider: ${GED_SIGNATURE_PROVIDER:INTERNAL_PADES}
     verify-base-url: ${GED_VERIFY_BASE_URL:}
+    public-verify-enabled: ${GED_SIGNATURE_PUBLIC_VERIFY_ENABLED:false}
+    keystore-path: ${GED_SIGNATURE_KEYSTORE_PATH:}
+    keystore-password: ${GED_SIGNATURE_KEYSTORE_PASSWORD:}
+    keystore-type: ${GED_SIGNATURE_KEYSTORE_TYPE:PKCS12}
+    key-alias: ${GED_SIGNATURE_KEY_ALIAS:}
+    key-password: ${GED_SIGNATURE_KEY_PASSWORD:}
+    tsa-url: ${GED_SIGNATURE_TSA_URL:}
   analytics:
     provider: ${GED_ANALYTICS_PROVIDER:CLICKHOUSE}
     outbox-replay-cron: ${GED_ANALYTICS_OUTBOX_CRON:0 */1 * * * *}

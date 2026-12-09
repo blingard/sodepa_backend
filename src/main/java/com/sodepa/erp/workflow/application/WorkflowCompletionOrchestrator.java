@@ -16,6 +16,7 @@ import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.StructureBudge
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.*;
 import com.sodepa.erp.formation.application.FormationService;
+import com.sodepa.erp.ged.core.application.GedLifecycleService;
 import com.sodepa.erp.organigramme.infrastructure.adapter.OrganigrammeAdapter;
 import com.sodepa.erp.paie.application.PaieService;
 import com.sodepa.erp.pastoral.application.CheptelService;
@@ -82,6 +83,10 @@ public class WorkflowCompletionOrchestrator {
     @Autowired @Lazy private FormationService formationService;
     @Autowired @Lazy private UserAdapter userAdapter;
     @Autowired @Lazy private ProfilsSousControle profilsSousControle;
+
+    @Autowired(required = false)
+    @Lazy
+    private GedLifecycleService gedLifecycleService;
 
     /**
      * Écoute la complétion finale d'une instance de workflow (toutes les étapes actives validées)
@@ -325,6 +330,14 @@ public class WorkflowCompletionOrchestrator {
                         ecritureAdapter.rejeterEcriture(id);
                     }
                 });
+                yield true;
+            }
+            case "DOCUMENT_GED" -> {
+                if (gedLifecycleService == null) {
+                    log.debug("GedLifecycleService absent du contexte : finalisation DOCUMENT_GED ignorée pour {}", id);
+                    yield true;
+                }
+                runAsValidator(decideParId, () -> gedLifecycleService.onWorkflowDecision(id, approved, motif, null));
                 yield true;
             }
             default -> false;

@@ -23,4 +23,6 @@ public interface GedDocumentVersionRepository extends JpaRepository<GedDocumentV
     List<GedDocumentVersionEntity> findBySha256Hash(String sha256Hash);
 
     long countBySha256Hash(String sha256Hash);
+
+    Optional<GedDocumentVersionEntity> findByCodeVerification(String codeVerification);
 }

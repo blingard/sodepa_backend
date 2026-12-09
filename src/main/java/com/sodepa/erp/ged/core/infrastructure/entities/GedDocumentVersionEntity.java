@@ -94,6 +94,21 @@ public class GedDocumentVersionEntity {
     @Column(name = "commentaire_version", length = 500)
     private String commentaireVersion;
 
+    @Column(name = "code_verification", unique = true, length = 64)
+    private String codeVerification;
+
+    @Column(name = "signataire_nom", length = 200)
+    private String signataireNom;
+
+    @Column(name = "signe_le")
+    private Instant signeLe;
+
+    @Column(name = "signature_certificat_sujet", length = 500)
+    private String signatureCertificatSujet;
+
+    @Column(name = "signature_empreinte_sha256", length = 64)
+    private String signatureEmpreinteSha256;
+
     @Column(name = "cree_le", nullable = false)
     private Instant creeLe;
 }

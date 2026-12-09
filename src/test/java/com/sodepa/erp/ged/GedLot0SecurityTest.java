@@ -206,6 +206,7 @@ class GedLot0SecurityTest {
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().publicPortalEnabled()).isFalse();
+        assertThat(response.getBody().publicVerifyEnabled()).isFalse();
         assertThat(response.getBody().exclusiveLock()).isTrue();
         assertThat(response.getBody().confidentialityLevels()).containsExactly(
                 "PUBLIC_EXTERNE", "PUBLIC_INTERNE", "RESTREINT_UNITE", "CONFIDENTIEL", "TRES_CONFIDENTIEL");

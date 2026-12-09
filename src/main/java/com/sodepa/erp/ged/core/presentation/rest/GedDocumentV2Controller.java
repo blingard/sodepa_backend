@@ -182,8 +182,9 @@ public class GedDocumentV2Controller {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(handle.version().getMimeType()));
         headers.setContentDisposition(ContentDisposition.attachment().filename(safeName).build());
-        headers.setContentLength(handle.version().getTailleOctets());
+        headers.setContentLength(handle.contentLength());
         headers.add("X-Content-Type-Options", "nosniff");
+        headers.add("X-Ged-Watermarked", Boolean.toString(handle.watermarked()));
         headers.setCacheControl("no-store");
 
         return ResponseEntity.ok().headers(headers).body(new InputStreamResource(handle.stream()));

@@ -172,6 +172,23 @@ public class GedProperties {
         private SignatureProvider provider = SignatureProvider.INTERNAL_PADES;
 
         private String verifyBaseUrl = "";
+
+        /** Vérification publique QR Code désactivée par défaut (fail-closed). */
+        private boolean publicVerifyEnabled = false;
+
+        /** Chemin keystore X.509 (PKCS#12 / JKS) ; vide par défaut (fail-closed tant que non configuré). */
+        private String keystorePath = "";
+
+        private String keystorePassword = "";
+
+        @NotBlank
+        private String keystoreType = "PKCS12";
+
+        private String keyAlias = "";
+
+        private String keyPassword = "";
+
+        private String tsaUrl = "";
     }
 
     @Getter

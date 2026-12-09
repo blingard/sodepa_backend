@@ -95,6 +95,10 @@ POST /api/v1/workflows/metiers/demarrer
 GET /api/public/ged/documents/{publicSlug}
 GET /api/public/ged/documents/{publicSlug}/download
 
+# Vérification publique d'authenticité PAdES / QR Code (fail-closed : activée uniquement si
+# ged.signature.public-verify-enabled=true ; n'expose jamais de titre confidentiel ni le binaire).
+GET /api/public/ged/verify/{code}
+
 # Hôte WOPI Collabora Online (fail-closed : authentification stricte par jeton signé HMAC-SHA256
 # et preuve RSA MS-WOPI dans GedWopiHostService ; routes ouvertes dans SecurityConfig uniquement si ged.editor.provider=COLLABORA).
 GET /wopi/files/{fileId}
