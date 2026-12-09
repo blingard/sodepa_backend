@@ -192,7 +192,7 @@ class GedLot2PostgresIntegrationTest extends PostgresIntegrationTest {
                 .code("IT_LOCK_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
                 .libelle("Type Test Verrou")
                 .famille("COURRIER")
-                .patternChrono("LCK/{AAAA}/{SEQ:04d}")
+                .patternChrono("{TYPE}/{AAAA}/{SEQ:04d}")
                 .confidentialiteDefaut(ConfidentialityLevel.PUBLIC_INTERNE)
                 .duaAnnees(5)
                 .sortFinal(DocumentRetentionDisposition.CONSERVATION_DEFINITIVE)
