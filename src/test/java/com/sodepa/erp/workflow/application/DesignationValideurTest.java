@@ -192,4 +192,19 @@ class DesignationValideurTest {
         assertNull(obtenu.orElseThrow().poste());
         assertTrue(designer(auteur, acteur().employe(auteur).build()).isEmpty());
     }
+
+    @Test
+    @DisplayName("le DG, auteur, est l'autorité finale de l'étape qui lui revient : le système la valide")
+    void dgAutoriteFinale() {
+        WorkflowEtapeActeurDefinitionEntity etapeDg = acteur().poste(dg).build();
+        WorkflowEtapeActeurDefinitionEntity etapeDaf = acteur().poste(daf).build();
+        when(droits.resolveEffectivePermissions(agentDaf.getUtilisateur().getId())).thenReturn(Set.of());
+
+        assertTrue(designation.auteurAutoriteFinale(dossierDe(agentDg), etapeDg, DECIDER));
+        assertTrue(designation.auteurAutoriteFinale(dossierDe(agentDg), etapeDaf, DECIDER));
+        // Un autre auteur, ou un DG sans le droit de décider : personne ne valide d'office.
+        assertFalse(designation.auteurAutoriteFinale(dossierDe(auteur), etapeDg, DECIDER));
+        when(droits.resolveEffectivePermissions(agentDg.getUtilisateur().getId())).thenReturn(Set.of());
+        assertFalse(designation.auteurAutoriteFinale(dossierDe(agentDg), etapeDg, DECIDER));
+    }
 }

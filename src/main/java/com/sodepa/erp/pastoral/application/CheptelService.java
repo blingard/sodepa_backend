@@ -295,6 +295,9 @@ public class CheptelService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CHEPTEL_PESEE",
+            libelle = "Pesée d'un animal",
+            permission = Permissions.UPDATE_BOVIN, decision = Permissions.VALIDATE_BOVIN)
     public PastoralBovinResponse enregistrerPesee(EnregistrerPeseeRequest request) {
         utilsService.hasPermission(Permissions.UPDATE_BOVIN);
         PastoralBovinEntity bovin = getBovinOrThrow(request.getBovinId());
@@ -327,6 +330,9 @@ public class CheptelService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CHEPTEL_CATEGORIE",
+            libelle = "Changement de catégorie d'un animal",
+            permission = Permissions.CREATE_MOUVEMENT_CHEPTEL, decision = Permissions.VALIDATE_BOVIN)
     public PastoralBovinResponse enregistrerChangementCategorie(EnregistrerChangementCategorieRequest request) {
         utilsService.hasPermission(Permissions.CREATE_MOUVEMENT_CHEPTEL);
         PastoralBovinEntity bovin = getBovinOrThrow(request.getBovinId());
@@ -388,6 +394,9 @@ public class CheptelService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CHEPTEL_TRANSFERT",
+            libelle = "Transfert d'un animal vers un autre ranch",
+            permission = Permissions.CREATE_MOUVEMENT_CHEPTEL, decision = Permissions.VALIDATE_BOVIN)
     public PastoralBovinResponse enregistrerTransfertRanch(EnregistrerTransfertRanchRequest request) {
         utilsService.hasPermission(Permissions.CREATE_MOUVEMENT_CHEPTEL);
         PastoralBovinEntity bovin = getBovinOrThrow(request.getBovinId());
@@ -423,6 +432,9 @@ public class CheptelService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CHEPTEL_SORTIE",
+            libelle = "Sortie d'un animal du cheptel",
+            permission = Permissions.CREATE_SORTIE_CHEPTEL, decision = Permissions.VALIDATE_BOVIN)
     public PastoralBovinResponse enregistrerSortie(EnregistrerSortieCheptelRequest request) {
         utilsService.hasPermission(Permissions.CREATE_SORTIE_CHEPTEL);
         PastoralBovinEntity bovin = getBovinOrThrow(request.getBovinId());

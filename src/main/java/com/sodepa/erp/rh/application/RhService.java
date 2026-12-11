@@ -1181,6 +1181,8 @@ public class RhService {
     @Transactional
     public ContratTravailResponse approuverContratDg(UUID contratId, ApprobationContratDgRequest req) {
         utilsService.hasPermission(Permissions.VALIDATE_EMPLOYE);
+        // Le contrat s'approuve au terme du circuit de recrutement, jamais à côté.
+        com.sodepa.erp.workflow.application.DecisionDuMoteur.exiger();
 
         ContratTravailEntity contrat = contratTravailRepository.findById(contratId)
                 .orElseThrow(() -> new IllegalArgumentException("Contrat introuvable avec l'ID: " + contratId));

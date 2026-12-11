@@ -105,6 +105,38 @@ public class DesignationValideur {
         return Optional.of(new Valideur(posteDuNomme, nomme, compteNomme, null));
     }
 
+    /**
+     * Vrai si l'auteur est lui-même l'autorité finale de l'étape : il occupe le
+     * poste prévu ou l'un de ses supérieurs, avec le droit de décider, et
+     * personne d'autre ne le peut. Le système valide alors l'étape à sa place.
+     * À n'appeler que si {@link #designer} n'a trouvé personne.
+     */
+    public boolean auteurAutoriteFinale(WorkflowInstanceEntity instance, WorkflowEtapeActeurDefinitionEntity acteur,
+                                        Set<Permissions> requises) {
+        UtilisateurEntity auteur = instance.getInitiateur();
+        if (auteur == null || !auteur.isActif()
+                || !droits.resolveEffectivePermissions(auteur.getId()).containsAll(requises)) {
+            return false;
+        }
+        UtilisateurEntity compteNomme = compteNomme(acteur);
+        PosteEntity prevu = posteIndique(instance, acteur);
+        if (prevu == null && compteNomme == null) {
+            prevu = posteHierarchique(instance, acteur.getStrategieAssignation());
+        }
+        if (prevu == null) {
+            return compteNomme != null && compteNomme.getId().equals(auteur.getId());
+        }
+        Set<UUID> vus = new HashSet<>();
+        for (PosteEntity poste = prevu; poste != null && vus.add(poste.getId()); poste = poste.getPosteSuperieur()) {
+            boolean occupe = postesOccupes.titulaires(poste.getId()).stream()
+                    .anyMatch(e -> e.getUtilisateur() != null && e.getUtilisateur().getId().equals(auteur.getId()));
+            if (occupe) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private Optional<Valideur> occupantOuSuperieur(WorkflowInstanceEntity instance, PosteEntity prevu,
                                                    EmployeEntity nomme, Set<Permissions> requises) {
         Set<UUID> vus = new HashSet<>();

@@ -113,6 +113,11 @@ public class WorkflowService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CodeSequenceService codeSequenceService;
 
+    /** Opérations sous circuit : droit du valideur final. Dépendance circulaire, résolue tard. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.operations.CatalogueOperations catalogueOperations;
+
     @Value("${app.duration:30}")
     private Long makerCheckerDurationDays;
 
@@ -445,14 +450,22 @@ public class WorkflowService {
                 .build();
 
         instance = workflowInstanceRepository.save(instance);
+        if (makerCheckerRequestId != null) {
+            UUID instanceId = instance.getId();
+            makerCheckerRequestRepo.findById(makerCheckerRequestId).ifPresent(d -> {
+                d.setWorkflowInstanceId(instanceId);
+                makerCheckerRequestRepo.save(d);
+            });
+        }
         initierEtatWorkflow(instance, operationType, ctx, userInitiateur, empInitiateur);
+
+        enregistrerAudit(instance, premiereEtape.getCodeEtape(), currentUserId, ActionWorkflowAudit.INITIATION, null,
+                "Démarrage automatique du circuit de workflow pour [" + entityName + " / " + entityId + "]");
 
         // 5. Création des tâches de validation
         createNextStepTask(instance, premiereEtape);
         sendNotificationToNextStep(Collections.singleton(premiereEtape), instance);
-
-        enregistrerAudit(instance, premiereEtape.getCodeEtape(), currentUserId, ActionWorkflowAudit.INITIATION, null,
-                "Démarrage automatique du circuit de workflow pour [" + entityName + " / " + entityId + "]");
+        avancerSiValideeDOffice(instance, premiereEtape);
 
         log.info("[WORKFLOW-ENGINE] Instance {} créée et active pour entité {}/{} via circuit {}",
                 instance.getId(), entityName, entityId, def.getCode());
@@ -1190,27 +1203,48 @@ public class WorkflowService {
     }
 
     /**
-     * Un valideur ne change que les champs ouverts par l'étape, sans quoi il
-     * approuverait autre chose que ce qui a été demandé. L'auteur qui corrige
-     * son dossier change ceux qu'il a lui-même saisis.
+     * Le valideur ne change que les champs métier du dossier, ou ceux que
+     * l'étape ouvre si elle en fixe la liste : jamais un identifiant, un
+     * statut ou une trace, sans quoi il approuverait autre chose que ce qui a
+     * été demandé. Il ne peut pas non plus ajouter un champ absent du dossier.
      */
     private void exigerChampsAutorises(WorkflowTaskEntity tache, Map<String, Object> champs) {
         if (champs == null || champs.isEmpty()) {
             return;
         }
-        Set<String> autorises;
-        if (isRevisionTask(tache)) {
-            autorises = new HashSet<>(workflowStateService.getLatestMergedDataMap(tache.getWorkflowInstance()).keySet());
-            autorises.remove("makerCheckerRequestId");
-        } else {
-            autorises = tache.getEtapeActeur() == null || tache.getEtapeActeur().getDonnees() == null
-                    ? Set.of() : tache.getEtapeActeur().getDonnees().keySet();
-        }
-        List<String> refuses = champs.keySet().stream().filter(k -> !autorises.contains(k)).sorted().toList();
+        Map<String, Object> listeEtape = isRevisionTask(tache) || tache.getEtapeActeur() == null
+                ? null : tache.getEtapeActeur().getDonnees();
+        boolean operation = tache.getWorkflowInstance() != null
+                && MakerCheckerEntityName.OPERATION.name().equals(tache.getWorkflowInstance().getEntityName());
+        Set<String> autorises = listeEtape != null && !listeEtape.isEmpty()
+                ? listeEtape.keySet()
+                : operation ? Set.of()
+                : workflowStateService.getLatestMergedDataMap(tache.getWorkflowInstance()).keySet().stream()
+                        .filter(WorkflowService::estChampMetier)
+                        .collect(Collectors.toSet());
+        List<String> refuses = champs.keySet().stream()
+                .filter(k -> !autorises.contains(k) || !estChampMetier(k))
+                .sorted().toList();
         if (!refuses.isEmpty()) {
             throw new RequeteInvalideException("CHAMP_NON_MODIFIABLE",
                     "Cette étape ne permet pas de modifier : " + String.join(", ", refuses) + ".");
         }
+    }
+
+    private static final Set<String> CHAMPS_TECHNIQUES = Set.of("id", "uuid", "statut", "status", "etat", "version",
+            "datecreation", "datemodification", "createdat", "updatedat", "createdby", "updatedby", "decidedat",
+            "datevalidation", "validepar", "creepar", "modifiepar", "actif", "supprime", "deleted");
+
+    /** Champ métier : ni identifiant, ni statut, ni trace de création, de décision ou de circuit. */
+    static boolean estChampMetier(String cle) {
+        if (cle == null || cle.isBlank() || cle.startsWith("_")) {
+            return false;
+        }
+        String k = cle.toLowerCase(Locale.ROOT).replace("_", "");
+        return !CHAMPS_TECHNIQUES.contains(k)
+                && !cle.endsWith("Id") && !cle.endsWith("Ids") && !cle.toLowerCase(Locale.ROOT).endsWith("_id")
+                && !k.contains("uuid")
+                && !k.startsWith("maker") && !k.startsWith("checker") && !k.startsWith("workflow");
     }
 
     private void processAutoValidation(WorkflowTaskEntity tache, TraitTaskWorkflowRequest request) {
@@ -1345,7 +1379,7 @@ public class WorkflowService {
 
         log.info("Workflow instance {} REJETÉE à l'étape {}", instance.getId(), etape.getCodeEtape());
 
-        eventPublisher.publishEvent(new WorkflowInstanceRejectedEvent(
+        DecisionDuMoteur.pendant(() -> eventPublisher.publishEvent(new WorkflowInstanceRejectedEvent(
                 instance.getId(),
                 instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCodeCircuit() : null,
                 instance.getEntityName(),
@@ -1353,7 +1387,7 @@ public class WorkflowService {
                 etape.getCodeEtape(),
                 acteurId,
                 commentaire
-        ));
+        )));
 
         for (WorkflowEntityHandler h : entityHandlerRegistry.getHandlers(instance.getEntityName())) {
             try {
@@ -1553,6 +1587,7 @@ public class WorkflowService {
 
             createNextStepTask(instance, suivante);
             sendNotificationToNextStep(Collections.singleton(suivante), instance);
+            avancerSiValideeDOffice(instance, suivante);
             log.info("Workflow instance {} avance à l'étape: {}", instance.getId(), suivante.getCodeEtape());
         } else {
             exigerDemandeDuCircuit(instance);
@@ -1564,7 +1599,7 @@ public class WorkflowService {
             enregistrerAudit(instance, etapeCourante.getCodeEtape(), acteurId, ActionWorkflowAudit.CLOTURE, WorkflowDecision.APPROUVED, "Circuit approuvé dans sa totalité : " + (commentaire != null ? commentaire : ""));
             log.info("Workflow instance {} TOTALEMENT APPROUVÉE !", instance.getId());
 
-            eventPublisher.publishEvent(new WorkflowInstanceCompletedEvent(
+            DecisionDuMoteur.pendant(() -> eventPublisher.publishEvent(new WorkflowInstanceCompletedEvent(
                     instance.getId(),
                     instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCodeCircuit() : null,
                     instance.getEntityName(),
@@ -1573,11 +1608,11 @@ public class WorkflowService {
                     acteurId,
                     commentaire,
                     finalData
-            ));
+            )));
 
             for (WorkflowEntityHandler h : entityHandlerRegistry.getHandlers(instance.getEntityName())) {
                 // Une erreur annule la décision : avalée, le circuit se disait approuvé sans rien appliquer.
-                h.onWorkflowCompleted(instance, finalData);
+                DecisionDuMoteur.pendant(() -> h.onWorkflowCompleted(instance, finalData));
             }
 
             workflowStateService.recordTerminalEvent(
@@ -1604,7 +1639,12 @@ public class WorkflowService {
                 .findByWorkflowDefinitionIdOrderByOrdreAsc(instance.getWorkflowDefinition().getId()).stream()
                 .noneMatch(e -> e.isActif() && e.getOrdre() > etape.getOrdre());
         if (derniere) {
-            typeDemande(instance.getEntityName()).flatMap(PermissionsDeDecision::pour).ifPresent(requises::add);
+            if (MakerCheckerEntityName.OPERATION.name().equals(instance.getEntityName())) {
+                catalogueOperations.decisionPour(workflowSnapshotMerger.parseMap(instance.getDonneesContexte()))
+                        .ifPresent(requises::add);
+            } else {
+                typeDemande(instance.getEntityName()).flatMap(PermissionsDeDecision::pour).ifPresent(requises::add);
+            }
         }
         return requises;
     }
@@ -1632,7 +1672,12 @@ public class WorkflowService {
 
             for (WorkflowEtapeActeurDefinitionEntity act : acteursActifs) {
                 // D4 : l'auteur n'est jamais désigné, même à défaut d'un autre valideur
-                DesignationValideur.Valideur valideur = designationValideur.designer(instance, act, requises)
+                Optional<DesignationValideur.Valideur> designe = designationValideur.designer(instance, act, requises);
+                if (designe.isEmpty() && designationValideur.auteurAutoriteFinale(instance, act, requises)) {
+                    validerDOffice(instance, etape, act);
+                    continue;
+                }
+                DesignationValideur.Valideur valideur = designe
                         .orElseThrow(() -> new ConflitMetierException("VALIDEUR_INTROUVABLE", String.format(
                                 "Personne ne peut valider l'étape « %s » : le poste prévu%s n'est occupé par aucun agent "
                                         + "habilité à décider, autre que l'auteur, et aucun supérieur ne le peut.",
@@ -1675,6 +1720,47 @@ public class WorkflowService {
 
                 workflowTacheRepository.save(tache);
             }
+        }
+    }
+
+    /**
+     * L'auteur est lui-même l'autorité finale de l'étape (le DG, qui n'a
+     * personne au-dessus de lui) : le système la valide, et le note.
+     */
+    private void validerDOffice(WorkflowInstanceEntity instance, WorkflowEtapeDefinitionEntity etape,
+                                WorkflowEtapeActeurDefinitionEntity act) {
+        String motif = "Validée automatiquement par le système : l'auteur est l'autorité finale de cette étape.";
+        workflowTacheRepository.save(WorkflowTaskEntity.builder()
+                .id(UUID.randomUUID())
+                .workflowInstance(instance)
+                .etapeDefinition(etape)
+                .etapeActeur(act)
+                .intituleAction(act.getIntituleAction())
+                .obligatoire(true)
+                .assigneAEmploye(instance.getInitiateurEmploye())
+                .assigneUser(instance.getInitiateur())
+                .statut(StatutWorkflowTache.APPROUVED)
+                .decision(WorkflowDecision.APPROUVED)
+                .commentaire(motif)
+                .dateCreation(Instant.now())
+                .dateDecision(Instant.now())
+                .isLastTaskOfStep(etape.isLastTaskOfStep())
+                .isFirstTaskOfStep(etape.isFirstTaskOfStep())
+                .currentData(new HashMap<>())
+                .modeActionValidation(ValidationStepActionMode.DO_NOTHING)
+                .build());
+        enregistrerAudit(instance, etape.getCodeEtape(), DecisionDuMoteur.SYSTEME, ActionWorkflowAudit.APPROBATION,
+                WorkflowDecision.APPROUVED, motif);
+    }
+
+    /** Une étape dont toutes les tâches ont été validées d'office passe d'elle-même à la suivante. */
+    private void avancerSiValideeDOffice(WorkflowInstanceEntity instance, WorkflowEtapeDefinitionEntity etape) {
+        List<WorkflowTaskEntity> taches = workflowTacheRepository
+                .findByWorkflowInstanceIdAndEtapeDefinitionId(instance.getId(), etape.getId());
+        boolean dOffice = !taches.isEmpty() && taches.stream()
+                .allMatch(t -> t.getStatut() == StatutWorkflowTache.APPROUVED);
+        if (dOffice) {
+            evaluerProgressionEtape(instance, etape, DecisionDuMoteur.SYSTEME, "Validation automatique par le système");
         }
     }
 
@@ -2596,6 +2682,7 @@ public class WorkflowService {
     public void update(UUID id, MakerCheckerStatus status, String note, String checkerId) {
         MakerCheckerRequestEntity entity = makerCheckerRequestRepo.findById(id)
                 .orElseThrow(() -> new RessourceIntrouvableException("Demande de validation introuvable : " + id));
+        exigerDecisionDuMoteur(entity, status);
         entity.setStatus(status);
         entity.setNotes(note);
         entity.setDecidedAt(Instant.now());
@@ -2617,6 +2704,21 @@ public class WorkflowService {
      * {@link ConflitMetierException} : 409, code {@code DEMANDE_EXPIREE}.
      * </p>
      */
+    /**
+     * Une demande ne se tranche qu'à la fin de son circuit, par le moteur :
+     * les routes « valider » des modules ne la décident plus directement.
+     * Restent hors circuit le mot de passe provisoire, remis sur son propre
+     * écran, et la demande d'un traitement automatique, qui n'a pas d'auteur.
+     */
+    private void exigerDecisionDuMoteur(MakerCheckerRequestEntity demande, MakerCheckerStatus decision) {
+        boolean decide = decision == MakerCheckerStatus.ACCEPTED || decision == MakerCheckerStatus.REJECTED;
+        boolean horsCircuit = demande.getEntityName() == MakerCheckerEntityName.MOT_DE_PASSE_PROVISOIRE
+                || (demande.getWorkflowInstanceId() == null && "SYSTEM".equals(demande.getMakerId()));
+        if (decide && !horsCircuit) {
+            DecisionDuMoteur.exiger();
+        }
+    }
+
     public void validate(UUID id, Instant createdAt, Instant expireAt) {
         Instant now = Instant.now();
         String motif;

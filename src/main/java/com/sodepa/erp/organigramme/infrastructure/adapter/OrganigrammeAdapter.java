@@ -1073,6 +1073,9 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ORG_CREATION_TYPE",
+            libelle = "Création d'un type de structure",
+            permission = Permissions.INIT_CREATE_ORGANIGRAMME, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME)
     public TypeStructureOutput creerTypeStructure(CreerTypeStructureInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_ORGANIGRAMME);
         String code = input.code();
@@ -1135,6 +1138,9 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ORG_MODIFICATION_TYPE",
+            libelle = "Modification d'un type de structure",
+            permission = Permissions.INIT_UPDATE_ORGANIGRAMME, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME)
     public TypeStructureOutput modifierTypeStructure(ModifierTypeStructureInput input) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_ORGANIGRAMME);
         TypeStructureEntity entity = typeStructureRepository.findById(input.id())
@@ -1174,6 +1180,9 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ORG_SUPPRESSION_TYPE",
+            libelle = "Suppression d'un type de structure",
+            permission = Permissions.INIT_UPDATE_ORGANIGRAMME, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME, objet = 0)
     public void supprimerTypeStructure(UUID id) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_ORGANIGRAMME);
         TypeStructureEntity entity = typeStructureRepository.findById(id)
@@ -1207,6 +1216,9 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ORG_AJOUT_OBJECTIF",
+            libelle = "Ajout d'un objectif d'unité",
+            permission = Permissions.MANAGE_OBJECTIF_UNITE, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME)
     public ObjectifUniteOutput ajouterObjectif(CreerObjectifInput input) {
         utilsService.hasPermission(Permissions.MANAGE_OBJECTIF_UNITE);
         UniteOrganisationnelleEntity unite = uniteRepository.findById(input.uniteId())
@@ -1236,6 +1248,9 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ORG_REALISE_OBJECTIF",
+            libelle = "Mise à jour du réalisé d'un objectif",
+            permission = Permissions.MANAGE_OBJECTIF_UNITE, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME)
     public ObjectifUniteOutput mettreAJourRealiseObjectif(MettreAJourRealiseObjectifInput input) {
         utilsService.hasPermission(Permissions.MANAGE_OBJECTIF_UNITE);
         ObjectifUniteEntity objectif = objectifRepository.findById(input.id())
@@ -1250,6 +1265,9 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Override
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ORG_SUPPRESSION_OBJECTIF",
+            libelle = "Suppression d'un objectif d'unité",
+            permission = Permissions.MANAGE_OBJECTIF_UNITE, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME, objet = 0)
     public void supprimerObjectif(UUID id) {
         utilsService.hasPermission(Permissions.MANAGE_OBJECTIF_UNITE);
         objectifRepository.deleteById(id);

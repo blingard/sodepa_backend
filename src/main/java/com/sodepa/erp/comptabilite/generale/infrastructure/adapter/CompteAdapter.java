@@ -184,6 +184,9 @@ public class CompteAdapter {
      * @param id identifiant
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CPT_SUPPRESSION_COMPTE",
+            libelle = "Suppression d'un compte du plan comptable",
+            permission = Permissions.INIT_UPDATE_COMPTE, decision = Permissions.VALIDATE_OR_REJECT_COMPTE, objet = 0)
     public void deleteCompte(UUID id) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_COMPTE);
         CompteEntity entity = compteRepository.findById(id)

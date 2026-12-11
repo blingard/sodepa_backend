@@ -315,6 +315,9 @@ public class PaieService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "PAIE_CALCUL",
+            libelle = "Calcul de la paie d'une période",
+            permission = Permissions.CALCULATE_PAIE, decision = Permissions.VALIDATE_PERIODE_PAIE, objet = 0)
     public PeriodePaieResponse calculerPaie(UUID periodeId) {
         utilsService.hasPermission(Permissions.CALCULATE_PAIE);
         PeriodePaieEntity periode = periodeRepository.findById(periodeId)
@@ -640,6 +643,9 @@ public class PaieService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "PAIE_CLOTURE",
+            libelle = "Clôture d'une période de paie",
+            permission = Permissions.CLOSE_PERIODE_PAIE, decision = Permissions.VALIDATE_PERIODE_PAIE, objet = 0)
     public PeriodePaieResponse cloturerPeriode(UUID periodeId) {
         utilsService.hasPermission(Permissions.CLOSE_PERIODE_PAIE);
         PeriodePaieEntity periode = periodeRepository.findById(periodeId)

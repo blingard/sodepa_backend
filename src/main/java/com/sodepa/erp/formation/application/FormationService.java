@@ -99,6 +99,9 @@ public class FormationService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_AJOUT_ACTION",
+            libelle = "Ajout d'une action au plan de formation",
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
     public FormationActionResponse ajouterAction(CreerActionFormationRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         FormationPlanEntity plan = planRepository.findById(request.getPlanId())
@@ -227,6 +230,9 @@ public class FormationService {
     // ==========================================
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_INSCRIPTION",
+            libelle = "Inscription d'un agent à une formation",
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
     public void inscrireEmploye(InscrireEmployeFormationRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         FormationActionEntity action = actionRepository.findById(request.getActionId())
@@ -261,6 +267,9 @@ public class FormationService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_STAGIAIRE",
+            libelle = "Enregistrement d'un stagiaire",
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
     public StageResponse enregistrerStagiaire(EnregistrerStagiaireRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_stage", stageRepository::count);
@@ -287,6 +296,9 @@ public class FormationService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_DEMANDE_RALLONGE",
+            libelle = "Demande de rallonge de stage",
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
     public StageResponse demanderRallongeStage(DemanderRallongeStageRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         StageEntity stage = stageRepository.findById(request.getStageId())
@@ -332,6 +344,9 @@ public class FormationService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_CLOTURE_STAGE",
+            libelle = "Clôture d'un stage",
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION, objet = 0)
     public StageResponse cloturerStage(UUID stageId) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         StageEntity stage = stageRepository.findById(stageId)
@@ -355,6 +370,9 @@ public class FormationService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_RECLASSEMENT",
+            libelle = "Proposition de reclassement",
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
     public FormationReclassementResponse proposerReclassement(ProposerReclassementRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         EmployeEntity employe = employeRepository.findById(request.getEmployeId())

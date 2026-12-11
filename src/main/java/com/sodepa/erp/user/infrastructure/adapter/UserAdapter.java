@@ -439,35 +439,11 @@ public class UserAdapter implements UserAdapterInterface {
             photoUrl = fileStorageService.storeFileImage(input.photoProfile(), PROFILE_PICTURES_PATH);
         }
 
-        String currentUserId = userData.userId();
-
-        UserEventInput event = new UserEventInput(
-                user.getId(),
-                user.getUsername(),
-                user.getNom(),
-                user.getPrenom(),
-                user.getEmail(),
-                photoUrl,
-                user.getTelephones(),
-                user.getFinAcces(),
-                user.isActif(),
-                currentUserId
-        );
-
-        Map<String, Object> payload = objectMapper.convertValue(event, Map.class);
-        UUID requestId = workflowService.submitChange(
-                MakerCheckerEntityName.USER,
-                user.getId().toString(),
-                payload,
-                MakerCheckerOperationType.UPDATE_IMAGE
-        );
-
+        // Sa propre photo ne passe pas par un circuit : changement personnel, sans effet sur les droits.
         // Mise à jour de l'utilisateur
         user.setPhotoProfile(photoUrl);
         userRepository.save(user);
 
-        // Validation automatique par le système
-        workflowService.update(requestId, MakerCheckerStatus.ACCEPTED, "Validation automatique par le système", "SYSTEM");
 
         log.info("Photo de profil mise à jour pour l'utilisateur {} ({})", user.getUsername(), user.getId());
     }

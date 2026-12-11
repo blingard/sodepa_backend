@@ -62,6 +62,9 @@ public class ExerciceComptableService {
      * Ouvre un nouvel exercice comptable et génère automatiquement ses 12 périodes mensuelles (CA-REF-017-03).
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CPT_OUVERTURE_EXERCICE",
+            libelle = "Ouverture d'un exercice comptable",
+            permission = Permissions.MANAGE_EXERCICE_COMPTABLE, decision = Permissions.MANAGE_EXERCICE_COMPTABLE, objet = 0)
     public ExerciceComptableEntity ouvrirExercice(int annee, String libelle, String journauxAutorises) {
         utilsService.hasPermission(Permissions.MANAGE_EXERCICE_COMPTABLE);
         return creerExerciceEtPeriodes(annee, libelle, journauxAutorises);
@@ -137,6 +140,9 @@ public class ExerciceComptableService {
      * @return Résultat du traitement (PeriodeComptableEntity).
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CPT_STATUT_PERIODE",
+            libelle = "Verrouillage ou clôture d'une période comptable",
+            permission = Permissions.MANAGE_EXERCICE_COMPTABLE, decision = Permissions.MANAGE_EXERCICE_COMPTABLE, objet = 0)
     public PeriodeComptableEntity changerStatutPeriode(String codePeriode, String nouveauStatut) {
         utilsService.hasPermission(Permissions.MANAGE_EXERCICE_COMPTABLE);
         PeriodeComptableEntity periode = periodeRepository.findByCodePeriode(codePeriode)

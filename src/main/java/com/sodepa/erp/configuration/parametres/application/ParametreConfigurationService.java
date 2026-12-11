@@ -118,6 +118,9 @@ public class ParametreConfigurationService {
      * L'auteur est la personne connectée : il était lu dans la requête, donc au choix de l'appelant.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "SYS_PARAMETRE",
+            libelle = "Modification d'un paramètre système",
+            permission = Permissions.SYSTEM_CONFIG, decision = Permissions.SYSTEM_CONFIG, objet = 0)
     public ParametreSystemeEntity modifierParametre(String cle, String nouvelleValeur) {
         utilsService.hasPermission(Permissions.SYSTEM_CONFIG);
         String modifiePar = utilsService.getCurrentUserData().username();

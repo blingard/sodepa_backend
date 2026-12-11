@@ -459,6 +459,9 @@ public class GedService {
      * (CA-REF-031-04 / RG-REF-009 / RG-REF-012).
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "GED_SUPPRESSION",
+            libelle = "Suppression d'un document",
+            permission = Permissions.DELETE_DOCUMENT_GED, decision = Permissions.DELETE_DOCUMENT_GED, objet = 0)
     public void supprimerDocument(UUID documentId) {
         exiger(Permissions.DELETE_DOCUMENT_GED);
         DocumentGedEntity doc = documentGedRepository.findById(documentId)

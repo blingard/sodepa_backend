@@ -29,6 +29,7 @@ public final class PermissionsDeDecision {
 
     static {
         TABLE.put(MakerCheckerEntityName.BANQUE, Permissions.VALIDATE_OR_REJECT_BANK_INFO);
+        TABLE.put(MakerCheckerEntityName.FISCALYEARCLOSING, Permissions.INIT_CREATE_FISCAL_YEAR_CLOSING);
         TABLE.put(MakerCheckerEntityName.TIERS, Permissions.VALIDATE_OR_REJECT_TIERS);
         TABLE.put(MakerCheckerEntityName.COMPTE, Permissions.VALIDATE_OR_REJECT_COMPTE);
         TABLE.put(MakerCheckerEntityName.IMMOBILISATION, Permissions.VALIDATE_OR_REJECT_IMMOBILISATION);

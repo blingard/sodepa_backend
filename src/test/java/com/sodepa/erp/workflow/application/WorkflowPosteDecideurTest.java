@@ -156,23 +156,61 @@ class WorkflowPosteDecideurTest {
     }
 
     @Test
-    @DisplayName("le valideur ne change que les champs ouverts par l'étape")
+    @DisplayName("le valideur change les champs métier du dossier, jamais un identifiant, un statut ou un champ ajouté")
     void champsDuValideur() {
+        when(etats.getLatestMergedDataMap(any())).thenReturn(Map.of("montant", 1, "libelle", "x",
+                "banqueId", "b", "statut", "BROUILLON", "createdAt", "t", "makerCheckerRequestId", "r"));
         assertDoesNotThrow(() -> champs(null));
-        assertThrows(RequeteInvalideException.class, () -> champs(Map.of("montant", 1)));
+        assertDoesNotThrow(() -> champs(Map.of("montant", 2, "libelle", "y")));
+        for (String interdit : List.of("banqueId", "statut", "createdAt", "makerCheckerRequestId", "inconnu")) {
+            assertThrows(RequeteInvalideException.class, () -> champs(Map.of(interdit, "z")), interdit);
+        }
+    }
+
+    @Test
+    @DisplayName("une étape qui fixe ses champs n'ouvre que ceux-là")
+    void champsDeLEtape() {
+        when(etats.getLatestMergedDataMap(any())).thenReturn(Map.of("montant", 1, "imputation", "6011"));
         tache.getEtapeActeur().setDonnees(Map.of("imputation", "string"));
-        assertDoesNotThrow(() -> champs(Map.of("imputation", "6011")));
-        assertThrows(RequeteInvalideException.class, () -> champs(Map.of("imputation", "6011", "montant", 1)));
+        assertDoesNotThrow(() -> champs(Map.of("imputation", "6012")));
+        assertThrows(RequeteInvalideException.class, () -> champs(Map.of("montant", 2)));
     }
 
     @Test
     @DisplayName("l'auteur qui corrige change ce qu'il a saisi, rien d'autre")
     void champsDeLAuteur() {
         tache.setIntituleAction("Révision / Correction");
+        tache.getEtapeActeur().setDonnees(Map.of("autre", "string"));
         when(etats.getLatestMergedDataMap(any())).thenReturn(Map.of("montant", 1, "makerCheckerRequestId", "x"));
         assertDoesNotThrow(() -> champs(Map.of("montant", 2)));
         assertThrows(RequeteInvalideException.class, () -> champs(Map.of("statut", "ACCEPTED")));
         assertThrows(RequeteInvalideException.class, () -> champs(Map.of("makerCheckerRequestId", "y")));
+    }
+
+    @Test
+    @DisplayName("hors du moteur, une demande ne se tranche pas ; le mot de passe provisoire et le traitement sans auteur, si")
+    void decisionHorsMoteur() {
+        com.sodepa.erp.share.MakerCheckerRequestEntity demande = new com.sodepa.erp.share.MakerCheckerRequestEntity();
+        demande.setEntityName(com.sodepa.erp.utils.MakerCheckerEntityName.BANQUE);
+        demande.setMakerId(UUID.randomUUID().toString());
+        demande.setWorkflowInstanceId(UUID.randomUUID());
+        java.util.function.Consumer<com.sodepa.erp.utils.MakerCheckerStatus> trancher = st ->
+                ReflectionTestUtils.invokeMethod(service, "exigerDecisionDuMoteur", demande, st);
+
+        assertEquals("DECISION_PAR_CIRCUIT", assertThrows(com.sodepa.erp.share.erreurs.ConflitMetierException.class,
+                () -> trancher.accept(com.sodepa.erp.utils.MakerCheckerStatus.ACCEPTED)).getCode());
+        assertThrows(com.sodepa.erp.share.erreurs.ConflitMetierException.class,
+                () -> trancher.accept(com.sodepa.erp.utils.MakerCheckerStatus.REJECTED));
+        assertDoesNotThrow(() -> trancher.accept(com.sodepa.erp.utils.MakerCheckerStatus.EXPIRED));
+        assertDoesNotThrow(() -> DecisionDuMoteur.pendant(() -> trancher.accept(com.sodepa.erp.utils.MakerCheckerStatus.ACCEPTED)));
+        assertFalse(DecisionDuMoteur.enCours());
+
+        demande.setEntityName(com.sodepa.erp.utils.MakerCheckerEntityName.MOT_DE_PASSE_PROVISOIRE);
+        assertDoesNotThrow(() -> trancher.accept(com.sodepa.erp.utils.MakerCheckerStatus.ACCEPTED));
+        demande.setEntityName(com.sodepa.erp.utils.MakerCheckerEntityName.BANQUE);
+        demande.setWorkflowInstanceId(null);
+        demande.setMakerId("SYSTEM");
+        assertDoesNotThrow(() -> trancher.accept(com.sodepa.erp.utils.MakerCheckerStatus.ACCEPTED));
     }
 
     @Test

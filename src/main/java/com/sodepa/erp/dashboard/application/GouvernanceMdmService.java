@@ -319,6 +319,9 @@ public class GouvernanceMdmService {
      * @throws IllegalStateException Si des transactions non soldées bloquent la désactivation.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "MDM_STATUT_FICHE",
+            libelle = "Suspension ou archivage d'une fiche de référentiel",
+            permission = Permissions.VALIDATE_FICHE_MDM, decision = Permissions.VALIDATE_FICHE_MDM)
     public FicheReferentielVersionEntity suspendreOuArchiverFiche(
             String codeFamille, String codeFiche, StatutCycleVieReferentiel cible, String motif) {
         utilsService.hasPermission(Permissions.VALIDATE_FICHE_MDM);
@@ -392,6 +395,9 @@ public class GouvernanceMdmService {
      * @return Dictionnaire récapitulatif de l'opération de fusion.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "MDM_FUSION",
+            libelle = "Fusion de fiches en doublon",
+            permission = Permissions.VALIDATE_FICHE_MDM, decision = Permissions.VALIDATE_FICHE_MDM)
     public Map<String, Object> fusionnerFichesDoublons(
             String codeFamille, String codeFicheMaitre, String codeFicheSecondaire, String operateurUsername) {
         utilsService.hasPermission(Permissions.VALIDATE_FICHE_MDM);
@@ -508,6 +514,9 @@ public class GouvernanceMdmService {
      * @return Rapport complet d'importation (lignes traitées, fiches crées en brouillon, erreurs détaillées par ligne).
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "MDM_IMPORT",
+            libelle = "Import en masse de fiches de référentiel",
+            permission = Permissions.INIT_FICHE_MDM, decision = Permissions.VALIDATE_FICHE_MDM)
     public Map<String, Object> importerFichesEnMasse(
             String codeFamille, List<Map<String, String>> lignes, String auteurUsername) {
         utilsService.hasPermission(Permissions.INIT_FICHE_MDM);

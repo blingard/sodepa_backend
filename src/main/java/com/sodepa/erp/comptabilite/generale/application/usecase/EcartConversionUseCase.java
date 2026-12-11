@@ -32,6 +32,9 @@ public class EcartConversionUseCase implements UseCase<ReevaluationInput, List<R
 
     @Override
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CPT_REEVALUATION_DEVISES",
+            libelle = "Réévaluation des écarts de conversion",
+            permission = Permissions.INIT_CREATE_FISCAL_YEAR_CLOSING, decision = Permissions.VALIDATE_OR_REJECT_ECRITURE)
     public List<ReevaluationLineOutput> execute(ReevaluationInput request) {
         utilsService.hasPermission(Permissions.INIT_CREATE_FISCAL_YEAR_CLOSING);
         LocalDate debutAnnee = LocalDate.of(request.annee(), 1, 1);
