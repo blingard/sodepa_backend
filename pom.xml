@@ -34,6 +34,8 @@
         <!-- ═══════════════ Allure (rapports & gestion des cas de test) ═══════════════ -->
         <allure.version>2.35.4</allure.version>
         <aspectj.version>1.9.25</aspectj.version>
+        <!-- Pont Logback → OpenTelemetry, aligné sur l'OpenTelemetry 1.62 de Spring Boot. -->
+        <opentelemetry-instrumentation.version>2.28.0-alpha</opentelemetry-instrumentation.version>
         <!-- Répertoire où les tests déposent les résultats bruts consommés par
              le rapport Allure, le serveur Allure partagé et allurectl (TestOps). -->
         <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
@@ -89,14 +91,23 @@
                 <!-- Ce transport tire okhttp 5.x, qui entre en collision avec
                      l'okhttp 4.12 du client MinIO : deux versions des mêmes
                      classes okhttp3, et l'envoi de fichier échoue sur
-                     NoSuchMethodError. L'export OTLP étant désactivé
-                     (management.otlp.metrics.export.enabled: false), ce
-                     transport est inutile. -->
+                     NoSuchMethodError. Le transport du JDK le remplace. -->
                 <exclusion>
                     <groupId>io.opentelemetry</groupId>
                     <artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <!-- Export OTLP des traces et des logs par le client HTTP du JDK. -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-sender-jdk</artifactId>
+        </dependency>
+        <!-- Logs de l'application envoyés au collecteur OpenTelemetry, avec leur trace. -->
+        <dependency>
+            <groupId>io.opentelemetry.instrumentation</groupId>
+            <artifactId>opentelemetry-logback-appender-1.0</artifactId>
+            <version>${opentelemetry-instrumentation.version}</version>
         </dependency>
         <!-- ═══════════════ Exports (US-BUD-114) ═══════════════ -->
         <!-- Classeurs Excel (.xlsx) des exports du budget : historique d'une ligne, puis les états. -->
@@ -189,11 +200,6 @@
             <artifactId>spring-boot-devtools</artifactId>
             <scope>runtime</scope>
             <optional>true</optional>
-        </dependency>
-        <dependency>
-            <groupId>io.micrometer</groupId>
-            <artifactId>micrometer-registry-datadog</artifactId>
-            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>io.micrometer</groupId>

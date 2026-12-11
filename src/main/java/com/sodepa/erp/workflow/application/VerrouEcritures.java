@@ -110,12 +110,14 @@ public class VerrouEcritures implements PreInsertEventListener, PreUpdateEventLi
             return;
         }
         String objet = entite.getClass().getSimpleName();
+        String route = requete.getMethod() + " " + requete.getRequestURI()
+                .replaceAll("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "{id}")
+                .replaceAll("/\\d+(?=/|$)", "/{n}");
+        MetriquesWorkflow.ecritureHorsCircuit(route, objet, action, mode);
         if ("bloquer".equalsIgnoreCase(mode)) {
             throw new ConflitMetierException("ECRITURE_HORS_CIRCUIT",
                     "Cette modification doit passer par un circuit de validation.");
         }
-        String route = requete.getMethod() + " " + requete.getRequestURI().replaceAll(
-                "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "{id}");
         if (dejaSignales.add(route + "|" + objet + "|" + action)) {
             log.warn("[VERROU] Écriture hors circuit : {} de {} par {}", action, objet, route);
         }

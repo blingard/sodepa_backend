@@ -170,6 +170,7 @@ public class CatalogueOperations {
 
         TransactionTemplate t = new TransactionTemplate(transactions);
         t.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        com.sodepa.erp.workflow.application.MetriquesWorkflow.operationSoumise(regle.operation());
         return t.execute(s -> workflowService.submitChange(MakerCheckerEntityName.OPERATION, cle, charge,
                 MakerCheckerOperationType.UPDATE, "WF-" + regle.operation()));
     }

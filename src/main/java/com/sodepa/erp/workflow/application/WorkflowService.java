@@ -1060,6 +1060,7 @@ public class WorkflowService {
         };
 
         enregistrerAudit(instance, tache.getEtapeDefinition().getCodeEtape(), connectedUserId, actionAudit, request.getDecision(), request.getCommentaire());
+        MetriquesWorkflow.decision(codeCircuitDe(instance), actionAudit, tache.getDateCreation());
 
         auditClickHouseAsync(WorkflowEventMessageInput.builder()
                 .id(UUID.randomUUID())
@@ -1829,6 +1830,12 @@ public class WorkflowService {
                 .build();
 
         workflowHistoriqueAuditRepository.save(audit);
+        MetriquesWorkflow.action(codeCircuitDe(instance), action);
+    }
+
+    private static String codeCircuitDe(WorkflowInstanceEntity instance) {
+        return instance != null && instance.getWorkflowDefinition() != null
+                ? instance.getWorkflowDefinition().getCodeCircuit() : null;
     }
 
     @Transactional(readOnly = true)

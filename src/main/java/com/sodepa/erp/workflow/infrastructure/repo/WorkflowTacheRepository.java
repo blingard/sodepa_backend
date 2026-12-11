@@ -87,6 +87,19 @@ public interface WorkflowTacheRepository extends JpaRepository<WorkflowTaskEntit
     List<WorkflowTaskEntity> findTachesEnDepassementSla(@Param("maintenant") Instant maintenant);
 
     /**
+     * Par code de définition : tâches en attente, celles dont l'échéance est
+     * passée, et l'arrivée de la plus ancienne. Sert aux métriques des circuits.
+     */
+    @Query("""
+            SELECT d.code, COUNT(t),
+                   SUM(CASE WHEN t.dateEcheance IS NOT NULL AND t.dateEcheance < :maintenant THEN 1 ELSE 0 END),
+                   MIN(t.dateCreation)
+            FROM WorkflowTaskEntity t JOIN t.workflowInstance i JOIN i.workflowDefinition d
+            WHERE t.statut = com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache.PENDING
+            GROUP BY d.code""")
+    List<Object[]> statistiquesEnAttente(@Param("maintenant") Instant maintenant);
+
+    /**
      * Tâches de la personne : celles des postes qu'elle occupe, et celles qui lui
      * reviennent en propre (sans poste, révision de son dossier, déjà décidées).
      */

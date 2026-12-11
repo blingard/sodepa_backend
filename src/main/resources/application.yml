@@ -693,14 +693,41 @@ management:
       enabled: true
     readinessstate:
       enabled: true
-  datadog:
-    metrics:
+  # Observabilité : métriques, traces et logs envoyés en OTLP au collecteur
+  # (docker-compose.observabilite.yml). Sans OBSERVABILITE_EXPORT=true, rien ne
+  # sort de l'application ; /actuator/prometheus reste disponible, authentifié.
+  opentelemetry:
+    resource-attributes:
+      deployment.environment.name: ${SODEPA_ENVIRONNEMENT:local}
+    tracing:
       export:
-        enabled: false
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+  tracing:
+    sampling:
+      probability: ${TRACES_ECHANTILLONNAGE:1.0}
+    export:
+      enabled: ${OBSERVABILITE_EXPORT:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OBSERVABILITE_EXPORT:false}
   otlp:
     metrics:
       export:
-        enabled: false
+        enabled: ${OBSERVABILITE_EXPORT:false}
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: 30s
+        base-time-unit: seconds
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        sodepa.workflow.decision.delai: true
 
 clickhouse:
   url: jdbc:ch://${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}/${CLICKHOUSE_DB}?compress=0&decompress=0&connect_timeout=2000&socket_timeout=5000

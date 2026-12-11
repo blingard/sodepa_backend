@@ -1,0 +1,10 @@
+# Tableaux de bord SODEPA, chargés par le Grafana du service observabilite.
+apiVersion: 1
+
+providers:
+  - name: "SODEPA"
+    folder: "SODEPA"
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /otel-lgtm/tableaux-sodepa
