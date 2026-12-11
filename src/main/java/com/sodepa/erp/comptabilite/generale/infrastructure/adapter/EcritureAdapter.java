@@ -152,6 +152,12 @@ public class EcritureAdapter {
         return mapToOutput(ecritureRepository.save(ecriture));
     }
 
+    /** Validation directe réservée au peuplement historique initial (`TestDataSeeder`), comme la saisie ci-dessus. */
+    @Transactional
+    public void validerEcritureDirectePourSeeder(UUID id, UUID validateurId) {
+        materialiserEcritureDepuisSnapshot(id, null, validateurId);
+    }
+
     private JournalEntity verifierEtPreparerSaisie(SaisieEcritureInput request) {
         JournalEntity journal = journalRepository.findById(request.journalId())
                 .orElseThrow(() -> new IllegalArgumentException("Journal introuvable avec l'ID: " + request.journalId()));
