@@ -22,6 +22,7 @@ public class RhWorkflowEventListener {
 
     /** Service applicatif pour les opérations de gestion des employés et carrières. */
     private final RhService rhService;
+    private final com.sodepa.erp.share.MakerCheckerRequestJpaRepo demandes;
 
     /**
      * Intercepte l'achèvement avec succès d'un circuit de validation pour finaliser les dossiers RH.
@@ -43,6 +44,14 @@ public class RhWorkflowEventListener {
         if ("WF-RH-RECRUTEMENT".equalsIgnoreCase(event.workflowCode())
                 || "WF-DAF-07".equalsIgnoreCase(event.workflowCode())
                 || "EMPLOYE".equalsIgnoreCase(event.entityName())) {
+            // Modifier ou radier un agent n'est pas le recruter : rien à finaliser.
+            boolean recrutement = demandes.findByWorkflowInstanceId(event.instanceId())
+                    .filter(d -> d.getEntityName() == com.sodepa.erp.utils.MakerCheckerEntityName.EMPLOYE
+                            && d.getCheckerOperationType() == com.sodepa.erp.utils.MakerCheckerOperationType.CREATE)
+                    .isPresent();
+            if (!recrutement) {
+                return;
+            }
             try {
                 UUID employeId = UUID.fromString(event.entityId());
                 rhService.finaliserApprobationRecrutementDg(

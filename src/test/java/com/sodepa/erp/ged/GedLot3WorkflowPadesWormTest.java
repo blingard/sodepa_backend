@@ -417,6 +417,12 @@ class GedLot3WorkflowPadesWormTest {
         ReflectionTestUtils.setField(orchestrator, "userManagementEnginePort", userEngine);
         ReflectionTestUtils.setField(orchestrator, "gedLifecycleService", lifecycleService);
 
+        // Un autre circuit lancé sur ce document ne le valide pas ; le rejeter ne le rejette pas.
+        assertThrows(GedValidationException.class, () -> orchestrator.onWorkflowCompleted(new WorkflowInstanceCompletedEvent(
+                UUID.randomUUID(), "WF-AUTRE", "DOCUMENT_GED", docId.toString(), "VISA", dgUuid, null)));
+        lifecycleService.onWorkflowDecision(docId, UUID.randomUUID(), false, "rejet étranger", "127.0.0.1");
+        assertThat(doc.getStatutCycleVie()).isEqualTo(DocumentLifecycleStatus.EN_VALIDATION);
+
         orchestrator.onWorkflowCompleted(new WorkflowInstanceCompletedEvent(
                 wfInstanceId, "WF-DOCUMENT_GED", "DOCUMENT_GED", docId.toString(), "SIGN_FINAL", dgUuid, null));
         assertThat(doc.getStatutCycleVie()).isEqualTo(DocumentLifecycleStatus.A_SIGNER);

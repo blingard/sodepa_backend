@@ -172,29 +172,32 @@ public class WorkflowRestController {
     }
 
     /**
-     * Démarre une nouvelle instance de circuit de validation à partir d'une définition de workflow existante.
+     * Relance le circuit d'une demande en attente qui n'en a plus.
      *
-     * @param request paramètres de démarrage (définition, entité cible, initiateur, contexte)
+     * @param request seuls {@code entityName} et {@code entityId} sont pris en compte : les données et l'auteur
+     *                sont ceux de la demande, le circuit est choisi par le serveur
      * @return l'instance créée avec les tâches initiales générées
      */
     @PostMapping("/instances")
-    @Operation(summary = "Démarrer une instance de workflow à partir d'une définition")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
+    @Operation(summary = "Relancer le circuit d'une demande en attente qui n'en a plus")
     public ResponseEntity<WorkflowInstanceResponse> demarrerWorkflow(
             @Valid @RequestBody DemarrerWorkflowRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(workflowService.demarrerWorkflow(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(workflowService.relancerCircuit(request.getEntityName(), request.getEntityId()));
     }
 
     /**
-     * Démarre une nouvelle instance de circuit de validation par code d'opération métier et employé.
+     * Même effet que {@link #demarrerWorkflow} : relance le circuit d'une demande en attente.
      *
-     * @param request paramètres métier (code métier, entité cible, employé initiateur, contexte)
+     * @param request seuls {@code entityName} et {@code entityId} sont pris en compte
      * @return l'instance créée avec les tâches initiales générées
      */
     @PostMapping("/metiers/demarrer")
-    @Operation(summary = "Démarrer une instance de workflow par opération métier")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
+    @Operation(summary = "Relancer le circuit d'une demande en attente (même effet que POST /instances)")
     public ResponseEntity<WorkflowInstanceResponse> demarrerWorkflowMetier(
             @Valid @RequestBody DemarrerWorkflowMetierRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(workflowService.demarrerWorkflowMetier(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(workflowService.relancerCircuit(request.getEntityName(), request.getEntityId()));
     }
 
     /**

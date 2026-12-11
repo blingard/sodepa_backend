@@ -20,6 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -36,6 +38,7 @@ class WorkflowCompletionOrchestratorTest {
 
     private final UUID valideur = UUID.randomUUID();
     private WorkflowCompletionOrchestrator orchestrateur;
+    private final MakerCheckerRequestJpaRepo demandes = mock(MakerCheckerRequestJpaRepo.class);
     private BankAdapter banques;
     private EcritureAdapter ecritures;
     private RegiesTresorerieService regies;
@@ -50,7 +53,7 @@ class WorkflowCompletionOrchestratorTest {
         regies = mock(RegiesTresorerieService.class);
         formation = mock(FormationService.class);
         ReflectionTestUtils.setField(orchestrateur, "userManagementEnginePort", moteur);
-        ReflectionTestUtils.setField(orchestrateur, "makerCheckerRepo", mock(MakerCheckerRequestJpaRepo.class));
+        ReflectionTestUtils.setField(orchestrateur, "makerCheckerRepo", demandes);
         ReflectionTestUtils.setField(orchestrateur, "bankAdapter", banques);
         ReflectionTestUtils.setField(orchestrateur, "ecritureAdapter", ecritures);
         ReflectionTestUtils.setField(orchestrateur, "regiesTresorerieService", regies);
@@ -109,13 +112,28 @@ class WorkflowCompletionOrchestratorTest {
     }
 
     @Test
-    @DisplayName("l'écriture comptable hors maker-checker : un refus à la validation remonte")
-    void ecritureDirectePropagee() {
-        UUID ecriture = UUID.randomUUID();
-        doThrow(new ConflitMetierException("ECRITURE_DESEQUILIBREE", "Écriture déséquilibrée.")).when(ecritures).validerEcriture(ecriture);
+    @DisplayName("un circuit sans demande liée n'applique rien à l'écriture, même si une demande l'attend")
+    void circuitEtrangerSansEffet() {
+        MakerCheckerRequestEntity attente = demande(MakerCheckerEntityName.ECRITURE);
+        when(demandes.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(any(), any(), any()))
+                .thenReturn(List.of(attente));
+
+        orchestrateur.onWorkflowCompleted(new WorkflowInstanceCompletedEvent(
+                UUID.randomUUID(), "WF-ECRITURE", "ECRITURE", attente.getEntityPk(), "VISA", valideur, null));
+
+        verifyNoInteractions(ecritures);
+    }
+
+    @Test
+    @DisplayName("le circuit d'une écriture tranche sa demande, et un refus remonte")
+    void ecritureRefusPropage() {
+        MakerCheckerRequestEntity liee = demande(MakerCheckerEntityName.ECRITURE);
+        UUID circuit = UUID.randomUUID();
+        when(demandes.findByWorkflowInstanceId(circuit)).thenReturn(Optional.of(liee));
+        doThrow(new ConflitMetierException("VALIDATEUR_EST_AUTEUR", "Auteur.")).when(ecritures).validateOrReject(any());
 
         assertThrows(ConflitMetierException.class, () -> orchestrateur.onWorkflowCompleted(new WorkflowInstanceCompletedEvent(
-                UUID.randomUUID(), "WF-ECRITURE", "ECRITURE", ecriture.toString(), "VISA", valideur, null)));
+                circuit, "WF-ECRITURE", "ECRITURE", liee.getEntityPk(), "VISA", valideur, null)));
     }
 
     @Test

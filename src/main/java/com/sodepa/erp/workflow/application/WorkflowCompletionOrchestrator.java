@@ -98,14 +98,13 @@ public class WorkflowCompletionOrchestrator {
         log.info("Orchestrateur Workflow [APPROUVE] : instance={} entite={}/{} validateurFinal={}",
                 event.instanceId(), event.entityName(), event.entityId(), event.dernierActeurId());
 
-        // 1. Cas des processus hors MakerChecker (Formation, Écriture comptable, Pré-engagement)
-        if (handleDirectDomainCompletion(event.entityName(), event.entityId(), true, event.dernierActeurId(), "Validé via le circuit de workflow")) {
+        // 1. Cas des processus hors MakerChecker (Formation, documents GED)
+        if (handleDirectDomainCompletion(event.instanceId(), event.entityName(), event.entityId(), true, event.dernierActeurId(), "Validé via le circuit de workflow")) {
             return;
         }
 
         // 2. Cas des 33 entités MakerChecker
-        Optional<MakerCheckerRequestEntity> reqOpt = resolveMakerCheckerRequest(
-                event.instanceId(), event.entityName(), event.entityId());
+        Optional<MakerCheckerRequestEntity> reqOpt = resolveMakerCheckerRequest(event.instanceId());
 
         if (reqOpt.isEmpty()) {
             log.debug("Aucune requête MakerChecker PENDING associée à l'entité {}/{} (instance {})",
@@ -148,12 +147,11 @@ public class WorkflowCompletionOrchestrator {
                 ? event.motifRejet()
                 : "Rejeté lors du circuit de validation (" + event.workflowCode() + ")";
 
-        if (handleDirectDomainCompletion(event.entityName(), event.entityId(), false, event.acteurRejetId(), motif)) {
+        if (handleDirectDomainCompletion(event.instanceId(), event.entityName(), event.entityId(), false, event.acteurRejetId(), motif)) {
             return;
         }
 
-        Optional<MakerCheckerRequestEntity> reqOpt = resolveMakerCheckerRequest(
-                event.instanceId(), event.entityName(), event.entityId());
+        Optional<MakerCheckerRequestEntity> reqOpt = resolveMakerCheckerRequest(event.instanceId());
 
         if (reqOpt.isEmpty()) {
             return;
@@ -167,28 +165,15 @@ public class WorkflowCompletionOrchestrator {
         executeMakerCheckerDecision(req, MakerCheckerStatus.REJECTED, motif, event.acteurRejetId());
     }
 
-    private Optional<MakerCheckerRequestEntity> resolveMakerCheckerRequest(
-            UUID workflowInstanceId, String entityNameStr, String entityId) {
-        if (workflowInstanceId != null) {
-            Optional<MakerCheckerRequestEntity> byWf = makerCheckerRepo.findByWorkflowInstanceId(workflowInstanceId);
-            if (byWf.isPresent() && byWf.get().getStatus() == MakerCheckerStatus.PENDING) {
-                return byWf;
-            }
-        }
-        if (entityNameStr != null && entityId != null) {
-            try {
-                MakerCheckerEntityName mcEntityName = MakerCheckerEntityName.valueOf(entityNameStr);
-                List<MakerCheckerRequestEntity> pendingList = makerCheckerRepo
-                        .findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(
-                                entityId, mcEntityName, MakerCheckerStatus.PENDING);
-                if (!pendingList.isEmpty()) {
-                    return Optional.of(pendingList.get(0));
-                }
-            } catch (IllegalArgumentException ignored) {
-                // Non-MakerChecker entity name
-            }
-        }
-        return Optional.empty();
+    /**
+     * La demande que ce circuit porte, et elle seule. Chercher à défaut une
+     * demande en attente sur le même objet laisserait un circuit lancé par un
+     * autre trancher une demande qui n'est pas la sienne.
+     */
+    private Optional<MakerCheckerRequestEntity> resolveMakerCheckerRequest(UUID workflowInstanceId) {
+        return workflowInstanceId == null ? Optional.empty()
+                : makerCheckerRepo.findByWorkflowInstanceId(workflowInstanceId)
+                        .filter(d -> d.getStatus() == MakerCheckerStatus.PENDING);
     }
 
     /**
@@ -289,6 +274,7 @@ public class WorkflowCompletionOrchestrator {
     }
 
     private boolean handleDirectDomainCompletion(
+            UUID instanceId,
             String entityName,
             String entityId,
             boolean approved,
@@ -327,25 +313,12 @@ public class WorkflowCompletionOrchestrator {
                 }
                 yield true;
             }
-            case "ECRITURE" -> {
-                if (resolveMakerCheckerRequest(null, entityName, entityId).isPresent()) {
-                    yield false;
-                }
-                runAsValidator(decideParId, () -> {
-                    if (approved) {
-                        ecritureAdapter.validerEcriture(id);
-                    } else {
-                        ecritureAdapter.rejeterEcriture(id);
-                    }
-                });
-                yield true;
-            }
             case "DOCUMENT_GED" -> {
                 if (gedLifecycleService == null) {
                     log.debug("GedLifecycleService absent du contexte : finalisation DOCUMENT_GED ignorée pour {}", id);
                     yield true;
                 }
-                runAsValidator(decideParId, () -> gedLifecycleService.onWorkflowDecision(id, approved, motif, null));
+                runAsValidator(decideParId, () -> gedLifecycleService.onWorkflowDecision(id, instanceId, approved, motif, null));
                 yield true;
             }
             default -> false;

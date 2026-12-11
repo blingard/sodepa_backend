@@ -391,9 +391,21 @@ public class WorkflowService {
             MakerCheckerOperationType operationType,
             String preferredDefinitionCode
     ) {
-        UserData userData = utilsService.getCurrentUserData();
-        UUID currentUserId = UUID.fromString(userData.userId());
-        UtilisateurEntity userInitiateur = userRepository.findById(currentUserId).orElse(null);
+        UUID currentUserId = UUID.fromString(utilsService.getCurrentUserData().userId());
+        return demarrerPourInitiateur(userRepository.findById(currentUserId).orElse(null), currentUserId, entityName,
+                entityId, contexte, makerCheckerRequestId, operationType, preferredDefinitionCode);
+    }
+
+    private WorkflowInstanceEntity demarrerPourInitiateur(
+            UtilisateurEntity userInitiateur,
+            UUID currentUserId,
+            String entityName,
+            String entityId,
+            Map<String, Object> contexte,
+            UUID makerCheckerRequestId,
+            MakerCheckerOperationType operationType,
+            String preferredDefinitionCode
+    ) {
         EmployeEntity empInitiateur = employeRepository.findByUtilisateurId(currentUserId).orElse(null);
         UniteOrganisationnelleEntity unite = empInitiateur != null ? empInitiateur.getUniteOrganisationnelle() : null;
 
@@ -1402,6 +1414,89 @@ public class WorkflowService {
         }
     }
 
+    /**
+     * Un objet sous maker-checker ne change que par sa demande : le circuit qui
+     * aboutit doit porter une demande encore en attente. Sans quoi un circuit
+     * lancé sans demande, ou dont la demande a déjà été tranchée ailleurs,
+     * appliquerait ses propres données. Un rejet, lui, reste possible.
+     */
+    private void exigerDemandeDuCircuit(WorkflowInstanceEntity instance) {
+        boolean sousDemande = typeDemande(instance.getEntityName()).isPresent()
+                || entityHandlerRegistry.getHandlers(instance.getEntityName()).stream()
+                        .anyMatch(h -> !(h instanceof com.sodepa.erp.workflow.application.handler.DefaultWorkflowEntityHandler));
+        if (!sousDemande) {
+            return;
+        }
+        boolean enAttente = makerCheckerRequestRepo.findByWorkflowInstanceId(instance.getId())
+                .filter(d -> d.getStatus() == MakerCheckerStatus.PENDING)
+                .isPresent();
+        if (!enAttente) {
+            throw new ConflitMetierException("CIRCUIT_SANS_DEMANDE",
+                    "Ce circuit ne porte aucune demande en attente sur cet objet : il ne peut pas aboutir. Rejetez-le.");
+        }
+    }
+
+    private static Optional<MakerCheckerEntityName> typeDemande(String entityName) {
+        if (entityName == null) {
+            return Optional.empty();
+        }
+        String nom = entityName.trim();
+        return java.util.Arrays.stream(MakerCheckerEntityName.values())
+                .filter(t -> t.name().equalsIgnoreCase(nom))
+                .findFirst();
+    }
+
+    /**
+     * Relance le circuit d'une demande restée en attente sans circuit actif.
+     *
+     * <p>Seule façon de démarrer un circuit depuis l'API. Rien de ce que
+     * l'appelant envoie n'est appliqué : les données et l'auteur sont ceux de la
+     * demande, et le circuit est celui que le serveur choisit pour elle.</p>
+     */
+    @Transactional
+    public WorkflowInstanceResponse relancerCircuit(String entityName, String entityId) {
+        utilsService.hasPermission(Permissions.WORKFLOW_CONFIG);
+        MakerCheckerEntityName type = typeDemande(entityName)
+                .orElseThrow(() -> new RequeteInvalideException("OBJET_SANS_DEMANDE",
+                        "Aucun circuit ne se relance sur ce type d'objet : " + entityName + "."));
+        Instant maintenant = Instant.now();
+        MakerCheckerRequestEntity demande = makerCheckerRequestRepo
+                .findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(entityId, type, MakerCheckerStatus.PENDING)
+                .stream()
+                .filter(d -> d.getExpiredAt() == null || d.getExpiredAt().isAfter(maintenant))
+                .findFirst()
+                .orElseThrow(() -> new ConflitMetierException("RELANCE_SANS_DEMANDE",
+                        "Aucune demande en attente sur cet objet : il n'y a pas de circuit à relancer."));
+        boolean circuitEnCours = demande.getWorkflowInstanceId() != null
+                && workflowInstanceRepository.findById(demande.getWorkflowInstanceId())
+                        .filter(i -> i.getDateCloture() == null)
+                        .isPresent();
+        if (circuitEnCours) {
+            throw new ConflitMetierException("CIRCUIT_DEJA_EN_COURS", "Le circuit de cette demande est déjà en cours.");
+        }
+        UtilisateurEntity auteur = auteurDe(demande).orElseThrow(() -> new ConflitMetierException("AUTEUR_INCONNU",
+                "L'auteur de cette demande est inconnu : son circuit ne peut pas être relancé."));
+
+        boolean recrutement = type == MakerCheckerEntityName.EMPLOYE
+                && demande.getCheckerOperationType() == MakerCheckerOperationType.CREATE;
+        WorkflowInstanceEntity instance = demarrerPourInitiateur(auteur, auteur.getId(), type.name(), entityId,
+                demande.getPayload(), demande.getId(), demande.getCheckerOperationType(),
+                recrutement ? "WF-RH-RECRUTEMENT" : null);
+        demande.setWorkflowInstanceId(instance.getId());
+        makerCheckerRequestRepo.save(demande);
+        tracerSubstitution(instance, instance.getEtapeCourante().getCodeEtape(), utilsService.getCurrentUserIdOrNull(),
+                "Circuit relancé pour la demande " + demande.getId() + " de " + auteur.getUsername());
+        return mapToInstanceResponse(instance);
+    }
+
+    private Optional<UtilisateurEntity> auteurDe(MakerCheckerRequestEntity demande) {
+        try {
+            return userRepository.findById(UUID.fromString(demande.getMakerId()));
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return Optional.empty();
+        }
+    }
+
     private void nextStep(WorkflowInstanceEntity instance, WorkflowEtapeDefinitionEntity etapeCourante, UUID acteurId, String commentaire) {
         List<WorkflowEtapeDefinitionEntity> etapes = workflowEtapeRepository
                 .findByWorkflowDefinitionIdOrderByOrdreAsc(instance.getWorkflowDefinition().getId());
@@ -1420,6 +1515,7 @@ public class WorkflowService {
             sendNotificationToNextStep(Collections.singleton(suivante), instance);
             log.info("Workflow instance {} avance à l'étape: {}", instance.getId(), suivante.getCodeEtape());
         } else {
+            exigerDemandeDuCircuit(instance);
             instance.setStatut(StatutWorkflowInstance.APPROUVE);
             instance.setDateCloture(Instant.now());
             Map<String, Object> finalData = workflowStateService.getLatestMergedDataMap(instance);

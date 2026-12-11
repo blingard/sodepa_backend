@@ -84,15 +84,6 @@ GET /api/v1/workflows/instances/{id}
 GET /api/workflows/instances/entite/{entityName}/{entityId}
 GET /api/v1/workflows/instances/entite/{entityName}/{entityId}
 
-# Démarrer un circuit, au nom de la personne connectée. La permission dépend du
-# circuit : celle que sa définition désigne (permissionInitiatrice), vérifiée par
-# verifierEligibiliteMaker ; sans permission désignée, tout compte actif peut
-# l'initier (congés, notes de frais). Initier pour autrui exige WORKFLOW_SUBSTITUTION.
-POST /api/workflows/instances
-POST /api/v1/workflows/instances
-POST /api/workflows/metiers/demarrer
-POST /api/v1/workflows/metiers/demarrer
-
 # Portail public externe GED (fail-closed : activé uniquement si ged.public-portal.enabled=true,
 # et ne sert exclusivement que le PDF/A-2b officiel des documents PUBLIC_EXTERNE publiés).
 GET /api/public/ged/documents/{publicSlug}

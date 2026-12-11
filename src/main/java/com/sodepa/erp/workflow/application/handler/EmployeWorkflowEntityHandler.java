@@ -47,6 +47,7 @@ public class EmployeWorkflowEntityHandler implements WorkflowEntityHandler {
     private final UniteOrganisationnelleRepository uniteOrganisationnelleRepository;
     private final GrilleSalarialeRepository grilleSalarialeRepository;
     private final ObjectMapper objectMapper;
+    private final com.sodepa.erp.share.MakerCheckerRequestJpaRepo demandes;
 
     /**
      * Noms d'entités supportés pour le routage du handler Employé.
@@ -102,6 +103,15 @@ public class EmployeWorkflowEntityHandler implements WorkflowEntityHandler {
         UUID employeId = parseEntityId(instance.getEntityId());
         if (employeId == null) {
             log.error("[WORKFLOW-EMPLOYE] Impossible de finaliser le workflow : identifiant d'employé nul");
+            return;
+        }
+
+        // Seul un recrutement met l'agent en fonction et ouvre son compte : la
+        // fin d'un autre circuit (adresse, suspension…) ne lève pas une suspension.
+        boolean recrutement = demandes.findByWorkflowInstanceId(instance.getId())
+                .filter(d -> d.getCheckerOperationType() == com.sodepa.erp.utils.MakerCheckerOperationType.CREATE)
+                .isPresent();
+        if (!recrutement) {
             return;
         }
 

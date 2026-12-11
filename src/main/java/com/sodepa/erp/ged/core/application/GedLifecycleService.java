@@ -269,6 +269,7 @@ public class GedLifecycleService {
     @Transactional
     public GedDocumentEntity onWorkflowDecision(
             UUID documentId,
+            UUID workflowInstanceId,
             boolean approved,
             String motif,
             String clientIp
@@ -278,12 +279,18 @@ public class GedLifecycleService {
         String tenantId = resolveTenant(actor);
 
         GedDocumentEntity doc = loadDocumentOrThrow(tenantId, documentId);
+        // Le circuit qui se clôt doit être celui du document : sans quoi un
+        // autre circuit, lancé sur le même identifiant, trancherait à sa place.
+        // Le rejeter reste permis (c'est la façon de le clore), sans effet sur le document.
+        if (workflowInstanceId == null || !workflowInstanceId.equals(doc.getWorkflowInstanceId())) {
+            if (approved) {
+                throw new GedValidationException("Ce circuit n'est pas celui du document : sa décision est refusée.");
+            }
+            return doc;
+        }
         if (doc.getStatutCycleVie() != DocumentLifecycleStatus.EN_VALIDATION) {
             throw new GedValidationException(
                     "Finalisation workflow impossible : document dans l'état " + doc.getStatutCycleVie());
-        }
-        if (doc.getWorkflowInstanceId() == null) {
-            throw new GedValidationException("Aucune instance de workflow active rattachée à ce document.");
         }
         return applyValidationOutcome(actor, doc, approved, motif, clientIp);
     }
