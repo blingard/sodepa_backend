@@ -94,15 +94,15 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
                 Instant.now(),
                 request.getMethod(),
                 request.getRequestURI(),
-                request.getQueryString(),
+                masquerParametres(request.getQueryString()),
                 request.getRemoteAddr(),
                 userData.name(),
                 userData.userId(),
                 extractHeaders(request),
-                extractRequestBody(request),
+                contenuATaire(requestPath) ? null : contenuOuMention(() -> extractRequestBody(request)),
                 response.getStatus(),
                 extractResponseHeaders(response),
-                extractResponseBody(response),
+                contenuATaire(requestPath) ? null : contenuOuMention(() -> extractResponseBody(response)),
                 durationMs
         );
     }
@@ -193,15 +193,53 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
     }
 
     /**
-     * Clés JSON masquées : toute clé qui contient « password » ou
-     * « motDePasse » ({@code motDePasseProvisoire}, {@code nouveauMotDePasse}…,
-     * #219), et les jetons. La valeur s'arrête au premier guillemet non
-     * échappé : sans quoi un mot de passe contenant {@code \"} serait divulgué
-     * au-delà de ce guillemet.
+     * Clés JSON masquées : toute clé qui contient « password », « motDePasse »
+     * ou « secret » ({@code motDePasseProvisoire}, {@code nouveauMotDePasse}…,
+     * #219), et les jetons, sous leurs deux écritures ({@code refresh_token},
+     * {@code refreshToken}). La valeur s'arrête au premier guillemet non
+     * échappé, ou à la fin du texte si le corps a été tronqué.
+     *
+     * <p>Quantificateurs possessifs obligatoires : avec une alternative répétée
+     * ordinaire, une valeur d'un ou deux milliers de caractères épuisait la pile
+     * ({@link StackOverflowError}) et la requête échappait à l'audit.</p>
      */
     private static final java.util.regex.Pattern CHAMP_SENSIBLE = java.util.regex.Pattern.compile(
-            "(?i)(\"[^\"]*(?:password|motdepasse)[^\"]*\"|\"(?:access_token|refresh_token|id_token)\")"
-                    + "(\\s*:\\s*\")(?:[^\"\\\\]|\\\\.)*(\")");
+            "(?is)(\"[^\"]*(?:password|motdepasse|secret)[^\"]*\"|\"(?:access|refresh|id)_?token\")"
+                    + "(\\s*:\\s*\")(?:[^\"\\\\]++|\\\\.)*+(\"|\\\\?\\z)");
+
+    private static final java.util.regex.Pattern JETON_EN_PARAMETRE = java.util.regex.Pattern.compile(
+            "(?i)((?:^|&)(?:access|refresh|id)_?token=)[^&]*");
+
+    private static final String CONTENU_NON_TRACE = "[contenu non tracé]";
+
+    /** Masque un jeton passé dans l'adresse (WOPI) : il ouvre le document à qui le lit. */
+    static String masquerParametres(String query) {
+        return query == null ? null : JETON_EN_PARAMETRE.matcher(query).replaceAll("$1***");
+    }
+
+    /** Routes d'authentification : ni identifiants ni jetons dans l'audit, sous aucune forme. */
+    static boolean contenuATaire(String chemin) {
+        return chemin != null && (chemin.equals("/api/auth") || chemin.startsWith("/api/auth/"));
+    }
+
+    /**
+     * Chemin décodé, celui que Spring a routé : l'adresse brute peut en cacher
+     * un autre ({@code /api/%61uth/login}).
+     */
+    private static String cheminRoute(HttpServletRequest request) {
+        String chemin = request.getServletPath();
+        return chemin == null || chemin.isEmpty() ? request.getRequestURI() : chemin;
+    }
+
+    /** Un contenu qu'on ne sait pas masquer ne fait jamais perdre l'événement d'audit. */
+    static String contenuOuMention(java.util.function.Supplier<String> contenu) {
+        try {
+            return contenu.get();
+        } catch (RuntimeException | StackOverflowError e) {
+            log.warn("Contenu HTTP non tracé ({}) : l'événement d'audit est conservé", e.getClass().getSimpleName());
+            return CONTENU_NON_TRACE;
+        }
+    }
 
     /**
      * Masque les champs sensibles (mot de passe, tokens, etc.) dans le body avant envoi à ClickHouse.
@@ -236,7 +274,7 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
             }
             request.setAttribute("auditLogged", Boolean.TRUE);
 
-            String requestPath = request.getRequestURI();
+            String requestPath = cheminRoute(request);
             String correlationId = request.getHeader(GlobalConstants.CORRELATION_ID_HEADER);
             if (correlationId == null || correlationId.isBlank()) {
                 correlationId = "MISSING_CID_" + UUID.randomUUID();
@@ -281,7 +319,7 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
                 Instant.now(),
                 request.getMethod(),
                 request.getRequestURI(),
-                request.getQueryString(),
+                masquerParametres(request.getQueryString()),
                 request.getRemoteAddr(),
                 userData != null ? userData.name() : "ANONYMOUS",
                 userData != null ? userData.userId() : "ANONYMOUS",

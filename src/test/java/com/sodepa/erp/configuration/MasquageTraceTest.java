@@ -45,4 +45,45 @@ class MasquageTraceTest {
         assertEquals(corps, TrackingUserActionsFilter.maskSensitiveData(corps));
         assertNull(TrackingUserActionsFilter.maskSensitiveData(null));
     }
+
+    @Test
+    @DisplayName("une valeur très longue est masquée sans épuiser la pile : la trace n'est pas perdue")
+    void valeurTresLongue() {
+        for (int n : new int[]{1_000, 5_000, 100_000}) {
+            assertEquals("{\"password\":\"***\"}",
+                    TrackingUserActionsFilter.maskSensitiveData("{\"password\":\"" + "a".repeat(n) + "\"}"));
+            assertEquals("{\"password\":\"***\"}",
+                    TrackingUserActionsFilter.maskSensitiveData("{\"password\":\"" + "\\\"".repeat(n) + "\"}"));
+        }
+    }
+
+    @Test
+    @DisplayName("les jetons en camelCase, comme les reçoit /api/auth/refresh, sont masqués")
+    void jetonsCamelCase() {
+        assertEquals("{\"refreshToken\":\"***\",\"accessToken\":\"***\"}",
+                TrackingUserActionsFilter.maskSensitiveData("{\"refreshToken\":\"eyJ.a\",\"accessToken\":\"eyJ.b\"}"));
+    }
+
+    @Test
+    @DisplayName("un corps tronqué au milieu d'un secret ne le laisse pas lire")
+    void corpsTronque() {
+        assertEquals("{\"password\":\"***", TrackingUserActionsFilter.maskSensitiveData("{\"password\":\"Secret#1"));
+        assertEquals("{\"password\":\"***\\", TrackingUserActionsFilter.maskSensitiveData("{\"password\":\"Secret#1\\"));
+    }
+
+    @Test
+    @DisplayName("aucun contenu tracé sur les routes d'authentification, et un jeton d'adresse est masqué")
+    void authentificationEtAdresse() {
+        assertTrue(TrackingUserActionsFilter.contenuATaire("/api/auth/login"));
+        assertFalse(TrackingUserActionsFilter.contenuATaire("/api/authors"));
+        assertEquals("a=1&access_token=***&b=2", TrackingUserActionsFilter.masquerParametres("a=1&access_token=eyJ.x&b=2"));
+    }
+
+    @Test
+    @DisplayName("un contenu qu'on ne sait pas masquer est remplacé par une mention, pas perdu")
+    void contenuIllisible() {
+        assertEquals("[contenu non tracé]", TrackingUserActionsFilter.contenuOuMention(() -> {
+            throw new StackOverflowError();
+        }));
+    }
 }
