@@ -551,6 +551,47 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
         }
     }
 
+    static final String TYPE_NON_APPLIQUE = "TYPE_DELEGATION_NON_APPLIQUE";
+    static final String PLAFOND_NON_APPLIQUE = "PLAFOND_DELEGATION_NON_APPLIQUE";
+
+    /**
+     * Mesure provisoire (#227) : le calcul des droits transmet au délégataire
+     * tout le poste du délégant, sans regarder le type ni le plafond. Accepter
+     * une délégation « RH congés » ou plafonnée ferait croire à une limite qui
+     * n'existe pas : seule la délégation totale, sans plafond, est acceptée
+     * jusqu'à US-HAB-003 (#228).
+     */
+    private static void exigerDelegationTotale(CreerDelegationInput input) {
+        if (input.typeDelegation() != TypeDelegation.TOTALE) {
+            throw new RequeteInvalideException(TYPE_NON_APPLIQUE,
+                    "Seule la délégation totale est appliquée pour l'instant : le délégataire reçoit tous les droits "
+                            + "du poste du délégant. Les délégations limitées (budget, RH, achats) viendront plus tard.");
+        }
+        if (input.plafondMontant() != null) {
+            throw new RequeteInvalideException(PLAFOND_NON_APPLIQUE,
+                    "Le plafond d'une délégation n'est pas encore appliqué : laissez-le vide. "
+                            + "Le délégataire reçoit tous les droits du poste du délégant.");
+        }
+    }
+
+    /**
+     * La même règle, rejouée à la validation d'une demande soumise avant elle :
+     * la demande n'est pas acceptée, le valideur la rejette.
+     */
+    private static void exigerDelegationTotaleALaValidation(CreerDelegationInput input) {
+        if (input.typeDelegation() != TypeDelegation.TOTALE || input.plafondMontant() != null) {
+            throw new ConflitMetierException(TYPE_NON_APPLIQUE,
+                    "Cette demande porte une délégation limitée (type ou plafond), que l'ERP n'applique pas encore : "
+                            + "acceptée, elle transmettrait tous les droits du poste. Rejetez-la et soumettez une "
+                            + "délégation totale.");
+        }
+    }
+
+    /** Type limité ou plafond : enregistré, mais pas appliqué par le calcul des droits. */
+    private static boolean limiteNonAppliquee(DelegationPouvoirEntity d) {
+        return d.getTypeDelegation() != TypeDelegation.TOTALE || d.getPlafondMontant() != null;
+    }
+
     private AffectationPosteEntity creationAffectation(Map<String, Object> payload, UUID affectationId) {
         AffecterCollaborateurInput input = objectMapper.convertValue(payload, AffecterCollaborateurInput.class);
         EmployeEntity employe = employeAffectable(input.employeId());
@@ -664,6 +705,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     public DelegationOutput creerDelegation(CreerDelegationInput input) {
         utilsService.hasPermission(Permissions.CREATE_DELEGATION);
+        exigerDelegationTotale(input);
         if (input.delegantId().equals(input.delegataireId())) {
             throw new IllegalArgumentException("Le délégant et le délégataire ne peuvent pas être la même personne.");
         }
@@ -708,11 +750,13 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                         .dateDebut(input.dateDebut())
                         .dateFin(input.dateFin())
                         .statut(StatutDelegation.ACTIVE)
+                        .limiteNonAppliquee(false)
                         .build());
     }
 
     private DelegationPouvoirEntity creationDelegation(Map<String, Object> payload, UUID delegationId) {
         CreerDelegationInput input = objectMapper.convertValue(payload, CreerDelegationInput.class);
+        exigerDelegationTotaleALaValidation(input);
         UtilisateurEntity delegant = userRepository.findById(input.delegantId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Délégant introuvable : " + input.delegantId()));
         UtilisateurEntity delegataire = userRepository.findById(input.delegataireId())
@@ -1415,6 +1459,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                 .dateDebut(d.getDateDebut())
                 .dateFin(d.getDateFin())
                 .statut(d.getStatut())
+                .limiteNonAppliquee(limiteNonAppliquee(d))
                 .build();
     }
 

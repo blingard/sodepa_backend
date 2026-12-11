@@ -88,6 +88,9 @@ public class RhService {
     private com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort keycloakProvisioningPort;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.sodepa.erp.authentication.infrastructure.adapter.MotsDePasseProvisoires motsDePasseProvisoires;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CodeSequenceService codeSequenceService;
 
     /**
@@ -132,7 +135,10 @@ public class RhService {
             username = username + "." + CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_employe", employeRepository::count);
         }
         UUID userId = UUID.randomUUID();
-        UUID iamId = provisionKeycloakSafe(userId, username, email, prenomClean, nomClean);
+        // Le courriel ne part que vers une adresse saisie au recrutement : celle
+        // que fabrique `emailDuCompte` à défaut n'existe peut-être pas.
+        String adresseSaisie = (req.getEmail() != null && !req.getEmail().isBlank()) ? email : null;
+        UUID iamId = provisionKeycloakSafe(userId, username, email, prenomClean, nomClean, adresseSaisie);
         UtilisateurEntity u = UtilisateurEntity.builder()
                 .id(userId)
                 .natureCompte(NatureCompte.EMPLOYE)
@@ -152,13 +158,21 @@ public class RhService {
 
     /**
      * Provisionne l'utilisateur dans Keycloak si disponible, avec repli sur un UUID technique local.
+     *
+     * <p>Le compte reçoit un mot de passe provisoire qui lui est propre (#219),
+     * envoyé à {@code adresseEnvoi} après la validation ; sans adresse, un
+     * administrateur le remet depuis l'écran Comptes.</p>
      */
-    private UUID provisionKeycloakSafe(UUID userId, String username, String email, String prenom, String nom) {
-        if (keycloakProvisioningPort == null) {
+    private UUID provisionKeycloakSafe(UUID userId, String username, String email, String prenom, String nom,
+                                      String adresseEnvoi) {
+        if (keycloakProvisioningPort == null || motsDePasseProvisoires == null) {
             return userId;
         }
         try {
-            UUID iamId = keycloakProvisioningPort.createKeycloakUser(userId, username, email, prenom, nom, true);
+            var motDePasse = motsDePasseProvisoires.nouveau();
+            UUID iamId = keycloakProvisioningPort.createKeycloakUser(userId, username, email, prenom, nom, true,
+                    motDePasse);
+            motsDePasseProvisoires.envoyer(adresseEnvoi, (prenom + " " + nom).trim(), username, motDePasse.valeur());
             return iamId != null ? iamId : userId;
         } catch (Exception e) {
             log.warn("Provisionnement Keycloak indisponible pour {} ({}), utilisation d'un IAM technique local", username, e.getMessage());

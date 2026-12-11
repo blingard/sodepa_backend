@@ -13,6 +13,7 @@ import com.sodepa.erp.budgetaire.source.infrastructure.entities.SourceFinancemen
 import com.sodepa.erp.budgetaire.source.infrastructure.entities.TypeSourceFinancement;
 import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.CompteEntity;
+import com.sodepa.erp.ged.infrastructure.entities.DocumentGedEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.CategorieConvention;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.TypeUniteOrganisationnelle;
@@ -87,12 +88,57 @@ public final class JeuBudgetaire {
         return jeu;
     }
 
-    /** Passe l'exercice 2027 dans l'état donné, en attendant les routes de US-BUD-102 et 103. */
+    /**
+     * Passe l'exercice 2027 dans l'état donné, sans circuit ni ouverture des
+     * crédits : chaque test exerce l'étape qu'il vise. Hors préparation, il
+     * reçoit une résolution du CA ; exécutoire ou clos, une décision
+     * exécutoire (contraintes des changelogs 53.0 et 54.0).
+     */
     public void exerciceA(EtatExercice etat) {
         ExerciceBudgetaireEntity exercice = em.find(ExerciceBudgetaireEntity.class, exercice2027);
+        if (etat != EtatExercice.EN_PREPARATION && exercice.getResolutionCaReference() == null) {
+            approuverSansCircuit(exercice);
+        }
+        if ((etat == EtatExercice.EXECUTOIRE || etat == EtatExercice.CLOS)
+                && exercice.getDecisionExecutoireReference() == null) {
+            rendreExecutoireSansOuverture(exercice);
+        }
         exercice.setEtat(etat);
         em.flush();
         em.clear();
+    }
+
+    private void approuverSansCircuit(ExerciceBudgetaireEntity exercice) {
+        DocumentGedEntity document = piece("RES-CA-2026-12.pdf", "RESOLUTION_CA", LocalDate.of(2026, 11, 15));
+        exercice.setResolutionCaReference("RES-CA-2026-12");
+        exercice.setResolutionCaDate(LocalDate.of(2026, 11, 15));
+        exercice.setResolutionCaDocumentId(document.getId());
+        exercice.setResolutionCaFichier(document.getNomFichier());
+        exercice.setApprobationSoumisePar(CHEF_BUDGET);
+        exercice.setApprobationSoumiseLe(MAINTENANT);
+        exercice.setApprobationValideePar(VALIDATEUR);
+        exercice.setApprobationValideeLe(MAINTENANT);
+    }
+
+    private void rendreExecutoireSansOuverture(ExerciceBudgetaireEntity exercice) {
+        DocumentGedEntity document = piece("DG-2026-087.pdf", "DECISION_EXECUTOIRE", LocalDate.of(2026, 11, 20));
+        exercice.setDecisionExecutoireReference("DG-2026-087");
+        exercice.setDecisionExecutoireDate(LocalDate.of(2026, 11, 20));
+        exercice.setDecisionExecutoireDocumentId(document.getId());
+        exercice.setDecisionExecutoireFichier(document.getNomFichier());
+        exercice.setRenduExecutoirePar(VALIDATEUR);
+        exercice.setRenduExecutoireLe(MAINTENANT);
+    }
+
+    /** Pièce de l'exercice dans la GED, telle qu'un archivage la laisserait (sans fichier dans le stockage). */
+    private DocumentGedEntity piece(String fichier, String categorie, LocalDate date) {
+        DocumentGedEntity document = em.persist(DocumentGedEntity.builder().nomFichier(fichier)
+                .tailleOctets(9L).contentType("application/pdf").hashSha256("0".repeat(64))
+                .s3Cle("ged/budget_exercice/" + exercice2027 + "/v1_" + fichier).s3Bucket("sodepa-erp-ged")
+                .typeEntite("BUDGET_EXERCICE").entiteId(exercice2027).categorieDocumentaire(categorie)
+                .numeroVersion(1).dureeConservationAnnees(10).statutCycleVie("ARCHIVE").signeElectroniquement(false)
+                .dateUpload(date.atTime(12, 0)).uploadPar("u-1111").build());
+        return document;
     }
 
     /** Ajoute un élément sous un parent existant, tel qu'un maker-checker validé le laisserait. */
@@ -132,6 +178,9 @@ public final class JeuBudgetaire {
         base.createQuery("delete from LigneBudgetaireEntity l where l.exerciceId = :exercice")
                 .setParameter("exercice", exercice2027).executeUpdate();
         supprimer(ExerciceBudgetaireEntity.class, exercice2027);
+        // Les pièces écrites ici et celles qu'un test a archivées par la GED.
+        base.createQuery("delete from DocumentGedEntity d where d.entiteId = :exercice")
+                .setParameter("exercice", exercice2027).executeUpdate();
         supprimer(SourceFinancementEntity.class, ressourcesPropres);
         supprimer(NatureBudgetaireEntity.class, produitsVeterinaires);
         supprimer(NatureBudgetaireEntity.class, ventesBovins);

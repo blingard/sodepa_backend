@@ -86,7 +86,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-@DisplayName("Intégration PostgreSQL Lot 3 : colonnes Liquibase 53.0, PAdES, WORM, unicité code_verification et garde-fou PUBLIC_EXTERNE")
+@DisplayName("Intégration PostgreSQL Lot 3 : colonnes Liquibase 58.0, PAdES, WORM, unicité code_verification et garde-fou PUBLIC_EXTERNE")
 class GedLot3PostgresIntegrationTest extends PostgresIntegrationTest {
 
     @TempDir

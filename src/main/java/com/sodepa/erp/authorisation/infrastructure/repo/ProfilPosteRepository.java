@@ -21,4 +21,7 @@ public interface ProfilPosteRepository extends JpaRepository<ProfilPosteEntity, 
     List<ProfilPosteEntity> findByPosteIdIn(Collection<UUID> posteIds);
 
     Optional<ProfilPosteEntity> findByPosteIdAndProfilCodeIgnoreCase(UUID posteId, String codeProfil);
+
+    /** Postes auxquels ce profil est rattaché (contrôle SoD croisé et invalidation de cache). */
+    List<ProfilPosteEntity> findByProfilId(UUID profilId);
 }

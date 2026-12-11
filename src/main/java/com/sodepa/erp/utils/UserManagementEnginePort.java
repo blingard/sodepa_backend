@@ -20,6 +20,18 @@ public interface UserManagementEnginePort {
     Set<PosteDto> getUserAllPostByUserId(UUID id);
     Set<Permissions> resolveEffectivePermissions(UUID userId);
 
+    /**
+     * Permissions effectives du compte, comme si le profil donné ne lui
+     * apportait rien, d'où qu'il vienne : attribution nommée, poste occupé ou
+     * poste reçu par délégation (#221).
+     * <p>
+     * Sert à mesurer l'effet d'une modification de ce profil : ses droits
+     * « après » sont ceux-ci plus les permissions proposées, et non ses droits
+     * actuels, qui comptent encore l'ancienne version du profil.
+     * </p>
+     */
+    Set<Permissions> resolveEffectivePermissionsSansProfil(UUID userId, UUID profilIgnore);
+
     /** Habilitations effectives du compte, chacune avec ses provenances, triées par code. */
     List<HabilitationOutput> resolveHabilitations(UUID userId);
 

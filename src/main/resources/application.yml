@@ -11,10 +11,19 @@ spring:
   cache:
     type: redis
   data:
+    web:
+      pageable:
+        # Plafonds de MED-03 (#218), ajustables par l'environnement (#221).
+        default-page-size: ${PAGE_DEFAULT_SIZE:20}
+        max-page-size: ${PAGE_MAX_SIZE:100}
     redis:
       port: ${REDIS_PORT}
       host: ${REDIS_IP}
       password: ${REDIS_PASSWORD}
+  servlet:
+    multipart:
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:20MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:25MB}
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -88,7 +97,15 @@ spring:
 server:
   port: ${SERVER_PORT}
   shutdown: graceful
+  # Tomcat ne lit X-Forwarded-For (et -Proto) que si la connexion vient d'un
+  # proxy déclaré ici (#225) : expression régulière d'adresses, par exemple
+  # 10\.0\.10\.5|10\.0\.10\.6. Vide : aucun proxy de confiance, l'adresse
+  # TCP fait foi. Sans ce réglage, Tomcat croirait toute adresse privée, et un
+  # poste du réseau interne pourrait se forger une adresse à chaque appel.
   forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: ${SODEPA_PROXIES_DE_CONFIANCE:}
 
 # Keycloak Admin
 keycloak:
@@ -137,15 +154,40 @@ app:
       include-path-in-key: true
       failure-policy: FAIL_CLOSED
     rules:
-      # ── Authentication (public endpoints) ──
-      - name: sodepa-auth-public
+      # ── Authentication (public endpoints, #225) ──
+      # Saisie d'un mot de passe : 10 essais par minute pour un compte depuis
+      # une adresse (les agents d'un site qui sortent par une même adresse ont
+      # chacun leur compteur), 100 par minute pour l'adresse tous comptes
+      # confondus. Le verrouillage de Keycloak borne en plus chaque compte.
+      - name: sodepa-auth-identifiants
         path-patterns:
           - /api/auth/login
-          - /api/auth/refresh
-          - /api/auth/logout
+          - /api/auth/premier-mot-de-passe
         methods:
           - POST
         limit: 10
+        ip-limit: 100
+        duration-seconds: 60
+        key-type: PUBLIC_IP_AND_USERNAME
+        failure-policy: FAIL_CLOSED
+      # Renouvellement automatique des jetons par le front : compteur à part,
+      # par adresse, assez large pour tout un site.
+      - name: sodepa-auth-refresh
+        path-patterns:
+          - /api/auth/refresh
+        methods:
+          - POST
+        limit: 300
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+        include-path-in-key: false
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-auth-logout
+        path-patterns:
+          - /api/auth/logout
+        methods:
+          - POST
+        limit: 600
         duration-seconds: 60
         key-type: PUBLIC_ENDPOINT
         include-path-in-key: false
@@ -297,6 +339,35 @@ app:
       # ── Gestion budgétaire reconstruite : exercices (US-BUD-101) ──
       # Écriture rare (un exercice par an) : la limite basse suffit et freine
       # les soumissions en rafale.
+      # Résolution du CA (US-BUD-102) : un PDF de quelques mégaoctets, une fois
+      # par an. Placée avant la règle d'écriture : la première qui correspond l'emporte.
+      - name: sodepa-budget-exercices-executoire
+        path-patterns:
+          - /api/budget/exercices/*/rendre_executoire
+        methods:
+          - POST
+        limit: 5
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-exercices-approbation
+        path-patterns:
+          - /api/budget/exercices/*/init_approuver
+        methods:
+          - POST
+        limit: 5
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-exercices-documents
+        path-patterns:
+          - /api/budget/exercices/*/documents/**
+        methods:
+          - GET
+        limit: 20
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       - name: sodepa-budget-exercices-write
         path-patterns:
           - /api/budget/exercices/**

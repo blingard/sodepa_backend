@@ -5,6 +5,9 @@
 # Connexion : aucune session n'existe encore.
 POST /api/auth/login
 POST /api/auth/refresh
+# Premier mot de passe (#219) : le compte n'a pas encore de session ; le mot de
+# passe provisoire, vérifié par Keycloak, tient lieu de preuve.
+POST /api/auth/premier-mot-de-passe
 
 # Session et mot de passe de la personne connectée (identifiant tiré du jeton).
 POST /api/auth/logout

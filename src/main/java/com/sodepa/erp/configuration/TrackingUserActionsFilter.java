@@ -50,7 +50,11 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
                                             ContentCachingResponseWrapper response,
                                             long durationMs, String requestPath) {
         UserData userData = null;
-        if (requestPath.startsWith("/api/auth/login") && response.getStatus() == 200) {
+        // Ces deux routes publiques ouvrent une session : l'identité se lit
+        // dans le jeton qu'elles rendent, la requête n'en portant pas.
+        if ((requestPath.startsWith("/api/auth/login")
+                || requestPath.equals("/api/auth/premier-mot-de-passe"))
+                && response.getStatus() == 200) {
             String token = extractAccessTokenFromResponse(response);
             if (token != null) {
                 try {
@@ -189,17 +193,24 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
     }
 
     /**
+     * Clés JSON masquées : toute clé qui contient « password » ou
+     * « motDePasse » ({@code motDePasseProvisoire}, {@code nouveauMotDePasse}…,
+     * #219), et les jetons. La valeur s'arrête au premier guillemet non
+     * échappé : sans quoi un mot de passe contenant {@code \"} serait divulgué
+     * au-delà de ce guillemet.
+     */
+    private static final java.util.regex.Pattern CHAMP_SENSIBLE = java.util.regex.Pattern.compile(
+            "(?i)(\"[^\"]*(?:password|motdepasse)[^\"]*\"|\"(?:access_token|refresh_token|id_token)\")"
+                    + "(\\s*:\\s*\")(?:[^\"\\\\]|\\\\.)*(\")");
+
+    /**
      * Masque les champs sensibles (mot de passe, tokens, etc.) dans le body avant envoi à ClickHouse.
      */
-    private String maskSensitiveData(String body) {
+    static String maskSensitiveData(String body) {
         if (body == null) {
             return null;
         }
-        String masked = body.replaceAll("(?i)(\"(?:password|newPassword|currentPassword|motDePasse)\"\\s*:\\s*\")[^\"]*(\")", "$1***$2");
-        masked = masked.replaceAll("(?i)(\"access_token\"\\s*:\\s*\")[^\"]*(\")", "$1***$2");
-        masked = masked.replaceAll("(?i)(\"refresh_token\"\\s*:\\s*\")[^\"]*(\")", "$1***$2");
-        masked = masked.replaceAll("(?i)(\"id_token\"\\s*:\\s*\")[^\"]*(\")", "$1***$2");
-        return masked;
+        return CHAMP_SENSIBLE.matcher(body).replaceAll("$1$2***$3");
     }
 
     /**

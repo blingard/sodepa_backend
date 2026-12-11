@@ -1,0 +1,18 @@
+# Changelog 56.0 — SOD-TRE-001 devient une règle socle (#223, décision du 08/12/2026).
+#
+# SOD-TRE-001 interdit à une même personne de viser en DAF et de signer en DG
+# l'approvisionnement d'une régie : c'est la double signature qui empêche de
+# débloquer seul les fonds d'une régie. Ajoutée après les règles SOD-REF, elle
+# n'était pas socle : deux administrateurs d'accord pouvaient changer ce
+# qu'elle oppose et vider le contrôle. Le peuplement la pose socle sur une base
+# neuve ; ce changeSet, sur une base existante.
+databaseChangeLog:
+  - changeSet:
+      id: 56.0-01-sod-tre-001-socle
+      author: sodepa-erp
+      changes:
+        - sql:
+            comment: Double signature des régies, inaltérable comme les règles SOD-REF.
+            sql: >
+              UPDATE iam_matrice_sod SET socle = TRUE
+              WHERE code_regle = 'SOD-TRE-001'

@@ -69,10 +69,10 @@ class IamGouvernancePermissionsTest {
         cas.put("profils d'un poste", new Cas(() -> iam.listerProfilsDuPoste(id), GET_FULL_USER_INFO));
         cas.put("règles SoD", new Cas(() -> iam.listerReglesSod(), GET_FULL_USER_INFO));
         cas.put("audit des conflits SoD", new Cas(() -> iam.auditerConflitsSodUtilisateurs(), GET_FULL_USER_INFO));
-        cas.put("création ou modification d'un profil", new Cas(() -> iam.creerOuMettreAJourProfil(null), INIT_UPDATE_USER));
-        // Attribution, retrait, rattachement et détachement : contrôlés par ProfilsSousControle (#208),
-        // voir ProfilsSousControleTest ; le service les applique sous l'identité du valideur.
-        cas.put("règle SoD", new Cas(() -> iam.creerRegleSod(null), INIT_UPDATE_USER));
+        // Attribution, retrait, rattachement, détachement (#208) ainsi que création/modification
+        // des profils fonctionnels et règles SoD (#217) : contrôlés par ProfilsSousControle
+        // (voir ProfilsSousControleTest et IamDurcissementSecuriteTest) ; le service les applique
+        // sous l'identité du valideur.
         cas.put("revue des comptes", new Cas(() -> iam.executerRevueAutomatiqueComptesEtSortiesRh(), INIT_UPDATE_USER));
 
         doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(any());

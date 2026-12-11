@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
 import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
+import com.sodepa.erp.authentication.application.ports.MotDePasseInitial;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
 import com.sodepa.erp.configuration.parametres.infrastructure.entities.ParametreSystemeEntity;
 import com.sodepa.erp.configuration.parametres.infrastructure.repo.ParametreSystemeRepository;
@@ -91,6 +92,14 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
 
     @Value("${sodepa.seed.keep-bootstrap-roots:false}")
     private boolean keepBootstrapRoots;
+
+    /**
+     * Mot de passe des comptes semés, définitif (#219, décision D2) : sans
+     * lui, chaque purge rendrait l'environnement de développement et l'AQA
+     * inutilisables. Les comptes créés par l'ERP reçoivent chacun le leur.
+     */
+    @Value("${keycloak.default-password}")
+    private String motDePasseSemis;
 
     private static final UUID ORIGIN_SYSTEM_ID = UUID.fromString("00000000-0000-0000-0000-000000000000");
     private static final UUID ADMIN_MAKER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -1523,7 +1532,8 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
 
     private UUID provisionKeycloakSafe(UUID id, String username, String firstName, String lastName, String email) {
         try {
-            return keycloakProvisioningPort.createKeycloakUser(id, username, email, firstName, lastName, true);
+            return keycloakProvisioningPort.createKeycloakUser(id, username, email, firstName, lastName, true,
+                    MotDePasseInitial.definitif(motDePasseSemis));
         } catch (Exception e) {
             log.warn("Keycloak non joignable ou erreur lors du provisionnement de '{}' (ID généré en repli) : {}", username, e.getMessage());
             return id;

@@ -203,6 +203,20 @@ public class UserManagementEngine implements UserManagementEnginePort {
                 .collect(Collectors.toSet());
     }
 
+    @Override
+    public Set<Permissions> resolveEffectivePermissionsSansProfil(UUID userId, UUID profilIgnore) {
+        if (userId == null) {
+            return Collections.emptySet();
+        }
+        return userRepository.findById(userId)
+                .map(compte -> {
+                    Set<Permissions> permissions = EnumSet.noneOf(Permissions.class);
+                    recenserDroits(compte, profilIgnore).forEach(d -> permissions.add(d.permission()));
+                    return (Set<Permissions>) permissions;
+                })
+                .orElseGet(Collections::emptySet);
+    }
+
     private Set<Permissions> resolveEffectivePermissions(UtilisateurEntity entity) {
         Set<Permissions> permissions = EnumSet.noneOf(Permissions.class);
         recenserDroits(entity).forEach(d -> permissions.add(d.permission()));
@@ -214,12 +228,20 @@ public class UserManagementEngine implements UserManagementEnginePort {
      * nature du compte (voir l'en-tête de la classe).
      */
     private List<Droit> recenserDroits(UtilisateurEntity compte) {
+        return recenserDroits(compte, null);
+    }
+
+    /**
+     * @param profilIgnore profil dont les permissions ne sont pas comptées,
+     *                     {@code null} pour tout compter
+     */
+    private List<Droit> recenserDroits(UtilisateurEntity compte, UUID profilIgnore) {
         List<Droit> droits = new ArrayList<>();
         if (compte.getNatureCompte() == NatureCompte.EMPLOYE) {
-            droitsDesPostes(postesOccupes(compte), droits, null);
-            droitsDesDelegations(compte, droits);
+            droitsDesPostes(postesOccupes(compte), droits, null, profilIgnore);
+            droitsDesDelegations(compte, droits, profilIgnore);
         } else if (compte.getNatureCompte() == NatureCompte.HORS_EMPLOYE) {
-            droitsDesProfilsAttribues(compte, droits);
+            droitsDesProfilsAttribues(compte, droits, profilIgnore);
         }
         droitsDesDerogations(compte, droits);
         return droits;
@@ -250,7 +272,8 @@ public class UserManagementEngine implements UserManagementEnginePort {
      * délégation, chaque droit est attribué à la délégation, qui en borne la durée.
      * Un profil désactivé par l'administrateur ne donne plus rien, même rattaché.
      */
-    private void droitsDesPostes(List<AffectationPosteEntity> affectations, List<Droit> droits, DelegationPouvoirEntity delegation) {
+    private void droitsDesPostes(List<AffectationPosteEntity> affectations, List<Droit> droits, DelegationPouvoirEntity delegation,
+                                 UUID profilIgnore) {
         if (affectations.isEmpty()) {
             return;
         }
@@ -276,7 +299,8 @@ public class UserManagementEngine implements UserManagementEnginePort {
         }
         for (ProfilPosteEntity rattachement : profilPosteRepository.findByPosteIdIn(postes.keySet())) {
             if (rattachement.getProfil() == null || !rattachement.getProfil().isActif()
-                    || rattachement.getProfil().getPermissions() == null) {
+                    || rattachement.getProfil().getPermissions() == null
+                    || (profilIgnore != null && profilIgnore.equals(rattachement.getProfil().getId()))) {
                 continue;
             }
             PosteEntity poste = postes.get(rattachement.getPosteId());
@@ -298,7 +322,7 @@ public class UserManagementEngine implements UserManagementEnginePort {
      * transmet : c'est l'objet d'US-HAB-003.
      * </p>
      */
-    private void droitsDesDelegations(UtilisateurEntity compte, List<Droit> droits) {
+    private void droitsDesDelegations(UtilisateurEntity compte, List<Droit> droits, UUID profilIgnore) {
         Instant now = Instant.now();
         for (DelegationPouvoirEntity del : delegationPouvoirRepository.findByDelegataireIdAndStatut(compte.getId(), StatutDelegation.ACTIVE)) {
             boolean enCours = (del.getDateDebut() == null || !del.getDateDebut().isAfter(now))
@@ -306,7 +330,7 @@ public class UserManagementEngine implements UserManagementEnginePort {
             if (!enCours || del.getDelegant() == null || !del.getDelegant().estCompteEmploye()) {
                 continue;
             }
-            droitsDesPostes(postesOccupes(del.getDelegant()), droits, del);
+            droitsDesPostes(postesOccupes(del.getDelegant()), droits, del, profilIgnore);
         }
     }
 
@@ -325,7 +349,7 @@ public class UserManagementEngine implements UserManagementEnginePort {
     }
 
     /** Profils attribués à un compte hors employé, dans leur fenêtre de validité. */
-    private void droitsDesProfilsAttribues(UtilisateurEntity compte, List<Droit> droits) {
+    private void droitsDesProfilsAttribues(UtilisateurEntity compte, List<Droit> droits, UUID profilIgnore) {
         if (affectationProfilRepository == null) {
             return;
         }
@@ -333,7 +357,8 @@ public class UserManagementEngine implements UserManagementEnginePort {
         for (AffectationProfilUtilisateurEntity aff : affectationProfilRepository.findByUtilisateurIdAndActifTrue(compte.getId())) {
             boolean enCours = (aff.getDateDebut() == null || !aff.getDateDebut().isAfter(today))
                     && (aff.getDateFin() == null || !aff.getDateFin().isBefore(today));
-            if (enCours && aff.getProfil() != null && aff.getProfil().isActif() && aff.getProfil().getPermissions() != null) {
+            if (enCours && aff.getProfil() != null && aff.getProfil().isActif() && aff.getProfil().getPermissions() != null
+                    && (profilIgnore == null || !profilIgnore.equals(aff.getProfil().getId()))) {
                 Provenance provenance = new Provenance(TypeProvenance.PROFIL, aff.getProfil().getLibelle(), aff.getDateFin());
                 aff.getProfil().getPermissions().forEach(p -> droits.add(new Droit(p, provenance)));
             }

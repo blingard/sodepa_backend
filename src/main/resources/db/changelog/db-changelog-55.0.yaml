@@ -1,118 +1,39 @@
-# Changelog 55.0 — Lot 6 GED/SAE : Legal Hold tracé, bordereaux d'élimination Maker-Checker et garde-fou SQL 4-yeux.
+# Changelog 55.0 — règles socles de la matrice de séparation des tâches (#221, lot 4.2).
+#
+# Les règles SOD-REF-001 à 006 portent les incompatibilités fondatrices du
+# contrôle interne : saisie contre validation d'un tiers, d'un fournisseur,
+# d'une liquidation, d'une écriture ; administration technique contre
+# validation métier ; gestion de stock contre contrôle d'inventaire. #218
+# interdisait seulement de les rendre non bloquantes, par une liste écrite dans
+# le code : leurs éléments et leur type restaient modifiables, de quoi vider
+# une règle en changeant ce qu'elle oppose.
+#
+# La colonne socle marque ces règles en base ; le service refuse toute
+# modification de leur type, de leurs éléments et de leur caractère bloquant.
+# Le peuplement la pose sur une base neuve ; ce changeSet, sur une base existante.
 databaseChangeLog:
   - changeSet:
-      id: 55.0-01-ged-document-legal-hold-audit
+      id: 55.0-01-regle-sod-socle
       author: sodepa-erp
       preConditions:
         - onFail: MARK_RAN
         - not:
             - columnExists:
-                tableName: ged_document
-                columnName: legal_hold_motif
+                tableName: iam_matrice_sod
+                columnName: socle
       changes:
         - addColumn:
-            tableName: ged_document
+            tableName: iam_matrice_sod
             columns:
               - column:
-                  name: legal_hold_motif
-                  type: varchar(500)
-                  remarks: Motif juridique ou contentieux justifiant le gel Legal Hold
-              - column:
-                  name: legal_hold_par
-                  type: varchar(64)
-                  remarks: Identifiant de l'acteur ayant activé ou levé le Legal Hold
-              - column:
-                  name: legal_hold_le
-                  type: timestamp with time zone
-                  remarks: Horodatage UTC du dernier positionnement Legal Hold
-              - column:
-                  name: detruit_le
-                  type: timestamp with time zone
-                  remarks: Horodatage UTC de purge physique définitive après approbation Checker SAE
-        - createIndex:
-            tableName: ged_document
-            indexName: idx_ged_doc_legal_hold
-            columns:
-              - column: { name: legal_hold }
-              - column: { name: statut_cycle_vie }
-
-  - changeSet:
-      id: 55.0-02-ged-bordereau-elimination
-      author: sodepa-erp
-      preConditions:
-        - onFail: MARK_RAN
-        - not:
-            - tableExists:
-                tableName: ged_bordereau_elimination
-      changes:
-        - createTable:
-            tableName: ged_bordereau_elimination
-            remarks: Bordereaux d'élimination SAE NF Z42-013 avec séparation stricte Maker-Checker
-            columns:
-              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_bordereau_elimination, nullable: false } }
-              - column: { name: tenant_id, type: varchar(64), constraints: { nullable: false } }
-              - column: { name: numero_bordereau, type: varchar(80), constraints: { nullable: false } }
-              - column: { name: motif, type: varchar(500), constraints: { nullable: false } }
-              - column: { name: statut, type: varchar(30), constraints: { nullable: false } }
-              - column: { name: maker_id, type: varchar(64), constraints: { nullable: false } }
-              - column: { name: maker_nom, type: varchar(200) }
-              - column: { name: checker_id, type: varchar(64) }
-              - column: { name: checker_nom, type: varchar(200) }
-              - column: { name: motif_decision_checker, type: varchar(500) }
-              - column: { name: bordereau_pdf_sha256, type: varchar(64) }
-              - column: { name: nb_documents, type: int, defaultValueNumeric: 0, constraints: { nullable: false } }
-              - column: { name: nb_versions_purgees, type: int, defaultValueNumeric: 0, constraints: { nullable: false } }
-              - column: { name: taille_totale_octets, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
-              - column: { name: cree_le, type: timestamp with time zone, constraints: { nullable: false } }
-              - column: { name: decide_le, type: timestamp with time zone }
-        - addUniqueConstraint:
-            tableName: ged_bordereau_elimination
-            columnNames: tenant_id, numero_bordereau
-            constraintName: uk_ged_elim_numero
-        - createIndex:
-            tableName: ged_bordereau_elimination
-            indexName: idx_ged_elim_tenant_statut
-            columns:
-              - column: { name: tenant_id }
-              - column: { name: statut }
+                  name: socle
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
         - sql:
+            comment: Règles socles semées par Ref05Ref06Ref07Seeder.
             sql: >
-              ALTER TABLE ged_bordereau_elimination
-              ADD CONSTRAINT chk_ged_elim_statut CHECK (statut IN ('PROPOSE', 'APPROUVE_EXECUTE', 'REJETE')),
-              ADD CONSTRAINT chk_ged_elim_maker_checker_diff CHECK (checker_id IS NULL OR lower(trim(checker_id)) <> lower(trim(maker_id)))
-
-  - changeSet:
-      id: 55.0-03-ged-bordereau-elimination-item
-      author: sodepa-erp
-      preConditions:
-        - onFail: MARK_RAN
-        - not:
-            - tableExists:
-                tableName: ged_bordereau_elimination_item
-      changes:
-        - createTable:
-            tableName: ged_bordereau_elimination_item
-            remarks: Documents inclus dans un bordereau d'élimination SAE avec empreinte de preuve avant purge
-            columns:
-              - column: { name: id, type: uuid, constraints: { primaryKey: true, primaryKeyName: pk_ged_bordereau_elimination_item, nullable: false } }
-              - column: { name: bordereau_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_ged_elim_item_bordereau, references: ged_bordereau_elimination(id) } }
-              - column: { name: document_id, type: uuid, constraints: { nullable: false, foreignKeyName: fk_ged_elim_item_doc, references: ged_document(id) } }
-              - column: { name: numero_chrono, type: varchar(120), constraints: { nullable: false } }
-              - column: { name: titre, type: varchar(300), constraints: { nullable: false } }
-              - column: { name: type_document_code, type: varchar(60), constraints: { nullable: false } }
-              - column: { name: date_fin_dua, type: date }
-              - column: { name: sort_final, type: varchar(40), constraints: { nullable: false } }
-              - column: { name: nb_versions, type: int, defaultValueNumeric: 0, constraints: { nullable: false } }
-              - column: { name: taille_octets, type: bigint, defaultValueNumeric: 0, constraints: { nullable: false } }
-              - column: { name: sha256_derniere_version, type: varchar(64) }
-              - column: { name: purge_effectuee, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
-              - column: { name: purge_le, type: timestamp with time zone }
-        - addUniqueConstraint:
-            tableName: ged_bordereau_elimination_item
-            columnNames: bordereau_id, document_id
-            constraintName: uk_ged_elim_item_unique
-        - createIndex:
-            tableName: ged_bordereau_elimination_item
-            indexName: idx_ged_elim_item_doc
-            columns:
-              - column: { name: document_id }
+              UPDATE iam_matrice_sod SET socle = TRUE
+              WHERE code_regle IN ('SOD-REF-001', 'SOD-REF-002', 'SOD-REF-003',
+                                   'SOD-REF-004', 'SOD-REF-005', 'SOD-REF-006')

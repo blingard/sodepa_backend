@@ -109,3 +109,13 @@ databaseChangeLog:
       file: db/changelog/db-changelog-54.0.yaml
   - include:
       file: db/changelog/db-changelog-55.0.yaml
+  - include:
+      file: db/changelog/db-changelog-56.0.yaml
+  - include:
+      file: db/changelog/db-changelog-57.0.yaml
+  - include:
+      file: db/changelog/db-changelog-58.0.yaml
+  - include:
+      file: db/changelog/db-changelog-59.0.yaml
+  - include:
+      file: db/changelog/db-changelog-60.0.yaml

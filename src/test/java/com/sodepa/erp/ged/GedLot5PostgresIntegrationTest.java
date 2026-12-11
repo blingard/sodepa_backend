@@ -88,7 +88,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-@DisplayName("Intégration PostgreSQL Lot 5 : Liquibase 54.0 OCR, Indexation & Recherche ACL/Public et Snapshots ClickHouse")
+@DisplayName("Intégration PostgreSQL Lot 5 : Liquibase 59.0 OCR, Indexation & Recherche ACL/Public et Snapshots ClickHouse")
 class GedLot5PostgresIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired private GedTypeDocumentRepository typeRepository;
@@ -218,7 +218,7 @@ class GedLot5PostgresIntegrationTest extends PostgresIntegrationTest {
                 new CreateDossierCommand(dafRoot.getId(), "ACCORDS_PG5", "Accords DAF Lot 5", "DAF", ConfidentialityLevel.CONFIDENTIEL, true),
                 "127.0.0.1");
 
-        // 1. Upload scan PDF sans texte + exécution OCR -> persistance colonnes Liquibase 54.0
+        // 1. Upload scan PDF sans texte + exécution OCR -> persistance colonnes Liquibase 59.0
         DocumentCreationResult confRes = coreService.creerDocument(
                 new CreateDocumentCommand(
                         typeAccord.getId(), null, childFolder.getId(),

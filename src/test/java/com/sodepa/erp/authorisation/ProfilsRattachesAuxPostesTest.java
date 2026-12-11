@@ -168,7 +168,7 @@ class ProfilsRattachesAuxPostesTest {
             // Le titulaire détient déjà le visa DAF, par exemple par une attribution nominative.
             when(enginePort.resolveEffectivePermissions(TITULAIRE_ID)).thenReturn(Set.of(Permissions.SIGNER_DAF_APPROVISIONNEMENT));
 
-            IllegalStateException e = assertThrows(IllegalStateException.class,
+            ConflitMetierException e = assertThrows(ConflitMetierException.class,
                     () -> iam.rattacherProfilAuPoste(POSTE_DAF_ID, "PROFIL_DG"));
 
             assertTrue(e.getMessage().contains("SOD-TRE-001"));
@@ -185,7 +185,7 @@ class ProfilsRattachesAuxPostesTest {
             when(profilPosteRepo.findByPosteId(POSTE_DAF_ID)).thenReturn(List.of(
                     ProfilPosteEntity.builder().posteId(POSTE_DAF_ID).profil(daf).build()));
 
-            IllegalStateException e = assertThrows(IllegalStateException.class,
+            ConflitMetierException e = assertThrows(ConflitMetierException.class,
                     () -> iam.rattacherProfilAuPoste(POSTE_DAF_ID, "PROFIL_ADMIN_TECHNIQUE_CI"));
 
             assertTrue(e.getMessage().contains("SOD-REF-005"));
@@ -403,7 +403,7 @@ class ProfilsRattachesAuxPostesTest {
             when(posteRepo.findByCodePoste("POSTE_DIRECTEUR_DAF")).thenReturn(Optional.of(posteDaf));
             PosteEntity posteSdRh = PosteEntity.builder().id(UUID.randomUUID()).codePoste("POSTE_SD_RH").build();
             when(posteRepo.findByCodePoste("POSTE_SD_RH")).thenReturn(Optional.of(posteSdRh));
-            when(iamMock.rattacherProfilAuPoste(any(), any())).thenThrow(new IllegalStateException("Conflit SoD"));
+            when(iamMock.rattacherProfilAuPoste(any(), any())).thenThrow(new ConflitMetierException("CONFLIT_SOD", "Conflit SoD"));
 
             assertDoesNotThrow(() -> new Ref05Ref06Ref07Seeder(profilRepo, regleRepo, posteRepo, iamMock).run());
             // Le refus opposé au DAF n'empêche pas le rattachement suivant.

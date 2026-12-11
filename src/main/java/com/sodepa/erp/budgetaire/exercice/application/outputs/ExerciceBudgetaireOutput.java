@@ -19,6 +19,10 @@ import java.util.UUID;
  * @param creeLe     date de la demande
  * @param validePar  validateur de la demande
  * @param valideLe   date de la validation
+ * @param resolutionCa résolution du CA qui a approuvé le budget, {@code null}
+ *                     tant que l'exercice est en préparation (US-BUD-102)
+ * @param decisionExecutoire décision du DG qui a ouvert les crédits, {@code null}
+ *                           tant que le budget n'est pas exécutoire (US-BUD-103)
  */
 public record ExerciceBudgetaireOutput(
         UUID id,
@@ -29,12 +33,15 @@ public record ExerciceBudgetaireOutput(
         String creePar,
         Instant creeLe,
         String validePar,
-        Instant valideLe
+        Instant valideLe,
+        ResolutionCaOutput resolutionCa,
+        DecisionExecutoireOutput decisionExecutoire
 ) {
 
     public static ExerciceBudgetaireOutput depuis(ExerciceBudgetaireEntity e) {
         return new ExerciceBudgetaireOutput(
                 e.getId(), e.getAnnee(), e.getEtat(), e.getDateDebut(), e.getDateFin(),
-                e.getCreePar(), e.getCreeLe(), e.getValidePar(), e.getValideLe());
+                e.getCreePar(), e.getCreeLe(), e.getValidePar(), e.getValideLe(), ResolutionCaOutput.depuis(e),
+                DecisionExecutoireOutput.depuis(e));
     }
 }

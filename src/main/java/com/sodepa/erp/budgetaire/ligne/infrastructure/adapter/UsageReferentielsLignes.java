@@ -13,13 +13,16 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Usage des référentiels par les lignes des exercices exécutoires (US-BUD-109).
+ * Usage des référentiels par les lignes des budgets approuvés ou exécutoires
+ * (US-BUD-109, US-BUD-103).
  *
  * <p>
  * Remplace la réponse provisoire « non utilisé » que les référentiels
- * recevaient depuis US-BUD-104. Seul un exercice {@code EXECUTOIRE} bloque :
- * en préparation, une ligne se corrige ou se supprime ; une fois l'exercice
- * clos, plus rien ne s'y impute.
+ * recevaient depuis US-BUD-104. En préparation, une ligne se corrige ou se
+ * supprime : rien ne bloque. Un budget approuvé par le CA est figé et attend
+ * sa décision exécutoire, qui refuserait une dimension désactivée entre-temps :
+ * il bloque, comme un budget exécutoire. Une fois l'exercice clos, plus rien
+ * ne s'y impute.
  * </p>
  */
 @Component
@@ -27,7 +30,7 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class UsageReferentielsLignes implements UsageReferentiels {
 
-    private static final List<EtatExercice> ETATS_BLOQUANTS = List.of(EtatExercice.EXECUTOIRE);
+    private static final List<EtatExercice> ETATS_BLOQUANTS = List.of(EtatExercice.APPROUVE_CA, EtatExercice.EXECUTOIRE);
 
     private final LigneBudgetaireRepository ligneRepository;
     private final BrancheNomenclature branche;

@@ -13,7 +13,8 @@ import java.util.Locale;
 /**
  * Validateur central de sécurité pour les fichiers téléversés (SEC-04).
  * <ul>
- *   <li>Contrôle la taille maximale avant lecture en mémoire (20 Mo par défaut).</li>
+ *   <li>Contrôle la taille maximale avant lecture en mémoire : celle de
+ *       {@code MULTIPART_MAX_FILE_SIZE}, 20 Mo par défaut (voir {@link #plafondOctets()}).</li>
  *   <li>Vérifie les signatures binaires (<em>magic bytes</em>) en cohérence avec l'extension déclarée.</li>
  *   <li>Rejette les exécutables (PE/ELF/shebang) et contenus actifs (HTML/SVG/script/PHP) déguisés.</li>
  *   <li>Retourne un {@code Content-Type} canonique déterminé côté serveur (ne fait jamais confiance au header client).</li>
@@ -22,12 +23,41 @@ import java.util.Locale;
  */
 public final class FileUploadSecurityValidator {
 
-    public static final long MAX_UPLOAD_BYTES = 20L * 1024L * 1024L; // 20 Mo
+    /** Plafond appliqué tant que la configuration ne l'a pas fixé (tests sans Spring) : 20 Mo. */
+    static final long PLAFOND_PAR_DEFAUT = 20L * 1024L * 1024L;
+
+    private static volatile long plafondOctets = PLAFOND_PAR_DEFAUT;
     private static final int HEADER_SAMPLE_BYTES = 512;
 
     public record StreamingHashResult(String sha256Hex, long sizeBytes) {}
 
     private FileUploadSecurityValidator() {}
+
+    /**
+     * Taille maximale d'un fichier téléversé, en octets.
+     *
+     * <p>C'est la même valeur que la limite d'envoi de Spring
+     * ({@code spring.servlet.multipart.max-file-size}, variable
+     * {@code MULTIPART_MAX_FILE_SIZE}) : fixée en dur à 20 Mo, elle rendait
+     * vain tout relèvement de la variable (#223). {@link PlafondTeleversement}
+     * la pose au démarrage.</p>
+     */
+    public static long plafondOctets() {
+        return plafondOctets;
+    }
+
+    /** Fixe le plafond ; réservé à la configuration (voir {@link PlafondTeleversement}). */
+    static void definirPlafond(long octets) {
+        if (octets <= 0) {
+            throw new IllegalArgumentException("Le plafond de téléversement doit être positif.");
+        }
+        plafondOctets = octets;
+    }
+
+    private static String enMo(long octets) {
+        long mo = octets / (1024 * 1024);
+        return mo > 0 ? mo + " Mo" : octets + " octets";
+    }
 
     /**
      * Valide la taille et la signature binaire d'un {@link MultipartFile} par rapport à son extension,
@@ -37,9 +67,10 @@ public final class FileUploadSecurityValidator {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Le fichier téléversé est vide ou absent.");
         }
-        if (file.getSize() > MAX_UPLOAD_BYTES) {
+        long plafond = plafondOctets;
+        if (file.getSize() > plafond) {
             throw new IllegalArgumentException(
-                    "Taille de fichier supérieure au plafond autorisé (" + (MAX_UPLOAD_BYTES / (1024 * 1024)) + " Mo).");
+                    "Taille de fichier supérieure au plafond autorisé (" + enMo(plafond) + ").");
         }
         String ext = extension != null ? extension.trim().toLowerCase(Locale.ROOT) : "";
         if (ext.isBlank()) {

@@ -22,7 +22,9 @@ public enum OperationReferentiel {
     /** Annulation d'une valeur de paramètre pas encore en vigueur (US-BUD-112). */
     ANNULER(MakerCheckerOperationType.DELETE),
     /** Suppression d'une ligne budgétaire d'un exercice en préparation (US-BUD-109). */
-    SUPPRIMER(MakerCheckerOperationType.DELETE);
+    SUPPRIMER(MakerCheckerOperationType.DELETE),
+    /** Approbation du budget d'un exercice par le Conseil d'Administration (US-BUD-102). */
+    APPROUVER(MakerCheckerOperationType.UPDATE);
 
     private final MakerCheckerOperationType typeMakerChecker;
 

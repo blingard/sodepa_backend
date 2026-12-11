@@ -31,6 +31,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
+import com.sodepa.erp.authentication.application.ports.MotDePasseInitial;
+import com.sodepa.erp.authentication.infrastructure.adapter.MotsDePasseProvisoires;
 
 import java.text.Normalizer;
 import java.time.Clock;
@@ -59,6 +61,7 @@ public class UserAdapter implements UserAdapterInterface {
     private final KeycloakProvisioningPort keycloakProvisioningPort;
     private final UserManagementEnginePort userManagementEnginePort;
     private final Clock clock;
+    private final MotsDePasseProvisoires motsDePasseProvisoires;
 
     private static final int MAX_PAGE_SIZE = 100;
     private static final String PROFILE_PICTURES_PATH = "/user/profile_pictures";
@@ -529,13 +532,17 @@ public class UserAdapter implements UserAdapterInterface {
         // qui fournit l'identifiant `iam`, colonne NOT NULL de `utilisateurs`.
         // L'ordre inverse faisait échouer toute validation de création sur une
         // violation de contrainte. Même séquence que `UserSeeder`.
+        // Mot de passe provisoire propre au compte (#219), envoyé au titulaire
+        // une fois la validation enregistrée.
+        MotDePasseInitial motDePasse = motsDePasseProvisoires.nouveau();
         UUID iam = keycloakProvisioningPort.createKeycloakUser(
                 id,
                 payload.username(),
                 payload.email(),
                 payload.prenom(),
                 payload.nom(),
-                payload.actif()
+                payload.actif(),
+                motDePasse
         );
 
         UtilisateurEntity entity = UtilisateurEntity.builder()
@@ -552,6 +559,8 @@ public class UserAdapter implements UserAdapterInterface {
                 .actif(payload.actif())
                 .build();
         userRepository.save(entity);
+        motsDePasseProvisoires.envoyer(payload.email(), payload.prenom() + " " + payload.nom(),
+                payload.username(), motDePasse.valeur());
         log.info("Création approuvée du compte hors employé {} (fin d'accès {}).", id, payload.finAcces());
     }
 

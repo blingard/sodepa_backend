@@ -44,10 +44,10 @@ Chaque adaptateur réside côté projet hôte (équivalent de [`com.sodepa.erp.g
 
 Inclure dans le changelog maître de l'application hôte les 4 fichiers autonomes du noyau :
 
-1. `db/changelog/db-changelog-52.0.yaml` — Socle des 15 tables GED/GEC (`ged_type_document`, `ged_document`, `ged_document_version`, `ged_dossier`, `ged_acl`, `ged_audit_outbox`, etc.) et garde-fous SQL (`chk_ged_doc_public_externe_guard`).
-2. `db/changelog/db-changelog-53.0.yaml` — Empreintes et certificats PAdES (`code_verification`, `signataire_nom`, `signe_le`, `signature_certificat_sujet`).
-3. `db/changelog/db-changelog-54.0.yaml` — Extraction et statut OCR (`texte_extrait`, `ocr_erreur`, `ocr_traite_le`).
-4. `db/changelog/db-changelog-55.0.yaml` — Legal Hold et bordereaux d'élimination SAE Maker-Checker (`chk_ged_elim_maker_checker_diff`).
+1. `db/changelog/db-changelog-57.0.yaml` — Socle des 15 tables GED/GEC (`ged_type_document`, `ged_document`, `ged_document_version`, `ged_dossier`, `ged_acl`, `ged_audit_outbox`, etc.) et garde-fous SQL (`chk_ged_doc_public_externe_guard`).
+2. `db/changelog/db-changelog-58.0.yaml` — Empreintes et certificats PAdES (`code_verification`, `signataire_nom`, `signe_le`, `signature_certificat_sujet`).
+3. `db/changelog/db-changelog-59.0.yaml` — Extraction et statut OCR (`texte_extrait`, `ocr_erreur`, `ocr_traite_le`).
+4. `db/changelog/db-changelog-60.0.yaml` — Legal Hold et bordereaux d'élimination SAE Maker-Checker (`chk_ged_elim_maker_checker_diff`).
 
 La parité 1-à-1 JPA ↔ Liquibase est vérifiée automatiquement par [SchemaGedLiquibaseTest.java](../../src/test/java/com/sodepa/erp/ged/SchemaGedLiquibaseTest.java).
 
@@ -95,7 +95,7 @@ ged:
 
 ## 5. Extraction en module Maven indépendant (`ged-spring-boot-starter`)
 
-1. Copier `com.sodepa.erp.ged.core.**` ainsi que les changelogs `52.0`–`55.0` dans le module Maven du Starter.
+1. Copier `com.sodepa.erp.ged.core.**` ainsi que les changelogs `57.0`–`60.0` dans le module Maven du Starter.
 2. Enregistrer `com.sodepa.erp.ged.core.config.GedCoreAutoConfiguration` dans `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
 3. Déclarer les 4 services SPI obligatoires côté hôte (`GedIdentityPort`, `GedDirectoryPort`, `GedBinaryStoragePort`, `GedAuditAnalyticsPort`).
 4. Activer `@EnableScheduling` et ShedLock dans l'application hôte pour exécuter le snapshot quotidien de stockage, l'évaluation DUA SAE (`gedDuaEligibilityDaily`) et le rejeu Outbox.

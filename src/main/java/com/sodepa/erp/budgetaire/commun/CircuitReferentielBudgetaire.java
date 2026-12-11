@@ -83,14 +83,18 @@ public class CircuitReferentielBudgetaire {
      * validées l'une après l'autre sans que personne voie l'autre.
      */
     public void refuserSiDemandeEnAttente(MakerCheckerEntityName type, UUID objetId, String code, String message) {
+        if (demandeEnAttente(type, objetId)) {
+            throw new ConflitMetierException(code, message);
+        }
+    }
+
+    /** Vrai si une demande non expirée attend sa décision sur cet objet. */
+    public boolean demandeEnAttente(MakerCheckerEntityName type, UUID objetId) {
         Instant maintenant = horloge.instant();
-        boolean enAttente = demandeRepository
+        return demandeRepository
                 .findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(objetId.toString(), type, MakerCheckerStatus.PENDING)
                 .stream()
                 .anyMatch(d -> d.getExpiredAt() == null || d.getExpiredAt().isAfter(maintenant));
-        if (enAttente) {
-            throw new ConflitMetierException(code, message);
-        }
     }
 
     /** Soumet la demande et rend son identifiant. */

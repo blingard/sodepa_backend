@@ -89,6 +89,17 @@ class WorkflowCompletionOrchestratorTest {
     }
 
     @Test
+    @DisplayName("remise de mot de passe d'un compte sensible : refusée hors de l'écran des comptes, jamais close sans mot de passe remis")
+    void remiseMotDePasseHorsEcranRefusee() {
+        MakerCheckerRequestEntity req = demande(MakerCheckerEntityName.MOT_DE_PASSE_PROVISOIRE);
+
+        ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> orchestrateur.executeMakerCheckerDecision(
+                req, MakerCheckerStatus.ACCEPTED, "ok", valideur));
+        assertEquals("DECISION_PAR_ECRAN_COMPTES", e.getCode());
+        assertEquals(MakerCheckerStatus.PENDING, req.getStatus(), "la demande reste à trancher");
+    }
+
+    @Test
     @DisplayName("une requête invalide levée par l'adaptateur remonte aussi")
     void requeteInvalidePropagee() {
         doThrow(new RequeteInvalideException("RIB_INVALIDE", "RIB invalide.")).when(banques).validateOrReject(any());

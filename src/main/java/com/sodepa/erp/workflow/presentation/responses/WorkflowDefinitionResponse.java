@@ -88,7 +88,7 @@ public class WorkflowDefinitionResponse {
         /** Typologie d'étape (VALIDATION_HUMAINE, SIGNATURE_ELECTRONIQUE, etc.). */
         private String typeEtape;
 
-        /** Règle de consensus (UN_SEUL_SUFFIT, TOUS_DOIVENT_VALIDER, MAJORITE). */
+        /** Règle de consensus (ONLY_ONE_CAN_VALIDATE, EVERY_BODY_CAN_VALIDATE, MUST_HAVE_MAJORITY). */
         private String politiqueValidation;
 
         /** Stratégie de désignation par défaut de l'approbateur. */

@@ -46,6 +46,11 @@ public class EndpointThrottleProperties {
         private List<String> pathPatterns = new ArrayList<>();
         private List<String> methods = new ArrayList<>();
         private int limit;
+        /**
+         * Plafond de l'adresse seule, pour {@link ThrottleKeyType#PUBLIC_IP_AND_USERNAME} :
+         * tous identifiants confondus, sur la même fenêtre. 0 : pas de plafond.
+         */
+        private int ipLimit;
         private long durationSeconds;
         private ThrottleKeyType keyType = ThrottleKeyType.PUBLIC_ENDPOINT;
         private boolean includePathInKey = true;
@@ -61,6 +66,8 @@ public class EndpointThrottleProperties {
         public void setMethods(List<String> methods) { this.methods = methods; }
         public int getLimit() { return limit; }
         public void setLimit(int limit) { this.limit = limit; }
+        public int getIpLimit() { return ipLimit; }
+        public void setIpLimit(int ipLimit) { this.ipLimit = ipLimit; }
         public long getDurationSeconds() { return durationSeconds; }
         public void setDurationSeconds(long durationSeconds) { this.durationSeconds = durationSeconds; }
         public ThrottleKeyType getKeyType() { return keyType; }
