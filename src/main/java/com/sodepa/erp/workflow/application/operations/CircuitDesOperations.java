@@ -34,11 +34,16 @@ public class CircuitDesOperations {
         return soumettre(appel, RegleOperation.de(regle));
     }
 
+    /** Classes où se trouvent les opérations déclarées : les services du socle GED. */
+    static final String DECLAREES = "execution(public * com.sodepa.erp.ged.core..*Service.*(..))";
+
     /**
      * Opérations déclarées hors de leur classe ({@link OperationsDeclarees}) :
-     * seul le socle GED en a, d'où ce paquet. Les autres méthodes passent.
+     * seul le socle GED en a, dans ses services. Viser plus large ferait
+     * envelopper des beans qui ne peuvent pas l'être (classes finales).
+     * Les autres méthodes passent.
      */
-    @Around("execution(public * com.sodepa.erp.ged.core..*(..))")
+    @Around(DECLAREES)
     public Object soumettreDeclaree(ProceedingJoinPoint appel) throws Throwable {
         if (!(appel.getSignature() instanceof org.aspectj.lang.reflect.MethodSignature signature)) {
             return appel.proceed();
