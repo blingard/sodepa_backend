@@ -96,7 +96,9 @@ public class ControleDerniereEtapeCircuit {
      */
     static Optional<MakerCheckerEntityName> objetDuCircuit(WorkflowDefinitionEntity circuit) {
         if (circuit.getMetier() != null) {
-            Optional<MakerCheckerEntityName> parMetier = enObjet(circuit.getMetier().getCode());
+            String codeMetier = circuit.getMetier().getCode();
+            Optional<MakerCheckerEntityName> parMetier = enObjet(codeMetier != null && codeMetier.startsWith("METIER_")
+                    ? codeMetier.substring("METIER_".length()) : codeMetier);
             if (parMetier.isPresent()) {
                 return parMetier;
             }

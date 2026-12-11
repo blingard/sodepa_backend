@@ -515,7 +515,7 @@ public class WorkflowStateService {
                 merged.domainSnapshot(), merged.attachments(), nextVersion, resolvedOperationType);
         instance.setDonneesContexte(snapshotMerger.toJson(cachePayload));
 
-        String defCode = instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCode() : null;
+        String defCode = instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCodeCircuit() : null;
         WorkflowEntityStateSnapshot snapshot = WorkflowEntityStateSnapshot.builder()
                 .id(UUID.randomUUID())
                 .instanceId(instance.getId())

@@ -52,17 +52,13 @@ public class RhWorkflowEventListener {
             if (!recrutement) {
                 return;
             }
-            try {
-                UUID employeId = UUID.fromString(event.entityId());
-                rhService.finaliserApprobationRecrutementDg(
-                        employeId,
-                        event.commentaireFinal(),
-                        event.dernierActeurId(),
-                        event.finalData()
-                );
-            } catch (Exception e) {
-                log.error("Erreur lors de la finalisation RH suite à l'approbation du workflow {}", event.instanceId(), e);
-            }
+            // Une erreur annule l'approbation : avalée, le circuit se disait clos sans que l'agent soit recruté.
+            rhService.finaliserApprobationRecrutementDg(
+                    UUID.fromString(event.entityId()),
+                    event.commentaireFinal(),
+                    event.dernierActeurId(),
+                    event.finalData()
+            );
         }
     }
 }

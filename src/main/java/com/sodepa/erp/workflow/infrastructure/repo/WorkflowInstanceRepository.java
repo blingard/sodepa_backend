@@ -64,4 +64,6 @@ public interface WorkflowInstanceRepository extends JpaRepository<WorkflowInstan
             String entityId,
             java.util.Collection<StatutWorkflowInstance> statuts
     );
+
+    boolean existsByWorkflowDefinitionId(UUID workflowDefinitionId);
 }

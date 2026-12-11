@@ -85,4 +85,26 @@ public interface WorkflowTacheRepository extends JpaRepository<WorkflowTaskEntit
      */
     @Query("SELECT t FROM WorkflowTaskEntity t WHERE t.statut = com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache.PENDING AND t.dateEcheance IS NOT NULL AND t.dateEcheance < :maintenant")
     List<WorkflowTaskEntity> findTachesEnDepassementSla(@Param("maintenant") Instant maintenant);
+
+    /**
+     * Tâches de la personne : celles des postes qu'elle occupe, et celles qui lui
+     * reviennent en propre (sans poste, révision de son dossier, déjà décidées).
+     */
+    @Query(value = """
+            SELECT t FROM WorkflowTaskEntity t LEFT JOIN t.workflowInstance i LEFT JOIN i.initiateur ini
+            WHERE t.statut = :statut AND (
+                (t.assignePoste.id IN :postes AND (ini.id IS NULL OR ini.id <> :moi))
+                OR (t.assigneUser.id = :moi AND (t.assignePoste IS NULL OR ini.id = :moi
+                    OR t.statut <> com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache.PENDING)))""",
+            countQuery = """
+            SELECT COUNT(t) FROM WorkflowTaskEntity t LEFT JOIN t.workflowInstance i LEFT JOIN i.initiateur ini
+            WHERE t.statut = :statut AND (
+                (t.assignePoste.id IN :postes AND (ini.id IS NULL OR ini.id <> :moi))
+                OR (t.assigneUser.id = :moi AND (t.assignePoste IS NULL OR ini.id = :moi
+                    OR t.statut <> com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache.PENDING)))""")
+    Page<WorkflowTaskEntity> findBoiteDeReception(
+            @Param("moi") UUID moi,
+            @Param("postes") java.util.Collection<UUID> postes,
+            @Param("statut") StatutWorkflowTache statut,
+            Pageable pageable);
 }

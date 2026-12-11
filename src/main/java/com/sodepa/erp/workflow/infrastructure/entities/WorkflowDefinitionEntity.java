@@ -178,4 +178,25 @@ public class WorkflowDefinitionEntity {
             actives.get(actives.size() - 1).setLastTaskOfStep(true);
         }
     }
+
+    /** Sépare le code d'un circuit archivé de sa version : {@code WF-X#v2-1a2b3c4d}. */
+    private static final String MARQUE_ARCHIVE = "#";
+
+    /** Code du circuit, le même pour toutes ses versions. */
+    public String getCodeCircuit() {
+        return estArchive() ? code.substring(0, code.indexOf(MARQUE_ARCHIVE)) : code;
+    }
+
+    /** Ancienne version, gardée pour les dossiers qui l'ont suivie. */
+    public boolean estArchive() {
+        return code != null && code.contains(MARQUE_ARCHIVE);
+    }
+
+    /** Retire cette version des circuits proposés ; ses dossiers en cours vont à leur terme. */
+    public void archiver() {
+        String suffixe = MARQUE_ARCHIVE + "v" + version + "-" + id.toString().substring(0, 8);
+        code = code.substring(0, Math.min(code.length(), 60 - suffixe.length())) + suffixe;
+        actif = false;
+        metier = null;
+    }
 }

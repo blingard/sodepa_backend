@@ -178,6 +178,9 @@ public class WorkflowService {
     /** Postes occupés : le poste d'un employé se lit dans son affectation active (RG-HAB-004). */
     private final PostesOccupes postesOccupes;
 
+    /** Désigne le valideur d'une étape : le poste d'abord. */
+    private final DesignationValideur designationValideur;
+
     private PosteEntity posteDe(EmployeEntity employe) {
         return employe == null ? null : postesOccupes.posteActuel(employe.getId()).orElse(null);
     }
@@ -414,8 +417,10 @@ public class WorkflowService {
 
         // 2. Première étape obligatoire
         WorkflowEtapeDefinitionEntity premiereEtape = workflowEtapeRepository
-                .findFirstByWorkflowDefinitionIdOrderByOrdreAsc(def.getId())
-                .orElseThrow(() -> new IllegalStateException("Le circuit [" + def.getCode() + "] ne possède aucune étape configurée"));
+                .findByWorkflowDefinitionIdOrderByOrdreAsc(def.getId()).stream()
+                .filter(WorkflowEtapeDefinitionEntity::isActif)
+                .findFirst()
+                .orElseThrow(() -> new ConflitMetierException("Le circuit [" + def.getCode() + "] ne possède aucune étape active"));
 
         // 3. Contexte JSON
         Map<String, Object> ctx = contexte != null ? new LinkedHashMap<>(contexte) : new LinkedHashMap<>();
@@ -483,10 +488,16 @@ public class WorkflowService {
         }
 
         // b. Recherche par métier lié
-        Optional<WorkflowMetierEntity> metierOpt = workflowMetierRepository.findByCode(cleanName);
+        Optional<WorkflowMetierEntity> metierOpt = workflowMetierRepository.findByCode(cleanName)
+                .or(() -> workflowMetierRepository.findByCode("METIER_" + cleanName));
         if (metierOpt.isPresent()) {
+            // Le circuit de l'unité de l'auteur, sinon celui commun à toutes ; jamais celui d'une autre unité.
             Optional<WorkflowDefinitionEntity> byMetier = workflowDefinitionRepository.findByMetierId(metierOpt.get().getId())
-                    .stream().filter(WorkflowDefinitionEntity::isActif).findFirst();
+                    .stream()
+                    .filter(WorkflowDefinitionEntity::isActif)
+                    .filter(d -> d.getUniteOrganisationnelle() == null
+                            || (unite != null && d.getUniteOrganisationnelle().getId().equals(unite.getId())))
+                    .min(java.util.Comparator.comparing(d -> d.getUniteOrganisationnelle() == null));
             if (byMetier.isPresent()) {
                 return byMetier.get();
             }
@@ -906,7 +917,11 @@ public class WorkflowService {
         // 1. Contrôle selon la typologie de l'étape
         switch (tache.getEtapeDefinition().getTypeEtape()) {
             case VALIDATION_HUMAINE -> processHumanValidation(tache, request, userData, empActeur);
-            case CONTROLE_AUTO -> processAutoValidation(tache, request);
+            case CONTROLE_AUTO -> {
+                // Le moteur ne sait rien contrôler seul : la personne désignée en répond.
+                processHumanValidation(tache, request, userData, empActeur);
+                processAutoValidation(tache, request);
+            }
             case SIGNATURE_ELECTRONIQUE -> {
                 processHumanValidation(tache, request, userData, empActeur);
                 processElectronicSign(tache, request, userData);
@@ -924,6 +939,11 @@ public class WorkflowService {
         boolean fieldsAllowed = Objects.equals(tache.getModeActionValidation(), ValidationStepActionMode.FILE_AND_ATTRIBUTE)
                 || Objects.equals(tache.getModeActionValidation(), ValidationStepActionMode.SET_ATTRIBUTE)
                 || Objects.equals(tache.getModeActionValidation(), ValidationStepActionMode.OPTIONAL_FILE_OR_ATTRIBUTE);
+
+        if (!fieldsAllowed) {
+            request.setChampsModifiesJson(null);
+        }
+        exigerChampsAutorises(tache, request.getChampsModifiesJson());
 
         if (request.getFile() != null && !request.getFile().isEmpty() && fileAllowed) {
             try {
@@ -1002,17 +1022,13 @@ public class WorkflowService {
                     ? tache.getEntityPackageReference()
                     : instance.getEntityName();
             for (WorkflowEntityHandler h : entityHandlerRegistry.getHandlers(targetEntity)) {
-                try {
-                    h.onStepApproved(tache, request.getChampsModifiesJson());
-                } catch (Exception e) {
-                    log.error("Erreur dans le handler {} lors de onStepApproved: {}", h.getClass().getSimpleName(), e.getMessage(), e);
-                }
+                h.onStepApproved(tache, request.getChampsModifiesJson());
             }
 
             // Publication de l'événement Spring pour tous les modules abonnés (EDA multi-modules)
             eventPublisher.publishEvent(new WorkflowStepApprovedEvent(
                     instance.getId(),
-                    instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCode() : null,
+                    instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCodeCircuit() : null,
                     instance.getEntityName(),
                     instance.getEntityId(),
                     tache.getEtapeDefinition().getCodeEtape(),
@@ -1076,7 +1092,7 @@ public class WorkflowService {
 
             eventPublisher.publishEvent(new WorkflowRevisionRequestedEvent(
                     instance.getId(),
-                    instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCode() : null,
+                    instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCodeCircuit() : null,
                     instance.getEntityName(),
                     instance.getEntityId(),
                     tache.getEtapeDefinition().getCodeEtape(),
@@ -1119,40 +1135,34 @@ public class WorkflowService {
                     "vous ne pouvez pas approuver ou valider une étape d'un dossier que vous avez vous-même initié.");
         }
 
-        // 1. Assignation directe utilisateur
-        if (tache.getAssigneUser() != null && tache.getAssigneUser().getId().equals(connectedUserId)) {
-            return;
-        }
-
-        // 2. Assignation directe employé
-        if (tache.getAssigneEmploye() != null && empActeur != null && tache.getAssigneEmploye().getId().equals(empActeur.getId())) {
-            return;
-        }
-
-        // 3. Assignation par poste de l'organigramme
-        if (tache.getAssignePoste() != null) {
-            Set<UUID> posteIds = (userData.posteData() == null || userData.posteData().isEmpty())
-                    ? Collections.emptySet()
-                    : userData.posteData().stream().map(p -> UUID.fromString(p.id())).collect(Collectors.toSet());
-
-            if (posteIds.contains(tache.getAssignePoste().getId())) {
+        // 1. Le poste est prioritaire : décide celui qui l'occupe aujourd'hui, et lui seul.
+        // La personne désignée au départ ne décide plus si elle a quitté le poste.
+        // Une révision, elle, revient à l'auteur du dossier, pas à son poste.
+        if (tache.getAssignePoste() != null && !isTacheRevision) {
+            if (userData.posteData() != null && userData.posteData().stream()
+                    .anyMatch(p -> tache.getAssignePoste().getId().toString().equals(p.id()))) {
+                return;
+            }
+        } else {
+            // 2. Sans poste, la personne désignée, par son compte ou son dossier d'employé
+            if (tache.getAssigneUser() != null && tache.getAssigneUser().getId().equals(connectedUserId)) {
+                return;
+            }
+            if (tache.getAssigneEmploye() != null && empActeur != null
+                    && tache.getAssigneEmploye().getId().equals(empActeur.getId())) {
                 return;
             }
         }
 
-        // 4. Vérification de délégation active
+        // 4. Délégation active, reçue de celui à qui revient la tâche
         if (tache.isDelegated() || (tache.getEtapeActeur() != null && tache.getEtapeActeur().isCanBeDelegate())) {
             Instant now = Instant.now();
-            List<DelegationPouvoirEntity> delegations = delegationPouvoirRepository.findByDelegataireIdAndStatut(
-                    connectedUserId, StatutDelegation.ACTIVE);
-
-            boolean isDelegatedValid = delegations.stream().anyMatch(del ->
-                    del.getDateDebut() != null && del.getDateFin() != null &&
-                    !now.isBefore(del.getDateDebut()) && !now.isAfter(del.getDateFin()) &&
-                    (tache.getAssigneUser() == null || (del.getDelegant() != null && del.getDelegant().getId().equals(tache.getAssigneUser().getId())))
-            );
-
-            if (isDelegatedValid) {
+            boolean delegue = delegationPouvoirRepository.findByDelegataireIdAndStatut(connectedUserId, StatutDelegation.ACTIVE)
+                    .stream()
+                    .filter(del -> del.getDateDebut() != null && del.getDateFin() != null
+                            && !now.isBefore(del.getDateDebut()) && !now.isAfter(del.getDateFin()))
+                    .anyMatch(del -> del.getDelegant() != null && peutDeleguer(tache, del.getDelegant().getId()));
+            if (delegue) {
                 log.info("Accès validé par délégation active pour l'utilisateur {} sur la tâche {}",
                         userData.username(), tache.getId());
                 return;
@@ -1168,6 +1178,39 @@ public class WorkflowService {
         }
 
         throw new AccesRefuseException("Action interdite : vous n'êtes pas le validateur assigné à cette tâche ni son délégataire autorisé.");
+    }
+
+    /** Le délégant doit être celui à qui revient la tâche : l'occupant du poste, ou la personne désignée sans poste. */
+    private boolean peutDeleguer(WorkflowTaskEntity tache, UUID delegantId) {
+        if (tache.getAssignePoste() != null && !isRevisionTask(tache)) {
+            return postesOccupes.titulaires(tache.getAssignePoste().getId()).stream()
+                    .anyMatch(e -> e.getUtilisateur() != null && e.getUtilisateur().getId().equals(delegantId));
+        }
+        return tache.getAssigneUser() != null && tache.getAssigneUser().getId().equals(delegantId);
+    }
+
+    /**
+     * Un valideur ne change que les champs ouverts par l'étape, sans quoi il
+     * approuverait autre chose que ce qui a été demandé. L'auteur qui corrige
+     * son dossier change ceux qu'il a lui-même saisis.
+     */
+    private void exigerChampsAutorises(WorkflowTaskEntity tache, Map<String, Object> champs) {
+        if (champs == null || champs.isEmpty()) {
+            return;
+        }
+        Set<String> autorises;
+        if (isRevisionTask(tache)) {
+            autorises = new HashSet<>(workflowStateService.getLatestMergedDataMap(tache.getWorkflowInstance()).keySet());
+            autorises.remove("makerCheckerRequestId");
+        } else {
+            autorises = tache.getEtapeActeur() == null || tache.getEtapeActeur().getDonnees() == null
+                    ? Set.of() : tache.getEtapeActeur().getDonnees().keySet();
+        }
+        List<String> refuses = champs.keySet().stream().filter(k -> !autorises.contains(k)).sorted().toList();
+        if (!refuses.isEmpty()) {
+            throw new RequeteInvalideException("CHAMP_NON_MODIFIABLE",
+                    "Cette étape ne permet pas de modifier : " + String.join(", ", refuses) + ".");
+        }
     }
 
     private void processAutoValidation(WorkflowTaskEntity tache, TraitTaskWorkflowRequest request) {
@@ -1195,8 +1238,6 @@ public class WorkflowService {
         if (initiateurEmp == null && instance.getInitiateur() != null) {
             initiateurEmp = employeRepository.findByUtilisateurId(instance.getInitiateur().getId()).orElse(null);
         }
-        com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity posteInitiateur = posteDe(initiateurEmp);
-
         int delaiHeures = (etapeCourante.getDelaiSlaHeures() != null && etapeCourante.getDelaiSlaHeures() > 0)
                 ? etapeCourante.getDelaiSlaHeures()
                 : 48;
@@ -1223,7 +1264,6 @@ public class WorkflowService {
                 .obligatoire(true)
                 .assigneEmploye(initiateurEmp)
                 .assigneUser(instance.getInitiateur())
-                .assignePoste(posteInitiateur)
                 .statut(StatutWorkflowTache.PENDING)
                 .modeActionValidation(ValidationStepActionMode.OPTIONAL_FILE_OR_ATTRIBUTE)
                 .commentaire("Motif de renvoi: " + motifRevision)
@@ -1307,7 +1347,7 @@ public class WorkflowService {
 
         eventPublisher.publishEvent(new WorkflowInstanceRejectedEvent(
                 instance.getId(),
-                instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCode() : null,
+                instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCodeCircuit() : null,
                 instance.getEntityName(),
                 instance.getEntityId(),
                 etape.getCodeEtape(),
@@ -1526,7 +1566,7 @@ public class WorkflowService {
 
             eventPublisher.publishEvent(new WorkflowInstanceCompletedEvent(
                     instance.getId(),
-                    instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCode() : null,
+                    instance.getWorkflowDefinition() != null ? instance.getWorkflowDefinition().getCodeCircuit() : null,
                     instance.getEntityName(),
                     instance.getEntityId(),
                     etapeCourante.getCodeEtape(),
@@ -1536,13 +1576,8 @@ public class WorkflowService {
             ));
 
             for (WorkflowEntityHandler h : entityHandlerRegistry.getHandlers(instance.getEntityName())) {
-                try {
-                    h.onWorkflowCompleted(instance, finalData);
-                } catch (ConflitMetierException | RequeteInvalideException | AccesRefuseException e) {
-                    throw e;
-                } catch (Exception e) {
-                    log.error("Erreur dans le handler {} lors de onWorkflowCompleted: {}", h.getClass().getSimpleName(), e.getMessage(), e);
-                }
+                // Une erreur annule la décision : avalée, le circuit se disait approuvé sans rien appliquer.
+                h.onWorkflowCompleted(instance, finalData);
             }
 
             workflowStateService.recordTerminalEvent(
@@ -1560,23 +1595,18 @@ public class WorkflowService {
     }
 
     /**
-     * Résout un employé actif titulaire/rattaché au poste cible (en excluant l'initiateur pour D4).
+     * Permissions sans lesquelles un valideur ne pourrait pas décider l'étape :
+     * traiter une tâche et, à la dernière, appliquer la décision sur l'objet.
      */
-    private EmployeEntity resoudreEmployeParPoste(WorkflowInstanceEntity instance, PosteEntity poste, UniteOrganisationnelleEntity restrictionUnite) {
-        if (poste == null) {
-            return null;
+    private Set<Permissions> permissionsRequises(WorkflowInstanceEntity instance, WorkflowEtapeDefinitionEntity etape) {
+        Set<Permissions> requises = java.util.EnumSet.of(Permissions.WORKFLOW_DECISION);
+        boolean derniere = workflowEtapeRepository
+                .findByWorkflowDefinitionIdOrderByOrdreAsc(instance.getWorkflowDefinition().getId()).stream()
+                .noneMatch(e -> e.isActif() && e.getOrdre() > etape.getOrdre());
+        if (derniere) {
+            typeDemande(instance.getEntityName()).flatMap(PermissionsDeDecision::pour).ifPresent(requises::add);
         }
-        UUID initiateurEmpId = (instance != null && instance.getInitiateurEmploye() != null)
-                ? instance.getInitiateurEmploye().getId()
-                : null;
-        List<EmployeEntity> candidats = postesOccupes.titulaires(poste.getId()).stream()
-                .filter(e -> initiateurEmpId == null || !e.getId().equals(initiateurEmpId))
-                .filter(e -> restrictionUnite == null || (e.getUniteOrganisationnelle() != null && e.getUniteOrganisationnelle().getId().equals(restrictionUnite.getId())))
-                .toList();
-        if (!candidats.isEmpty()) {
-            return candidats.get(0);
-        }
-        return resoudreEmployeAssigne(instance, poste.getCodePoste(), restrictionUnite);
+        return requises;
     }
 
     /**
@@ -1598,38 +1628,21 @@ public class WorkflowService {
 
         if (!acteursActifs.isEmpty()) {
             boolean isUniqueActeur = acteursActifs.size() == 1;
+            Set<Permissions> requises = permissionsRequises(instance, etape);
 
             for (WorkflowEtapeActeurDefinitionEntity act : acteursActifs) {
-                EmployeEntity assigneEmploye = act.getEmploye();
-                UtilisateurEntity assigneUser = act.getUtilisateur();
-                PosteEntity ciblePoste = act.getPoste();
-
-                // Résolution dynamique par poste ou valeur d'assignation si non fixé nommément
-                if (assigneEmploye == null && assigneUser == null) {
-                    if (ciblePoste != null) {
-                        assigneEmploye = resoudreEmployeParPoste(instance, ciblePoste, act.getUniteOrganisationnelle());
-                    }
-                    if (assigneEmploye == null) {
-                        assigneEmploye = resoudreEmployeAssigne(instance, act.getValeurAssignation(), act.getUniteOrganisationnelle());
-                    }
-                    if (assigneEmploye != null) {
-                        assigneUser = assigneEmploye.getUtilisateur();
-                    } else {
-                        String fallbackVal = (act.getValeurAssignation() != null && !act.getValeurAssignation().isBlank())
-                                ? act.getValeurAssignation()
-                                : (ciblePoste != null ? ciblePoste.getCodePoste() : null);
-                        assigneUser = resoudreUtilisateurAssigne(instance, fallbackVal);
-                    }
-                } else if (assigneEmploye != null && assigneUser == null) {
-                    assigneUser = assigneEmploye.getUtilisateur();
-                }
-
-                // D4 : Refus formel d'auto-désigner l'initiateur par défaut ou absence de valideur résolu
-                if (assigneEmploye == null && assigneUser == null) {
-                    log.error("Échec de résolution de validateur pour l'étape {} et l'acteur {}", etape.getCodeEtape(), act.getIntituleAction());
-                    throw new ConflitMetierException("Impossible de résoudre un acteur/validateur pour l'étape '"
-                            + etape.getIntitule() + "' (règle: " + act.getStrategieAssignation() + ", valeur: " + act.getValeurAssignation()
-                            + "). L'initiateur ne peut pas être désigné comme validateur par défaut.");
+                // D4 : l'auteur n'est jamais désigné, même à défaut d'un autre valideur
+                DesignationValideur.Valideur valideur = designationValideur.designer(instance, act, requises)
+                        .orElseThrow(() -> new ConflitMetierException("VALIDEUR_INTROUVABLE", String.format(
+                                "Personne ne peut valider l'étape « %s » : le poste prévu%s n'est occupé par aucun agent "
+                                        + "habilité à décider, autre que l'auteur, et aucun supérieur ne le peut.",
+                                etape.getIntitule(), posteLisible(act))));
+                EmployeEntity assigneEmploye = valideur.employe();
+                UtilisateurEntity assigneUser = valideur.compte();
+                if (valideur.remplace() != null) {
+                    enregistrerAudit(instance, etape.getCodeEtape(), assigneUser.getId(), ActionWorkflowAudit.SUBSTITUTION, null,
+                            "Le poste " + valideur.remplace().getIntitule() + " ne peut pas valider ce dossier : la tâche remonte au poste "
+                                    + valideur.poste().getIntitule());
                 }
 
                 Integer slaHeures = act.getDelaiSlaHeures() != null ? act.getDelaiSlaHeures() : etape.getDelaiSlaHeures();
@@ -1638,10 +1651,6 @@ public class WorkflowService {
                 ValidationStepActionMode modeAction = act.getModeActionValidation() != null
                         ? act.getModeActionValidation()
                         : (etape.getModeActionValidation() != null ? etape.getModeActionValidation() : ValidationStepActionMode.OPTIONAL_FILE_OR_ATTRIBUTE);
-                PosteEntity posteAssigne = ciblePoste != null
-                        ? ciblePoste
-                        : posteDe(assigneEmploye);
-
                 WorkflowTaskEntity tache = WorkflowTaskEntity.builder()
                         .id(UUID.randomUUID())
                         .workflowInstance(instance)
@@ -1652,7 +1661,7 @@ public class WorkflowService {
                         .isDelegated(false)
                         .assigneAEmploye(assigneEmploye)
                         .assigneUser(assigneUser)
-                        .assignePoste(posteAssigne)
+                        .assignePoste(valideur.poste())
                         .statut(StatutWorkflowTache.PENDING)
                         .dateCreation(Instant.now())
                         .decision(WorkflowDecision.PENDING)
@@ -1676,105 +1685,12 @@ public class WorkflowService {
         return tache.getCurrentData();
     }
 
-    private String normaliserTexteRecherche(String valeur) {
-        if (valeur == null || valeur.isBlank()) {
-            return "";
+    private static String posteLisible(WorkflowEtapeActeurDefinitionEntity acteur) {
+        if (acteur.getPoste() != null) {
+            return " (" + acteur.getPoste().getIntitule() + ")";
         }
-        String withoutAccents = java.text.Normalizer.normalize(valeur, java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "");
-        return withoutAccents.toLowerCase(java.util.Locale.ROOT)
-                .replaceAll("[^a-z0-9]+", " ")
-                .trim();
-    }
-
-    private boolean tokenMatchesPoste(String token, String posteCombined, java.util.Set<String> posteWords) {
-        if (posteWords.contains(token)) {
-            return true;
-        }
-        return switch (token) {
-            case "rh" -> posteCombined.contains("ressources humaines");
-            case "sd" -> posteCombined.contains("sous directeur");
-            case "dg" -> posteCombined.contains("directeur general");
-            case "daf" -> posteCombined.contains("administratif") && posteCombined.contains("financier");
-            default -> false;
-        };
-    }
-
-    private int scoreCorrespondanceEmploye(EmployeEntity e, String searchNorm, java.util.Set<String> searchTokens) {
-        PosteEntity posteEmploye = posteDe(e);
-        String codeNorm = normaliserTexteRecherche(posteEmploye != null ? posteEmploye.getCodePoste() : null);
-        String intituleNorm = normaliserTexteRecherche(posteEmploye != null ? posteEmploye.getIntitule() : null);
-        String nomNorm = normaliserTexteRecherche(
-                (e.getPrenom() != null ? e.getPrenom() : "") + " " + (e.getNom() != null ? e.getNom() : ""));
-        String posteCombined = (codeNorm + " " + intituleNorm).trim();
-
-        if (codeNorm.equals(searchNorm) || intituleNorm.equals(searchNorm) || nomNorm.equals(searchNorm)) {
-            return 400;
-        }
-        if (codeNorm.equals("poste " + searchNorm) || searchNorm.equals("poste " + codeNorm)) {
-            return 350;
-        }
-        if (!posteCombined.isEmpty() && (posteCombined.contains(searchNorm) || codeNorm.contains(searchNorm) || intituleNorm.contains(searchNorm))) {
-            return 200 - Math.min(100, Math.abs(intituleNorm.length() - searchNorm.length()));
-        }
-        if (!nomNorm.isEmpty() && nomNorm.contains(searchNorm)) {
-            return 150;
-        }
-        if (!posteCombined.isEmpty() && !searchTokens.isEmpty()) {
-            java.util.Set<String> posteWords = new java.util.HashSet<>(java.util.Arrays.asList(posteCombined.split("\\s+")));
-            boolean allMatched = searchTokens.stream().allMatch(token -> tokenMatchesPoste(token, posteCombined, posteWords));
-            if (allMatched) {
-                return 100 - Math.min(50, posteWords.size());
-            }
-        }
-        return 0;
-    }
-
-    private EmployeEntity resoudreEmployeAssigne(WorkflowInstanceEntity instance, String valeurAssignation, UniteOrganisationnelleEntity restrictionUnite) {
-        if (valeurAssignation == null || valeurAssignation.isBlank()) {
-            return null;
-        }
-
-        String searchNorm = normaliserTexteRecherche(valeurAssignation);
-        if (searchNorm.isEmpty()) {
-            return null;
-        }
-        java.util.Set<String> searchTokens = new java.util.HashSet<>(java.util.Arrays.asList(searchNorm.split("\\s+")));
-        List<EmployeEntity> employes = employeRepository.findAll();
-        UUID initiateurEmpId = (instance != null && instance.getInitiateurEmploye() != null) ? instance.getInitiateurEmploye().getId() : null;
-
-        EmployeEntity meilleurCandidat = null;
-        int meilleurScore = 0;
-        for (EmployeEntity e : employes) {
-            if (restrictionUnite != null && (e.getUniteOrganisationnelle() == null || !e.getUniteOrganisationnelle().getId().equals(restrictionUnite.getId()))) {
-                continue;
-            }
-            if (initiateurEmpId != null && e.getId().equals(initiateurEmpId)) {
-                continue;
-            }
-            int score = scoreCorrespondanceEmploye(e, searchNorm, searchTokens);
-            if (score > meilleurScore) {
-                meilleurScore = score;
-                meilleurCandidat = e;
-            }
-        }
-        return meilleurCandidat;
-    }
-
-    private UtilisateurEntity resoudreUtilisateurAssigne(WorkflowInstanceEntity instance, String valeurAssignation) {
-        if (valeurAssignation != null && !valeurAssignation.isBlank()) {
-            String search = valeurAssignation.toLowerCase().trim();
-            UUID initiateurUserId = (instance != null && instance.getInitiateur() != null) ? instance.getInitiateur().getId() : null;
-
-            return userRepository.findAll().stream()
-                    .filter(UtilisateurEntity::isActif)
-                    .filter(u -> initiateurUserId == null || !u.getId().equals(initiateurUserId))
-                    .filter(u -> u.getUsername().toLowerCase().contains(search)
-                            || (u.getNom() != null && u.getNom().toLowerCase().contains(search)))
-                    .findFirst()
-                    .orElse(null);
-        }
-        return null;
+        return acteur.getValeurAssignation() == null || acteur.getValeurAssignation().isBlank()
+                ? "" : " (" + acteur.getValeurAssignation() + ")";
     }
 
     private static boolean aLaPermission(UserData userData, Permissions permission) {
@@ -1833,8 +1749,16 @@ public class WorkflowService {
     public Page<WorkflowTacheResponse> getMesTaches(StatutWorkflowTache statut, Pageable pageable) {
         StatutWorkflowTache st = statut != null ? statut : StatutWorkflowTache.PENDING;
         UserData userData = utilsService.getCurrentUserData();
-        return workflowTacheRepository.findByAssigneAIdAndStatut(UUID.fromString(userData.userId()), st, pageable)
+        return workflowTacheRepository.findBoiteDeReception(UUID.fromString(userData.userId()), postesDe(userData), st, pageable)
                 .map(this::mapToTacheResponse);
+    }
+
+    /** Postes occupés par la personne connectée ; jamais vide, pour rester une liste valide en JPQL. */
+    private static Set<UUID> postesDe(UserData userData) {
+        if (userData.posteData() == null || userData.posteData().isEmpty()) {
+            return Set.of(new UUID(0, 0));
+        }
+        return userData.posteData().stream().map(p -> UUID.fromString(p.id())).collect(Collectors.toSet());
     }
 
     private String resolveActorUsername(UUID acteurId) {
@@ -1880,8 +1804,10 @@ public class WorkflowService {
         }
 
         // 4. L'agent possède une tâche sur cette instance (Need-to-Know)
+        Set<UUID> postes = postesDe(userData);
         boolean hasTask = entity.getTaches().stream().anyMatch(t ->
-                (t.getAssigneA() != null && t.getAssigneA().getId().equals(connectedUserId))
+                (t.getAssignePoste() != null && postes.contains(t.getAssignePoste().getId()))
+                        || (t.getAssigneA() != null && t.getAssigneA().getId().equals(connectedUserId))
                         || (emp != null && t.getAssigneAEmploye() != null && t.getAssigneAEmploye().getId().equals(emp.getId())));
 
         if (hasTask) {
@@ -1957,7 +1883,7 @@ public class WorkflowService {
         return WorkflowInstanceResponse.builder()
                 .id(e.getId())
                 .definitionId(e.getWorkflowDefinition() != null ? e.getWorkflowDefinition().getId() : null)
-                .definitionCode(e.getWorkflowDefinition() != null ? e.getWorkflowDefinition().getCode() : null)
+                .definitionCode(e.getWorkflowDefinition() != null ? e.getWorkflowDefinition().getCodeCircuit() : null)
                 .definitionIntitule(e.getWorkflowDefinition() != null ? e.getWorkflowDefinition().getIntitule() : null)
                 .uniteOrganisationnelleId(e.getUniteOrganisationnelle() != null ? e.getUniteOrganisationnelle().getId() : null)
                 .uniteOrganisationnelleNom(e.getUniteOrganisationnelle() != null ? e.getUniteOrganisationnelle().getIntitule() : null)
@@ -2097,6 +2023,14 @@ public class WorkflowService {
         WorkflowDefinitionEntity def = workflowDefinitionRepository.findById(id)
                 .orElseThrow(() -> new RessourceIntrouvableException("Définition introuvable avec l'ID: " + id));
 
+        if (def.estArchive()) {
+            throw new ConflitMetierException("CIRCUIT_ARCHIVE", "Cette ancienne version du circuit ne se modifie plus.");
+        }
+        // Les dossiers ouverts ou clos gardent le circuit qu'ils ont suivi : on en ouvre une nouvelle version.
+        if (request.getEtapes() != null && workflowInstanceRepository.existsByWorkflowDefinitionId(def.getId())) {
+            def = nouvelleVersion(def);
+        }
+
         def.setIntitule(request.getIntitule());
         def.setDescription(request.getDescription());
         def.setDomaine(request.getDomaine());
@@ -2130,6 +2064,22 @@ public class WorkflowService {
                 .build());
 
         return mapToDefinitionResponse(def);
+    }
+
+    /** Archive le circuit, avec ses étapes et ses dossiers, et en ouvre une version vierge sous le même code. */
+    private WorkflowDefinitionEntity nouvelleVersion(WorkflowDefinitionEntity ancien) {
+        WorkflowDefinitionEntity nouveau = WorkflowDefinitionEntity.builder()
+                .id(UUID.randomUUID())
+                .code(ancien.getCode())
+                .metier(ancien.getMetier())
+                .uniteOrganisationnelle(ancien.getUniteOrganisationnelle())
+                .version(ancien.getVersion())
+                .actif(ancien.isActif())
+                .dateCreation(Instant.now())
+                .build();
+        ancien.archiver();
+        workflowDefinitionRepository.saveAndFlush(ancien);
+        return nouveau;
     }
 
     /**
@@ -2479,10 +2429,13 @@ public class WorkflowService {
     // METHODES DE CONVERGENCE DIRECTE WORKFLOW UNIVERSEL (REMPLACEMENT MAKER-CHECKER)
     // =========================================================================
 
+    @Transactional
     public UUID submitChange(MakerCheckerEntityName entityName, String entityPk, Map<String, Object> appliedPatch, MakerCheckerOperationType checkerOperationType) {
         return submitChange(entityName, entityPk, appliedPatch, checkerOperationType, null);
     }
 
+    /** Enregistre la demande et ouvre son circuit : l'une ne va pas sans l'autre. */
+    @Transactional
     public UUID submitChange(
             MakerCheckerEntityName entityName,
             String entityPk,
@@ -2515,16 +2468,13 @@ public class WorkflowService {
 
         request = makerCheckerRequestRepo.save(request);
 
-        // Déclenche l'instance de workflow pour gouverner l'ensemble du cycle d'approbation
-        try {
+        // Sans circuit, personne ne verrait la demande : un échec annule la soumission et se dit à l'auteur.
+        // Seul un traitement sans utilisateur connecté n'ouvre pas de circuit, faute d'auteur.
+        if (!"SYSTEM".equals(makerId)) {
             WorkflowInstanceEntity wfInstance = demarrerWorkflowPourEntite(
                     entityName.name(), entityPk, appliedPatch, request.getId(), checkerOperationType, preferredDefinitionCode);
-            if (wfInstance != null) {
-                request.setWorkflowInstanceId(wfInstance.getId());
-                request = makerCheckerRequestRepo.save(request);
-            }
-        } catch (Exception e) {
-            log.warn("Avertissement: circuit de workflow non initie pour {}/{}: {}", entityName, entityPk, e.getMessage());
+            request.setWorkflowInstanceId(wfInstance.getId());
+            request = makerCheckerRequestRepo.save(request);
         }
 
         // Publier l'événement de soumission vers ClickHouse via RabbitMQ
@@ -2549,6 +2499,7 @@ public class WorkflowService {
         });
     }
 
+    @Transactional
     public UUID directSubmitChange(MakerCheckerEntityName entityName, String entityPk, Map<String, Object> appliedPatch, MakerCheckerOperationType checkerOperationType) {
         return submitChange(entityName, entityPk, appliedPatch, checkerOperationType);
     }
