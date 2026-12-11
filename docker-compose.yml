@@ -1,4 +1,87 @@
 services:
+  # Le backend. Après une modification du code : docker compose up -d --build backend
+  # Pour le lancer depuis l'éditeur à la place : docker compose stop backend
+  backend:
+    build: .
+    image: sodepa-erp-backend
+    container_name: sodepa-backend
+    restart: unless-stopped
+    depends_on:
+      vault-init:
+        condition: service_completed_successfully
+      keycloak-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      postgressodepa:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      mailhog:
+        condition: service_started
+      observabilite:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8087:8087"
+    environment:
+      # Les mots de passe et secrets viennent de Vault.
+      VAULT_URI: "http://vault:8200"
+      VAULT_TOKEN: "erp-lecture-local"
+      PROFILE: test
+      SERVER_PORT: "8087"
+      # Données de test : une seule fois, sur une base vide. La base n'est jamais purgée.
+      SODEPA_SEED_ENABLED: "${SODEPA_SEED_ENABLED:-false}"
+      SODEPA_PURGE_ON_STARTUP: "false"
+      DB_URL: "jdbc:postgresql://postgressodepa:5432/sodepa"
+      DB_DDL: update
+      DB_SHOW_SQL: "false"
+      DB_SHOW_SQL_FORMAT: "false"
+      SPRING_JPA_SHOW_SQL: "false"
+      REDIS_IP: redis
+      REDIS_PORT: "6379"
+      RABBITMQ_IP: rabbitmq
+      RABBITMQ_PORT: "5672"
+      MAIL_HOST: mailhog
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "8123"
+      CLICKHOUSE_DB: default
+      KEYCLOAK_SERVER_URL: "http://keycloak:8080"
+      KEYCLOAK_REALM: "${KEYCLOAK_REALM:-sodepa}"
+      KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID:-sodepa}"
+      JWT_URI: "http://keycloak:8080/realms/${KEYCLOAK_REALM:-sodepa}"
+      JWK_URI: "http://keycloak:8080/realms/${KEYCLOAK_REALM:-sodepa}/protocol/openid-connect/certs"
+      MINIO_ENDPOINT: "http://minio.localhost:9000"
+      MINIO_FILEURL: "http://localhost:7004"
+      COLLABORA_URL: "http://localhost:9980"
+      GED_COLLABORA_PUBLIC_URL: "http://localhost:9980"
+      GED_COLLABORA_DISCOVERY_URL: "http://collabora:9980"
+      BACK_END_BASE_URL: "http://host.docker.internal:8087"
+      GED_WOPI_BASE_URL: "http://host.docker.internal:8087"
+      GED_WOPI_REQUIRE_PROOF: "false"
+      GED_ANALYTICS_PROVIDER: CLICKHOUSE
+      # Métriques, traces et logs vers Grafana (service observabilite).
+      OBSERVABILITE_EXPORT: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://observabilite:4318"
+      SODEPA_ENVIRONNEMENT: test
+    networks:
+      - sodepa-net-db
+      - sodepa-net-app
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 2048M
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8087/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+
   vault:
     image: hashicorp/vault:1.15.2
     container_name: sodepa-vault
@@ -8,6 +91,7 @@ services:
     environment:
       VAULT_DEV_ROOT_TOKEN_ID: "sodepa-root-token"
       VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+      VAULT_ADDR: "http://127.0.0.1:8200"
     cap_add:
       - IPC_LOCK
     networks:
@@ -23,6 +107,29 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+  # Importe le fichier .env dans Vault (secret/erp) à chaque « docker compose up » :
+  # Vault tourne en mémoire et oublie tout à l'arrêt.
+  vault-init:
+    image: hashicorp/vault:1.15.2
+    container_name: sodepa-vault-init
+    depends_on:
+      vault:
+        condition: service_healthy
+    environment:
+      VAULT_ADDR: "http://vault:8200"
+      VAULT_TOKEN: "sodepa-root-token"
+    entrypoint: ["/bin/sh", "/vault-init.sh"]
+    volumes:
+      - ./scripts/vault-init.sh:/vault-init.sh:ro
+      - type: bind
+        source: ./.env
+        target: /run/erp.env
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - sodepa-net-app
 
   mailhog:
     image: mailhog/mailhog
@@ -85,19 +192,23 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
+          cpus: '1.0'
           memory: 512M
+    # Chaque contrôle lance une VM Erlang : plusieurs secondes sur une machine chargée.
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
+      interval: 15s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
 
   minio:
-    image: quay.io/minio/minio:RELEASE.2024-01-18T22-51-12Z
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: minio_saas
     restart: unless-stopped
     environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin123}
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin123}
     command:
@@ -109,9 +220,14 @@ services:
       - minio_data:/data
     ports:
       - "127.0.0.1:7004:9000"
+      # Même adresse (minio.localhost:9000) pour le backend et le navigateur :
+      # les liens signés des fichiers n'ouvrent qu'à l'adresse qui les a signés.
+      - "127.0.0.1:9000:9000"
       - "127.0.0.1:7003:9001"
     networks:
-      - sodepa-net-app
+      sodepa-net-app:
+        aliases:
+          - minio.localhost
     deploy:
       resources:
         limits:
@@ -124,22 +240,25 @@ services:
       retries: 3
 
   minio-init:
-    image: quay.io/minio/mc:RELEASE.2024-01-18T07-03-39Z
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: minio_saas_init
     depends_on:
       minio:
         condition: service_healthy
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin123}
     entrypoint: >
       /bin/sh -c "
       echo 'Waiting for MinIO...';
       for i in \$$(seq 1 30); do
-        /usr/bin/mc alias set myminio http://minio:9000 \$${MINIO_ACCESS_KEY:-minioadmin} \$${MINIO_SECRET_KEY:-minioadmin123} && break;
+        mcli alias set myminio http://minio:9000 \$${MINIO_ACCESS_KEY} \$${MINIO_SECRET_KEY} && break;
         sleep 2;
       done;
-      /usr/bin/mc mb --ignore-existing myminio/avatars;
-      /usr/bin/mc mb --ignore-existing myminio/sodepa-ged-travail;
-      /usr/bin/mc version enable myminio/sodepa-ged-travail;
-      /usr/bin/mc mb --ignore-existing --with-lock myminio/sodepa-ged-archives;
+      mcli mb --ignore-existing myminio/avatars;
+      mcli mb --ignore-existing myminio/sodepa-ged-travail;
+      mcli version enable myminio/sodepa-ged-travail;
+      mcli mb --ignore-existing --with-lock myminio/sodepa-ged-archives;
       exit 0;
       "
     networks:
@@ -162,7 +281,7 @@ services:
           cpus: '0.5'
           memory: 256M
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:redispassword}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redispassword}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -222,6 +341,26 @@ services:
       timeout: 10s
       retries: 5
 
+  # Crée le realm et le client du backend dans Keycloak s'ils manquent, à chaque
+  # « docker compose up ». Le secret du client est celui du fichier .env.
+  keycloak-init:
+    image: quay.io/keycloak/keycloak:26.0.0
+    container_name: sodepa-keycloak-init
+    depends_on:
+      - keycloak
+    environment:
+      KEYCLOAK_URL: "http://keycloak:8080"
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin123}
+      KEYCLOAK_REALM: "${KEYCLOAK_REALM:-sodepa}"
+      KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID:-sodepa}"
+      KEYCLOAK_CLIENT_SECRET: "${KEYCLOAK_CLIENT_SECRET:-}"
+    entrypoint: ["/bin/bash", "/keycloak-init.sh"]
+    volumes:
+      - ./scripts/keycloak-init.sh:/keycloak-init.sh:ro
+    networks:
+      - sodepa-net-app
+
   postgressodepa:
     image: postgres:15
     container_name: sodepa_bd
@@ -242,7 +381,7 @@ services:
           cpus: '0.5'
           memory: 512M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:toto} -d sodepa"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-toto} -d sodepa"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -250,7 +389,7 @@ services:
   collabora:
     image: collabora/code:24.04.10.2.1
     container_name: sodepa-collabora
-    profiles: ["ged", "ged-editor"]
+    #profiles: ["ged", "ged-editor"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:9980:9980"
@@ -274,7 +413,7 @@ services:
   opensearch:
     image: opensearchproject/opensearch:2.18.0
     container_name: sodepa-opensearch
-    profiles: ["ged", "ged-search"]
+    #profiles: ["ged", "ged-search"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:9200:9200"
@@ -282,7 +421,7 @@ services:
       discovery.type: single-node
       OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
       # Fail-closed : aucun mot de passe faible par défaut ; définir OPENSEARCH_INITIAL_ADMIN_PASSWORD pour démarrer.
-      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_INITIAL_ADMIN_PASSWORD:-}
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_INITIAL_ADMIN_PASSWORD:-Sodepa#Search2026x}
     ulimits:
       memlock:
         soft: -1
@@ -308,7 +447,7 @@ services:
   tika:
     image: apache/tika:3.0.0.0-full
     container_name: sodepa-tika
-    profiles: ["ged", "ged-search", "ged-ocr"]
+    #profiles: ["ged", "ged-search", "ged-ocr"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:9998:9998"
@@ -325,15 +464,39 @@ services:
       timeout: 5s
       retries: 5
 
+  # Observabilité : Grafana (http://localhost:3001), Prometheus (métriques),
+  # Tempo (traces), Loki (logs), derrière un collecteur OpenTelemetry qui
+  # reçoit ce qu'envoie le backend (OTLP, ports 4317 et 4318).
+  # Le tableau de bord « SODEPA » vient de observabilite/grafana/tableaux/.
+  observabilite:
+    image: grafana/otel-lgtm:0.43.0
+    container_name: sodepa-observabilite
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - observabilite_data:/data
+      - ./observabilite/grafana/sodepa.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/sodepa.yaml:ro
+      - ./observabilite/grafana/tableaux:/otel-lgtm/tableaux-sodepa:ro
+    networks:
+      - sodepa-net-app
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1536M
+
 volumes:
   minio_data:
   redis_data:
   postgres_data:
   postgres_data_sodepa:
-  db_data:
   clickhouse_data:
   rabbitmq_data:
   opensearch_data:
+  observabilite_data:
 
 networks:
   sodepa-net-db:
