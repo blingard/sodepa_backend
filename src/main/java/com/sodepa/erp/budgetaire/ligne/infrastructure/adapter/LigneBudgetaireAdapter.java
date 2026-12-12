@@ -218,9 +218,11 @@ public class LigneBudgetaireAdapter {
     }
 
     /**
-     * Nombre de lignes et crédit initial cumulé par section, avec les filtres
-     * de la liste ; les sections sans ligne sont absentes. Triés dans l'ordre
-     * des sections : fonctionnement, investissement, produits.
+     * Nombre de lignes et crédit initial cumulé par section et par sens, avec
+     * les filtres de la liste ; les couples sans ligne sont absents. Triés
+     * dans l'ordre des sections (fonctionnement, investissement, produits),
+     * puis dépense avant recette. L'écran sépare dépenses et recettes par le
+     * sens, jamais par la section.
      */
     @Transactional(readOnly = true)
     public List<TotalSectionOutput> totaliser(ListerLignesInput input) {
@@ -231,9 +233,9 @@ public class LigneBudgetaireAdapter {
         }
         return ligneRepository.totauxParSection(input.exerciceId(), input.structureId(), input.elementId(),
                         input.natureId(), input.sourceId(), input.section()).stream()
-                .map(r -> new TotalSectionOutput((SectionBudgetaire) r[0], ((Number) r[1]).longValue(),
-                        ((Number) r[2]).longValue()))
-                .sorted(Comparator.comparing(TotalSectionOutput::section))
+                .map(r -> new TotalSectionOutput((SectionBudgetaire) r[0], (SensBudgetaire) r[1],
+                        ((Number) r[2]).longValue(), ((Number) r[3]).longValue()))
+                .sorted(Comparator.comparing(TotalSectionOutput::section).thenComparing(TotalSectionOutput::sens))
                 .toList();
     }
 

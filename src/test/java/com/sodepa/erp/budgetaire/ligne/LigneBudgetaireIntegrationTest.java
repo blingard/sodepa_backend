@@ -19,8 +19,11 @@ import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAda
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.UsageReferentielsLignes;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.NatureBudgetaireEntity;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
+import com.sodepa.erp.comptabilite.generale.infrastructure.entities.CompteEntity;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
@@ -33,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.data.domain.PageRequest;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -139,8 +143,28 @@ class LigneBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
                 .extracting(LigneBudgetaireOutput::natureCode).containsExactly("IT-7011");
 
         assertThat(adapter.totaliser(lignes2027(null))).containsExactly(
-                new TotalSectionOutput(SectionBudgetaire.FONCTIONNEMENT, 2, 12_500_000L),
-                new TotalSectionOutput(SectionBudgetaire.PRODUITS, 1, 40_000_000L));
+                new TotalSectionOutput(SectionBudgetaire.FONCTIONNEMENT, SensBudgetaire.DEPENSE, 2, 12_500_000L),
+                new TotalSectionOutput(SectionBudgetaire.PRODUITS, SensBudgetaire.RECETTE, 1, 40_000_000L));
+    }
+
+    @Test
+    @DisplayName("#236 — une recette d'investissement est totalisée en recette, pas avec les dépenses")
+    void recetteDInvestissementTotaliseeEnRecette() {
+        LocalDateTime maintenant = LocalDateTime.of(2026, 11, 30, 10, 0);
+        UUID compte = UUID.randomUUID();
+        em.persist(CompteEntity.builder().id(compte).code("IT1411").intitule("Subventions d'équipement").niveau(4)
+                .createdAt(maintenant).updatedAt(maintenant).build());
+        UUID subvention = UUID.randomUUID();
+        em.persist(NatureBudgetaireEntity.builder().id(subvention).code("IT-1411").libelle("Subvention d'équipement")
+                .section(SectionBudgetaire.INVESTISSEMENT).sens(SensBudgetaire.RECETTE).compteId(compte).actif(true)
+                .creePar(CHEF_BUDGET).creeLe(MAINTENANT).validePar(VALIDATEUR).valideLe(MAINTENANT).build());
+        vaccinsValides();
+        ligneValidee(jeu.achatVaccins, subvention, null, 30_000_000L);
+        connecte(CHEF_BUDGET);
+
+        assertThat(adapter.totaliser(lignes2027(null))).containsExactly(
+                new TotalSectionOutput(SectionBudgetaire.FONCTIONNEMENT, SensBudgetaire.DEPENSE, 1, DIX_MILLIONS),
+                new TotalSectionOutput(SectionBudgetaire.INVESTISSEMENT, SensBudgetaire.RECETTE, 1, 30_000_000L));
     }
 
     @Test
