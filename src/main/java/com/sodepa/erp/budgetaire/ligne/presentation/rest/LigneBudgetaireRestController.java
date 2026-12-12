@@ -135,8 +135,8 @@ public class LigneBudgetaireRestController {
                 sourceId, section));
     }
 
-    /** Nombre de lignes et crédit initial cumulé par section, avec les filtres de la liste. */
-    @Operation(summary = "Totaliser les lignes budgétaires d'un exercice par section")
+    /** Nombre de lignes et crédit initial cumulé par section et par sens, avec les filtres de la liste. */
+    @Operation(summary = "Totaliser les lignes budgétaires d'un exercice par section et par sens")
     @PreAuthorize("hasAuthority('GET_BUDGET_LIGNE_INFO')")
     @GetMapping("/totaux")
     @ResponseStatus(HttpStatus.OK)

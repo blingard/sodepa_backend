@@ -86,11 +86,12 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
                                            Pageable pageable);
 
     /**
-     * Nombre de lignes et crédit initial cumulé par section, avec les mêmes
-     * filtres que {@link #rechercher} : chaque rang est
-     * {@code [SectionBudgetaire, Long nombre, Long credit]}.
+     * Nombre de lignes et crédit initial cumulé par section et par sens, avec
+     * les mêmes filtres que {@link #rechercher} : chaque rang est
+     * {@code [SectionBudgetaire, SensBudgetaire, Long nombre, Long credit]}.
+     * Le sens compte : l'investissement porte des dépenses et des recettes.
      */
-    @Query("select n.section, count(l), coalesce(sum(l.creditInitial), 0) from LigneBudgetaireEntity l"
+    @Query("select n.section, n.sens, count(l), coalesce(sum(l.creditInitial), 0) from LigneBudgetaireEntity l"
             + " join NatureBudgetaireEntity n on n.id = l.natureId"
             + " where l.exerciceId = :exerciceId"
             + " and (:structureId is null or l.structureId = :structureId)"
@@ -98,7 +99,7 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
             + " and (:natureId is null or l.natureId = :natureId)"
             + " and (:sourceId is null or l.sourceId = :sourceId)"
             + " and (:section is null or n.section = :section)"
-            + " group by n.section")
+            + " group by n.section, n.sens")
     List<Object[]> totauxParSection(@Param("exerciceId") UUID exerciceId,
                                     @Param("structureId") UUID structureId,
                                     @Param("elementId") UUID elementId,

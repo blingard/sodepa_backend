@@ -416,17 +416,23 @@ class LigneBudgetaireAdapterTest {
         }
 
         @Test
-        @DisplayName("Les totaux par section suivent l'ordre des sections, charges avant produits")
-        void totaliseParSection() {
+        @DisplayName("Les totaux portent le sens et suivent l'ordre des sections, dépense avant recette")
+        void totaliseParSectionEtSens() {
             when(ligneRepository.totauxParSection(EXERCICE, null, null, null, null, null)).thenReturn(List.of(
-                    new Object[]{SectionBudgetaire.PRODUITS, 1L, 45_000_000L},
-                    new Object[]{SectionBudgetaire.FONCTIONNEMENT, 2L, 22_000_000L}));
+                    new Object[]{SectionBudgetaire.PRODUITS, SensBudgetaire.RECETTE, 1L, 45_000_000L},
+                    new Object[]{SectionBudgetaire.INVESTISSEMENT, SensBudgetaire.RECETTE, 1L, 30_000_000L},
+                    new Object[]{SectionBudgetaire.FONCTIONNEMENT, SensBudgetaire.DEPENSE, 2L, 22_000_000L},
+                    new Object[]{SectionBudgetaire.INVESTISSEMENT, SensBudgetaire.DEPENSE, 1L, 60_000_000L}));
 
             List<TotalSectionOutput> totaux = adapter.totaliser(
                     new ListerLignesInput(null, EXERCICE, null, null, null, null, null));
 
-            assertEquals(List.of(new TotalSectionOutput(SectionBudgetaire.FONCTIONNEMENT, 2L, 22_000_000L),
-                    new TotalSectionOutput(SectionBudgetaire.PRODUITS, 1L, 45_000_000L)), totaux);
+            assertEquals(List.of(
+                    new TotalSectionOutput(SectionBudgetaire.FONCTIONNEMENT, SensBudgetaire.DEPENSE, 2L, 22_000_000L),
+                    new TotalSectionOutput(SectionBudgetaire.INVESTISSEMENT, SensBudgetaire.DEPENSE, 1L, 60_000_000L),
+                    new TotalSectionOutput(SectionBudgetaire.INVESTISSEMENT, SensBudgetaire.RECETTE, 1L, 30_000_000L),
+                    new TotalSectionOutput(SectionBudgetaire.PRODUITS, SensBudgetaire.RECETTE, 1L, 45_000_000L)),
+                    totaux);
             verify(utilsService).hasPermission(Permissions.GET_BUDGET_LIGNE_INFO);
         }
 
