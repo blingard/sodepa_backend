@@ -386,6 +386,10 @@ public enum Permissions {
     INIT_UPDATE_BUDGET_NOMENCLATURE(DomainePermission.BUDGET, "Demander la modification d'un élément de la nomenclature."),
     /** Valider ou rejeter une demande portant sur la nomenclature budgétaire. */
     VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur la nomenclature."),
+    /** Import d'une version signée du plan de codification (US-BUD-106) : modèle, analyse, soumission. */
+    INIT_IMPORT_BUDGET_PLAN_CODIFICATION(DomainePermission.BUDGET, "Importer une version signée du plan de codification."),
+    /** Décision sur l'import d'un plan : des centaines d'éléments d'un coup, d'où un droit distinct de la nomenclature. */
+    VALIDATE_OR_REJECT_BUDGET_PLAN_CODIFICATION(DomainePermission.BUDGET, "Valider ou rejeter l'import d'un plan de codification."),
     /** Lire les structures budgétaires, leur ordonnateur et leur service d'engagement. */
     GET_BUDGET_STRUCTURE_INFO(DomainePermission.BUDGET, "Consulter les structures budgétaires."),
     /** Demander la déclaration d'une unité comme structure budgétaire (chef du Service du Budget). */

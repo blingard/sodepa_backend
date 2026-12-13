@@ -407,6 +407,9 @@ public class NomenclatureAdapter {
             case REACTIVER -> {
                 element.setActif(true);
                 element.setMotifDesactivation(null);
+                // Réactivé à la main, l'élément n'attend plus le retrait qu'un plan lui avait programmé.
+                element.setRetraitPrevuLe(null);
+                element.setRetraitVersionId(null);
             }
             default -> throw new IllegalStateException("Opération sans report : " + charge.operation());
         }
@@ -599,6 +602,12 @@ public class NomenclatureAdapter {
      * validées l'une après l'autre sans que personne voie l'autre.
      */
     private void refuserSiDemandeEnAttente(UUID elementId, String code) {
+        // Un import de plan porte sur tout l'arbre : ses écarts deviendraient faux (US-BUD-106, D9).
+        if (!circuit.demandesNonExpirees(MakerCheckerEntityName.BUDGET_PLAN_CODIFICATION).isEmpty()) {
+            throw new ConflitMetierException("PLAN_EN_ATTENTE",
+                    "Un plan de codification attend sa validation : la nomenclature ne se modifie pas "
+                            + "avant sa décision.");
+        }
         circuit.refuserSiDemandeEnAttente(MakerCheckerEntityName.BUDGET_NOMENCLATURE, elementId, "NOMENCLATURE_DEMANDE_EN_ATTENTE",
                 "Une demande sur l'élément " + code + " attend déjà sa validation.");
     }
@@ -639,7 +648,8 @@ public class NomenclatureAdapter {
                 .map(enfant -> noeud(enfant, parParent, noms))
                 .toList();
         return new NoeudNomenclatureOutput(e.getId(), e.getCode(), e.getLibelle(), e.getNiveau(),
-                e.getResponsableId(), nomDuResponsable(noms, e.getResponsableId()), e.isActif(), enfants);
+                e.getResponsableId(), nomDuResponsable(noms, e.getResponsableId()), e.isActif(),
+                e.isActif() ? e.getRetraitPrevuLe() : null, enfants);
     }
 
     private static ConflitMetierException codeExistant(String code) {

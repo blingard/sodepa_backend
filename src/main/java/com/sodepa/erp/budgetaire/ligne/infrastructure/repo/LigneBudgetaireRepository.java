@@ -125,4 +125,16 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
     @Query("select count(l) > 0 from LigneBudgetaireEntity l, ExerciceBudgetaireEntity x"
             + " where x.id = l.exerciceId and x.etat in :etats and l.sourceId = :sourceId")
     boolean sourceCitee(@Param("sourceId") UUID sourceId, @Param("etats") Collection<EtatExercice> etats);
+
+    /** Couples (élément, année) des lignes de ces éléments sur les exercices d'année ≥ {@code anneeMin}. */
+    @Query("select distinct l.elementId, x.annee from LigneBudgetaireEntity l, ExerciceBudgetaireEntity x"
+            + " where x.id = l.exerciceId and x.annee >= :anneeMin and l.elementId in :elementIds")
+    List<Object[]> elementsEtAnneesDepuis(@Param("elementIds") Collection<UUID> elementIds,
+                                          @Param("anneeMin") int anneeMin);
+
+    /** Éléments, parmi ceux-ci, cités par une ligne d'un exercice qui n'est pas dans cet état. */
+    @Query("select distinct l.elementId from LigneBudgetaireEntity l, ExerciceBudgetaireEntity x"
+            + " where x.id = l.exerciceId and x.etat <> :etat and l.elementId in :elementIds")
+    List<UUID> elementsCitesHorsEtat(@Param("elementIds") Collection<UUID> elementIds,
+                                     @Param("etat") EtatExercice etat);
 }

@@ -13,6 +13,8 @@ import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.Nomenclatur
 import com.sodepa.erp.budgetaire.nomenclature.presentation.rest.NomenclatureRestController;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.parametre.presentation.rest.ParametreBudgetaireRestController;
+import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAdapter;
+import com.sodepa.erp.budgetaire.plan.presentation.rest.PlanCodificationRestController;
 import com.sodepa.erp.budgetaire.source.infrastructure.adapter.SourceFinancementAdapter;
 import com.sodepa.erp.budgetaire.source.presentation.rest.SourceFinancementRestController;
 import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.StructureBudgetaireAdapter;
@@ -110,6 +112,14 @@ class ReferentielsBudgetairesPermissionsTest {
                     "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE,
                     "arbre", GET_BUDGET_NOMENCLATURE_INFO,
                     "consulter", GET_BUDGET_NOMENCLATURE_INFO)),
+            new Referentiel(PlanCodificationRestController.class, PlanCodificationAdapter.class, Map.of(
+                    "modele", INIT_IMPORT_BUDGET_PLAN_CODIFICATION,
+                    "analyser", INIT_IMPORT_BUDGET_PLAN_CODIFICATION,
+                    "initImporter", INIT_IMPORT_BUDGET_PLAN_CODIFICATION,
+                    "decider", VALIDATE_OR_REJECT_BUDGET_PLAN_CODIFICATION,
+                    "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_PLAN_CODIFICATION,
+                    "ecarts", GET_BUDGET_NOMENCLATURE_INFO,
+                    "document", GET_BUDGET_NOMENCLATURE_INFO)),
             new Referentiel(ParametreBudgetaireRestController.class, ParametreBudgetaireAdapter.class, Map.of(
                     "initProgrammer", INIT_UPDATE_BUDGET_PARAMETRE,
                     "initAnnuler", INIT_UPDATE_BUDGET_PARAMETRE,
