@@ -9,7 +9,12 @@ import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgeta
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.BrancheNomenclature;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.UsageReferentielsLignes;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAdapter;
+import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.RetraitsPlanCodification;
+import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.LecteurPlanExcel;
+import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.ModelePlanExcel;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.UserData;
@@ -80,6 +85,11 @@ import static org.mockito.Mockito.when;
         HistoriqueLigneAdapter.class,
         ExportTableaux.class,
         GedService.class,
+        NomenclatureAdapter.class,
+        PlanCodificationAdapter.class,
+        RetraitsPlanCodification.class,
+        LecteurPlanExcel.class,
+        ModelePlanExcel.class,
 })
 public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest {
 

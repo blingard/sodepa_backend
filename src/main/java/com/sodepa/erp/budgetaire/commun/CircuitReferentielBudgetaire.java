@@ -26,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -95,6 +96,23 @@ public class CircuitReferentielBudgetaire {
                 .findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(objetId.toString(), type, MakerCheckerStatus.PENDING)
                 .stream()
                 .anyMatch(d -> d.getExpiredAt() == null || d.getExpiredAt().isAfter(maintenant));
+    }
+
+    /**
+     * Demandes non expirées qui attendent leur décision sur un type d'objet,
+     * tous objets confondus.
+     *
+     * <p>Sert aux opérations qui portent sur tout un référentiel : l'import d'un
+     * plan de codification ne se soumet pas tant qu'une demande attend sur un
+     * élément de la nomenclature, et inversement (US-BUD-106).</p>
+     */
+    public List<MakerCheckerRequestEntity> demandesNonExpirees(MakerCheckerEntityName type) {
+        Instant maintenant = horloge.instant();
+        return demandeRepository.findAllByEntityNameAndStatus(type, MakerCheckerStatus.PENDING,
+                        PageRequest.of(0, 1_000, Sort.by("createdAt")))
+                .stream()
+                .filter(d -> d.getExpiredAt() == null || d.getExpiredAt().isAfter(maintenant))
+                .toList();
     }
 
     /** Soumet la demande et rend son identifiant. */

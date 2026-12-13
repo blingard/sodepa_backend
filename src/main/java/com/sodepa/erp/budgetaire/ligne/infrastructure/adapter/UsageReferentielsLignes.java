@@ -7,9 +7,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /**
@@ -56,5 +61,25 @@ public class UsageReferentielsLignes implements UsageReferentiels {
     @Override
     public boolean sourceUtilisee(UUID sourceId) {
         return ligneRepository.sourceCitee(sourceId, ETATS_BLOQUANTS);
+    }
+
+    @Override
+    public Map<UUID, SortedSet<Integer>> exercicesCitant(Collection<UUID> elementIds, int anneeMin) {
+        Map<UUID, SortedSet<Integer>> annees = new HashMap<>();
+        if (elementIds.isEmpty()) {
+            return annees;
+        }
+        for (Object[] couple : ligneRepository.elementsEtAnneesDepuis(elementIds, anneeMin)) {
+            annees.computeIfAbsent((UUID) couple[0], k -> new TreeSet<>()).add(((Number) couple[1]).intValue());
+        }
+        return annees;
+    }
+
+    @Override
+    public Set<UUID> elementsBudgetesSurExerciceOuvert(Collection<UUID> elementIds) {
+        if (elementIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(ligneRepository.elementsCitesHorsEtat(elementIds, EtatExercice.CLOS));
     }
 }

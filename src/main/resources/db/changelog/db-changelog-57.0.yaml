@@ -1,0 +1,431 @@
+# Changelog 57.0 — versions du plan de codification (US-BUD-106).
+#
+# Une version du plan est un instantané complet, signé par le DG et daté de sa
+# prise d'effet : on la relit telle qu'elle a été importée, même après que
+# l'arbre a changé (conception, D1). Elle garde aussi le rapport d'import :
+# les écarts constatés contre l'arbre en vigueur, et les avertissements.
+#
+# Tout est en tables, sans JSON : l'instantané et les écarts se paginent et se
+# comparent par requête, et les indicateurs reprennent la forme de
+# budget_element_indicateur.
+#
+# Les retraits attendent leur date d'effet (D4) : l'élément garde la date et
+# la version qui l'ont programmé, et la tâche planifiée le désactive le jour
+# venu.
+databaseChangeLog:
+  - changeSet:
+      id: 57.0-01-plan-version
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_plan_version
+      changes:
+        - createTable:
+            tableName: budget_plan_version
+            remarks: Version signée du plan de codification (US-BUD-106)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_budget_plan_version
+              - column:
+                  name: reference_signature
+                  type: varchar(50)
+                  remarks: Référence de l'acte du DG qui signe le plan
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_signature
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_effet
+                  type: date
+                  remarks: Date à laquelle les retraits s'appliquent et la version entre en vigueur
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  remarks: SOUMISE, REJETEE, VALIDEE ou REMPLACEE (remplacée avant sa date d'effet)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: document_signe_id
+                  type: uuid
+                  remarks: Plan signé, en PDF, archivé dans la GED
+                  constraints:
+                    nullable: false
+              - column:
+                  name: document_signe_fichier
+                  type: varchar(255)
+              - column:
+                  name: fichier_import_id
+                  type: uuid
+                  remarks: Classeur importé, archivé dans la GED
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fichier_import_nom
+                  type: varchar(255)
+              - column:
+                  name: demande_id
+                  type: uuid
+                  remarks: Demande maker-checker de l'import
+              - column:
+                  name: nb_crees
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nb_modifies
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nb_reactives
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nb_retires
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nb_inchanges
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: soumis_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: soumis_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: valide_par
+                  type: varchar(100)
+              - column:
+                  name: valide_le
+                  type: timestamp with time zone
+              - column:
+                  name: motif_rejet
+                  type: varchar(1000)
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - sql:
+            comment: Numéro d'ordre d'import, pour l'affichage ; attribué par la base.
+            sql: >
+              ALTER TABLE budget_plan_version
+              ADD COLUMN numero BIGINT GENERATED ALWAYS AS IDENTITY
+        - addForeignKeyConstraint:
+            baseTableName: budget_plan_version
+            baseColumnNames: document_signe_id
+            constraintName: fk_budget_plan_version_document_signe
+            referencedTableName: ged_documents
+            referencedColumnNames: id
+        - addForeignKeyConstraint:
+            baseTableName: budget_plan_version
+            baseColumnNames: fichier_import_id
+            constraintName: fk_budget_plan_version_fichier_import
+            referencedTableName: ged_documents
+            referencedColumnNames: id
+        - sql:
+            comment: >
+              Une seule version soumise à la fois, même face à deux soumissions
+              simultanées (conception, D9).
+            sql: >
+              CREATE UNIQUE INDEX ux_budget_plan_version_une_soumise
+              ON budget_plan_version ((true)) WHERE etat = 'SOUMISE'
+        - sql:
+            comment: Une seule version validée par date d'effet ; une version remplacée libère sa date.
+            sql: >
+              CREATE UNIQUE INDEX ux_budget_plan_version_date_effet
+              ON budget_plan_version (date_effet) WHERE etat = 'VALIDEE'
+
+  - changeSet:
+      id: 57.0-02-plan-version-avertissement
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_plan_version_avertissement
+      changes:
+        - createTable:
+            tableName: budget_plan_version_avertissement
+            remarks: Avertissements du rapport d'import ; ils n'ont pas empêché la soumission
+            columns:
+              - column:
+                  name: version_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_budget_plan_avertissement_version
+                    references: budget_plan_version(id)
+              - column:
+                  name: ordre
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: onglet
+                  type: varchar(30)
+              - column:
+                  name: ligne
+                  type: int
+              - column:
+                  name: code
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: message
+                  type: varchar(1000)
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: budget_plan_version_avertissement
+            columnNames: version_id, ordre
+            constraintName: pk_budget_plan_version_avertissement
+
+  - changeSet:
+      id: 57.0-03-plan-version-element
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_plan_version_element
+      changes:
+        - createTable:
+            tableName: budget_plan_version_element
+            remarks: Instantané d'une version du plan ; le parent est gardé par son code
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_budget_plan_version_element
+              - column:
+                  name: version_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_budget_plan_element_version
+                    references: budget_plan_version(id)
+              - column:
+                  name: code
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: niveau
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: code_parent
+                  type: varchar(30)
+              - column:
+                  name: libelle
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(1000)
+              - column:
+                  name: responsable_id
+                  type: uuid
+              - column:
+                  name: responsable_login
+                  type: varchar(100)
+              - column:
+                  name: ligne_fichier
+                  type: int
+        - addUniqueConstraint:
+            tableName: budget_plan_version_element
+            columnNames: version_id, code
+            constraintName: uk_budget_plan_version_element_code
+
+  - changeSet:
+      id: 57.0-04-plan-version-indicateur
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_plan_version_indicateur
+      changes:
+        - createTable:
+            tableName: budget_plan_version_indicateur
+            remarks: Indicateurs d'un élément de l'instantané, dans l'ordre du fichier
+            columns:
+              - column:
+                  name: version_element_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_budget_plan_indicateur_element
+                    references: budget_plan_version_element(id)
+              - column:
+                  name: ordre
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: libelle
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unite
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cible
+                  type: numeric(18,4)
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: budget_plan_version_indicateur
+            columnNames: version_element_id, ordre
+            constraintName: pk_budget_plan_version_indicateur
+
+  - changeSet:
+      id: 57.0-05-plan-version-ecart
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_plan_version_ecart
+      changes:
+        - createTable:
+            tableName: budget_plan_version_ecart
+            remarks: Écarts de l'import contre l'arbre en vigueur, tels que le validateur les a lus
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_budget_plan_version_ecart
+              - column:
+                  name: version_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_budget_plan_ecart_version
+                    references: budget_plan_version(id)
+              - column:
+                  name: rang
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(20)
+                  remarks: CREATION, MODIFICATION, REACTIVATION ou RETRAIT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: code
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: niveau
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: libelle
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: budget_plan_version_ecart
+            columnNames: version_id, rang
+            constraintName: uk_budget_plan_version_ecart_rang
+        - createTable:
+            tableName: budget_plan_version_ecart_champ
+            remarks: Champ modifié par un écart, avec sa valeur avant et après
+            columns:
+              - column:
+                  name: ecart_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_budget_plan_champ_ecart
+                    references: budget_plan_version_ecart(id)
+              - column:
+                  name: ordre
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: champ
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: avant
+                  type: text
+              - column:
+                  name: apres
+                  type: text
+        - addPrimaryKey:
+            tableName: budget_plan_version_ecart_champ
+            columnNames: ecart_id, ordre
+            constraintName: pk_budget_plan_version_ecart_champ
+
+  - changeSet:
+      id: 57.0-06-retrait-element
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: budget_element_programmatique
+                columnName: retrait_prevu_le
+      changes:
+        - addColumn:
+            tableName: budget_element_programmatique
+            columns:
+              - column:
+                  name: retrait_prevu_le
+                  type: date
+                  remarks: Date d'effet du retrait programmé par une version du plan
+              - column:
+                  name: retrait_version_id
+                  type: uuid
+                  remarks: Version du plan qui a programmé le retrait
+        - addForeignKeyConstraint:
+            baseTableName: budget_element_programmatique
+            baseColumnNames: retrait_version_id
+            constraintName: fk_budget_element_retrait_version
+            referencedTableName: budget_plan_version
+            referencedColumnNames: id

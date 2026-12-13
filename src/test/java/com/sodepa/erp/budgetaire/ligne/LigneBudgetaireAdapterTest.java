@@ -299,6 +299,24 @@ class LigneBudgetaireAdapterTest {
         }
 
         @Test
+        @DisplayName("Un élément qu'un plan de codification retire pendant l'exercice ne reçoit pas de ligne ; "
+                + "retiré après, si")
+        void refuseUnElementRetire() {
+            elements.get(TACHE).setRetraitPrevuLe(LocalDate.of(2027, 7, 1));
+
+            ConflitMetierException e = assertThrows(ConflitMetierException.class,
+                    () -> adapter.initCreer(ndokayoVeto(DIX_MILLIONS)));
+
+            assertCode("ELEMENT_RETIRE", e);
+            assertEquals("L'élément P01-A01-01-T01 sera retiré du plan de codification le 01/07/2027 : "
+                    + "il ne reçoit plus de ligne pour l'exercice 2027.", e.getMessage());
+
+            elements.get(TACHE).setRetraitPrevuLe(LocalDate.of(2028, 1, 1));
+            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+            adapter.initCreer(ndokayoVeto(DIX_MILLIONS));
+        }
+
+        @Test
         @DisplayName("Une tâche dont l'action porte déjà une ligne de la structure est refusée")
         void refuseUneBrancheDejaBudgetee() {
             when(ligneRepository.existsByExerciceIdAndStructureIdAndElementIdIn(EXERCICE, STRUCTURE,

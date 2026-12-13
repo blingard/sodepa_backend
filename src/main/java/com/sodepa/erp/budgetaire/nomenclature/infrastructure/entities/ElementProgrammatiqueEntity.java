@@ -18,6 +18,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -101,6 +102,20 @@ public class ElementProgrammatiqueEntity {
     /** Motif de la dernière désactivation ; effacé à la réactivation. */
     @Column(name = "motif_desactivation", length = 1000)
     private String motifDesactivation;
+
+    /**
+     * Date à laquelle l'élément sera retiré, programmée par une version du
+     * plan de codification qui ne le contient plus (US-BUD-106). Le retrait
+     * attend la date d'effet : le budget de l'exercice qui s'achève continue
+     * de s'exécuter sur l'élément jusque-là. Gardée après le retrait, pour
+     * l'historique ; effacée par une réactivation.
+     */
+    @Column(name = "retrait_prevu_le")
+    private LocalDate retraitPrevuLe;
+
+    /** Version du plan qui a programmé le retrait. */
+    @Column(name = "retrait_version_id")
+    private UUID retraitVersionId;
 
     /** Demande maker-checker dont la validation a créé l'élément. */
     @Column(name = "demande_creation_id", updatable = false)
