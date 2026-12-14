@@ -1,3 +1,6 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
 
+graphify-out/graph.json merge=graphify
+scripts/vault-init.sh text eol=lf
+scripts/keycloak-init.sh text eol=lf
