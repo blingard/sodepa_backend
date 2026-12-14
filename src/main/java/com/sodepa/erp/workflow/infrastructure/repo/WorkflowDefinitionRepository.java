@@ -89,4 +89,48 @@ public interface WorkflowDefinitionRepository extends JpaRepository<WorkflowDefi
     List<WorkflowDefinitionEntity> findByMetierId(UUID metierId);
 
     Optional<WorkflowDefinitionEntity> findFirstByMetierCodeAndActifTrue(String metierCode);
+
+    /**
+     * Circuits, page par page, pour l'écran d'administration. Les anciennes
+     * versions (code marqué {@code #}) n'y figurent qu'à la demande. Aucun
+     * paramètre n'est nul : un « tous » passe par un drapeau, la recherche vide
+     * par le motif {@code %} (voir {@code WorkflowService.motifRecherche}).
+     */
+    @Query("""
+            SELECT d FROM WorkflowDefinitionEntity d
+                LEFT JOIN d.metier m
+                LEFT JOIN d.uniteOrganisationnelle u
+            WHERE (:avecArchives = true OR d.code NOT LIKE '%#%')
+                AND (:tousStatuts = true OR d.actif = :actif)
+                AND (:tousDomaines = true OR d.domaine = :domaine)
+                AND (:toutesEntites = true OR d.entite = :entite)
+                AND (LOWER(d.intitule) LIKE :recherche
+                    OR LOWER(d.code) LIKE :recherche
+                    OR LOWER(COALESCE(d.description, '')) LIKE :recherche
+                    OR LOWER(COALESCE(m.title, '')) LIKE :recherche
+                    OR LOWER(COALESCE(m.code, '')) LIKE :recherche
+                    OR LOWER(COALESCE(u.intitule, '')) LIKE :recherche)
+            """)
+    Page<WorkflowDefinitionEntity> rechercher(
+            @Param("avecArchives") boolean avecArchives,
+            @Param("tousStatuts") boolean tousStatuts,
+            @Param("actif") boolean actif,
+            @Param("tousDomaines") boolean tousDomaines,
+            @Param("domaine") WorkflowDomaine domaine,
+            @Param("toutesEntites") boolean toutesEntites,
+            @Param("entite") String entite,
+            @Param("recherche") String recherche,
+            Pageable pageable);
+
+    /** Circuits courants (hors anciennes versions) comptés par état : {@code [actif, nombre]}. */
+    /** Circuits courants (hors anciennes versions) en service portant sur cette entité. */
+    @Query("SELECT d FROM WorkflowDefinitionEntity d WHERE d.entite = :entite AND d.actif = true AND d.code NOT LIKE '%#%'")
+    List<WorkflowDefinitionEntity> actifsSurEntite(@Param("entite") String entite);
+
+    /** Circuits courants en service qui valident cette opération sous circuit. */
+    @Query("SELECT d FROM WorkflowDefinitionEntity d WHERE d.operation = :operation AND d.actif = true AND d.code NOT LIKE '%#%'")
+    List<WorkflowDefinitionEntity> actifsSurOperation(@Param("operation") String operation);
+
+    @Query("SELECT d.actif, COUNT(d) FROM WorkflowDefinitionEntity d WHERE d.code NOT LIKE '%#%' GROUP BY d.actif")
+    List<Object[]> compterParEtat();
 }

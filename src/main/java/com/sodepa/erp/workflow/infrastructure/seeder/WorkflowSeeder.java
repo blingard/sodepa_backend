@@ -42,6 +42,13 @@ public class WorkflowSeeder implements CommandLineRunner {
     private final WorkflowMetierRepository workflowMetierRepository;
 
     /**
+     * Circuits de démonstration créés au démarrage : désactivés par défaut, les
+     * circuits se configurent depuis l'administration des workflows.
+     */
+    @org.springframework.beans.factory.annotation.Value("${sodepa.workflows.circuits-demo:false}")
+    private boolean circuitsDemo;
+
+    /**
      * Enregistrement (Record) immuable modélisant les paramètres de configuration
      * d'une étape de workflow à initialiser dans la base de données.
      *
@@ -77,6 +84,10 @@ public class WorkflowSeeder implements CommandLineRunner {
         log.info("Démarrage de la vérification et initialisation des workflows SODEPA...");
 
         seedMetiers();
+        if (!circuitsDemo) {
+            log.info("Circuits de démonstration non créés (sodepa.workflows.circuits-demo=false).");
+            return;
+        }
         seedRhWorkflows();
         seedCircuitsDesObjets();
         seedGouvernanceWorkflows();

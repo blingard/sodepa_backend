@@ -164,13 +164,7 @@ public class AchatsService {
     @Transactional
     public UUID creerFournisseur(CreerFournisseurRequest request) {
         securityService.checkPermission(Permissions.CREATE_PROVIDER);
-        long activeCount = workflowStateService.findActiveInstancesByEntityUuid(FRN_WORKFLOW_ENTITY_NAMES).size();
-        long count = fournisseurRepository.count() + activeCount + 1;
-        String code = String.format("FRN-%04d", count);
-        while (fournisseurRepository.findByCode(code).isPresent()) {
-            count++;
-            code = String.format("FRN-%04d", count);
-        }
+        String code = prochainCodeFournisseur();
         UUID id = UUID.randomUUID();
 
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
@@ -188,6 +182,36 @@ public class AchatsService {
         log.info("Création de fournisseur soumise au workflow (ClickHouse State Store). ID: {}, Code: {}, Raison Sociale: {} (Ticket: {})",
                 id, code, request.getRaisonSociale(), uuid);
         return id;
+    }
+
+    /**
+     * Crée un fournisseur au terme d'un circuit de validation, qui tient lieu
+     * de demande : code attribué comme à la soumission, matérialisation comme
+     * à l'acceptation.
+     *
+     * @return identifiant du fournisseur créé
+     */
+    @Transactional
+    public UUID creerFournisseurDepuisCircuit(CreerFournisseurRequest request) {
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.put("id", id.toString());
+        payload.put("code", prochainCodeFournisseur());
+        materialiserFournisseurFinale(id, payload);
+        log.info("Fournisseur créé au terme d'un circuit. ID: {}, Code: {}", id, payload.get("code"));
+        return id;
+    }
+
+    /** Prochain code fournisseur libre : fournisseurs existants et en cours de validation, plus un. */
+    private String prochainCodeFournisseur() {
+        long activeCount = workflowStateService.findActiveInstancesByEntityUuid(FRN_WORKFLOW_ENTITY_NAMES).size();
+        long count = fournisseurRepository.count() + activeCount + 1;
+        String code = String.format("FRN-%04d", count);
+        while (fournisseurRepository.findByCode(code).isPresent()) {
+            count++;
+            code = String.format("FRN-%04d", count);
+        }
+        return code;
     }
 
     @Transactional

@@ -33,8 +33,13 @@ public class ModifierWorkflowDefinitionRequest {
     /**
      * Champ domaine : domaine utilisé pour le pilotage et le suivi dans ModifierWorkflowDefinitionRequest.
      */
-    @NotNull
     private WorkflowDomaine domaine;
+
+    /** Ce sur quoi porte le circuit ; absent : inchangé. Ne change plus après la première mise en service. */
+    private String entite;
+
+    /** Opération sous circuit que valide ce circuit ; absent : inchangée, vide : retirée. */
+    private String operation;
 
     /**
      * Identifiant unique technique (UUID) de l'élément metier associé.

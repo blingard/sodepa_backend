@@ -39,4 +39,8 @@ public interface WorkflowEtapeDefinitionRepository extends JpaRepository<Workflo
      * @return Un {@link Optional} contenant l'étape trouvée.
      */
     Optional<WorkflowEtapeDefinitionEntity> findByWorkflowDefinitionIdAndCodeEtape(UUID workflowDefinitionId, String codeEtape);
+
+    /** Étapes actives d'un ensemble de circuits, dans l'ordre : avancement d'une page d'instances. */
+    List<WorkflowEtapeDefinitionEntity> findByWorkflowDefinitionIdInAndActifTrueOrderByOrdreAsc(
+            java.util.Collection<UUID> workflowDefinitionIds);
 }

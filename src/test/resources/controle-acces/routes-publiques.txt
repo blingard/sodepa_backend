@@ -69,10 +69,12 @@ GET /api/v1/rh/mon-dossier
 GET /api/rh/mon-dossier/contrats
 GET /api/v1/rh/mon-dossier/contrats
 
-# Circuits de validation, vus par la personne connectée : ses tâches en attente,
-# et si elle peut initier un circuit donné (réponse oui/non sur elle-même).
+# Circuits de validation, vus par la personne connectée : ses tâches en attente
+# (et leurs compteurs), et si elle peut initier un circuit donné (réponse oui/non sur elle-même).
 GET /api/workflows/taches/my-tasks
 GET /api/v1/workflows/taches/my-tasks
+GET /api/workflows/taches/my-tasks/synthese
+GET /api/v1/workflows/taches/my-tasks/synthese
 GET /api/workflows/verifier-maker
 GET /api/v1/workflows/verifier-maker
 

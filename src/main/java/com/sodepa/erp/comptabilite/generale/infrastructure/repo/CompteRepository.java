@@ -1,9 +1,11 @@
 package com.sodepa.erp.comptabilite.generale.infrastructure.repo;
 
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.CompteEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,4 +16,8 @@ import java.util.UUID;
 public interface CompteRepository extends JpaRepository<CompteEntity, UUID> {
     Optional<CompteEntity> findByCode(String code);
     boolean existsByCode(String code);
+
+    /** Comptes dont le code ou l'intitulé contient la recherche (tous si elle est vide), par code. */
+    List<CompteEntity> findByCodeContainingIgnoreCaseOrIntituleContainingIgnoreCaseOrderByCodeAsc(
+            String code, String intitule, Pageable pageable);
 }

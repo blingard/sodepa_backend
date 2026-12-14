@@ -1,6 +1,8 @@
 package com.sodepa.erp.workflow.infrastructure.entities;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.*;
 
 import java.util.ArrayList;
@@ -169,6 +171,23 @@ public class WorkflowEtapeDefinitionEntity {
     /**
      * Indicateur d'activation de l'étape. Une étape inactive est ignorée ou suspendue.
      */
+    /** Type d'entité que le valideur de cette étape saisit, créée à la fin du circuit ; absent : aucune. */
+    @Column(name = "entite_a_creer", length = 60)
+    private String entiteACreer;
+
+    /** Champs de l'entité à créer que l'administrateur rend obligatoires en plus de ceux du formulaire. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "champs_creation_obligatoires_json", columnDefinition = "jsonb")
+    private List<String> champsCreationObligatoires;
+
+    /**
+     * Champs de l'entité à créer que le valideur saisit à cette étape, en plus
+     * de ceux qu'impose le formulaire ; absent : tous les champs.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "champs_creation_saisis_json", columnDefinition = "jsonb")
+    private List<String> champsCreationSaisis;
+
     @Column(nullable = false, columnDefinition = "boolean default true")
     @Builder.Default
     private boolean actif = true;

@@ -21,4 +21,7 @@ public interface GedTypeDocumentRepository extends JpaRepository<GedTypeDocument
     List<GedTypeDocumentEntity> findAllByActifTrueOrderByLibelleAsc();
 
     List<GedTypeDocumentEntity> findAllByOrderByLibelleAsc();
+
+    /** Types de document rattachés à ce circuit de validation. */
+    List<GedTypeDocumentEntity> findAllByWorkflowDefIdOrderByLibelleAsc(UUID workflowDefId);
 }

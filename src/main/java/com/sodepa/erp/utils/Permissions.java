@@ -452,16 +452,32 @@ public enum Permissions {
 
     // Workflow Universel
     /**
-     * Consulter le catalogue des métiers et des circuits, créer, modifier,
-     * activer ou désactiver un circuit, ses étapes et ses acteurs.
+     * Gérer le catalogue des opérations métier (consulter, activer, désactiver)
+     * et relancer le circuit d'une demande restée sans circuit. Les circuits
+     * eux-mêmes relèvent des permissions {@code WORKFLOW_CIRCUIT_*}.
      */
-    WORKFLOW_CONFIG(DomainePermission.CIRCUITS, "Consulter le catalogue des métiers et des circuits ; créer, modifier, activer ou désactiver un circuit."),
+    WORKFLOW_CONFIG(DomainePermission.CIRCUITS, "Gérer le catalogue des opérations métier et relancer le circuit d'une demande en attente."),
+    /** Consulter les circuits de validation, leurs versions, leurs étapes et leurs acteurs. */
+    WORKFLOW_CIRCUIT_LIRE(DomainePermission.CIRCUITS, "Consulter les circuits de validation, leurs étapes et leurs acteurs."),
+    /** Créer un circuit de validation ; il naît désactivé, sauf à détenir aussi l'activation. */
+    WORKFLOW_CIRCUIT_CREER(DomainePermission.CIRCUITS, "Créer un circuit de validation, à l'état de brouillon."),
+    /** Modifier un circuit : informations, étapes, acteurs ; activer ou désactiver une étape ou un acteur. */
+    WORKFLOW_CIRCUIT_MODIFIER(DomainePermission.CIRCUITS, "Modifier un circuit : informations, étapes et valideurs."),
+    /** Activer ou désactiver un circuit : seul un circuit actif reçoit de nouvelles demandes. */
+    WORKFLOW_CIRCUIT_ACTIVER(DomainePermission.CIRCUITS, "Activer ou désactiver un circuit de validation."),
+    /** Dupliquer un circuit pour en faire un nouveau brouillon. */
+    WORKFLOW_CIRCUIT_DUPLIQUER(DomainePermission.CIRCUITS, "Dupliquer un circuit pour en faire un nouveau brouillon."),
+    /** Lancer une instance d'essai d'un circuit, sans objet métier, pour vérifier ses valideurs. */
+    WORKFLOW_CIRCUIT_TESTER(DomainePermission.CIRCUITS, "Lancer une instance d'essai d'un circuit, sans objet métier."),
     /**
-     * Consulter toutes les instances de workflow et leurs états, suivre les SLA.
-     * Permission de lecture : elle ne permet ni de décider ni d'initier à la
-     * place d'un autre (voir {@link #WORKFLOW_SUBSTITUTION}).
+     * Lister et consulter toutes les instances de workflow, leurs étapes, leurs
+     * états et leur historique, suivre les SLA. Permission de lecture : elle ne
+     * permet ni de décider ni d'initier à la place d'un autre (voir
+     * {@link #WORKFLOW_SUBSTITUTION}).
      */
-    WORKFLOW_SUPERVISION(DomainePermission.CIRCUITS, "Consulter toutes les instances et leurs états, suivre les SLA (lecture seule)."),
+    WORKFLOW_SUPERVISION(DomainePermission.CIRCUITS, "Lister et consulter toutes les instances, leurs étapes et leur historique (lecture seule)."),
+    /** Suspendre une instance en cours, ou la reprendre. Chaque usage est tracé dans son historique. */
+    WORKFLOW_INSTANCE_SUSPENDRE(DomainePermission.CIRCUITS, "Suspendre une instance en cours, ou la reprendre (action tracée)."),
     /**
      * Décider une tâche de circuit dont on est l'acteur : approuver, rejeter,
      * demander un complément, ou reprendre une opération renvoyée en révision.

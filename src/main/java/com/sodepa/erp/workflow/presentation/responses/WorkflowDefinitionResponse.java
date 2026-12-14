@@ -48,6 +48,19 @@ public class WorkflowDefinitionResponse {
     /** Domaine fonctionnel (BUDGET, RH, GOUVERNANCE, etc.). */
     private WorkflowDomaine domaine;
 
+    /** Ce sur quoi porte le circuit : type d'entité, OPERATION, DOCUMENT_GED ou TOUS_TYPES. */
+    private String entite;
+
+    private String entiteLibelle;
+
+    /** L'entité ne change plus : le circuit a déjà été mis en service. */
+    private boolean entiteFigee;
+
+    /** Opération sous circuit que valide ce circuit, et son libellé. */
+    private String operation;
+
+    private String operationLibelle;
+
     /** Numéro de version du circuit. */
     private Integer version;
 
@@ -57,8 +70,34 @@ public class WorkflowDefinitionResponse {
     /** Permission exigée pour initier le circuit (Maker) ; absente, tout compte actif peut l'initier. */
     private Permissions permissionInitiatrice;
 
+    /** Code commun à toutes les versions du circuit (sans la marque d'archive). */
+    private String codeCircuit;
+
+    /** Ancienne version, gardée pour les dossiers qui l'ont suivie : elle ne se modifie plus. */
+    private boolean archive;
+
+    /** Création de cette version du circuit. */
+    private java.time.Instant dateCreation;
+
+    /** Dossiers en cours ou suspendus sur cette version ; rempli dans la liste et le détail. */
+    private Long nombreInstancesOuvertes;
+
     /** Liste ordonnée des étapes constitutives de ce workflow. */
     private List<WorkflowEtapeResponse> etapes;
+
+    /** Demande qui attend sa validation sur ce circuit, qui ne change pas d'ici là ; absente sinon. */
+    private DemandeEnAttente demandeEnAttente;
+
+    /**
+     * @param demandeId  la demande
+     * @param operation  CIRCUIT_ACTIVER, CIRCUIT_DESACTIVER ou CIRCUIT_MODIFIER
+     * @param libelle    ce que demande la demande
+     * @param instanceId le dossier qui la porte, pour l'ouvrir
+     * @param soumiseLe  quand elle a été faite
+     */
+    public record DemandeEnAttente(UUID demandeId, String operation, String libelle, UUID instanceId,
+                                   java.time.Instant soumiseLe) {
+    }
 
     /**
      * DTO représentant une étape au sein de la réponse de définition de workflow.
@@ -123,6 +162,17 @@ public class WorkflowDefinitionResponse {
         /** Indicateur d'étape active ou suspendue. */
         private boolean actif;
 
+        /** Type d'entité que le valideur de l'étape saisit ; absent : aucune. */
+        private String entiteACreer;
+
+        private String entiteACreerLibelle;
+
+        /** Champs de l'entité à créer rendus obligatoires en plus de ceux du formulaire. */
+        private List<String> champsCreationObligatoires;
+
+        /** Champs de l'entité à créer saisis à l'étape, en plus de ceux qu'impose le formulaire ; absent : tous. */
+        private List<String> champsCreationSaisis;
+
         /** Liste des acteurs attendus configurés sur cette étape. */
         private List<WorkflowEtapeActeurResponse> acteurs;
     }
@@ -186,6 +236,9 @@ public class WorkflowDefinitionResponse {
         private Integer delaiSlaHeures;
         /** Mode d'action exigé ou permis pour la validation. */
         private String modeActionValidation;
+
+        /** Champs que ce valideur peut ou doit modifier : clé → {type, libelle, obligatoire, valeursPossibles, reference}. */
+        private java.util.Map<String, Object> fields;
 
         /** Autorisation d'ajouter un document justificatif. */
         private Boolean autoriserAjoutFichier;

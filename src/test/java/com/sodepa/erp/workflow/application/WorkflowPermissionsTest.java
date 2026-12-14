@@ -8,6 +8,7 @@ import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDefinitionEntity;
+import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDomaine;
 import com.sodepa.erp.workflow.infrastructure.repo.WorkflowDefinitionRepository;
 import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.presentation.requests.DemarrerWorkflowMetierRequest;
@@ -72,16 +73,23 @@ class WorkflowPermissionsTest {
         Map<String, Cas> cas = new LinkedHashMap<>();
         cas.put("métiers", new Cas(() -> service.listerMetiers(), WORKFLOW_CONFIG));
         cas.put("métiers actifs", new Cas(() -> service.listerActiveMetiers(PageRequest.of(0, 20)), WORKFLOW_CONFIG));
-        cas.put("circuits", new Cas(() -> service.listerPageDefinitions(PageRequest.of(0, 20), null), WORKFLOW_CONFIG));
+        cas.put("circuits", new Cas(() -> service.listerPageDefinitions(PageRequest.of(0, 20), null), WORKFLOW_CIRCUIT_LIRE));
+        cas.put("circuits filtrés", new Cas(() -> service.listerPageDefinitions(PageRequest.of(0, 20), true,
+                WorkflowDomaine.BUDGET, "x", false), WORKFLOW_CIRCUIT_LIRE));
+        cas.put("détail d'un circuit", new Cas(() -> service.getDefinition(id), WORKFLOW_CIRCUIT_LIRE));
+        cas.put("compteurs des circuits", new Cas(() -> service.getSyntheseDefinitions(), WORKFLOW_CIRCUIT_LIRE));
+        cas.put("activation d'un circuit", new Cas(() -> service.changerStatutDefinition(id, true), WORKFLOW_CIRCUIT_ACTIVER));
+        cas.put("duplication d'un circuit", new Cas(() -> service.dupliquerDefinition(id, null), WORKFLOW_CIRCUIT_DUPLIQUER));
+        cas.put("essai d'un circuit", new Cas(() -> service.demarrerEssai(id), WORKFLOW_CIRCUIT_TESTER));
         cas.put("données courantes", new Cas(() -> service.getCurrentData(id), WORKFLOW_SUPERVISION));
         cas.put("historique des états", new Cas(() -> service.getStateHistory(id), WORKFLOW_SUPERVISION));
         cas.put("décision", new Cas(() -> service.traiterTache(TraitTaskWorkflowRequest.builder().workflowTaskId(id).build()),
                 WORKFLOW_DECISION));
         cas.put("statut d'un métier", new Cas(() -> service.changerStatutMetier(id, true), WORKFLOW_CONFIG));
-        cas.put("nouveau circuit", new Cas(() -> service.creerDefinition(null), WORKFLOW_CONFIG));
-        cas.put("modification d'un circuit", new Cas(() -> service.modifierDefinition(id, null), WORKFLOW_CONFIG));
-        cas.put("statut d'une étape", new Cas(() -> service.changerStatutEtape(id, id, true), WORKFLOW_CONFIG));
-        cas.put("statut d'un acteur", new Cas(() -> service.changerStatutActeur(id, id, id, true), WORKFLOW_CONFIG));
+        cas.put("nouveau circuit", new Cas(() -> service.creerDefinition(null), WORKFLOW_CIRCUIT_CREER));
+        cas.put("modification d'un circuit", new Cas(() -> service.modifierDefinition(id, null), WORKFLOW_CIRCUIT_MODIFIER));
+        cas.put("statut d'une étape", new Cas(() -> service.changerStatutEtape(id, id, true), WORKFLOW_CIRCUIT_MODIFIER));
+        cas.put("statut d'un acteur", new Cas(() -> service.changerStatutActeur(id, id, id, true), WORKFLOW_CIRCUIT_MODIFIER));
 
         doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(any());
         List<String> ecarts = new ArrayList<>();

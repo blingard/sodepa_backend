@@ -1,6 +1,7 @@
 package com.sodepa.erp.workflow.infrastructure.repo;
 
 import com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache;
+import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDomaine;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowTaskEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -100,24 +101,94 @@ public interface WorkflowTacheRepository extends JpaRepository<WorkflowTaskEntit
     List<Object[]> statistiquesEnAttente(@Param("maintenant") Instant maintenant);
 
     /**
-     * Tâches de la personne : celles des postes qu'elle occupe, et celles qui lui
-     * reviennent en propre (sans poste, révision de son dossier, déjà décidées).
+     * Périmètre de la boîte de réception d'une personne : les tâches des postes
+     * qu'elle occupe (hors dossiers qu'elle a elle-même initiés), et celles qui
+     * lui reviennent en propre (sans poste, révision de son dossier, déjà
+     * décidées). Partagé par la liste paginée et par sa synthèse, pour que les
+     * compteurs portent exactement sur les mêmes tâches que la liste. Une tâche
+     * en attente d'une instance suspendue n'y figure pas : elle ne se décide
+     * pas avant la reprise.
      */
-    @Query(value = """
-            SELECT t FROM WorkflowTaskEntity t LEFT JOIN t.workflowInstance i LEFT JOIN i.initiateur ini
+    String BOITE_DE_RECEPTION = """
+            FROM WorkflowTaskEntity t
+                LEFT JOIN t.workflowInstance i
+                LEFT JOIN i.initiateur ini
+                LEFT JOIN i.initiateurEmploye inie
+                LEFT JOIN i.uniteOrganisationnelle u
+                LEFT JOIN i.workflowDefinition d
+                LEFT JOIN t.etapeDefinition e
             WHERE t.statut = :statut AND (
                 (t.assignePoste.id IN :postes AND (ini.id IS NULL OR ini.id <> :moi))
                 OR (t.assigneUser.id = :moi AND (t.assignePoste IS NULL OR ini.id = :moi
-                    OR t.statut <> com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache.PENDING)))""",
-            countQuery = """
-            SELECT COUNT(t) FROM WorkflowTaskEntity t LEFT JOIN t.workflowInstance i LEFT JOIN i.initiateur ini
-            WHERE t.statut = :statut AND (
-                (t.assignePoste.id IN :postes AND (ini.id IS NULL OR ini.id <> :moi))
-                OR (t.assigneUser.id = :moi AND (t.assignePoste IS NULL OR ini.id = :moi
-                    OR t.statut <> com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache.PENDING)))""")
+                    OR t.statut <> com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache.PENDING)))
+                AND (t.statut <> com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache.PENDING
+                    OR i.statut <> com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowInstance.SUSPENDU)
+            """;
+
+    /**
+     * Filtres facultatifs de la liste. Aucun paramètre n'est jamais nul : un
+     * paramètre nul se lie sans type sous PostgreSQL et fait échouer la
+     * requête. « Tous les domaines » passe par un drapeau, la recherche vide
+     * par le motif {@code %}.
+     */
+    String FILTRES_BOITE_DE_RECEPTION = """
+            AND (:tousDomaines = true OR d.domaine = :domaine)
+            AND (:enRetardSeul = false OR (t.dateEcheance IS NOT NULL AND t.dateEcheance < :maintenant))
+            AND (LOWER(COALESCE(d.intitule, '')) LIKE :recherche
+                OR LOWER(COALESCE(e.intitule, '')) LIKE :recherche
+                OR LOWER(COALESCE(t.intituleAction, '')) LIKE :recherche
+                OR LOWER(i.entityId) LIKE :recherche
+                OR LOWER(i.entityName) LIKE :recherche
+                OR LOWER(COALESCE(u.intitule, '')) LIKE :recherche
+                OR LOWER(CONCAT(COALESCE(ini.prenom, ''), ' ', COALESCE(ini.nom, ''))) LIKE :recherche
+                OR LOWER(CONCAT(COALESCE(inie.prenom, ''), ' ', COALESCE(inie.nom, ''))) LIKE :recherche)
+            """;
+
+    /**
+     * Une page de la boîte de réception, filtrée.
+     *
+     * @param domaine      domaine retenu ; ignoré quand {@code tousDomaines}
+     * @param recherche    motif {@code LIKE} déjà en minuscules ({@code %} = tout)
+     * @param enRetardSeul ne garder que les tâches dont l'échéance est passée
+     */
+    @Query(value = "SELECT t " + BOITE_DE_RECEPTION + FILTRES_BOITE_DE_RECEPTION,
+            countQuery = "SELECT COUNT(t) " + BOITE_DE_RECEPTION + FILTRES_BOITE_DE_RECEPTION)
     Page<WorkflowTaskEntity> findBoiteDeReception(
             @Param("moi") UUID moi,
             @Param("postes") java.util.Collection<UUID> postes,
             @Param("statut") StatutWorkflowTache statut,
+            @Param("tousDomaines") boolean tousDomaines,
+            @Param("domaine") WorkflowDomaine domaine,
+            @Param("recherche") String recherche,
+            @Param("enRetardSeul") boolean enRetardSeul,
+            @Param("maintenant") Instant maintenant,
             Pageable pageable);
+
+    /**
+     * Synthèse de la boîte de réception, sans filtre : par domaine du circuit,
+     * le nombre de tâches et celui des tâches en retard. Une ligne par domaine
+     * présent ({@code [WorkflowDomaine|null, Long, Long]}).
+     */
+    @Query("SELECT d.domaine, COUNT(t), "
+            + "SUM(CASE WHEN t.dateEcheance IS NOT NULL AND t.dateEcheance < :maintenant THEN 1 ELSE 0 END) "
+            + BOITE_DE_RECEPTION + " GROUP BY d.domaine")
+    List<Object[]> syntheseBoiteDeReception(
+            @Param("moi") UUID moi,
+            @Param("postes") java.util.Collection<UUID> postes,
+            @Param("statut") StatutWorkflowTache statut,
+            @Param("maintenant") Instant maintenant);
+
+    /** Tâches d'un ensemble d'instances, dans un statut donné (valideurs attendus sur une page d'instances). */
+    List<WorkflowTaskEntity> findByWorkflowInstanceIdInAndStatut(java.util.Collection<UUID> instances,
+                                                                 StatutWorkflowTache statut);
+
+    /** Instances en cours dont au moins une tâche en attente a dépassé son échéance. */
+    @Query("""
+            SELECT COUNT(DISTINCT i.id) FROM WorkflowTaskEntity t JOIN t.workflowInstance i
+            WHERE t.statut = com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache.PENDING
+                AND t.dateEcheance IS NOT NULL AND t.dateEcheance < :maintenant
+                AND i.statut = com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowInstance.EN_COURS
+                AND (:avecEssais = true OR i.entityName <> 'ESSAI_CIRCUIT')
+            """)
+    long compterInstancesEnRetard(@Param("maintenant") Instant maintenant, @Param("avecEssais") boolean avecEssais);
 }

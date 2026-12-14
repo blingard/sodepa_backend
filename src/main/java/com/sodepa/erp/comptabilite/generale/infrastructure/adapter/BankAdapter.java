@@ -87,6 +87,26 @@ public class BankAdapter {
     }
 
     /**
+     * Crée une banque au terme d'un circuit de validation, qui tient lieu de
+     * demande maker-checker : logo stocké comme à la soumission, même écriture
+     * qu'à l'acceptation. Les contrôles ont été faits par l'appelant.
+     *
+     * @param makerId compte qui a saisi la banque
+     * @return identifiant de la banque créée
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreateBankInput request, UUID makerId) {
+        UUID entityPk = UUID.randomUUID();
+        String logoPath = (request.logo() != null && !request.logo().isEmpty())
+                ? fileStorageService.storeFileImage(request.logo(), FILE_PATH)
+                : "";
+        BankEventInput event = new BankEventInput(entityPk, request.code(), request.name(),
+                request.accountAccountingCode(), logoPath, true, makerId != null ? makerId.toString() : null);
+        creation(event, entityPk);
+        return entityPk;
+    }
+
+    /**
      * Récupère une banque par son identifiant unique.
      *
      * @param id l'identifiant de la banque.

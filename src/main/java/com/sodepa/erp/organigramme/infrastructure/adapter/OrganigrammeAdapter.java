@@ -371,6 +371,24 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                         .build());
     }
 
+    /**
+     * Crée un poste au terme d'un circuit de validation, qui tient lieu de
+     * demande maker-checker : même contenu, même écriture qu'à l'acceptation.
+     * Les contrôles ont été faits par l'appelant.
+     *
+     * @return identifiant du poste créé
+     */
+    @Transactional
+    @CacheEvict(value = "organigramme-tree", allEntries = true)
+    public UUID creerPosteDepuisCircuit(CreerPosteInput input) {
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(input, Map.class));
+        payload.put("id", id.toString());
+        creationPoste(payload, id);
+        log.info("Poste créé au terme d'un circuit : {} ({})", input.codePoste(), id);
+        return id;
+    }
+
     private PosteEntity creationPoste(Map<String, Object> payload, UUID posteId) {
         CreerPosteInput input = objectMapper.convertValue(payload, CreerPosteInput.class);
         UniteOrganisationnelleEntity unite = uniteRepository.findById(input.uniteOrganisationnelleId())

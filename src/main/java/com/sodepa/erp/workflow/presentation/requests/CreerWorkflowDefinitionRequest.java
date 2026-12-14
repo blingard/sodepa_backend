@@ -39,13 +39,23 @@ public class CreerWorkflowDefinitionRequest {
     /**
      * Champ domaine : domaine utilisé pour le pilotage et le suivi dans CreerWorkflowDefinitionRequest.
      */
-    @NotNull
     private WorkflowDomaine domaine;
+
+    /**
+     * Ce sur quoi porte le circuit : un type d'entité (TIERS…), OPERATION ou
+     * DOCUMENT_GED. Absent : opération métier. Le domaine d'un type se déduit ;
+     * il ne se choisit que pour OPERATION et DOCUMENT_GED.
+     */
+    private String entite;
 
     /**
      * Identifiant unique technique (UUID) de l'élément metier associé.
      */
     private UUID metierId;
+
+    /** Opération sous circuit que valide ce circuit, s'il porte sur OPERATION ; vide : aucune. */
+    private String operation;
+
     /**
      * Code normalisé unique identifiant metierCode dans le référentiel SODEPA.
      */
@@ -140,6 +150,19 @@ public class CreerWorkflowDefinitionRequest {
      * Champ acteurs : acteurs utilisé pour le pilotage et le suivi dans CreerWorkflowDefinitionRequest.
      */
         private List<CreerActeurDefinitionRequest> acteurs;
+
+        /** Type d'entité que le valideur de l'étape saisit, créée à la fin du circuit ; absent : aucune. */
+        private String entiteACreer;
+
+        /** Champs de l'entité à créer rendus obligatoires en plus de ceux du formulaire. */
+        private List<String> champsCreationObligatoires;
+
+        /** Champs de l'entité à créer saisis à l'étape, en plus de ceux qu'impose le formulaire ; absent : tous. */
+        private List<String> champsCreationSaisis;
+
+        /** Étape active ; absente = active. Une étape désactivée se garde sans être suivie. */
+        @Builder.Default
+        private Boolean actif = Boolean.TRUE;
     }
 
     @Getter

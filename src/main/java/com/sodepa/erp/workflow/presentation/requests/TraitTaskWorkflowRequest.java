@@ -42,4 +42,17 @@ public class TraitTaskWorkflowRequest {
      * Données JSON représentant les champs modifiés ou enrichis lors de la validation.
      */
     private Map<String, Object> champsModifiesJson;
+
+    /** À une étape de création : les valeurs de l'entité à créer, champ par champ (hors fichiers). */
+    private Map<String, Object> entiteACreer;
+
+    /** Tâche de correction de l'initiateur : nouvelles valeurs des entités en attente, par opération. */
+    private Map<UUID, Map<String, Object>> correctionsEnAttente;
+
+    /**
+     * Fichiers de l'entité à créer, par champ ; pour une correction, nommés
+     * {@code <idOperation>.<champ>}. Reçus en multipart, parties {@code fichier.<nom>}.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private Map<String, MultipartFile> fichiersEntite;
 }
