@@ -554,9 +554,10 @@ class GedWopiSecurityAndLockTest {
                 storagePort, identityPort, new GedMetadataSchemaValidator(), chronoService,
                 new GedAclEvaluator(mock(GedDirectoryPort.class)), auditService, props
         );
+        GedDirectoryPort annuaire = mock(GedDirectoryPort.class);
         GedTemplateMergeService mergeService = new GedTemplateMergeService(
                 typeRepo, new GedMetadataSchemaValidator(), chronoService,
-                coreService, storagePort, identityPort, auditService, props
+                coreService, storagePort, identityPort, auditService, props, annuaire
         );
 
         // 1. Word .docx avec runs XML fragmentés + tableau + en-tête + pied de page
@@ -654,10 +655,25 @@ class GedWopiSecurityAndLockTest {
         when(verRepo.save(any(GedDocumentVersionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(verRepo.findBySha256Hash(anyString())).thenReturn(List.of());
 
+        // Le document est émis au nom d'un poste occupé ; un autre poste est refusé.
+        when(identityPort.postesEmetteurs()).thenReturn(List.of(new GedIdentityPort.GedPosteEmetteur(
+                "POSTE_DG", "Directeur Général", "DG", "Direction Générale")));
+        assertThrows(com.sodepa.erp.ged.core.domain.GedAccessDeniedException.class, () ->
+                mergeService.createDocumentFromTemplate(new GedTemplateMergeService.CreateFromTemplateCommand(
+                        typeId, null, null, "Note", null, "POSTE_DIRECTEUR_DAF", null,
+                        ConfidentialityLevel.PUBLIC_INTERNE, Map.of(), null, null, null), "127.0.0.1"));
+        // Un poste signataire inconnu ou fermé est refusé.
+        when(annuaire.findPosteByCode("POSTE_FERME")).thenReturn(java.util.Optional.of(new GedDirectoryPort.GedOrgPoste(
+                UUID.randomUUID(), "POSTE_FERME", "Ancien poste", "DG", null, false)));
+        assertThrows(GedValidationException.class, () ->
+                mergeService.createDocumentFromTemplate(new GedTemplateMergeService.CreateFromTemplateCommand(
+                        typeId, null, null, "Note", null, "POSTE_DG", "POSTE_FERME",
+                        ConfidentialityLevel.PUBLIC_INTERNE, Map.of(), null, null, null), "127.0.0.1"));
+
         var created = mergeService.createDocumentFromTemplate(
                 new GedTemplateMergeService.CreateFromTemplateCommand(
-                        typeId, null, null, "Note d'ouverture", "Contenu officiel", "DG",
-                        ConfidentialityLevel.PUBLIC_INTERNE, "Le Directeur Général", Map.of(), null, null, null
+                        typeId, null, null, "Note d'ouverture", "Contenu officiel", "POSTE_DG", null,
+                        ConfidentialityLevel.PUBLIC_INTERNE, Map.of(), null, null, null
                 ),
                 "127.0.0.1"
         );

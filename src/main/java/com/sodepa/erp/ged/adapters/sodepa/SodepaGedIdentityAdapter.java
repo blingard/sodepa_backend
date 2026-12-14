@@ -3,7 +3,10 @@ package com.sodepa.erp.ged.adapters.sodepa;
 import com.sodepa.erp.ged.core.config.GedProperties;
 import com.sodepa.erp.ged.core.domain.GedAccessDeniedException;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort;
+import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
+import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
+import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 import com.sodepa.erp.share.CurrentUserAuthenticationToken;
 import com.sodepa.erp.share.PosteData;
 import com.sodepa.erp.share.UserData;
@@ -16,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -35,6 +39,29 @@ public class SodepaGedIdentityAdapter implements GedIdentityPort {
     private final UtilsService utilsService;
     private final PosteRepository posteRepository;
     private final GedProperties gedProperties;
+    private final EmployeRepository employeRepository;
+    private final PostesOccupes postesOccupes;
+
+    /** Postes de l'affectation en cours, lus en base : pas ceux, figés, de la session. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<GedPosteEmetteur> postesEmetteurs() {
+        UUID userId = utilsService.getCurrentUserIdOrNull();
+        if (userId == null) {
+            return List.of();
+        }
+        return employeRepository.findByUtilisateurId(userId)
+                .map(e -> postesOccupes.postesEnCours(e.getId()).stream()
+                        .filter(p -> p.getCodePoste() != null && p.getUniteOrganisationnelle() != null)
+                        .map(SodepaGedIdentityAdapter::emetteur)
+                        .toList())
+                .orElse(List.of());
+    }
+
+    private static GedPosteEmetteur emetteur(PosteEntity p) {
+        return new GedPosteEmetteur(p.getCodePoste().trim(), p.getIntitule(),
+                p.getUniteOrganisationnelle().getCode(), p.getUniteOrganisationnelle().getIntitule());
+    }
 
     @Override
     @Transactional(readOnly = true)

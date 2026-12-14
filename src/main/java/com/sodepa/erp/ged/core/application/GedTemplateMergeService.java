@@ -6,6 +6,8 @@ import com.sodepa.erp.ged.core.domain.GedValidationException;
 import com.sodepa.erp.ged.core.infrastructure.entities.GedTypeDocumentEntity;
 import com.sodepa.erp.ged.core.infrastructure.repo.GedTypeDocumentRepository;
 import com.sodepa.erp.ged.core.spi.GedBinaryStoragePort;
+import com.sodepa.erp.ged.core.domain.GedAccessDeniedException;
+import com.sodepa.erp.ged.core.spi.GedDirectoryPort;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort;
 import com.sodepa.erp.ged.core.spi.GedIdentityPort.GedActor;
 import lombok.RequiredArgsConstructor;
@@ -67,6 +69,10 @@ public class GedTemplateMergeService {
     private final GedIdentityPort identityPort;
     private final GedAuditChainService auditChainService;
     private final GedProperties properties;
+    private final GedDirectoryPort directoryPort;
+
+    /** Métadonnées numérotées par le serveur quand l'auteur les laisse vides : le chrono du document. */
+    private static final Set<String> NUMEROS_AUTOMATIQUES = Set.of("numeroBordereau");
 
     public record CreateFromTemplateCommand(
             UUID typeDocumentId,
@@ -74,9 +80,9 @@ public class GedTemplateMergeService {
             UUID dossierId,
             String titre,
             String description,
-            String uniteEmettriceCode,
+            String posteEmetteurCode,
+            String posteSignataireCode,
             ConfidentialityLevel niveauConfidentialite,
-            String signataire,
             Map<String, Object> metadonnees,
             String typeCibleLien,
             String cibleIdLien,
@@ -139,14 +145,19 @@ public class GedTemplateMergeService {
         }
 
         GedTypeDocumentEntity typeDoc = resolveActiveType(cmd.typeDocumentId(), cmd.typeDocumentCode());
-        schemaValidator.validateMetadata(typeDoc.getMetadataSchema(), cmd.metadonnees());
+        // Un brouillon : rien n'est obligatoire, mais ce qui est saisi doit avoir le bon format.
+        schemaValidator.validateMetadata(typeDoc.getMetadataSchema(), cmd.metadonnees(), false);
 
         String tenantId = resolveTenant(actor);
-        String uniteEmettrice = resolveUniteEmettrice(cmd.uniteEmettriceCode(), actor);
+        GedIdentityPort.GedPosteEmetteur emetteur = resolvePosteEmetteur(cmd.posteEmetteurCode());
+        String uniteEmettrice = emetteur.uniteCode().trim().toUpperCase(Locale.ROOT);
+        String signataire = resolveSignataire(cmd.posteSignataireCode(), emetteur);
         LocalDate today = LocalDate.now();
         String chrono = chronoService.nextChrono(tenantId, typeDoc, uniteEmettrice, today);
+        Map<String, Object> metadonnees = completerNumeros(typeDoc.getMetadataSchema(), cmd.metadonnees(), chrono);
 
-        Map<String, String> variables = buildMergeVariables(typeDoc, actor, chrono, uniteEmettrice, today, cmd);
+        Map<String, String> variables = buildMergeVariables(typeDoc, actor, chrono, uniteEmettrice,
+                signataire, today, cmd, metadonnees);
         String modeleKey = typeDoc.getModeleS3Key();
         byte[] mergedBytes;
         String ext;
@@ -165,7 +176,7 @@ public class GedTemplateMergeService {
             }
         } else {
             ext = "docx";
-            mergedBytes = generateDefaultSodepaDocx(typeDoc, variables, cmd.metadonnees());
+            mergedBytes = generateDefaultSodepaDocx(typeDoc, variables, metadonnees);
         }
 
         String safeBase = chrono.replaceAll("[^a-zA-Z0-9._-]", "_");
@@ -183,7 +194,7 @@ public class GedTemplateMergeService {
                         cmd.description(),
                         uniteEmettrice,
                         cmd.niveauConfidentialite(),
-                        cmd.metadonnees(),
+                        metadonnees,
                         cmd.typeCibleLien(),
                         cmd.cibleIdLien(),
                         cmd.roleLien(),
@@ -381,8 +392,10 @@ public class GedTemplateMergeService {
             GedActor actor,
             String chrono,
             String uniteEmettrice,
+            String signataire,
             LocalDate today,
-            CreateFromTemplateCommand cmd
+            CreateFromTemplateCommand cmd,
+            Map<String, Object> metadonnees
     ) {
         Map<String, String> vars = new LinkedHashMap<>();
         vars.put("CHRONO", chrono);
@@ -393,14 +406,14 @@ public class GedTemplateMergeService {
         vars.put("DESCRIPTION", sanitizeTextValue(cmd.description()));
         vars.put("UNITE", sanitizeTextValue(uniteEmettrice));
         vars.put("UNITE_EMETTRICE", sanitizeTextValue(uniteEmettrice));
-        vars.put("SIGNATAIRE", sanitizeTextValue(cmd.signataire()));
+        vars.put("SIGNATAIRE", sanitizeTextValue(signataire));
         vars.put("AUTEUR", sanitizeTextValue(actor.displayName() != null && !actor.displayName().isBlank()
                 ? actor.displayName() : actor.username()));
         vars.put("TYPE_CODE", typeDoc.getCode());
         vars.put("TYPE_LIBELLE", typeDoc.getLibelle());
 
-        if (cmd.metadonnees() != null) {
-            for (Map.Entry<String, Object> entry : cmd.metadonnees().entrySet()) {
+        if (metadonnees != null) {
+            for (Map.Entry<String, Object> entry : metadonnees.entrySet()) {
                 if (entry.getKey() == null) {
                     continue;
                 }
@@ -488,11 +501,60 @@ public class GedTemplateMergeService {
         return actor.tenantId();
     }
 
-    private static String resolveUniteEmettrice(String requested, GedActor actor) {
-        if (requested != null && !requested.isBlank()) {
-            return requested.trim().toUpperCase(Locale.ROOT);
+    /**
+     * Poste qui signe : n'importe quel poste ouvert de l'organisation, celui
+     * de l'émetteur à défaut. Le document affiche son intitulé.
+     */
+    private String resolveSignataire(String posteCode, GedIdentityPort.GedPosteEmetteur emetteur) {
+        if (posteCode == null || posteCode.isBlank() || posteCode.trim().equalsIgnoreCase(emetteur.posteCode())) {
+            return emetteur.posteIntitule();
         }
-        return actor.unitCodes().isEmpty() ? "GEN" : actor.unitCodes().iterator().next();
+        return directoryPort.findPosteByCode(posteCode.trim())
+                .filter(GedDirectoryPort.GedOrgPoste::active)
+                .map(GedDirectoryPort.GedOrgPoste::label)
+                .orElseThrow(() -> new GedValidationException("Le poste signataire est inconnu ou fermé."));
+    }
+
+    /** Numéros laissés vides par l'auteur, attribués par le serveur : le chrono du document. */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> completerNumeros(Map<String, Object> schema, Map<String, Object> saisies, String chrono) {
+        Map<String, Object> resultat = new LinkedHashMap<>(saisies == null ? Map.of() : saisies);
+        Object proprietes = schema == null ? null : schema.get("properties");
+        if (!(proprietes instanceof Map<?, ?> declarees)) {
+            return resultat;
+        }
+        for (String champ : NUMEROS_AUTOMATIQUES) {
+            Object valeur = resultat.get(champ);
+            if (((Map<String, Object>) declarees).containsKey(champ)
+                    && (valeur == null || (valeur instanceof String texte && texte.isBlank()))) {
+                resultat.put(champ, chrono);
+            }
+        }
+        return resultat;
+    }
+
+    /**
+     * Poste au nom duquel le document est émis : l'un de ceux que l'acteur
+     * occupe aujourd'hui. Il en donne l'unité émettrice (et le chrono) et le
+     * signataire : ni l'un ni l'autre ne se choisissent librement.
+     */
+    private GedIdentityPort.GedPosteEmetteur resolvePosteEmetteur(String posteCode) {
+        List<GedIdentityPort.GedPosteEmetteur> postes = identityPort.postesEmetteurs();
+        if (postes.isEmpty()) {
+            throw new GedValidationException(
+                    "Vous n'occupez aucun poste actif : vous ne pouvez pas émettre de document au nom d'une unité.");
+        }
+        if (posteCode == null || posteCode.isBlank()) {
+            if (postes.size() == 1) {
+                return postes.get(0);
+            }
+            throw new GedValidationException("Choisissez le poste au nom duquel vous émettez ce document.");
+        }
+        return postes.stream()
+                .filter(p -> p.posteCode().equalsIgnoreCase(posteCode.trim()))
+                .findFirst()
+                .orElseThrow(() -> new GedAccessDeniedException(
+                        "Vous n'occupez pas ce poste : vous ne pouvez pas émettre de document en son nom."));
     }
 
     private static String firstUnit(GedActor actor) {

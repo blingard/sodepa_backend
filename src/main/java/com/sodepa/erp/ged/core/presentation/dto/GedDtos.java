@@ -387,15 +387,21 @@ public final class GedDtos {
     ) {
     }
 
+    /** Poste au nom duquel l'utilisateur peut émettre un document. */
+    public record PosteEmetteurResponse(String posteCode, String posteIntitule, String uniteCode, String uniteIntitule) {
+    }
+
     public record CreateFromTemplateRequest(
             UUID typeDocumentId,
             @Size(max = 60) String typeDocumentCode,
             UUID dossierId,
             @NotBlank @Size(max = 300) String titre,
             @Size(max = 2000) String description,
-            @Size(max = 50) String uniteEmettriceCode,
+            /* Poste occupé au nom duquel le document est émis ; il en donne l'unité et le signataire. */
+            @Size(max = 50) String posteEmetteurCode,
+            /* Poste qui signe, n'importe quel poste ouvert ; celui de l'émetteur à défaut. */
+            @Size(max = 50) String posteSignataireCode,
             ConfidentialityLevel niveauConfidentialite,
-            @Size(max = 150) String signataire,
             Map<String, Object> metadonnees,
             @Size(max = 60) String typeCibleLien,
             @Size(max = 120) String cibleIdLien,

@@ -19,6 +19,11 @@ public interface GedDirectoryPort {
 
     List<GedOrgPoste> findPostesByUnitCode(String unitCode);
 
+    /** Postes ouverts de l'organisation, ceux qui peuvent signer un document. */
+    default List<GedOrgPoste> findActivePostes() {
+        return List.of();
+    }
+
     record GedOrgUnit(
             UUID id,
             String code,

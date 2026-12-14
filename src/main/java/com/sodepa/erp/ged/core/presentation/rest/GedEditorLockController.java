@@ -44,6 +44,7 @@ public class GedEditorLockController {
     private final GedLockService lockService;
     private final GedTemplateMergeService templateMergeService;
     private final GedIdentityPort identityPort;
+    private final com.sodepa.erp.ged.core.spi.GedDirectoryPort directoryPort;
 
     @PostMapping("/{id}/edit-session")
     @PreAuthorize("hasAuthority('VIEW_DOCUMENT_GED')")
@@ -118,6 +119,31 @@ public class GedEditorLockController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/postes-emetteurs")
+    @PreAuthorize("hasAuthority('ARCHIVE_DOCUMENT_GED')")
+    @Operation(summary = "Postes que l'utilisateur occupe aujourd'hui, au nom desquels il peut émettre un document")
+    public java.util.List<com.sodepa.erp.ged.core.presentation.dto.GedDtos.PosteEmetteurResponse> postesEmetteurs() {
+        return identityPort.postesEmetteurs().stream()
+                .map(p -> new com.sodepa.erp.ged.core.presentation.dto.GedDtos.PosteEmetteurResponse(
+                        p.posteCode(), p.posteIntitule(), p.uniteCode(), p.uniteIntitule()))
+                .toList();
+    }
+
+    @GetMapping("/postes-signataires")
+    @PreAuthorize("hasAuthority('ARCHIVE_DOCUMENT_GED')")
+    @Operation(summary = "Postes ouverts de l'organisation, qui peuvent signer un document")
+    public java.util.List<com.sodepa.erp.ged.core.presentation.dto.GedDtos.PosteEmetteurResponse> postesSignataires() {
+        java.util.Map<String, String> unites = new java.util.HashMap<>();
+        return directoryPort.findActivePostes().stream()
+                .map(p -> new com.sodepa.erp.ged.core.presentation.dto.GedDtos.PosteEmetteurResponse(
+                        p.code(), p.label(), p.unitCode(),
+                        p.unitCode() == null ? null : unites.computeIfAbsent(p.unitCode(), code ->
+                                directoryPort.findUnitByCode(code)
+                                        .map(com.sodepa.erp.ged.core.spi.GedDirectoryPort.GedOrgUnit::label)
+                                        .orElse(code))))
+                .toList();
+    }
+
     @PostMapping("/depuis-modele")
     @PreAuthorize("hasAuthority('ARCHIVE_DOCUMENT_GED')")
     @Operation(summary = "Créer un nouveau document GED en fusionnant le modèle bureautique (.docx/.xlsx) du type")
@@ -131,9 +157,9 @@ public class GedEditorLockController {
                         req.dossierId(),
                         req.titre(),
                         req.description(),
-                        req.uniteEmettriceCode(),
+                        req.posteEmetteurCode(),
+                        req.posteSignataireCode(),
                         req.niveauConfidentialite(),
-                        req.signataire(),
                         req.metadonnees(),
                         req.typeCibleLien(),
                         req.cibleIdLien(),

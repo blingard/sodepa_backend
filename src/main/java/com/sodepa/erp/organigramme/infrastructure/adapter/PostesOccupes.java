@@ -47,6 +47,23 @@ public class PostesOccupes {
                 .map(AffectationPosteEntity::getPoste);
     }
 
+    /**
+     * Tous les postes que l'employé occupe aujourd'hui (titulaire, intérim,
+     * adjoint…), le poste retenu par {@link #posteActuel} en premier.
+     */
+    @Transactional(readOnly = true)
+    public List<PosteEntity> postesEnCours(UUID employeId) {
+        if (employeId == null) {
+            return List.of();
+        }
+        return enCours(affectations.findByEmployeIdAndStatut(employeId, StatutAffectation.ACTIF))
+                .sorted(PRIORITE.reversed())
+                .map(AffectationPosteEntity::getPoste)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
     /** Postes actuels de plusieurs employés, en une requête (listes, exports). */
     @Transactional(readOnly = true)
     public Map<UUID, PosteEntity> postesActuels(Collection<UUID> employeIds) {

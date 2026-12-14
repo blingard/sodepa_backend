@@ -68,7 +68,9 @@ class GedLot0SecurityTest {
         PosteRepository posteRepository = mock(PosteRepository.class);
         UtilsService utilsService = new UtilsService();
         GedProperties properties = new GedProperties();
-        SodepaGedIdentityAdapter adapter = new SodepaGedIdentityAdapter(utilsService, posteRepository, properties);
+        SodepaGedIdentityAdapter adapter = new SodepaGedIdentityAdapter(utilsService, posteRepository, properties,
+                org.mockito.Mockito.mock(com.sodepa.erp.rh.infrastructure.repo.EmployeRepository.class),
+                org.mockito.Mockito.mock(com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes.class));
 
         // 1. Aucune authentification dans SecurityContextHolder
         assertTrue(adapter.getCurrentActor().isEmpty());
@@ -187,7 +189,9 @@ class GedLot0SecurityTest {
     void capabilitiesControllerRequiresPermission() {
         PosteRepository posteRepository = mock(PosteRepository.class);
         GedProperties properties = new GedProperties();
-        SodepaGedIdentityAdapter identityAdapter = new SodepaGedIdentityAdapter(new UtilsService(), posteRepository, properties);
+        SodepaGedIdentityAdapter identityAdapter = new SodepaGedIdentityAdapter(new UtilsService(), posteRepository, properties,
+                org.mockito.Mockito.mock(com.sodepa.erp.rh.infrastructure.repo.EmployeRepository.class),
+                org.mockito.Mockito.mock(com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes.class));
         GedCapabilitiesController controller = new GedCapabilitiesController(properties, identityAdapter);
 
         assertThrows(GedAccessDeniedException.class, controller::getCapabilities);

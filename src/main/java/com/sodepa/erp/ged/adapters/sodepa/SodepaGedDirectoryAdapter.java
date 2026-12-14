@@ -127,6 +127,17 @@ public class SodepaGedDirectoryAdapter implements GedDirectoryPort {
         );
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<GedOrgPoste> findActivePostes() {
+        return posteRepository.findAll().stream()
+                .filter(p -> p.getStatut() == StatutPoste.OUVERT && p.getCodePoste() != null)
+                .map(this::toOrgPoste)
+                .sorted(java.util.Comparator.comparing((GedOrgPoste p) -> p.unitCode() == null ? "" : p.unitCode())
+                        .thenComparing(p -> p.label() == null ? "" : p.label()))
+                .toList();
+    }
+
     private GedOrgPoste toOrgPoste(PosteEntity entity) {
         return new GedOrgPoste(
                 entity.getId(),

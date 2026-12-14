@@ -71,6 +71,16 @@ public class GedMetadataSchemaValidator {
     }
 
     public void validateMetadata(Map<String, Object> schema, Map<String, Object> metadata) {
+        validateMetadata(schema, metadata, true);
+    }
+
+    /**
+     * Comme {@link #validateMetadata(Map, Map)}, les champs obligatoires en
+     * moins quand {@code exigerObligatoires} est faux : un brouillon généré
+     * depuis un modèle se complète ensuite, mais ce qui est saisi doit déjà
+     * avoir le bon format.
+     */
+    public void validateMetadata(Map<String, Object> schema, Map<String, Object> metadata, boolean exigerObligatoires) {
         Map<String, Object> safeMetadata = metadata == null ? Map.of() : metadata;
         if (safeMetadata.size() > MAX_PROPERTIES) {
             throw new GedValidationException("Trop de champs de métadonnées soumis (max " + MAX_PROPERTIES + ").");
@@ -91,7 +101,7 @@ public class GedMetadataSchemaValidator {
             }
         }
 
-        if (schema.get("required") instanceof List<?> reqList) {
+        if (exigerObligatoires && schema.get("required") instanceof List<?> reqList) {
             for (Object req : reqList) {
                 String fieldName = String.valueOf(req);
                 Object val = safeMetadata.get(fieldName);

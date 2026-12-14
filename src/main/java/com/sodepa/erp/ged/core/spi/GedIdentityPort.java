@@ -2,6 +2,7 @@ package com.sodepa.erp.ged.core.spi;
 
 import com.sodepa.erp.ged.core.domain.GedAccessDeniedException;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -33,6 +34,19 @@ public interface GedIdentityPort {
      * Vérifie sans lever d'exception si l'acteur courant détient explicitement la permission demandée.
      */
     boolean hasPermission(String permissionCode);
+
+    /**
+     * Postes que l'acteur courant occupe aujourd'hui, le principal d'abord :
+     * ce sont les seuls au nom desquels il peut émettre un document. Un hôte
+     * qui ne gère pas de postes n'en renvoie aucun, et l'émission est refusée.
+     */
+    default List<GedPosteEmetteur> postesEmetteurs() {
+        return List.of();
+    }
+
+    /** Poste occupé, et l'unité au nom de laquelle il émet. */
+    record GedPosteEmetteur(String posteCode, String posteIntitule, String uniteCode, String uniteIntitule) {
+    }
 
     /**
      * Identité immuable d'un acteur résolu depuis le projet hôte (sans privilège implicite caché).
