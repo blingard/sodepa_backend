@@ -29,7 +29,26 @@ public class CircuitDesOperations {
     private final CatalogueOperations catalogue;
     private final UtilsService utilsService;
 
-    @Around("@annotation(regle)")
+    /**
+     * L'annotation se lit sur la méthode plutôt que d'être liée par le point
+     * de coupe : liée, Spring refuse l'appel quand la correspondance n'est pas
+     * exposée à l'invocation (« Required to bind 2 arguments »).
+     */
+    @Around("@annotation(com.sodepa.erp.workflow.application.operations.SousCircuit)")
+    public Object soumettreAnnotee(ProceedingJoinPoint appel) throws Throwable {
+        if (!(appel.getSignature() instanceof org.aspectj.lang.reflect.MethodSignature signature)) {
+            return appel.proceed();
+        }
+        java.lang.reflect.Method methode = signature.getMethod();
+        SousCircuit regle = org.springframework.core.annotation.AnnotationUtils.findAnnotation(methode, SousCircuit.class);
+        if (regle == null && appel.getTarget() != null) {
+            methode = org.springframework.util.ClassUtils.getMostSpecificMethod(methode, appel.getTarget().getClass());
+            regle = org.springframework.core.annotation.AnnotationUtils.findAnnotation(methode, SousCircuit.class);
+        }
+        return regle == null ? appel.proceed() : soumettre(appel, regle);
+    }
+
+    /** Opération annotée {@link SousCircuit} : part en validation, ou s'exécute dans le moteur. */
     public Object soumettre(ProceedingJoinPoint appel, SousCircuit regle) throws Throwable {
         return soumettre(appel, RegleOperation.de(regle));
     }
@@ -52,11 +71,19 @@ public class CircuitDesOperations {
         return regle.isPresent() ? soumettre(appel, regle.get()) : appel.proceed();
     }
 
+    /**
+     * Vrai quand une opération sous circuit appelée maintenant partirait en
+     * validation : demandée depuis un écran, hors du moteur qui l'applique.
+     */
+    public static boolean partEnValidation() {
+        return !DecisionDuMoteur.enCours()
+                && org.springframework.web.context.request.RequestContextHolder.getRequestAttributes() != null;
+    }
+
     private Object soumettre(ProceedingJoinPoint appel, RegleOperation regle) throws Throwable {
         // Le moteur qui exécute l'opération approuvée, et les traitements automatiques
         // (hors requête d'un écran), passent directement.
-        if (DecisionDuMoteur.enCours()
-                || org.springframework.web.context.request.RequestContextHolder.getRequestAttributes() == null) {
+        if (!partEnValidation()) {
             return appel.proceed();
         }
         // Les droits de la méthode, vérifiés dès la demande : sans eux, rien ne part en validation.
