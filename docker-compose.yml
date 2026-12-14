@@ -396,7 +396,7 @@ services:
     environment:
       aliasgroup1: ${COLLABORA_WOPI_HOST:-http://host\.docker\.internal:8087}
       DONT_GEN_SSL_CERT: "true"
-      extra_params: "--o:ssl.enable=false --o:ssl.termination=true"
+      extra_params: "--o:ssl.enable=false --o:ssl.termination=false"
     networks:
       - sodepa-net-app
     deploy:

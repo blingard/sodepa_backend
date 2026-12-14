@@ -253,6 +253,8 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
 
     /**
      * Exige l'en-tête de corrélation <em>avant</em> d'exécuter l'opération.
+     * Seule exception : les appels WOPI, émis par le serveur d'édition et non
+     * par le front, qui ne savent pas porter cet en-tête ; on leur en attribue un.
      */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
@@ -260,10 +262,21 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
 
         String correlationId = request.getHeader(GlobalConstants.CORRELATION_ID_HEADER);
         if (correlationId == null || correlationId.isBlank()) {
-            throw new RequeteInvalideException(GlobalConstants.CORRELATION_ID_HEADER_ERROR);
+            if (!appelWopi(cheminRoute(request))) {
+                throw new RequeteInvalideException(GlobalConstants.CORRELATION_ID_HEADER_ERROR);
+            }
+            correlationId = "WOPI-" + UUID.randomUUID();
+            request.setAttribute(ATTRIBUT_CORRELATION, correlationId);
         }
         response.setHeader(GlobalConstants.CORRELATION_ID_HEADER, correlationId);
         return true;
+    }
+
+    private static final String ATTRIBUT_CORRELATION = "correlationIdAttribue";
+
+    /** Appels du serveur d'édition (Collabora) vers l'hôte WOPI. */
+    static boolean appelWopi(String chemin) {
+        return chemin != null && chemin.startsWith("/wopi/");
     }
 
     @Override
@@ -276,6 +289,10 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
 
             String requestPath = cheminRoute(request);
             String correlationId = request.getHeader(GlobalConstants.CORRELATION_ID_HEADER);
+            if ((correlationId == null || correlationId.isBlank())
+                    && request.getAttribute(ATTRIBUT_CORRELATION) instanceof String attribue) {
+                correlationId = attribue;
+            }
             if (correlationId == null || correlationId.isBlank()) {
                 correlationId = "MISSING_CID_" + UUID.randomUUID();
             }
