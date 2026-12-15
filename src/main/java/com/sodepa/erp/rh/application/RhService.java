@@ -93,6 +93,27 @@ public class RhService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CodeSequenceService codeSequenceService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.sodepa.erp.messagerie.application.AdressesMessagerie adressesMessagerie;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.sodepa.erp.messagerie.application.BoitesMessagerie boitesMessagerie;
+
+    /**
+     * Adresse du compte de l'employé, qui est aussi celle de sa boîte
+     * professionnelle : celle saisie au recrutement, qui doit alors être sous
+     * le domaine de la messagerie et libre, ou à défaut celle proposée pour
+     * son nom ({@code prenom.nom@sodepa.cm}, un numéro pour un homonyme).
+     */
+    private String adresseDuCompte(CreerEmployeRequest req) {
+        if (adressesMessagerie == null) {
+            return emailDuCompte(req);
+        }
+        return (req.getEmail() != null && !req.getEmail().isBlank())
+                ? adressesMessagerie.exigerAdresseValable(req.getEmail())
+                : adressesMessagerie.proposer(req.getPrenom(), req.getNom());
+    }
+
     /**
      * E-mail du compte que recevra l'employé : celui saisi, ou à défaut
      * {@code prenom.nom@sodepa.cm}.
@@ -127,7 +148,7 @@ public class RhService {
     private UtilisateurEntity creerCompteEmploye(CreerEmployeRequest req) {
         String prenomClean = req.getPrenom() != null ? req.getPrenom().trim() : "";
         String nomClean = req.getNom() != null ? req.getNom().trim() : "";
-        String email = emailDuCompte(req);
+        String email = adresseDuCompte(req);
         exigerEmailLibre(email);
 
         String username = email.split("@")[0].replaceAll("[^a-zA-Z0-9._-]", "");
@@ -136,8 +157,12 @@ public class RhService {
         }
         UUID userId = UUID.randomUUID();
         // Le courriel ne part que vers une adresse saisie au recrutement : celle
-        // que fabrique `emailDuCompte` à défaut n'existe peut-être pas.
-        String adresseSaisie = (req.getEmail() != null && !req.getEmail().isBlank()) ? email : null;
+        // que fabrique `emailDuCompte` à défaut n'existe peut-être pas. Une
+        // adresse professionnelle ne se lit qu'une fois connecté : le mot de
+        // passe provisoire est alors remis par un administrateur.
+        boolean saisie = req.getEmail() != null && !req.getEmail().isBlank();
+        String adresseSaisie = saisie && (adressesMessagerie == null || !adressesMessagerie.professionnelle(email))
+                ? email : null;
         UUID iamId = provisionKeycloakSafe(userId, username, email, prenomClean, nomClean, adresseSaisie);
         UtilisateurEntity u = UtilisateurEntity.builder()
                 .id(userId)
@@ -153,7 +178,11 @@ public class RhService {
                         ? java.util.Set.of(req.getTelephone().trim())
                         : java.util.Collections.emptySet())
                 .build();
-        return userRepository.save(u);
+        UtilisateurEntity compte = userRepository.save(u);
+        if (boitesMessagerie != null && adressesMessagerie != null && adressesMessagerie.professionnelle(email)) {
+            boitesMessagerie.preparerBoitePersonnelle(compte);
+        }
+        return compte;
     }
 
     /**
@@ -344,7 +373,7 @@ public class RhService {
         // =========================================================================
         // Le compte de l'employé sera neuf (RG-HAB-002) : un e-mail déjà pris est
         // refusé dès la soumission, puis de nouveau à la validation.
-        exigerEmailLibre(emailDuCompte(req));
+        exigerEmailLibre(adresseDuCompte(req));
 
         // Résolution de la grille indiciaire et de l'unité en lecture seule. Pas de
         // poste : l'affectation est une étape distincte, dans l'organigramme (RG-HAB-004).

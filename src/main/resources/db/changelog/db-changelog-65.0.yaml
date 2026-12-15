@@ -1,0 +1,87 @@
+# Changelog 65.0 — messagerie professionnelle : les boîtes.
+#
+# Une boîte par compte lié à un employé (adresse prenom.nom@sodepa.cm), et
+# plus tard des boîtes partagées rattachées à des postes. L'ERP garde l'état
+# de chaque boîte sur le serveur de mail et le mot de passe d'application
+# avec lequel il l'ouvre, chiffré (AES-GCM, clé lue dans Vault).
+#
+# La permission MESSAGERIE_ADMINISTRER est nouvelle : elle n'est donnée à
+# personne ici. Les comptes racines la reçoivent avec toutes les autres.
+databaseChangeLog:
+  - changeSet:
+      id: 65.0-01-boites-de-messagerie
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: messagerie_boites
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: adresse
+                  type: varchar(254)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_messagerie_boite_adresse
+              - column:
+                  name: type
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: utilisateur_id
+                  type: uuid
+                  constraints:
+                    unique: true
+                    uniqueConstraintName: uk_messagerie_boite_utilisateur
+              - column:
+                  name: nom_affiche
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: statut
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quota_mo
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: secret_chiffre
+                  type: text
+              - column:
+                  name: derniere_erreur
+                  type: varchar(500)
+              - column:
+                  name: tentatives
+                  type: integer
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_creation
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_modification
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+        - createIndex:
+            tableName: messagerie_boites
+            indexName: idx_messagerie_boite_statut
+            columns:
+              - column:
+                  name: statut

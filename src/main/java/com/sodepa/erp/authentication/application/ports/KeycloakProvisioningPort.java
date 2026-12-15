@@ -58,6 +58,17 @@ public interface KeycloakProvisioningPort {
     void setUserActive(String username, boolean active);
 
     /**
+     * Remplace l'adresse e-mail d'un utilisateur dans Keycloak, marquée
+     * vérifiée : c'est l'adresse professionnelle que l'ERP lui attribue.
+     *
+     * @throws IllegalStateException si l'utilisateur est introuvable ou si
+     *         Keycloak refuse : l'ERP ne change alors pas l'adresse de son côté
+     */
+    default void changerEmail(String username, String email) {
+        throw new UnsupportedOperationException("Changement d'adresse non pris en charge par ce fournisseur d'identité.");
+    }
+
+    /**
      * Supprime un utilisateur de Keycloak par son nom d'utilisateur.
      *
      * @param username le nom d'utilisateur Keycloak

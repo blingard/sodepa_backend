@@ -21,7 +21,7 @@ services:
         condition: service_healthy
       clickhouse:
         condition: service_healthy
-      mailhog:
+      mailserver:
         condition: service_started
       observabilite:
         condition: service_started
@@ -45,7 +45,17 @@ services:
       REDIS_PORT: "6379"
       RABBITMQ_IP: rabbitmq
       RABBITMQ_PORT: "5672"
-      MAIL_HOST: mailhog
+      # Notifications de l'ERP : déposées sur le serveur de mail interne.
+      MAIL_HOST: mailserver
+      MAIL_PORT: "25"
+      # Messagerie professionnelle : l'ERP écrit les boîtes dans la
+      # configuration de docker-mailserver et les ouvre en IMAP/SMTP.
+      MESSAGERIE_SERVEUR: docker-mailserver
+      MESSAGERIE_DMS_DOSSIER_CONFIG: /dms-config
+      MESSAGERIE_IMAP_HOTE: mailserver
+      MESSAGERIE_IMAP_PORT: "143"
+      MESSAGERIE_SMTP_HOTE: mailserver
+      MESSAGERIE_SMTP_PORT: "587"
       CLICKHOUSE_HOST: clickhouse
       CLICKHOUSE_PORT: "8123"
       CLICKHOUSE_DB: default
@@ -67,6 +77,8 @@ services:
       OBSERVABILITE_EXPORT: "true"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://observabilite:4318"
       SODEPA_ENVIRONNEMENT: test
+    volumes:
+      - ./docker-data/dms/config:/dms-config
     networks:
       - sodepa-net-db
       - sodepa-net-app
@@ -131,20 +143,58 @@ services:
     networks:
       - sodepa-net-app
 
-  mailhog:
-    image: mailhog/mailhog
-    container_name: mailhog
-    restart: always
+  # Serveur de mail des essais locaux (Postfix + Dovecot), domaine sodepa.cm.
+  # Le backend y écrit les boîtes (dossier ./docker-data/dms/config, relu par
+  # le serveur toutes les deux secondes). Sans TLS : authentification en clair,
+  # réservée aux essais. Rien ne part vers Internet. En production : mailcow.
+  # Depuis l'hôte : IMAP 127.0.0.1:3143, envoi 127.0.0.1:3587, SMTP 127.0.0.1:2525.
+  mailserver-init:
+    image: ghcr.io/docker-mailserver/docker-mailserver:17.0.0
+    container_name: sodepa-mailserver-init
+    entrypoint: ["/bin/bash", "/mailserver-init.sh"]
+    environment:
+      MESSAGERIE_DOMAINE: "${MESSAGERIE_DOMAINE:-sodepa.cm}"
+    volumes:
+      - ./scripts/mailserver-init.sh:/mailserver-init.sh:ro
+      - ./docker-data/dms/config:/tmp/docker-mailserver
+
+  mailserver:
+    image: ghcr.io/docker-mailserver/docker-mailserver:17.0.0
+    container_name: sodepa-mailserver
+    hostname: mail.sodepa.cm
+    restart: unless-stopped
+    depends_on:
+      mailserver-init:
+        condition: service_completed_successfully
     ports:
-      - "127.0.0.1:1025:1025"
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:2525:25"
+      - "127.0.0.1:3143:143"
+      - "127.0.0.1:3587:587"
+    environment:
+      ENABLE_AMAVIS: "0"
+      ENABLE_CLAMAV: "0"
+      ENABLE_SPAMASSASSIN: "0"
+      ENABLE_RSPAMD: "0"
+      ENABLE_FAIL2BAN: "0"
+      ENABLE_POSTGREY: "0"
+      ENABLE_OPENDKIM: "0"
+      ENABLE_OPENDMARC: "0"
+      ENABLE_POLICYD_SPF: "0"
+      ENABLE_QUOTAS: "1"
+      # 10 Mo par message, pièces jointes comprises.
+      POSTFIX_MESSAGE_SIZE_LIMIT: "10485760"
+      SSL_TYPE: ""
+    volumes:
+      - ./docker-data/dms/config:/tmp/docker-mailserver
+      - mail_data:/var/mail
+      - mail_state:/var/mail-state
     networks:
       - sodepa-net-app
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 256M
+          cpus: '1.0'
+          memory: 512M
 
   clickhouse:
     image: clickhouse/clickhouse-server:26.7
@@ -497,6 +547,8 @@ volumes:
   rabbitmq_data:
   opensearch_data:
   observabilite_data:
+  mail_data:
+  mail_state:
 
 networks:
   sodepa-net-db:

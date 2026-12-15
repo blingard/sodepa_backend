@@ -500,7 +500,15 @@ public enum Permissions {
      * et activités de tous les utilisateurs). S'ouvrait aussi avec la supervision
      * ou le paramétrage du workflow, ou la lecture des fiches utilisateur.
      */
-    AUDIT_GLOBAL_READ(DomainePermission.SYSTEME, "Consulter les journaux globaux d'audit et d'activités ClickHouse.");
+    AUDIT_GLOBAL_READ(DomainePermission.SYSTEME, "Consulter les journaux globaux d'audit et d'activités ClickHouse."),
+
+    /**
+     * Administrer la messagerie professionnelle : voir l'état des boîtes,
+     * doter les comptes existants, retenter une création, gérer les boîtes
+     * partagées et leur rattachement aux postes. Ne donne accès au contenu
+     * d'aucune boîte.
+     */
+    MESSAGERIE_ADMINISTRER(DomainePermission.MESSAGERIE, "Administrer les boîtes de la messagerie professionnelle, sans accès à leur contenu.");
 
     private final DomainePermission domaine;
     private final String description;

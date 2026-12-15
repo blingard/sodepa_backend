@@ -24,6 +24,29 @@ PUT /api/v1/users/change_photo
 # d'une ligne) en a besoin ; c'est la seule entrée qui ne porte pas que sur soi.
 GET /api/v1/users/annuaire
 
+# Mes boîtes de messagerie : la mienne, celle du compte du jeton, ou une boîte
+# partagée d'un poste que j'occupe aujourd'hui, vérifié à chaque appel ;
+# personne n'y lit le courrier d'un autre.
+GET /api/v1/messagerie/moi
+GET /api/v1/messagerie/moi/boites
+GET /api/v1/messagerie/moi/messages
+GET /api/v1/messagerie/moi/messages/{uid}
+GET /api/v1/messagerie/moi/messages/{uid}/pieces/{index}
+PATCH /api/v1/messagerie/moi/messages/{uid}/lu
+POST /api/v1/messagerie/moi/messages [application/json]
+POST /api/v1/messagerie/moi/messages [multipart/form-data]
+POST /api/v1/messagerie/moi/messages/deplacer
+POST /api/v1/messagerie/moi/messages/supprimer
+GET /api/v1/messagerie/moi/recherche
+GET /api/v1/messagerie/moi/dossiers
+POST /api/v1/messagerie/moi/dossiers
+POST /api/v1/messagerie/moi/dossiers/renommer
+DELETE /api/v1/messagerie/moi/dossiers
+# Classer un de mes mails : la boîte est la mienne (ou une partagée de mes postes,
+# vérifiée à chaque appel) ; la route exige le droit de la GEC ou de la GED, et
+# chacune revérifie le sien (MANAGE_GEC_COURRIER ou ARCHIVE_DOCUMENT_GED).
+POST /api/v1/messagerie/moi/messages/{uid}/classement
+
 # Catalogue des permissions : code, domaine et description, rien sur les droits
 # de quiconque, et la liste est déjà livrée dans le code du front. Les écrans qui
 # choisissent une permission en ont besoin, y compris le studio des circuits

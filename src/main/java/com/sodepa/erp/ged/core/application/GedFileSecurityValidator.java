@@ -29,7 +29,9 @@ public final class GedFileSecurityValidator {
             "pdf", "docx", "xlsx", "pptx", "doc", "xls", "ppt",
             "odt", "ods", "odp", "rtf",
             "png", "jpg", "jpeg", "gif", "webp", "tif", "tiff",
-            "txt", "csv"
+            "txt", "csv",
+            // Courriel d'origine (RFC 5322), gardé en annexe d'un mail classé.
+            "eml"
     );
 
     private GedFileSecurityValidator() {
@@ -135,7 +137,7 @@ public final class GedFileSecurityValidator {
 
     private static String detectAndVerifyMime(byte[] bytes, String ext) {
         int len = Math.min(bytes.length, HEADER_SAMPLE_BYTES);
-        rejectDangerousSignatures(bytes, len);
+        rejectDangerousSignatures(bytes, len, ext);
 
         return switch (ext) {
             case "pdf" -> {
@@ -219,11 +221,16 @@ public final class GedFileSecurityValidator {
                 requirePlainText(bytes, len);
                 yield "csv".equals(ext) ? "text/csv; charset=UTF-8" : "text/plain; charset=UTF-8";
             }
+            case "eml" -> {
+                requirePlainText(bytes, len);
+                requireMailHeaders(bytes, len);
+                yield "message/rfc822";
+            }
             default -> throw new GedValidationException("Extension non supportée : " + ext);
         };
     }
 
-    private static void rejectDangerousSignatures(byte[] header, int len) {
+    private static void rejectDangerousSignatures(byte[] header, int len, String ext) {
         if (startsWith(header, len, new byte[]{0x4D, 0x5A})
                 || startsWith(header, len, new byte[]{0x7F, 0x45, 0x4C, 0x46})
                 || startsWith(header, len, new byte[]{(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE})
@@ -238,7 +245,9 @@ public final class GedFileSecurityValidator {
                 || textPrefix.startsWith("<script")
                 || textPrefix.startsWith("<svg")
                 || textPrefix.startsWith("<?php")
-                || textPrefix.contains("<script")) {
+                // Un courriel peut citer du HTML dans ses premières lignes : il est gardé tel
+                // quel, servi en message/rfc822, jamais affiché comme une page.
+                || (!"eml".equals(ext) && textPrefix.contains("<script"))) {
             throw new GedValidationException("Contenu actif HTML/SVG/Script/PHP interdit dans un document GED.");
         }
     }
@@ -268,6 +277,14 @@ public final class GedFileSecurityValidator {
             if (header[i] == 0x00) {
                 throw new GedValidationException("Octet nul détecté dans un fichier texte.");
             }
+        }
+    }
+
+    /** Un courriel commence par un champ d'en-tête : {@code Nom: valeur} (RFC 5322). */
+    private static void requireMailHeaders(byte[] header, int len) {
+        String debut = new String(header, 0, len, StandardCharsets.US_ASCII);
+        if (!debut.matches("(?s)[A-Za-z0-9-]{1,76}:.*")) {
+            throw new GedValidationException("Le contenu ne correspond pas à un courriel (RFC 5322) valide.");
         }
     }
 

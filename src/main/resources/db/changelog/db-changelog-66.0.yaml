@@ -1,0 +1,47 @@
+# Changelog 66.0 — messagerie professionnelle : boîtes partagées.
+#
+# Une boîte partagée (secrétariat, service…) se rattache à un ou plusieurs
+# postes de l'organigramme. Qui occupe l'un d'eux aujourd'hui (titulaire,
+# intérim, adjoint) l'ouvre ; à la fin de l'affectation, l'accès cesse.
+databaseChangeLog:
+  - changeSet:
+      id: 66.0-01-postes-des-boites-partagees
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: messagerie_boite_postes
+            columns:
+              - column:
+                  name: boite_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: poste_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: messagerie_boite_postes
+            columnNames: boite_id, poste_id
+            constraintName: pk_messagerie_boite_postes
+        - addForeignKeyConstraint:
+            baseTableName: messagerie_boite_postes
+            baseColumnNames: boite_id
+            constraintName: fk_messagerie_boite_postes_boite
+            referencedTableName: messagerie_boites
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: messagerie_boite_postes
+            baseColumnNames: poste_id
+            constraintName: fk_messagerie_boite_postes_poste
+            referencedTableName: postes
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: messagerie_boite_postes
+            indexName: idx_messagerie_boite_postes_poste
+            columns:
+              - column:
+                  name: poste_id

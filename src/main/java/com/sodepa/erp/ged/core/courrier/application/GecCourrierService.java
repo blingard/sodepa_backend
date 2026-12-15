@@ -103,8 +103,22 @@ public class GecCourrierService {
             boolean pretPourSignature,
             String mainFilename,
             byte[] mainFileBytes,
-            List<AnnexUpload> annexes
+            List<AnnexUpload> annexes,
+            String expediteurLibre
     ) {
+        /** Sans expéditeur libre : il vient du correspondant, sinon de l'unité émettrice. */
+        public RegisterCourrierCommand(CourrierSens sens, String titre, String description, UUID dossierId,
+                                       UUID correspondantId, String uniteEmettriceCode, String uniteDestinataireCode,
+                                       String canal, String priorite, ConfidentialityLevel niveauConfidentialite,
+                                       String referenceExterne, LocalDate dateCourrier, LocalDate dateReceptionEnvoi,
+                                       LocalDate dateEcheanceSla, UUID courrierLieId, boolean finaliserEnregistrement,
+                                       boolean pretPourSignature, String mainFilename, byte[] mainFileBytes,
+                                       List<AnnexUpload> annexes) {
+            this(sens, titre, description, dossierId, correspondantId, uniteEmettriceCode, uniteDestinataireCode,
+                    canal, priorite, niveauConfidentialite, referenceExterne, dateCourrier, dateReceptionEnvoi,
+                    dateEcheanceSla, courrierLieId, finaliserEnregistrement, pretPourSignature, mainFilename,
+                    mainFileBytes, annexes, null);
+        }
     }
 
     @Transactional
@@ -653,6 +667,8 @@ public class GecCourrierService {
         switch (cmd.sens()) {
             case ARRIVEE -> meta.put("expediteur",
                     correspondant != null ? correspondant.getRaisonSociale()
+                            : cmd.expediteurLibre() != null && !cmd.expediteurLibre().isBlank()
+                            ? tronquer(cmd.expediteurLibre().strip(), 300)
                             : (cmd.uniteEmettriceCode() != null && !cmd.uniteEmettriceCode().isBlank()
                             ? cmd.uniteEmettriceCode().trim()
                             : "Correspondant externe"));
@@ -669,6 +685,10 @@ public class GecCourrierService {
             }
         }
         return meta;
+    }
+
+    private static String tronquer(String valeur, int max) {
+        return valeur.length() <= max ? valeur : valeur.substring(0, max);
     }
 
     private static String resolveInitialStatus(RegisterCourrierCommand cmd) {

@@ -217,9 +217,18 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
         return query == null ? null : JETON_EN_PARAMETRE.matcher(query).replaceAll("$1***");
     }
 
-    /** Routes d'authentification : ni identifiants ni jetons dans l'audit, sous aucune forme. */
+    /**
+     * Contenus jamais copiés dans l'audit : identifiants et jetons des routes
+     * d'authentification, et courrier des boîtes de messagerie, que seuls
+     * leurs titulaires lisent. L'événement reste : auteur, méthode, adresse
+     * appelée (boîte et message compris), statut.
+     */
     static boolean contenuATaire(String chemin) {
-        return chemin != null && (chemin.equals("/api/auth") || chemin.startsWith("/api/auth/"));
+        return chemin != null && (sousChemin(chemin, "/api/auth") || sousChemin(chemin, "/api/v1/messagerie/moi"));
+    }
+
+    private static boolean sousChemin(String chemin, String racine) {
+        return chemin.equals(racine) || chemin.startsWith(racine + "/");
     }
 
     /**

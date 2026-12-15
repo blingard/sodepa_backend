@@ -740,6 +740,31 @@ sodepa:
     enabled: ${SODEPA_SEED_ENABLED:false}
     purge-on-startup: ${SODEPA_PURGE_ON_STARTUP:false}
     keep-bootstrap-roots: ${SODEPA_SEED_KEEP_BOOTSTRAP_ROOTS:false}
+  # Messagerie professionnelle : une boîte par compte d'employé, ouverte par
+  # l'ERP avec un mot de passe d'application chiffré (clé lue dans Vault).
+  # Serveur : aucun, docker-mailserver (essais locaux) ou mailcow (production).
+  messagerie:
+    serveur: ${MESSAGERIE_SERVEUR:aucun}
+    domaine: ${MESSAGERIE_DOMAINE:sodepa.cm}
+    quota-mo: ${MESSAGERIE_QUOTA_MO:1024}
+    taille-max-message-mo: ${MESSAGERIE_TAILLE_MAX_MESSAGE_MO:10}
+    cle: ${MESSAGERIE_CLE:}
+    delai-provisionnement-ms: ${MESSAGERIE_DELAI_PROVISIONNEMENT_MS:60000}
+    imap:
+      hote: ${MESSAGERIE_IMAP_HOTE:localhost}
+      port: ${MESSAGERIE_IMAP_PORT:3143}
+      ssl: ${MESSAGERIE_IMAP_SSL:false}
+      starttls: ${MESSAGERIE_IMAP_STARTTLS:false}
+    smtp:
+      hote: ${MESSAGERIE_SMTP_HOTE:localhost}
+      port: ${MESSAGERIE_SMTP_PORT:3587}
+      ssl: ${MESSAGERIE_SMTP_SSL:false}
+      starttls: ${MESSAGERIE_SMTP_STARTTLS:false}
+    docker-mailserver:
+      dossier-config: ${MESSAGERIE_DMS_DOSSIER_CONFIG:docker-data/dms/config}
+    mailcow:
+      url: ${MESSAGERIE_MAILCOW_URL:}
+      cle-api: ${MESSAGERIE_MAILCOW_CLE_API:}
   notifications:
     async-enabled: ${NOTIF_ASYNC_ENABLED:true}
     max-retries: ${NOTIF_MAX_RETRIES:5}
