@@ -37,6 +37,8 @@ build/
 .env.*
 !*.example
 docker-compose.override.yml
+# Configuration du serveur de mail local (comptes, empreintes de mots de passe).
+/docker-data/
 application-prod.yml
 
 # Keys & Certificates

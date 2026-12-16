@@ -1,0 +1,22 @@
+# Changelog 64.0 — l'opération que valide un circuit.
+#
+# Un circuit qui porte sur OPERATION peut nommer l'opération sous circuit
+# qu'il valide (CIRCUIT_ACTIVER…). Il est alors choisi pour elle, sans avoir
+# à porter le code WF-<opération>. Vide : rien ne change.
+databaseChangeLog:
+  - changeSet:
+      id: 64.0-01-operation-validee-par-le-circuit
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: workflows_definitions
+            columns:
+              - column:
+                  name: operation
+                  type: varchar(100)
+        - createIndex:
+            tableName: workflows_definitions
+            indexName: idx_wf_def_operation
+            columns:
+              - column:
+                  name: operation

@@ -253,6 +253,14 @@ public class NotificationService {
         return created.get(0);
     }
 
+    /** Comme {@link #dispatchMultiChannel(DispatchNotificationRequest)}, avec un fichier d'agenda joint à l'e-mail. */
+    @Transactional
+    public List<NotificationEntity> dispatchMultiChannel(DispatchNotificationRequest req, String calendrier) {
+        List<NotificationEntity> creees = dispatchMultiChannel(req);
+        creees.stream().filter(n -> n.getCanal() == CanalNotification.EMAIL).forEach(n -> n.setCalendrier(calendrier));
+        return creees;
+    }
+
     @Transactional
     public List<NotificationEntity> dispatchMultiChannel(DispatchNotificationRequest req) {
         String event = normalizeEvent(req.typeEvenement(), "NOTIFICATION_GENERALE");

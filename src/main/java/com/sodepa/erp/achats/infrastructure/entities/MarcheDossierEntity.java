@@ -1,5 +1,6 @@
 package com.sodepa.erp.achats.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -47,6 +48,7 @@ public class MarcheDossierEntity {
     /**
      * Champ numeroDossier : numero dossier utilisé pour le pilotage et le suivi dans MarcheDossierEntity.
      */
+    @NonModifiableParCircuit
     @Column(name = "numero_dossier", nullable = false, unique = true, length = 60)
     private String numeroDossier;
 

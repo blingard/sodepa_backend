@@ -1,5 +1,6 @@
 package com.sodepa.erp.tresorerie.regies.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -45,6 +46,7 @@ public class TresorerieRegieApprovisionnementEntity {
     /**
      * Champ numeroDemande : numero demande utilisé pour le pilotage et le suivi dans TresorerieRegieApprovisionnementEntity.
      */
+    @NonModifiableParCircuit
     @Column(name = "numero_demande", nullable = false, unique = true, length = 60)
     private String numeroDemande;
 

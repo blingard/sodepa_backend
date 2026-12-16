@@ -1,5 +1,6 @@
 package com.sodepa.erp.paie.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -59,18 +60,21 @@ public class PeriodePaieEntity {
     /**
      * Code de référence unique normalisé dans le cadre des opérations SODEPA.
      */
+    @NonModifiableParCircuit
     @Column(nullable = false, unique = true, length = 20)
     private String code;
 
     /**
      * Date de début d'effet ou de validité dans le cadre des opérations SODEPA.
      */
+    @NonModifiableParCircuit
     @Column(name = "date_debut", nullable = false)
     private LocalDate dateDebut;
 
     /**
      * Date de fin d'effet ou échéance dans le cadre des opérations SODEPA.
      */
+    @NonModifiableParCircuit
     @Column(name = "date_fin", nullable = false)
     private LocalDate dateFin;
 

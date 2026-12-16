@@ -79,6 +79,25 @@ public class TiersAdapter {
     }
 
     /**
+     * Crée un tiers au terme d'un circuit de validation, qui tient lieu de
+     * demande maker-checker : même contenu, même écriture qu'à l'acceptation.
+     * Les contrôles ont été faits par l'appelant.
+     *
+     * @param makerId compte qui a saisi le tiers
+     * @return identifiant du tiers créé
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreateTiersInput request, UUID makerId) {
+        UUID entityPk = UUID.randomUUID();
+        TiersEventInput event = new TiersEventInput(
+                entityPk, request.code(), request.raisonSociale(), request.adresse(), request.telephone(),
+                request.email(), request.typeTiers(), true, request.compteCollectifCode(),
+                makerId != null ? makerId.toString() : null);
+        creation(event, entityPk);
+        return entityPk;
+    }
+
+    /**
      * Récupère un tiers par son identifiant unique.
      *
      * @param id l'identifiant du tiers.

@@ -4,6 +4,8 @@ package com.sodepa.erp.utils;
  * Composant applicatif `MakerCheckerEntityName` du système ERP SODEPA.
  */
 public enum MakerCheckerEntityName {
+    // Opération d'un module exécutée au terme de son circuit (voir SousCircuit).
+    OPERATION,
     BANQUE, FISCALYEARCLOSING, TIERS, COMPTE, ECRITURE, IMMOBILISATION, JOURNAL, LIGNEECRITURE, LIGNERELEVEBANCAIRE, RELEVEBANCAIRE, USER,
     MARCHE_RECEPTION_PV, LIQUIDATION_FACTURE, MARCHE_DOSSIER, FOURNISSEUR, EXPRESSION_BESOIN,
     EMPLOYE, DEROGATION_PERMISSION,

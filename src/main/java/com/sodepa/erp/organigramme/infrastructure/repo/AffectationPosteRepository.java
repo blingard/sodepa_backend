@@ -31,6 +31,8 @@ public interface AffectationPosteRepository extends JpaRepository<AffectationPos
 
     List<AffectationPosteEntity> findByPosteId(UUID posteId);
 
+    List<AffectationPosteEntity> findByPosteUniteOrganisationnelleIdAndStatut(UUID uniteId, StatutAffectation statut);
+
     List<AffectationPosteEntity> findByEmployeUtilisateurId(UUID utilisateurId);
 
     long countByPosteIdAndStatut(UUID posteId, StatutAffectation statut);

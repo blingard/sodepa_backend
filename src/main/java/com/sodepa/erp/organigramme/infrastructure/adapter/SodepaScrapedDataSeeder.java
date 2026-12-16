@@ -41,6 +41,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import com.sodepa.erp.messagerie.application.BoitesMessagerie;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Seeder officiel de démarrage SODEPA.
@@ -83,6 +87,8 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
     private final ObjectMapper objectMapper;
     private final Environment environment;
     private final ComptesRacines comptesRacines;
+    /** Absente si la messagerie n'est pas dans l'application (tests en tranche). */
+    private final ObjectProvider<BoitesMessagerie> boitesMessagerie;
 
     @Value("${sodepa.seed.enabled:false}")
     private boolean seedEnabled;
@@ -160,9 +166,45 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
             log.warn("Comptes bootstrap 'admin_maker' et 'admin_checker' maintenus actifs (keep-bootstrap-roots=true).");
         }
 
+        // Étape 8 : Boîtes de messagerie des employés, une fois les comptes validés en base
+        doterLesBoitesDeMessagerie();
+
         log.info("═══════════════════════════════════════════════════════════════════════");
         log.info("     INITIALISATION ET PEUPLEMENT SODEPA ACHEVÉS AVEC SUCCÈS          ");
         log.info("═══════════════════════════════════════════════════════════════════════");
+    }
+
+    /**
+     * Dote chaque employé semé de sa boîte de messagerie.
+     *
+     * <p>La purge a vidé la table des boîtes, pas le serveur de mail : sans
+     * cette étape, plus aucune boîte n'est lisible après un redémarrage. La
+     * dotation ouvre ses propres transactions ; elle attend donc que le
+     * peuplement soit validé, sans quoi elle ne verrait aucun compte. Son échec
+     * n'empêche pas le démarrage : la dotation reste possible à la main.</p>
+     */
+    private void doterLesBoitesDeMessagerie() {
+        BoitesMessagerie boites = boitesMessagerie.getIfAvailable();
+        if (boites == null) {
+            return;
+        }
+        Runnable doter = () -> {
+            try {
+                boites.doterApresPeuplement();
+            } catch (RuntimeException e) {
+                log.warn("Dotation des boîtes de messagerie après peuplement impossible : {}", e.getMessage());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    doter.run();
+                }
+            });
+        } else {
+            doter.run();
+        }
     }
 
     /**

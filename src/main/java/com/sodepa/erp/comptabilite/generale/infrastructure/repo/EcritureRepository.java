@@ -55,4 +55,6 @@ public interface EcritureRepository extends JpaRepository<EcritureEntity, UUID> 
             @Param("start") LocalDate start,
             @Param("end") LocalDate end,
             @Param("excluded") Collection<Devise> excluded);
+
+    boolean existsByNumeroPiece(String numeroPiece);
 }

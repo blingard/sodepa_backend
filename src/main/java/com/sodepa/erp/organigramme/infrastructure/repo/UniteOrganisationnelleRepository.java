@@ -2,6 +2,7 @@ package com.sodepa.erp.organigramme.infrastructure.repo;
 
 import com.sodepa.erp.organigramme.infrastructure.entities.StatutUnite;
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -29,4 +30,10 @@ public interface UniteOrganisationnelleRepository extends JpaRepository<UniteOrg
 
     @Query("SELECT u FROM UniteOrganisationnelleEntity u WHERE u.materializedPath LIKE CONCAT(:pathPrefix, '%') ORDER BY u.materializedPath ASC")
     List<UniteOrganisationnelleEntity> findDescendantsByPathPrefix(@Param("pathPrefix") String pathPrefix);
+
+    /** Unités hors statut exclu dont le code ou l'intitulé contient la recherche (toutes si elle est vide), par code. */
+    @Query("SELECT u FROM UniteOrganisationnelleEntity u WHERE u.statut <> :exclu AND (LOWER(u.code) LIKE LOWER(CONCAT('%', :recherche, '%')) "
+            + "OR LOWER(u.intitule) LIKE LOWER(CONCAT('%', :recherche, '%'))) ORDER BY u.code ASC")
+    List<UniteOrganisationnelleEntity> rechercherParCodeOuIntitule(@Param("recherche") String recherche,
+                                                                   @Param("exclu") StatutUnite exclu, Pageable pageable);
 }

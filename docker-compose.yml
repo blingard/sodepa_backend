@@ -1,4 +1,107 @@
 services:
+  # Le backend. Après une modification du code : docker compose up -d --build backend
+  # Pour le lancer depuis l'éditeur à la place : docker compose stop backend
+  backend:
+    build: .
+    image: sodepa-erp-backend
+    container_name: sodepa-backend
+    restart: unless-stopped
+    depends_on:
+      vault-init:
+        condition: service_completed_successfully
+      keycloak-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      postgressodepa:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      mailserver:
+        condition: service_started
+      observabilite:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8087:8087"
+    environment:
+      # Les mots de passe et secrets viennent de Vault.
+      VAULT_URI: "http://vault:8200"
+      VAULT_TOKEN: "erp-lecture-local"
+      PROFILE: test
+      SERVER_PORT: "8087"
+      # Données de test : une seule fois, sur une base vide. La base n'est jamais purgée.
+      SODEPA_SEED_ENABLED: "${SODEPA_SEED_ENABLED:-false}"
+      SODEPA_PURGE_ON_STARTUP: "false"
+      DB_URL: "jdbc:postgresql://postgressodepa:5432/sodepa"
+      DB_DDL: update
+      DB_SHOW_SQL: "false"
+      DB_SHOW_SQL_FORMAT: "false"
+      SPRING_JPA_SHOW_SQL: "false"
+      REDIS_IP: redis
+      REDIS_PORT: "6379"
+      RABBITMQ_IP: rabbitmq
+      RABBITMQ_PORT: "5672"
+      # Notifications de l'ERP : déposées sur le serveur de mail interne.
+      MAIL_HOST: mailserver
+      MAIL_PORT: "25"
+      SODEPA_ADRESSE_ERP: "${SODEPA_ADRESSE_ERP:-http://localhost:4200}"
+      SODEPA_ADRESSE_EXTERNE: "${SODEPA_ADRESSE_EXTERNE:-${SODEPA_ADRESSE_ERP:-http://localhost:4200}}"
+      # Appels audio et vidéo. Mêmes clé et secret que le service livekit.
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_URL_PUBLIQUE: "${LIVEKIT_URL_PUBLIQUE:-ws://localhost:7880}"
+      LIVEKIT_CLE_API: "${LIVEKIT_CLE_API:-sodepa}"
+      LIVEKIT_SECRET: "${LIVEKIT_SECRET:-essais-locaux-seulement-a-remplacer}"
+      TRANSCRIPTION_URL: http://transcription:8178
+      # Messagerie professionnelle : l'ERP écrit les boîtes dans la
+      # configuration de docker-mailserver et les ouvre en IMAP/SMTP.
+      MESSAGERIE_SERVEUR: docker-mailserver
+      MESSAGERIE_DMS_DOSSIER_CONFIG: /dms-config
+      MESSAGERIE_IMAP_HOTE: mailserver
+      MESSAGERIE_IMAP_PORT: "143"
+      MESSAGERIE_SMTP_HOTE: mailserver
+      MESSAGERIE_SMTP_PORT: "587"
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "8123"
+      CLICKHOUSE_DB: default
+      KEYCLOAK_SERVER_URL: "http://keycloak:8080"
+      KEYCLOAK_REALM: "${KEYCLOAK_REALM:-sodepa}"
+      KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID:-sodepa}"
+      JWT_URI: "http://keycloak:8080/realms/${KEYCLOAK_REALM:-sodepa}"
+      JWK_URI: "http://keycloak:8080/realms/${KEYCLOAK_REALM:-sodepa}/protocol/openid-connect/certs"
+      MINIO_ENDPOINT: "http://minio.localhost:9000"
+      MINIO_FILEURL: "http://localhost:7004"
+      COLLABORA_URL: "http://localhost:9980"
+      GED_COLLABORA_PUBLIC_URL: "http://localhost:9980"
+      GED_COLLABORA_DISCOVERY_URL: "http://collabora:9980"
+      BACK_END_BASE_URL: "http://host.docker.internal:8087"
+      GED_WOPI_BASE_URL: "http://host.docker.internal:8087"
+      GED_WOPI_REQUIRE_PROOF: "false"
+      GED_ANALYTICS_PROVIDER: CLICKHOUSE
+      # Métriques, traces et logs vers Grafana (service observabilite).
+      OBSERVABILITE_EXPORT: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://observabilite:4318"
+      SODEPA_ENVIRONNEMENT: test
+    volumes:
+      - ./docker-data/dms/config:/dms-config
+    networks:
+      - sodepa-net-db
+      - sodepa-net-app
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 2048M
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8087/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+
   vault:
     image: hashicorp/vault:1.15.2
     container_name: sodepa-vault
@@ -8,6 +111,7 @@ services:
     environment:
       VAULT_DEV_ROOT_TOKEN_ID: "sodepa-root-token"
       VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+      VAULT_ADDR: "http://127.0.0.1:8200"
     cap_add:
       - IPC_LOCK
     networks:
@@ -24,20 +128,81 @@ services:
       timeout: 5s
       retries: 3
 
-  mailhog:
-    image: mailhog/mailhog
-    container_name: mailhog
-    restart: always
+  # Importe le fichier .env dans Vault (secret/erp) à chaque « docker compose up » :
+  # Vault tourne en mémoire et oublie tout à l'arrêt.
+  vault-init:
+    image: hashicorp/vault:1.15.2
+    container_name: sodepa-vault-init
+    depends_on:
+      vault:
+        condition: service_healthy
+    environment:
+      VAULT_ADDR: "http://vault:8200"
+      VAULT_TOKEN: "sodepa-root-token"
+    entrypoint: ["/bin/sh", "/vault-init.sh"]
+    volumes:
+      - ./scripts/vault-init.sh:/vault-init.sh:ro
+      - type: bind
+        source: ./.env
+        target: /run/erp.env
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - sodepa-net-app
+
+  # Serveur de mail des essais locaux (Postfix + Dovecot), domaine sodepa.cm.
+  # Le backend y écrit les boîtes (dossier ./docker-data/dms/config, relu par
+  # le serveur toutes les deux secondes). Sans TLS : authentification en clair,
+  # réservée aux essais. Rien ne part vers Internet. En production : mailcow.
+  # Depuis l'hôte : IMAP 127.0.0.1:3143, envoi 127.0.0.1:3587, SMTP 127.0.0.1:2525.
+  mailserver-init:
+    image: ghcr.io/docker-mailserver/docker-mailserver:17.0.0
+    container_name: sodepa-mailserver-init
+    entrypoint: ["/bin/bash", "/mailserver-init.sh"]
+    environment:
+      MESSAGERIE_DOMAINE: "${MESSAGERIE_DOMAINE:-sodepa.cm}"
+    volumes:
+      - ./scripts/mailserver-init.sh:/mailserver-init.sh:ro
+      - ./docker-data/dms/config:/tmp/docker-mailserver
+
+  mailserver:
+    image: ghcr.io/docker-mailserver/docker-mailserver:17.0.0
+    container_name: sodepa-mailserver
+    hostname: mail.sodepa.cm
+    restart: unless-stopped
+    depends_on:
+      mailserver-init:
+        condition: service_completed_successfully
     ports:
-      - "127.0.0.1:1025:1025"
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:2525:25"
+      - "127.0.0.1:3143:143"
+      - "127.0.0.1:3587:587"
+    environment:
+      ENABLE_AMAVIS: "0"
+      ENABLE_CLAMAV: "0"
+      ENABLE_SPAMASSASSIN: "0"
+      ENABLE_RSPAMD: "0"
+      ENABLE_FAIL2BAN: "0"
+      ENABLE_POSTGREY: "0"
+      ENABLE_OPENDKIM: "0"
+      ENABLE_OPENDMARC: "0"
+      ENABLE_POLICYD_SPF: "0"
+      ENABLE_QUOTAS: "1"
+      # 10 Mo par message, pièces jointes comprises.
+      POSTFIX_MESSAGE_SIZE_LIMIT: "10485760"
+      SSL_TYPE: ""
+    volumes:
+      - ./docker-data/dms/config:/tmp/docker-mailserver
+      - mail_data:/var/mail
+      - mail_state:/var/mail-state
     networks:
       - sodepa-net-app
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 256M
+          cpus: '1.0'
+          memory: 512M
 
   clickhouse:
     image: clickhouse/clickhouse-server:26.7
@@ -56,6 +221,7 @@ services:
         hard: 262144
     volumes:
       - clickhouse_data:/var/lib/clickhouse
+      - ./scripts/clickhouse-memoire.xml:/etc/clickhouse-server/config.d/memoire.xml:ro
     networks:
       - sodepa-net-db
     deploy:
@@ -85,19 +251,23 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
+          cpus: '1.0'
           memory: 512M
+    # Chaque contrôle lance une VM Erlang : plusieurs secondes sur une machine chargée.
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
+      interval: 15s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
 
   minio:
-    image: quay.io/minio/minio:RELEASE.2024-01-18T22-51-12Z
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: minio_saas
     restart: unless-stopped
     environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin123}
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin123}
     command:
@@ -109,9 +279,14 @@ services:
       - minio_data:/data
     ports:
       - "127.0.0.1:7004:9000"
+      # Même adresse (minio.localhost:9000) pour le backend et le navigateur :
+      # les liens signés des fichiers n'ouvrent qu'à l'adresse qui les a signés.
+      - "127.0.0.1:9000:9000"
       - "127.0.0.1:7003:9001"
     networks:
-      - sodepa-net-app
+      sodepa-net-app:
+        aliases:
+          - minio.localhost
     deploy:
       resources:
         limits:
@@ -124,21 +299,36 @@ services:
       retries: 3
 
   minio-init:
-    image: quay.io/minio/mc:RELEASE.2024-01-18T07-03-39Z
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: minio_saas_init
     depends_on:
       minio:
         condition: service_healthy
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin123}
+      # L'enregistreur des réunions ne fait que déposer, dans son seul espace.
+      VISIO_DEPOT_CLE: ${VISIO_DEPOT_CLE:-visio-depot}
+      VISIO_DEPOT_SECRET: ${VISIO_DEPOT_SECRET:-essais-locaux-seulement}
     entrypoint: >
       /bin/sh -c "
       echo 'Waiting for MinIO...';
       for i in \$$(seq 1 30); do
-        /usr/bin/mc alias set myminio http://minio:9000 \$${MINIO_ACCESS_KEY:-minioadmin} \$${MINIO_SECRET_KEY:-minioadmin123} && break;
+        mcli alias set myminio http://minio:9000 \$${MINIO_ACCESS_KEY} \$${MINIO_SECRET_KEY} && break;
         sleep 2;
       done;
-      /usr/bin/mc mb --ignore-existing myminio/avatars;
+      mcli mb --ignore-existing myminio/avatars;
+      mcli mb --ignore-existing myminio/sodepa-ged-travail;
+      mcli version enable myminio/sodepa-ged-travail;
+      mcli mb --ignore-existing --with-lock myminio/sodepa-ged-archives;
+      mcli mb --ignore-existing myminio/sodepa-visio;
+      mcli admin policy create myminio visio-depot /visio-depot.json;
+      mcli admin user add myminio \$${VISIO_DEPOT_CLE} \$${VISIO_DEPOT_SECRET};
+      mcli admin policy attach myminio visio-depot --user \$${VISIO_DEPOT_CLE};
       exit 0;
       "
+    volumes:
+      - ./scripts/visio-depot.json:/visio-depot.json:ro
     networks:
       - sodepa-net-app
 
@@ -159,7 +349,7 @@ services:
           cpus: '0.5'
           memory: 256M
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:redispassword}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redispassword}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -219,6 +409,26 @@ services:
       timeout: 10s
       retries: 5
 
+  # Crée le realm et le client du backend dans Keycloak s'ils manquent, à chaque
+  # « docker compose up ». Le secret du client est celui du fichier .env.
+  keycloak-init:
+    image: quay.io/keycloak/keycloak:26.0.0
+    container_name: sodepa-keycloak-init
+    depends_on:
+      - keycloak
+    environment:
+      KEYCLOAK_URL: "http://keycloak:8080"
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin123}
+      KEYCLOAK_REALM: "${KEYCLOAK_REALM:-sodepa}"
+      KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID:-sodepa}"
+      KEYCLOAK_CLIENT_SECRET: "${KEYCLOAK_CLIENT_SECRET:-}"
+    entrypoint: ["/bin/bash", "/keycloak-init.sh"]
+    volumes:
+      - ./scripts/keycloak-init.sh:/keycloak-init.sh:ro
+    networks:
+      - sodepa-net-app
+
   postgressodepa:
     image: postgres:15
     container_name: sodepa_bd
@@ -239,19 +449,282 @@ services:
           cpus: '0.5'
           memory: 512M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:toto} -d sodepa"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-toto} -d sodepa"]
       interval: 10s
       timeout: 5s
       retries: 3
+
+  collabora:
+    image: collabora/code:24.04.10.2.1
+    container_name: sodepa-collabora
+    #profiles: ["ged", "ged-editor"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9980:9980"
+    environment:
+      aliasgroup1: ${COLLABORA_WOPI_HOST:-http://host\.docker\.internal:8087}
+      DONT_GEN_SSL_CERT: "true"
+      extra_params: "--o:ssl.enable=false --o:ssl.termination=false"
+    networks:
+      - sodepa-net-app
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 1536M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9980/hosting/discovery"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  livekit:
+    image: livekit/livekit-server:v1.14.0
+    container_name: sodepa-livekit
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          # Le son et l'image passent par ce port UDP ; en TCP si l'UDP est bloqué.
+          udp_port: 7882
+          tcp_port: 7881
+          use_external_ip: false
+          node_ip: ${LIVEKIT_IP:-127.0.0.1}
+          # L'enregistreur, sur le même réseau Docker, passe par l'adresse interne.
+          advertise_internal_ip: true
+          # Sans cette ligne, l'enregistreur demanderait son adresse à des serveurs de Google et de Twilio.
+          stun_servers: ["127.0.0.1:3478"]
+        # L'enregistreur reçoit ses ordres par Redis.
+        redis:
+          address: redis:6379
+          password: ${REDIS_PASSWORD:-redispassword}
+          db: 7
+        keys:
+          ${LIVEKIT_CLE_API:-sodepa}: ${LIVEKIT_SECRET:-essais-locaux-seulement-a-remplacer}
+        room:
+          # Seul l'ERP ouvre une salle : un jeton gardé n'en rouvre pas une fermée.
+          auto_create: false
+        token_revocation:
+          # Une personne retirée d'un appel n'y revient pas avec son ancien jeton.
+          enabled: true
+        webhook:
+          api_key: ${LIVEKIT_CLE_API:-sodepa}
+          urls: ["${LIVEKIT_ANNONCES:-http://host.docker.internal:8087/api/v1/visio/annonces}"]
+    ports:
+      # Signalisation : à placer derrière le serveur HTTPS en production.
+      - "127.0.0.1:7880:7880"
+      # Son et image : à ouvrir aux postes des utilisateurs en production.
+      - "${LIVEKIT_ECOUTE:-127.0.0.1}:7881:7881"
+      - "${LIVEKIT_ECOUTE:-127.0.0.1}:7882:7882/udp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - sodepa-net-app
+      - sodepa-net-db
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:7880"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # Enregistre une réunion : l'image de la salle, et le son de chacun à part
+  # pour savoir qui a parlé. Une réunion à la fois par instance.
+  enregistreur:
+    image: livekit/egress:v1.15.0
+    container_name: sodepa-enregistreur
+    restart: unless-stopped
+    depends_on:
+      livekit:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      EGRESS_CONFIG_BODY: |
+        api_key: ${LIVEKIT_CLE_API:-sodepa}
+        api_secret: ${LIVEKIT_SECRET:-essais-locaux-seulement-a-remplacer}
+        # Réseau interne à Docker : la liaison n'a pas besoin d'être chiffrée.
+        ws_url: ws://livekit:7880
+        insecure: true
+        health_port: 9091
+        redis:
+          address: redis:6379
+          password: ${REDIS_PASSWORD:-redispassword}
+          db: 7
+        cpu_cost:
+          # Saturé, l'enregistreur interrompt la vidéo : il lui faut des cœurs à lui.
+          max_cpu_utilization: 1
+          # Une fois la vidéo lancée, il reste de quoi garder les sons, pas de quoi en filmer une autre.
+          room_composite_cpu_cost: 3
+          # Le son d'une personne est recopié tel quel : il ne coûte presque rien.
+          track_cpu_cost: 0.05
+        session_limits:
+          file_output_max_duration: 12h
+        storage:
+          s3:
+            access_key: ${VISIO_DEPOT_CLE:-visio-depot}
+            secret: ${VISIO_DEPOT_SECRET:-essais-locaux-seulement}
+            region: us-east-1
+            endpoint: http://minio:9000
+            bucket: sodepa-visio
+            force_path_style: true
+    networks:
+      - sodepa-net-app
+      - sodepa-net-db
+    deploy:
+      resources:
+        limits:
+          cpus: '${ENREGISTREUR_COEURS:-4}'
+          memory: 4096M
+
+  # Modèles de reconnaissance de la parole, téléchargés une fois et vérifiés.
+  transcription-modeles:
+    image: curlimages/curl:8.17.0
+    container_name: sodepa-transcription-modeles
+    user: root
+    environment:
+      MODELE: ${TRANSCRIPTION_MODELE:-ggml-large-v3-turbo-q5_0.bin}
+    entrypoint: ["sh", "/telecharger.sh"]
+    volumes:
+      - ./scripts/transcription-modeles.sh:/telecharger.sh:ro
+      - transcription_modeles:/modeles
+
+  # Parole en texte, sur place : aucun son ne sort de la SODEPA.
+  transcription:
+    # Ce projet ne publie pas de version figée : celle du 16/12/2026 est désignée par son empreinte.
+    image: ghcr.io/ggml-org/whisper.cpp:main@sha256:b3410a4dab3232bf53ff7b475d151d5f343000a87e3b988fd5c66b289ded510a
+    container_name: sodepa-transcription
+    restart: unless-stopped
+    # Rien ne presse : quand le processeur manque, les réunions en cours passent d'abord.
+    cpu_shares: 64
+    depends_on:
+      transcription-modeles:
+        condition: service_completed_successfully
+    entrypoint: ["whisper-server"]
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8178"
+      - --model
+      - /modeles/${TRANSCRIPTION_MODELE:-ggml-large-v3-turbo-q5_0.bin}
+      - --threads
+      - "${TRANSCRIPTION_COEURS:-4}"
+      - --convert
+      # Ne transcrit que là où quelqu'un parle : le silence ferait inventer du texte.
+      - --vad
+      - --vad-model
+      - /modeles/ggml-silero-v5.1.2.bin
+    volumes:
+      - transcription_modeles:/modeles:ro
+    ports:
+      - "127.0.0.1:8178:8178"
+    networks:
+      - sodepa-net-app
+    deploy:
+      resources:
+        limits:
+          cpus: '${TRANSCRIPTION_COEURS:-4}'
+          memory: 4096M
+
+  opensearch:
+    image: opensearchproject/opensearch:2.18.0
+    container_name: sodepa-opensearch
+    #profiles: ["ged", "ged-search"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9200:9200"
+    environment:
+      discovery.type: single-node
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+      # Fail-closed : aucun mot de passe faible par défaut ; définir OPENSEARCH_INITIAL_ADMIN_PASSWORD pour démarrer.
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_INITIAL_ADMIN_PASSWORD:-Sodepa#Search2026x}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    networks:
+      - sodepa-net-db
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sk https://localhost:9200 >/dev/null || curl -sf http://localhost:9200 >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  tika:
+    image: apache/tika:3.0.0.0-full
+    container_name: sodepa-tika
+    #profiles: ["ged", "ged-search", "ged-ocr"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9998:9998"
+    networks:
+      - sodepa-net-db
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9998/tika >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # Observabilité : Grafana (http://localhost:3001), Prometheus (métriques),
+  # Tempo (traces), Loki (logs), derrière un collecteur OpenTelemetry qui
+  # reçoit ce qu'envoie le backend (OTLP, ports 4317 et 4318).
+  # Le tableau de bord « SODEPA » vient de observabilite/grafana/tableaux/.
+  observabilite:
+    image: grafana/otel-lgtm:0.43.0
+    container_name: sodepa-observabilite
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - observabilite_data:/data
+      - ./observabilite/grafana/sodepa.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/sodepa.yaml:ro
+      - ./observabilite/grafana/tableaux:/otel-lgtm/tableaux-sodepa:ro
+    networks:
+      - sodepa-net-app
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1536M
 
 volumes:
   minio_data:
   redis_data:
   postgres_data:
   postgres_data_sodepa:
-  db_data:
   clickhouse_data:
   rabbitmq_data:
+  opensearch_data:
+  observabilite_data:
+  mail_data:
+  mail_state:
+  transcription_modeles:
 
 networks:
   sodepa-net-db:

@@ -16,6 +16,7 @@ import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.StructureBudge
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.*;
 import com.sodepa.erp.formation.application.FormationService;
+import com.sodepa.erp.ged.core.application.GedLifecycleService;
 import com.sodepa.erp.organigramme.infrastructure.adapter.OrganigrammeAdapter;
 import com.sodepa.erp.paie.application.PaieService;
 import com.sodepa.erp.pastoral.application.CheptelService;
@@ -74,6 +75,8 @@ public class WorkflowCompletionOrchestrator {
     @Autowired @Lazy private JournalAdapter journalAdapter;
     @Autowired @Lazy private TiersAdapter tiersAdapter;
     @Autowired @Lazy private EcritureAdapter ecritureAdapter;
+    @Autowired @Lazy private com.sodepa.erp.workflow.application.operations.CatalogueOperations catalogueOperations;
+    @Autowired @Lazy private com.sodepa.erp.comptabilite.generale.infrastructure.adapter.FiscalYearClosingAdapter fiscalYearClosingAdapter;
     @Autowired @Lazy private OrganigrammeAdapter organigrammeAdapter;
     @Autowired @Lazy private PaieService paieService;
     @Autowired @Lazy private CheptelService cheptelService;
@@ -82,6 +85,10 @@ public class WorkflowCompletionOrchestrator {
     @Autowired @Lazy private FormationService formationService;
     @Autowired @Lazy private UserAdapter userAdapter;
     @Autowired @Lazy private ProfilsSousControle profilsSousControle;
+
+    @Autowired(required = false)
+    @Lazy
+    private GedLifecycleService gedLifecycleService;
 
     /**
      * Écoute la complétion finale d'une instance de workflow (toutes les étapes actives validées)
@@ -93,14 +100,13 @@ public class WorkflowCompletionOrchestrator {
         log.info("Orchestrateur Workflow [APPROUVE] : instance={} entite={}/{} validateurFinal={}",
                 event.instanceId(), event.entityName(), event.entityId(), event.dernierActeurId());
 
-        // 1. Cas des processus hors MakerChecker (Formation, Écriture comptable, Pré-engagement)
-        if (handleDirectDomainCompletion(event.entityName(), event.entityId(), true, event.dernierActeurId(), "Validé via le circuit de workflow")) {
+        // 1. Cas des processus hors MakerChecker (Formation, documents GED)
+        if (handleDirectDomainCompletion(event.instanceId(), event.entityName(), event.entityId(), true, event.dernierActeurId(), "Validé via le circuit de workflow")) {
             return;
         }
 
         // 2. Cas des 33 entités MakerChecker
-        Optional<MakerCheckerRequestEntity> reqOpt = resolveMakerCheckerRequest(
-                event.instanceId(), event.entityName(), event.entityId());
+        Optional<MakerCheckerRequestEntity> reqOpt = resolveMakerCheckerRequest(event.instanceId());
 
         if (reqOpt.isEmpty()) {
             log.debug("Aucune requête MakerChecker PENDING associée à l'entité {}/{} (instance {})",
@@ -113,7 +119,9 @@ public class WorkflowCompletionOrchestrator {
             return;
         }
 
-        if (event.finalData() != null && !event.finalData().isEmpty()) {
+        // Une opération s'exécute telle qu'elle a été demandée : ses arguments ne se retouchent pas en chemin.
+        if (req.getEntityName() != MakerCheckerEntityName.OPERATION
+                && event.finalData() != null && !event.finalData().isEmpty()) {
             java.util.Map<String, Object> consolidated = new java.util.LinkedHashMap<>();
             if (req.getPayload() != null) {
                 consolidated.putAll(req.getPayload());
@@ -143,12 +151,11 @@ public class WorkflowCompletionOrchestrator {
                 ? event.motifRejet()
                 : "Rejeté lors du circuit de validation (" + event.workflowCode() + ")";
 
-        if (handleDirectDomainCompletion(event.entityName(), event.entityId(), false, event.acteurRejetId(), motif)) {
+        if (handleDirectDomainCompletion(event.instanceId(), event.entityName(), event.entityId(), false, event.acteurRejetId(), motif)) {
             return;
         }
 
-        Optional<MakerCheckerRequestEntity> reqOpt = resolveMakerCheckerRequest(
-                event.instanceId(), event.entityName(), event.entityId());
+        Optional<MakerCheckerRequestEntity> reqOpt = resolveMakerCheckerRequest(event.instanceId());
 
         if (reqOpt.isEmpty()) {
             return;
@@ -162,28 +169,15 @@ public class WorkflowCompletionOrchestrator {
         executeMakerCheckerDecision(req, MakerCheckerStatus.REJECTED, motif, event.acteurRejetId());
     }
 
-    private Optional<MakerCheckerRequestEntity> resolveMakerCheckerRequest(
-            UUID workflowInstanceId, String entityNameStr, String entityId) {
-        if (workflowInstanceId != null) {
-            Optional<MakerCheckerRequestEntity> byWf = makerCheckerRepo.findByWorkflowInstanceId(workflowInstanceId);
-            if (byWf.isPresent() && byWf.get().getStatus() == MakerCheckerStatus.PENDING) {
-                return byWf;
-            }
-        }
-        if (entityNameStr != null && entityId != null) {
-            try {
-                MakerCheckerEntityName mcEntityName = MakerCheckerEntityName.valueOf(entityNameStr);
-                List<MakerCheckerRequestEntity> pendingList = makerCheckerRepo
-                        .findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(
-                                entityId, mcEntityName, MakerCheckerStatus.PENDING);
-                if (!pendingList.isEmpty()) {
-                    return Optional.of(pendingList.get(0));
-                }
-            } catch (IllegalArgumentException ignored) {
-                // Non-MakerChecker entity name
-            }
-        }
-        return Optional.empty();
+    /**
+     * La demande que ce circuit porte, et elle seule. Chercher à défaut une
+     * demande en attente sur le même objet laisserait un circuit lancé par un
+     * autre trancher une demande qui n'est pas la sienne.
+     */
+    private Optional<MakerCheckerRequestEntity> resolveMakerCheckerRequest(UUID workflowInstanceId) {
+        return workflowInstanceId == null ? Optional.empty()
+                : makerCheckerRepo.findByWorkflowInstanceId(workflowInstanceId)
+                        .filter(d -> d.getStatus() == MakerCheckerStatus.PENDING);
     }
 
     /**
@@ -218,9 +212,17 @@ public class WorkflowCompletionOrchestrator {
         // refusée par l'adaptateur (droit, règle métier, conflit) annule toute la
         // transaction de la tâche et revient à celui qui décide. Avalée, elle
         // laissait la demande en attente alors que le circuit se disait clos.
-        runAsValidator(decideParId, () -> {
+        java.util.Set<Permissions> droitsSysteme = (req.getEntityName() == MakerCheckerEntityName.OPERATION
+                ? catalogueOperations.decisionPour(req.getPayload())
+                : PermissionsDeDecision.pour(req.getEntityName()))
+                .map(java.util.Set::of).orElse(java.util.Set.of());
+        runAsValidator(decideParId, droitsSysteme, () -> {
             switch (req.getEntityName()) {
+                case OPERATION -> deciderOperation(req, decision, notes, decideParId);
                 case BANQUE -> bankAdapter.validateOrReject(input);
+                // La clôture annuelle s'exécute à l'acceptation ; sans ce cas, elle était
+                // marquée acceptée sans qu'aucune écriture de clôture soit passée.
+                case FISCALYEARCLOSING -> fiscalYearClosingAdapter.generateFiscalYearClosingSimulation(input);
                 case TIERS -> tiersAdapter.validateOrReject(input);
                 case COMPTE -> compteAdapter.validateOrReject(input);
                 case IMMOBILISATION -> immobilisationAdapter.validateOrReject(input);
@@ -283,7 +285,32 @@ public class WorkflowCompletionOrchestrator {
         });
     }
 
+    /**
+     * Opération sous circuit : le valideur final doit en avoir le droit de
+     * décision ; acceptée, elle s'exécute au nom de son auteur, avec les droits
+     * qu'il avait pour la demander.
+     */
+    private void deciderOperation(MakerCheckerRequestEntity req, MakerCheckerStatus decision, String notes, UUID decideParId) {
+        Permissions droit = catalogueOperations.decisionPour(req.getPayload())
+                .orElseThrow(() -> new com.sodepa.erp.share.erreurs.ConflitMetierException("OPERATION_INCONNUE",
+                        "Cette opération n'existe plus : la demande ne peut qu'être rejetée."));
+        if (decision == MakerCheckerStatus.ACCEPTED) {
+            boolean habilite = SecurityContextHolder.getContext().getAuthentication() instanceof CurrentUserAuthenticationToken t
+                    && t.getUserData().map(UserData::permissions).filter(p -> p != null && p.contains(droit)).isPresent();
+            if (!habilite) {
+                throw new AccesRefuseException("La validation finale de cette opération exige la permission " + droit.name() + ".");
+            }
+            executerEnValideur(UUID.fromString(req.getMakerId()), () -> catalogueOperations.executer(req));
+        }
+        req.setStatus(decision);
+        req.setNotes(notes);
+        req.setCheckerId(decideParId.toString());
+        req.setDecidedAt(java.time.Instant.now());
+        makerCheckerRepo.save(req);
+    }
+
     private boolean handleDirectDomainCompletion(
+            UUID instanceId,
             String entityName,
             String entityId,
             boolean approved,
@@ -322,17 +349,12 @@ public class WorkflowCompletionOrchestrator {
                 }
                 yield true;
             }
-            case "ECRITURE" -> {
-                if (resolveMakerCheckerRequest(null, entityName, entityId).isPresent()) {
-                    yield false;
+            case "DOCUMENT_GED" -> {
+                if (gedLifecycleService == null) {
+                    log.debug("GedLifecycleService absent du contexte : finalisation DOCUMENT_GED ignorée pour {}", id);
+                    yield true;
                 }
-                runAsValidator(decideParId, () -> {
-                    if (approved) {
-                        ecritureAdapter.validerEcriture(id);
-                    } else {
-                        ecritureAdapter.rejeterEcriture(id);
-                    }
-                });
+                runAsValidator(decideParId, () -> gedLifecycleService.onWorkflowDecision(id, instanceId, approved, motif, null));
                 yield true;
             }
             default -> false;
@@ -344,10 +366,52 @@ public class WorkflowCompletionOrchestrator {
      * effectives en base (aucune élévation de privilèges, aucun ROLE_ADMIN).
      */
     private void runAsValidator(UUID validatorUserId, Runnable action) {
+        runAsValidator(validatorUserId, Set.of(), action);
+    }
+
+    /**
+     * @param droitsSysteme droits du système quand il est le valideur final
+     *                      ({@link DecisionDuMoteur#SYSTEME}) : ceux de décider cet objet, rien d'autre
+     */
+    private void runAsValidator(UUID validatorUserId, Set<Permissions> droitsSysteme, Runnable action) {
         if (validatorUserId == null) {
             throw new AccesRefuseException(
                     "Aucun valideur identifié pour appliquer la décision de workflow.");
         }
+        Runnable decision = () -> DecisionDuMoteur.pendant(action);
+        if (DecisionDuMoteur.SYSTEME.equals(validatorUserId)) {
+            executerEnSysteme(droitsSysteme, decision);
+            return;
+        }
+        executerEnValideur(validatorUserId, decision);
+    }
+
+    private void executerEnSysteme(Set<Permissions> droits, Runnable action) {
+        if (droits.isEmpty()) {
+            throw new AccesRefuseException("Le système ne peut pas appliquer seul la décision sur cet objet.");
+        }
+        Set<Permissions> permissions = java.util.EnumSet.copyOf(droits);
+        permissions.add(Permissions.WORKFLOW_DECISION);
+        UserData systeme = UserData.builder()
+                .userId(DecisionDuMoteur.SYSTEME.toString())
+                .username("systeme")
+                .name("Système (validation automatique)")
+                .permissions(permissions)
+                .phoneNumbers(Collections.emptySet())
+                .posteData(Collections.emptySet())
+                .isAdmin(false)
+                .build();
+        Authentication previousAuth = SecurityContextHolder.getContext().getAuthentication();
+        try {
+            SecurityContextHolder.getContext().setAuthentication(new CurrentUserAuthenticationToken(
+                    "systeme", "N/A", permissions.stream().map(p -> new SimpleGrantedAuthority(p.name())).toList(), systeme));
+            action.run();
+        } finally {
+            SecurityContextHolder.getContext().setAuthentication(previousAuth);
+        }
+    }
+
+    private void executerEnValideur(UUID validatorUserId, Runnable action) {
 
         Authentication previousAuth = SecurityContextHolder.getContext().getAuthentication();
         if (previousAuth instanceof CurrentUserAuthenticationToken currentToken) {

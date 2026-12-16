@@ -6,6 +6,7 @@ import com.sodepa.erp.paie.presentation.requests.AjouterVariablePaieRequest;
 import com.sodepa.erp.paie.presentation.requests.CreerPeriodePaieRequest;
 import com.sodepa.erp.paie.presentation.responses.BulletinPaieResponse;
 import com.sodepa.erp.paie.presentation.responses.DipeDeclarationResponse;
+import com.sodepa.erp.paie.presentation.responses.PeriodePaieChoixResponse;
 import com.sodepa.erp.paie.presentation.responses.PeriodePaieResponse;
 import com.sodepa.erp.share.RejectOrValidateSubmitRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,6 +48,22 @@ public class PaieRestController {
     @Operation(summary = "Ouvrir une nouvelle période de paie mensuelle")
     public ResponseEntity<PeriodePaieResponse> creerPeriode(@Valid @RequestBody CreerPeriodePaieRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(paieService.creerPeriode(request));
+    }
+
+    /** Périodes existantes, sans montant, pour qui ouvre une période. */
+    @GetMapping("/periodes/choix/ouverture")
+    @PreAuthorize("hasAuthority('CREATE_PERIODE_PAIE')")
+    @Operation(summary = "Voir les périodes existantes avant d'en ouvrir une (sans montant)")
+    public ResponseEntity<List<PeriodePaieChoixResponse>> periodesPourOuverture() {
+        return ResponseEntity.ok(paieService.periodesPourOuverture());
+    }
+
+    /** Périodes, sans montant, pour qui saisit une variable. */
+    @GetMapping("/periodes/choix/variable")
+    @PreAuthorize("hasAuthority('CREATE_VARIABLE_PAIE')")
+    @Operation(summary = "Choisir la période où saisir une variable (sans montant)")
+    public ResponseEntity<List<PeriodePaieChoixResponse>> periodesPourVariable() {
+        return ResponseEntity.ok(paieService.periodesPourVariable());
     }
 
     @PutMapping("/periodes/validate_or_reject/{id}")

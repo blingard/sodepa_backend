@@ -38,6 +38,10 @@ public interface MakerCheckerRequestJpaRepo extends JpaRepository<MakerCheckerRe
 
     Optional<MakerCheckerRequestEntity> findByWorkflowInstanceId(UUID workflowInstanceId);
 
+    /** Demandes d'un type et d'un statut portant sur l'une de ces clés. */
+    List<MakerCheckerRequestEntity> findByEntityNameAndStatusAndEntityPkIn(
+            MakerCheckerEntityName entityName, MakerCheckerStatus status, java.util.Collection<String> entityPks);
+
     List<MakerCheckerRequestEntity> findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(
             String entityPk, MakerCheckerEntityName entityName, MakerCheckerStatus status);
 }

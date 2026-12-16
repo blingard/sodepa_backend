@@ -114,6 +114,34 @@ public class ImmobilisationAdapter {
     }
 
     /**
+     * Crée une immobilisation au terme d'un circuit de validation, qui tient
+     * lieu de demande maker-checker : même contenu (statut actif), même
+     * écriture qu'à l'acceptation. Les contrôles ont été faits par l'appelant.
+     *
+     * @param makerId compte qui a saisi l'immobilisation
+     * @return identifiant de l'immobilisation créée
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreateImmoInput request, UUID makerId) {
+        UUID entityPk = UUID.randomUUID();
+        ImmoEventInput event = new ImmoEventInput(
+                entityPk,
+                request.code(),
+                request.designation(),
+                request.valeurOrigine(),
+                request.dateAcquisition(),
+                request.dateMiseEnService(),
+                request.modeAmortissement(),
+                request.dureeUtile(),
+                request.valeurResiduelle(),
+                StatutImmobilisation.ACTIVE,
+                makerId != null ? makerId.toString() : null
+        );
+        creation(event, entityPk);
+        return entityPk;
+    }
+
+    /**
      * Initialise la modification d'une immobilisation (workflow Maker-Checker).
      *
      * <p>

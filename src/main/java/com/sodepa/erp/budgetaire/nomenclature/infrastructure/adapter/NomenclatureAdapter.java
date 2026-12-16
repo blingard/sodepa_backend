@@ -110,6 +110,21 @@ public class NomenclatureAdapter {
     public SubmissionOutput initCreer(CreerElementInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_NOMENCLATURE);
 
+        DemandeNomenclatureEvent demande = controlerCreation(input);
+        String code = demande.code();
+        UUID elementId = identifiantPour(code);
+        refuserSiDemandeEnAttente(elementId, code);
+        return soumettre(elementId, demande, code);
+    }
+
+    /**
+     * Règles d'une création : code libre, parent actif du niveau juste
+     * au-dessus, responsable d'un programme, indicateurs. N'écrit rien.
+     *
+     * @return la création normalisée
+     */
+    @Transactional(readOnly = true)
+    public DemandeNomenclatureEvent controlerCreation(CreerElementInput input) {
         NiveauProgrammatique niveau = niveauGere(input.niveau());
         String code = codeValide(input.code());
         String libelle = libelleValide(input.libelle());
@@ -120,12 +135,24 @@ public class NomenclatureAdapter {
         if (elementRepository.existsByCode(code)) {
             throw codeExistant(code);
         }
-
-        UUID elementId = identifiantPour(code);
-        refuserSiDemandeEnAttente(elementId, code);
-        DemandeNomenclatureEvent demande = DemandeNomenclatureEvent.creation(
+        return DemandeNomenclatureEvent.creation(
                 niveau, code, libelle, description, input.parentId(), input.responsableId(), indicateurs);
-        return soumettre(elementId, demande, code);
+    }
+
+    /**
+     * Crée un élément au terme d'un circuit de validation, par la même méthode
+     * qu'une demande acceptée.
+     *
+     * @param makerId   compte qui a saisi l'élément
+     * @param checkerId compte qui a approuvé le circuit en dernier
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreerElementInput input, UUID makerId, UUID checkerId) {
+        DemandeNomenclatureEvent demande = controlerCreation(input);
+        UUID elementId = identifiantPour(demande.code());
+        creer(circuit.demandeDeCircuit(MakerCheckerEntityName.BUDGET_NOMENCLATURE, elementId, makerId),
+                demande, elementId, String.valueOf(checkerId));
+        return elementId;
     }
 
     /** Soumet la modification du libellé, de la description, du responsable ou des indicateurs. */

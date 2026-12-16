@@ -459,6 +459,28 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
     }
 
     @Override
+    public void changerEmail(String username, String email) {
+        List<UserRepresentation> users;
+        try {
+            users = keycloak.realm(realm).users().search(username, true);
+        } catch (Exception e) {
+            throw new IllegalStateException("Keycloak injoignable : " + e.getMessage(), e);
+        }
+        if (users == null || users.isEmpty()) {
+            throw new IllegalStateException("Utilisateur Keycloak '" + username + "' introuvable.");
+        }
+        UserRepresentation user = users.get(0);
+        user.setEmail(email);
+        user.setEmailVerified(true);
+        try {
+            keycloak.realm(realm).users().get(user.getId()).update(user);
+        } catch (Exception e) {
+            throw new IllegalStateException("Keycloak refuse l'adresse " + email + " : " + e.getMessage(), e);
+        }
+        log.info("Adresse e-mail Keycloak de '{}' remplacée par l'adresse professionnelle", username);
+    }
+
+    @Override
     public void deleteKeycloakUser(String username) {
         try {
             List<UserRepresentation> users = keycloak.realm(realm).users().search(username, true);

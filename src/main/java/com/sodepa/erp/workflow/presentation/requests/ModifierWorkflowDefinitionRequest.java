@@ -33,8 +33,13 @@ public class ModifierWorkflowDefinitionRequest {
     /**
      * Champ domaine : domaine utilisé pour le pilotage et le suivi dans ModifierWorkflowDefinitionRequest.
      */
-    @NotNull
     private WorkflowDomaine domaine;
+
+    /** Ce sur quoi porte le circuit ; absent : inchangé. Ne change plus après la première mise en service. */
+    private String entite;
+
+    /** Opération sous circuit que valide ce circuit ; absent : inchangée, vide : retirée. */
+    private String operation;
 
     /**
      * Identifiant unique technique (UUID) de l'élément metier associé.
@@ -49,6 +54,12 @@ public class ModifierWorkflowDefinitionRequest {
      * Permission exigée pour initier le circuit ; absente, tout compte actif peut l'initier.
      */
     private Permissions permissionInitiatrice;
+
+    /**
+     * Qui peut lancer le circuit, s'il porte sur un type d'entité : eux seuls reçoivent le droit
+     * de créer. Absent : inchangé ; vide : quiconque a déjà ce droit.
+     */
+    private List<LanceurRequest> lanceurs;
 
     /**
      * Indicateur d'activation opérationnelle (true si actif, false si archivé/désactivé) dans le cadre des opérations SODEPA.

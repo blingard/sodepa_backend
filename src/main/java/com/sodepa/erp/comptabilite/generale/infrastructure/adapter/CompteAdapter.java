@@ -62,6 +62,32 @@ public class CompteAdapter {
     }
 
     /**
+     * Crée un compte au terme d'un circuit de validation, qui tient lieu de
+     * demande maker-checker : même contenu, même écriture qu'à l'acceptation.
+     * Les contrôles ont été faits par l'appelant.
+     *
+     * @param makerId compte utilisateur qui a saisi le compte comptable
+     * @return identifiant du compte créé
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreateCompteInput request, UUID makerId) {
+        UUID entityPk = UUID.randomUUID();
+        CompteEventInput event = new CompteEventInput(
+                entityPk,
+                request.code(),
+                request.intitule(),
+                request.parentCode(),
+                request.niveau(),
+                request.typeAnalytique(),
+                request.nature(),
+                Boolean.TRUE.equals(request.isAuxiliaire()),
+                makerId != null ? makerId.toString() : null
+        );
+        creation(event, entityPk);
+        return entityPk;
+    }
+
+    /**
      * Récupère un compte par son identifiant.
      *
      * @param id identifiant
@@ -184,6 +210,9 @@ public class CompteAdapter {
      * @param id identifiant
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CPT_SUPPRESSION_COMPTE",
+            libelle = "Suppression d'un compte du plan comptable",
+            permission = Permissions.INIT_UPDATE_COMPTE, decision = Permissions.VALIDATE_OR_REJECT_COMPTE, objet = 0)
     public void deleteCompte(UUID id) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_COMPTE);
         CompteEntity entity = compteRepository.findById(id)

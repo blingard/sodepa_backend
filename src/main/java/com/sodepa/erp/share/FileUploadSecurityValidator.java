@@ -133,6 +133,30 @@ public final class FileUploadSecurityValidator {
                 requireZipMagic(header, read, "PPTX");
                 yield "application/vnd.openxmlformats-officedocument.presentationml.presentation";
             }
+            case "odt" -> {
+                requireZipMagic(header, read, "ODT");
+                yield "application/vnd.oasis.opendocument.text";
+            }
+            case "ods" -> {
+                requireZipMagic(header, read, "ODS");
+                yield "application/vnd.oasis.opendocument.spreadsheet";
+            }
+            case "odp" -> {
+                requireZipMagic(header, read, "ODP");
+                yield "application/vnd.oasis.opendocument.presentation";
+            }
+            case "rtf" -> {
+                requireMagic(header, read, "{\\rtf".getBytes(StandardCharsets.US_ASCII), "RTF");
+                yield "application/rtf";
+            }
+            case "tif", "tiff" -> {
+                boolean littleEndian = startsWith(header, read, new byte[]{0x49, 0x49, 0x2A, 0x00});
+                boolean bigEndian = startsWith(header, read, new byte[]{0x4D, 0x4D, 0x00, 0x2A});
+                if (!littleEndian && !bigEndian) {
+                    throw new IllegalArgumentException("Signature binaire invalide pour un fichier TIFF.");
+                }
+                yield "image/tiff";
+            }
             case "zip" -> {
                 requireZipMagic(header, read, "ZIP");
                 yield "application/zip";

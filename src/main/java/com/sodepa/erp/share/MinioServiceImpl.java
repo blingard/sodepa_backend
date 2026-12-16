@@ -35,9 +35,9 @@ public class MinioServiceImpl implements MinioService {
      * Allowed file extensions for security
      */
     private static final List<String> ALLOWED_EXTENSIONS = List.of(
-            "jpg", "jpeg", "png", "gif", "pdf", "doc", "docx",
-            "xls", "xlsx", "ppt", "pptx", "txt", "csv", "mp4",
-            "avi", "mp3", "zip", "rar");
+            "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "pdf",
+            "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf",
+            "txt", "csv", "mp4", "avi", "mp3", "zip", "rar");
 
     public MinioServiceImpl(MinioClient minioClient, MinioProperties minioProperties) {
         this.minioClient = minioClient;

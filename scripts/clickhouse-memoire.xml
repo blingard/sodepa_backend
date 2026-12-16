@@ -1,0 +1,35 @@
+<!--
+  ClickHouse dans 1 Go de mémoire.
+
+  Par défaut, le serveur note son propre fonctionnement à chaque seconde dans des
+  tables internes. Leur entretien épuisait la mémoire et faisait échouer l'écriture
+  de l'audit de l'ERP. On ne garde que le journal des requêtes et celui des erreurs,
+  sept jours.
+-->
+<clickhouse>
+    <trace_log remove="1"/>
+    <text_log remove="1"/>
+    <metric_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <part_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <asynchronous_insert_log remove="1"/>
+    <query_metric_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <query_views_log remove="1"/>
+    <background_schedule_pool_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+
+    <query_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </query_log>
+    <error_log>
+        <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+    </error_log>
+
+    <!-- Caches ramenés à la taille du serveur : 512 Mo chacun par défaut. -->
+    <mark_cache_size>67108864</mark_cache_size>
+    <uncompressed_cache_size>67108864</uncompressed_cache_size>
+    <primary_index_cache_size>67108864</primary_index_cache_size>
+    <index_mark_cache_size>33554432</index_mark_cache_size>
+</clickhouse>

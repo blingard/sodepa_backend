@@ -45,6 +45,11 @@ import java.util.stream.Collectors;
  *       validité, et ses dérogations.</li>
  * </ul>
  * <p>
+ * Un circuit en service qui désigne ses lanceurs a le dernier mot sur le droit
+ * de créer ce qu'il valide : les personnes désignées le reçoivent, les autres
+ * le perdent, dérogation comprise (voir {@link DroitsDesCircuits}).
+ * </p>
+ * <p>
  * Une donnée hors modèle (profil attribué au compte d'un employé, affectation
  * ou délégation d'un compte hors employé) ne donne rien : les règles d'écriture
  * l'empêchent, et le moteur ne la lit pas s'il en restait une.
@@ -68,6 +73,10 @@ public class UserManagementEngine implements UserManagementEnginePort {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProfilPosteRepository profilPosteRepository;
+
+    /** Absent hors de l'application complète : les circuits ne changent alors aucun droit. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DroitsDesCircuits droitsDesCircuits;
 
     private static final long AUTH_CACHE_TTL_MS = 5_000L;
     private static final int AUTH_CACHE_MAX_SIZE = 512;
@@ -244,7 +253,22 @@ public class UserManagementEngine implements UserManagementEnginePort {
             droitsDesProfilsAttribues(compte, droits, profilIgnore);
         }
         droitsDesDerogations(compte, droits);
+        appliquerLesCircuits(compte, droits);
         return droits;
+    }
+
+    /** Les circuits qui désignent leurs lanceurs remplacent toute autre source du droit de créer. */
+    private void appliquerLesCircuits(UtilisateurEntity compte, List<Droit> droits) {
+        if (droitsDesCircuits == null) {
+            return;
+        }
+        List<PosteEntity> postes = new ArrayList<>();
+        postesOccupes(compte).forEach(a -> postes.add(a.getPoste()));
+        delegationsEnCours(compte).forEach(d -> postesOccupes(d.getDelegant()).forEach(a -> postes.add(a.getPoste())));
+        DroitsDesCircuits.Effet effet = droitsDesCircuits.effet(compte.getId(), postes);
+        droits.removeIf(d -> effet.regis().contains(d.permission()));
+        effet.accordes().forEach((permission, circuit) ->
+                droits.add(new Droit(permission, new Provenance(TypeProvenance.CIRCUIT, circuit, null))));
     }
 
     /**
@@ -323,15 +347,22 @@ public class UserManagementEngine implements UserManagementEnginePort {
      * </p>
      */
     private void droitsDesDelegations(UtilisateurEntity compte, List<Droit> droits, UUID profilIgnore) {
-        Instant now = Instant.now();
-        for (DelegationPouvoirEntity del : delegationPouvoirRepository.findByDelegataireIdAndStatut(compte.getId(), StatutDelegation.ACTIVE)) {
-            boolean enCours = (del.getDateDebut() == null || !del.getDateDebut().isAfter(now))
-                    && (del.getDateFin() == null || !del.getDateFin().isBefore(now));
-            if (!enCours || del.getDelegant() == null || !del.getDelegant().estCompteEmploye()) {
-                continue;
-            }
+        for (DelegationPouvoirEntity del : delegationsEnCours(compte)) {
             droitsDesPostes(postesOccupes(del.getDelegant()), droits, del, profilIgnore);
         }
+    }
+
+    /** Délégations reçues par un compte d'employé et en cours aujourd'hui. */
+    private List<DelegationPouvoirEntity> delegationsEnCours(UtilisateurEntity compte) {
+        if (compte.getNatureCompte() != NatureCompte.EMPLOYE) {
+            return List.of();
+        }
+        Instant now = Instant.now();
+        return delegationPouvoirRepository.findByDelegataireIdAndStatut(compte.getId(), StatutDelegation.ACTIVE).stream()
+                .filter(del -> del.getDateDebut() == null || !del.getDateDebut().isAfter(now))
+                .filter(del -> del.getDateFin() == null || !del.getDateFin().isBefore(now))
+                .filter(del -> del.getDelegant() != null && del.getDelegant().estCompteEmploye())
+                .toList();
     }
 
     private void droitsDesDerogations(UtilisateurEntity compte, List<Droit> droits) {

@@ -3,6 +3,7 @@ package com.sodepa.erp.comptabilite.generale.infrastructure.entities;
 import com.sodepa.erp.utils.Devise;
 import com.sodepa.erp.utils.NatureLigne;
 import com.sodepa.erp.utils.StatutEcriture;
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -84,6 +85,7 @@ public class EcritureEntity {
     /**
      * Indique si l'écriture est définitivement validée (bloquée pour modification).
      */
+    @NonModifiableParCircuit
     @Column(nullable = false)
     @Builder.Default
     private Boolean valide = false;
@@ -99,12 +101,14 @@ public class EcritureEntity {
     /**
      * Identifiant de l'utilisateur ayant validé l'écriture.
      */
+    @NonModifiableParCircuit
     @Column(name = "valide_par")
     private UUID validePar;
 
     /**
      * Date et heure à laquelle l'écriture a été validée.
      */
+    @NonModifiableParCircuit
     @Column(name = "date_validation")
     private LocalDateTime dateValidation;
 

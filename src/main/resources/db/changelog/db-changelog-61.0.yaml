@@ -1,0 +1,46 @@
+# Changelog 61.0 — circuits de validation : une permission par action.
+#
+# WORKFLOW_CONFIG ouvrait à la fois le catalogue des opérations métier et
+# toute la gestion des circuits. La gestion des circuits a désormais ses
+# permissions propres : WORKFLOW_CIRCUIT_LIRE, _CREER, _MODIFIER, _ACTIVER,
+# _DUPLIQUER et _TESTER. WORKFLOW_CONFIG ne garde que les opérations métier et
+# la relance d'un circuit.
+#
+# Pour que personne ne perde ce qu'il faisait, chaque poste et chaque profil
+# qui détient WORKFLOW_CONFIG reçoit les six permissions de circuit. La
+# suspension d'une instance (WORKFLOW_INSTANCE_SUSPENDRE) est un pouvoir
+# nouveau : elle n'est donnée à personne ici. Les comptes racines la
+# reçoivent avec toutes les autres, par le profil « Administration
+# initiale » complété à chaque démarrage.
+#
+# La table utilisateur_permissions n'existe plus depuis le changelog 50.0 ;
+# une dérogation, temporaire, ne se recopie pas.
+databaseChangeLog:
+  - changeSet:
+      id: 61.0-01-permissions-circuits-postes
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              INSERT INTO poste_permissions (poste_id, permission)
+              SELECT pp.poste_id, nouvelle.permission
+              FROM poste_permissions pp
+              CROSS JOIN (VALUES ('WORKFLOW_CIRCUIT_LIRE'), ('WORKFLOW_CIRCUIT_CREER'),
+                ('WORKFLOW_CIRCUIT_MODIFIER'), ('WORKFLOW_CIRCUIT_ACTIVER'),
+                ('WORKFLOW_CIRCUIT_DUPLIQUER'), ('WORKFLOW_CIRCUIT_TESTER')) AS nouvelle(permission)
+              WHERE pp.permission = 'WORKFLOW_CONFIG'
+              ON CONFLICT DO NOTHING
+  - changeSet:
+      id: 61.0-02-permissions-circuits-profils
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              INSERT INTO iam_profil_permissions (profil_id, permission)
+              SELECT pp.profil_id, nouvelle.permission
+              FROM iam_profil_permissions pp
+              CROSS JOIN (VALUES ('WORKFLOW_CIRCUIT_LIRE'), ('WORKFLOW_CIRCUIT_CREER'),
+                ('WORKFLOW_CIRCUIT_MODIFIER'), ('WORKFLOW_CIRCUIT_ACTIVER'),
+                ('WORKFLOW_CIRCUIT_DUPLIQUER'), ('WORKFLOW_CIRCUIT_TESTER')) AS nouvelle(permission)
+              WHERE pp.permission = 'WORKFLOW_CONFIG'
+              ON CONFLICT DO NOTHING

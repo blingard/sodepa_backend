@@ -74,6 +74,21 @@ public class SourceFinancementAdapter {
     public SubmissionOutput initCreer(CreerSourceInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_SOURCE_FINANCEMENT);
 
+        DemandeSourceEvent demande = controlerCreation(input);
+        String code = demande.code();
+        UUID sourceId = identifiantPour(code);
+        refuserSiDemandeEnAttente(sourceId, code);
+        return soumettre(sourceId, code, demande);
+    }
+
+    /**
+     * Règles d'une création : code libre, libellé, type, bailleur d'un
+     * partenaire. N'écrit rien.
+     *
+     * @return la création normalisée
+     */
+    @Transactional(readOnly = true)
+    public DemandeSourceEvent controlerCreation(CreerSourceInput input) {
         String code = CodeReferentiel.valide(input.code());
         String libelle = obligatoire(input.libelle(), "LIBELLE_OBLIGATOIRE", "Indiquez le libellé.");
         if (input.type() == null) {
@@ -83,10 +98,23 @@ public class SourceFinancementAdapter {
         if (sourceRepository.existsByCode(code)) {
             throw codeExistant(code);
         }
+        return DemandeSourceEvent.creation(code, libelle, input.type(), bailleur);
+    }
 
-        UUID sourceId = identifiantPour(code);
-        refuserSiDemandeEnAttente(sourceId, code);
-        return soumettre(sourceId, code, DemandeSourceEvent.creation(code, libelle, input.type(), bailleur));
+    /**
+     * Crée une source au terme d'un circuit de validation, par la même méthode
+     * qu'une demande acceptée.
+     *
+     * @param makerId   compte qui a saisi la source
+     * @param checkerId compte qui a approuvé le circuit en dernier
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreerSourceInput input, UUID makerId, UUID checkerId) {
+        DemandeSourceEvent demande = controlerCreation(input);
+        UUID sourceId = identifiantPour(demande.code());
+        creer(circuit.demandeDeCircuit(MakerCheckerEntityName.BUDGET_SOURCE_FINANCEMENT, sourceId, makerId),
+                demande, sourceId, String.valueOf(checkerId));
+        return sourceId;
     }
 
     /** Soumet le changement de libellé ou de bailleur. */

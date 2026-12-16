@@ -30,7 +30,9 @@ public record HabilitationOutput(Permissions permission, List<Provenance> proven
         /** Dérogation nominative, datée. */
         DEROGATION,
         /** Profil attribué au compte (comptes hors employé). */
-        PROFIL
+        PROFIL,
+        /** Circuit en service qui désigne ce compte, son poste ou son unité pour le lancer. */
+        CIRCUIT
     }
 
     /**

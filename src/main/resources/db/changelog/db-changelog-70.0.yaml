@@ -1,0 +1,74 @@
+# Changelog 70.0 — appels audio et vidéo depuis une discussion.
+#
+# Un appel porte le nom de la salle du serveur vidéo (LiveKit). Une discussion
+# n'a qu'un appel en cours : l'index partiel le garantit, même si deux
+# personnes appellent au même instant. Chaque appel laisse un message dans la
+# discussion, qui dit s'il est en cours, sa durée, ou qu'il est resté sans réponse.
+databaseChangeLog:
+  - changeSet:
+      id: 70.0-01-appels
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: discussions_appels
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: discussion_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: lance_par
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: video
+                  type: boolean
+                  constraints:
+                    nullable: false
+              - column:
+                  name: debut
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: repondu_le
+                  type: timestamp with time zone
+              - column:
+                  name: fin
+                  type: timestamp with time zone
+        - addForeignKeyConstraint:
+            baseTableName: discussions_appels
+            baseColumnNames: discussion_id
+            constraintName: fk_discussions_appels_discussion
+            referencedTableName: discussions
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: discussions_appels
+            baseColumnNames: lance_par
+            constraintName: fk_discussions_appels_compte
+            referencedTableName: utilisateurs
+            referencedColumnNames: id
+        - sql:
+            sql: CREATE UNIQUE INDEX uk_discussions_appels_en_cours ON discussions_appels (discussion_id) WHERE fin IS NULL
+        - addColumn:
+            tableName: discussions_messages
+            columns:
+              - column:
+                  name: appel_id
+                  type: uuid
+        - addForeignKeyConstraint:
+            baseTableName: discussions_messages
+            baseColumnNames: appel_id
+            constraintName: fk_discussions_messages_appel
+            referencedTableName: discussions_appels
+            referencedColumnNames: id
+            onDelete: CASCADE

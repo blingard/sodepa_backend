@@ -111,3 +111,37 @@ databaseChangeLog:
       file: db/changelog/db-changelog-55.0.yaml
   - include:
       file: db/changelog/db-changelog-56.0.yaml
+  - include:
+      file: db/changelog/db-changelog-57.0.yaml
+  - include:
+      file: db/changelog/db-changelog-58.0.yaml
+  - include:
+      file: db/changelog/db-changelog-59.0.yaml
+  - include:
+      file: db/changelog/db-changelog-60.0.yaml
+  - include:
+      file: db/changelog/db-changelog-61.0.yaml
+  - include:
+      file: db/changelog/db-changelog-62.0.yaml
+  - include:
+      file: db/changelog/db-changelog-63.0.yaml
+  - include:
+      file: db/changelog/db-changelog-64.0.yaml
+  - include:
+      file: db/changelog/db-changelog-65.0.yaml
+  - include:
+      file: db/changelog/db-changelog-66.0.yaml
+  - include:
+      file: db/changelog/db-changelog-67.0.yaml
+  - include:
+      file: db/changelog/db-changelog-68.0.yaml
+  - include:
+      file: db/changelog/db-changelog-69.0.yaml
+  - include:
+      file: db/changelog/db-changelog-70.0.yaml
+  - include:
+      file: db/changelog/db-changelog-71.0.yaml
+  - include:
+      file: db/changelog/db-changelog-72.0.yaml
+  - include:
+      file: db/changelog/db-changelog-73.0.yaml

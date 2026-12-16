@@ -1,5 +1,6 @@
 package com.sodepa.erp.pastoral.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -44,6 +45,7 @@ public class PastoralBovinEntity {
     /**
      * Champ matriculeBoucle : matricule boucle utilisé pour le pilotage et le suivi dans PastoralBovinEntity.
      */
+    @NonModifiableParCircuit
     @Column(name = "matricule_boucle", nullable = false, unique = true, length = 50)
     private String matriculeBoucle;
 

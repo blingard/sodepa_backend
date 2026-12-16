@@ -1,0 +1,224 @@
+# Changelog 67.0 — messagerie professionnelle : départs.
+#
+# Quand un compte est désactivé, sa boîte personnelle est transférée :
+# le courrier entrant va à l'occupant actuel de chacun de ses postes, et tout
+# son contenu est copié chez lui, sous « Archives — Nom ». Une fois les copies
+# faites, la boîte est fermée sur le serveur de mail ; elle est gardée.
+#
+# Un départ suit ses transferts (un par poste, ou un choisi par un
+# administrateur) ; chaque transfert garde où en est sa copie, pour la
+# reprendre après une coupure.
+databaseChangeLog:
+  - changeSet:
+      id: 67.0-01-departs-de-messagerie
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: messagerie_departs
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: boite_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: utilisateur_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: adresse
+                  type: varchar(254)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nom
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: statut
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: redirection
+                  type: varchar(2000)
+              - column:
+                  name: derniere_erreur
+                  type: varchar(500)
+              - column:
+                  name: tentatives
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_depart
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_fin
+                  type: timestamp with time zone
+              - column:
+                  name: date_modification
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+        - addForeignKeyConstraint:
+            baseTableName: messagerie_departs
+            baseColumnNames: boite_id
+            constraintName: fk_messagerie_departs_boite
+            referencedTableName: messagerie_boites
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: messagerie_departs
+            indexName: idx_messagerie_departs_boite
+            columns:
+              - column:
+                  name: boite_id
+        - createIndex:
+            tableName: messagerie_departs
+            indexName: idx_messagerie_departs_statut
+            columns:
+              - column:
+                  name: statut
+
+  - changeSet:
+      id: 67.0-02-transferts-de-messagerie
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: messagerie_transferts
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: depart_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: poste_id
+                  type: uuid
+              - column:
+                  name: poste_libelle
+                  type: varchar(300)
+              - column:
+                  name: nature
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: boite_source_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: racine_source
+                  type: varchar(500)
+              - column:
+                  name: boite_cible_id
+                  type: uuid
+              - column:
+                  name: racine_cible
+                  type: varchar(500)
+              - column:
+                  name: source_a_supprimer
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: occupation
+                  type: varchar(20)
+              - column:
+                  name: statut
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: avancement_dossier
+                  type: varchar(500)
+              - column:
+                  name: avancement_uid
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: copies
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: taille_octets
+                  type: bigint
+              - column:
+                  name: quota_ajoute_mo
+                  type: int
+              - column:
+                  name: derniere_erreur
+                  type: varchar(500)
+              - column:
+                  name: tentatives
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_creation
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_modification
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_fin
+                  type: timestamp with time zone
+        - addForeignKeyConstraint:
+            baseTableName: messagerie_transferts
+            baseColumnNames: depart_id
+            constraintName: fk_messagerie_transferts_depart
+            referencedTableName: messagerie_departs
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: messagerie_transferts
+            baseColumnNames: boite_source_id
+            constraintName: fk_messagerie_transferts_source
+            referencedTableName: messagerie_boites
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: messagerie_transferts
+            baseColumnNames: boite_cible_id
+            constraintName: fk_messagerie_transferts_cible
+            referencedTableName: messagerie_boites
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: messagerie_transferts
+            indexName: idx_messagerie_transferts_depart
+            columns:
+              - column:
+                  name: depart_id

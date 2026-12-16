@@ -1,0 +1,16 @@
+# Changelog 63.0 — les champs qu'une étape de création fait saisir.
+#
+# Une étape qui crée une entité peut ne faire saisir qu'une partie des champs
+# du formulaire (« À modifier » dans l'éditeur). Ceux qu'impose le formulaire
+# restent toujours saisis. Absent : tous les champs, comme avant.
+databaseChangeLog:
+  - changeSet:
+      id: 63.0-01-champs-saisis-a-l-etape-de-creation
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: workflows_etapes_definitions
+            columns:
+              - column:
+                  name: champs_creation_saisis_json
+                  type: jsonb

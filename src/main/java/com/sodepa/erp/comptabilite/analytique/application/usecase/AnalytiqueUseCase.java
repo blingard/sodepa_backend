@@ -95,6 +95,9 @@ public class AnalytiqueUseCase {
      * @throws IllegalArgumentException si un axe avec le même code existe déjà
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ANA_CREATION_AXE",
+            libelle = "Création d'un axe analytique",
+            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE)
     public AxeAnalytiqueEntity creerAxe(AxeRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         if (axeAnalytiqueRepository.existsByCode(request.getCode())) {
@@ -128,6 +131,9 @@ public class AnalytiqueUseCase {
      * @throws IllegalArgumentException si l'axe n'existe pas
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ANA_STATUT_AXE",
+            libelle = "Activation ou désactivation d'un axe analytique",
+            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE, objet = 0)
     public AxeAnalytiqueEntity modifierStatutAxe(UUID id, boolean actif) {
         utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         AxeAnalytiqueEntity axe = axeAnalytiqueRepository.findById(id)
@@ -145,6 +151,9 @@ public class AnalytiqueUseCase {
      * @throws IllegalArgumentException si l'axe n'existe pas ou si la section existe déjà pour cet axe
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ANA_CREATION_SECTION",
+            libelle = "Création d'une section analytique",
+            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE)
     public SectionAnalytiqueEntity creerSection(UUID axeId, SectionRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         AxeAnalytiqueEntity axe = axeAnalytiqueRepository.findById(axeId)
@@ -184,6 +193,9 @@ public class AnalytiqueUseCase {
      * @throws IllegalArgumentException si la section n'existe pas
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ANA_STATUT_SECTION",
+            libelle = "Activation ou désactivation d'une section analytique",
+            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE, objet = 0)
     public SectionAnalytiqueEntity modifierStatutSection(UUID id, boolean actif) {
         utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         SectionAnalytiqueEntity section = sectionAnalytiqueRepository.findById(id)
@@ -203,6 +215,9 @@ public class AnalytiqueUseCase {
      * ou si le total des pourcentages par axe est incorrect
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ANA_VENTILATION",
+            libelle = "Ventilation analytique d'une ligne d'écriture",
+            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE, objet = 0)
     public LigneEcritureEntity ventilerLigne(UUID ligneId, List<VentilationRequest> ventilations) {
         utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         LigneEcritureEntity ligne = ligneEcritureRepository.findById(ligneId)

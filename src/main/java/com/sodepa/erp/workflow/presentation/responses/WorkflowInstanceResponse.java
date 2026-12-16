@@ -1,6 +1,9 @@
 package com.sodepa.erp.workflow.presentation.responses;
 
+import com.sodepa.erp.workflow.infrastructure.entities.ActionWorkflowAudit;
 import com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowInstance;
+import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDecision;
+import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDomaine;
 import lombok.*;
 
 import java.time.Instant;
@@ -73,4 +76,47 @@ public class WorkflowInstanceResponse {
 
     /** Liste ordonnée de toutes les tâches associées à cette instance (traitées ou en attente). */
     private List<WorkflowTacheResponse> taches;
+
+    /** Domaine du circuit suivi. */
+    private WorkflowDomaine domaine;
+
+    /** Version du circuit suivie par ce dossier. */
+    private Integer definitionVersion;
+
+    /** Instance d'essai, lancée depuis l'administration des circuits, sans objet métier. */
+    private boolean essai;
+
+    /** Étapes du circuit, dans l'ordre, avec leur état pour ce dossier. */
+    private List<EtapeInstance> etapes;
+
+    /** Journal du dossier, du plus ancien au plus récent. */
+    private List<EvenementInstance> historique;
+
+    /** Ce que le dossier écrira, ou a écrit, à sa fin : entités saisies, champs modifiés. */
+    private List<OperationEnAttenteResponse> operationsEnAttente;
+
+    /** Ce sur quoi porte le circuit suivi. */
+    private String entiteCircuit;
+
+    /** État d'une étape pour un dossier. */
+    public enum EtatEtape { VALIDEE, EN_COURS, EN_PAUSE, REJETEE, A_VENIR }
+
+    /**
+     * Une étape du circuit vue depuis le dossier.
+     *
+     * @param valideurs personnes ou postes à qui l'étape revient (tâches créées), vide tant qu'elle n'est pas atteinte
+     */
+    public record EtapeInstance(UUID id, Integer ordre, String code, String intitule, String typeEtape,
+                                EtatEtape etat, List<String> valideurs) {
+    }
+
+    /**
+     * Une ligne du journal du dossier.
+     *
+     * @param acteurNom personne qui a agi ; « Système » pour le moteur
+     */
+    public record EvenementInstance(UUID id, ActionWorkflowAudit action, WorkflowDecision decision, String etapeCode,
+                                    String etapeIntitule, UUID acteurId, String acteurNom, String commentaire,
+                                    Instant horodatage) {
+    }
 }

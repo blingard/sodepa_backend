@@ -1,0 +1,101 @@
+# Changelog 71.0 — réunions planifiées.
+#
+# Une réunion est une discussion de type REUNION, entre son organisateur et ses
+# invités : elle en a le nom, les participants, les messages et les appels. Cette
+# table y ajoute l'horaire. La réponse d'un invité se garde avec sa participation.
+databaseChangeLog:
+  - changeSet:
+      id: 71.0-01-reunions
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: discussions_reunions
+            columns:
+              - column:
+                  name: discussion_id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: organisateur_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(2000)
+              - column:
+                  name: debut
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fin
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rappel_le
+                  type: timestamp with time zone
+              - column:
+                  name: annulee_le
+                  type: timestamp with time zone
+              - column:
+                  name: motif_annulation
+                  type: varchar(500)
+        - addForeignKeyConstraint:
+            baseTableName: discussions_reunions
+            baseColumnNames: discussion_id
+            constraintName: fk_discussions_reunions_discussion
+            referencedTableName: discussions
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: discussions_reunions
+            baseColumnNames: organisateur_id
+            constraintName: fk_discussions_reunions_compte
+            referencedTableName: utilisateurs
+            referencedColumnNames: id
+        - createIndex:
+            tableName: discussions_reunions
+            indexName: idx_discussions_reunions_debut
+            columns:
+              - column:
+                  name: debut
+        - addColumn:
+            tableName: discussions_participants
+            columns:
+              - column:
+                  name: reponse
+                  type: varchar(20)
+  - changeSet:
+      id: 71.0-02-notifications-des-reunions
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: sys_notifications
+            columns:
+              - column:
+                  name: calendrier
+                  type: text
+        - sql:
+            splitStatements: false
+            sql: |
+              INSERT INTO sys_notification_rules (id, type_evenement, canal, actif, critique, ordre_priorite, description, updated_by)
+              VALUES
+                ('a1000001-0000-4000-8000-000000000101', 'REUNION_INVITATION', 'EMAIL', TRUE, FALSE, 10, 'E-mail d''invitation à une réunion, avec le fichier d''agenda', 'liquibase-seed'),
+                ('a1000001-0000-4000-8000-000000000102', 'REUNION_INVITATION', 'IN_APP', TRUE, FALSE, 10, 'Cloche : invitation à une réunion', 'liquibase-seed'),
+                ('a1000001-0000-4000-8000-000000000103', 'REUNION_MODIFICATION', 'EMAIL', TRUE, FALSE, 10, 'E-mail : réunion déplacée ou modifiée', 'liquibase-seed'),
+                ('a1000001-0000-4000-8000-000000000104', 'REUNION_MODIFICATION', 'IN_APP', TRUE, FALSE, 10, 'Cloche : réunion déplacée ou modifiée', 'liquibase-seed'),
+                ('a1000001-0000-4000-8000-000000000105', 'REUNION_ANNULATION', 'EMAIL', TRUE, FALSE, 10, 'E-mail : réunion annulée', 'liquibase-seed'),
+                ('a1000001-0000-4000-8000-000000000106', 'REUNION_ANNULATION', 'IN_APP', TRUE, FALSE, 10, 'Cloche : réunion annulée', 'liquibase-seed'),
+                ('a1000001-0000-4000-8000-000000000107', 'REUNION_RAPPEL', 'EMAIL', TRUE, FALSE, 10, 'E-mail de rappel avant une réunion', 'liquibase-seed'),
+                ('a1000001-0000-4000-8000-000000000108', 'REUNION_RAPPEL', 'IN_APP', TRUE, FALSE, 10, 'Cloche : rappel avant une réunion', 'liquibase-seed'),
+                ('a1000001-0000-4000-8000-000000000109', 'REUNION_REFUS', 'IN_APP', TRUE, FALSE, 10, 'Cloche de l''organisateur : un invité ne viendra pas', 'liquibase-seed')
+              ON CONFLICT (type_evenement, canal) DO NOTHING;

@@ -1,11 +1,13 @@
 package com.sodepa.erp.notification.infrastructure.channel.email;
 
+import com.sodepa.erp.notification.application.template.SafeHtmlTemplateEngine;
 import com.sodepa.erp.notification.infrastructure.channel.NotificationChannelResult;
 import com.sodepa.erp.notification.infrastructure.config.NotificationProperties;
 import com.sodepa.erp.notification.infrastructure.util.LogMasker;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
@@ -33,6 +35,11 @@ public class EmailChannelAdapter {
     }
 
     public NotificationChannelResult sendEmail(String recipientEmail, String recipientName, String subject, String textBody, String htmlBody) {
+        return sendEmail(recipientEmail, recipientName, subject, textBody, htmlBody, null);
+    }
+
+    /** @param calendrier fichier d'agenda (iCalendar) à joindre ; peut être vide */
+    public NotificationChannelResult sendEmail(String recipientEmail, String recipientName, String subject, String textBody, String htmlBody, String calendrier) {
         if (!properties.getMail().isEnabled()) {
             return NotificationChannelResult.failure("smtp", "Canal Email désactivé par configuration.", false);
         }
@@ -75,6 +82,13 @@ public class EmailChannelAdapter {
                     ? htmlBody
                     : buildFallbackHtml(helper.getMimeMessage().getSubject(), recipientName, safeText);
             helper.setText(safeText, safeHtml);
+            if (calendrier != null) {
+                // Le type redit la méthode du fichier : c'est là que les agendas la cherchent.
+                String methode = calendrier.contains("METHOD:CANCEL") ? "CANCEL" : "PUBLISH";
+                helper.addAttachment("reunion.ics",
+                        new ByteArrayResource(calendrier.getBytes(StandardCharsets.UTF_8)),
+                        "text/calendar; charset=UTF-8; method=" + methode);
+            }
 
             mailSender.send(mimeMessage);
             String messageId = mimeMessage.getMessageID() != null ? mimeMessage.getMessageID() : "SMTP-" + UUID.randomUUID();
@@ -92,7 +106,8 @@ public class EmailChannelAdapter {
     private String buildFallbackHtml(String subject, String recipientName, String plainText) {
         String escapedTitle = HtmlUtils.htmlEscape(subject != null ? subject : "ERP SODEPA");
         String escapedName = HtmlUtils.htmlEscape(recipientName != null && !recipientName.isBlank() ? recipientName : "Collaborateur");
-        String escapedBody = HtmlUtils.htmlEscape(plainText).replace("\n", "<br/>");
+        String escapedBody = SafeHtmlTemplateEngine.rendreCliquables(
+                HtmlUtils.htmlEscape(plainText).replace("\n", "<br/>"));
         return "<div style=\"font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e2e8f0;border-radius:8px;\">"
                 + "<div style=\"background:#0f5132;color:#ffffff;padding:14px 20px;\"><h2 style=\"margin:0;font-size:17px;\">" + escapedTitle + "</h2></div>"
                 + "<div style=\"padding:20px;color:#1e293b;line-height:1.5;\"><p>Bonjour <strong>" + escapedName + "</strong>,</p><p>" + escapedBody + "</p></div>"

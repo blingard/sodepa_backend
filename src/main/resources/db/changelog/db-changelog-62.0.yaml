@@ -1,0 +1,157 @@
+# Changelog 62.0 — l'entité d'un circuit, et les étapes qui créent une entité.
+#
+# Un circuit porte désormais sur un type d'entité (TIERS, FOURNISSEUR…) ou sur
+# l'une de trois valeurs particulières : OPERATION (opération métier),
+# DOCUMENT_GED, TOUS_TYPES (le circuit standard). Le domaine reste stocké : il
+# est déduit de l'entité, ou choisi à la main pour OPERATION et DOCUMENT_GED.
+# L'entité est figée dès la première mise en service du circuit.
+#
+# Une étape peut créer une entité d'un autre type : son valideur en saisit les
+# données, qui attendent la fin du circuit. Ces données, et les champs que les
+# valideurs modifient sur l'entité du circuit, vivent dans
+# workflows_operations_en_attente jusqu'à l'approbation finale.
+databaseChangeLog:
+  - changeSet:
+      id: 62.0-01-entite-du-circuit
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: workflows_definitions
+            columns:
+              - column:
+                  name: entite
+                  type: varchar(60)
+              - column:
+                  name: entite_figee
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: workflows_definitions
+            indexName: idx_wf_def_entite
+            columns:
+              - column:
+                  name: entite
+
+  # Reprise : l'entité se lit dans le code du circuit ; à défaut, opération
+  # métier. Le circuit standard vaut pour tous les types. Un circuit déjà en
+  # service, ou déjà suivi par un dossier, a son entité figée.
+  - changeSet:
+      id: 62.0-02-reprise-entite-des-circuits
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              UPDATE workflows_definitions SET entite = CASE
+                WHEN split_part(code, '#', 1) IN ('WF-TIERS', 'WF-METIER-TIERS') THEN 'TIERS'
+                WHEN split_part(code, '#', 1) IN ('WF-BANQUE', 'WF-METIER-BANQUE') THEN 'BANQUE'
+                WHEN split_part(code, '#', 1) IN ('WF-FOURNISSEUR', 'WF-METIER-FOURNISSEUR') THEN 'FOURNISSEUR'
+                WHEN split_part(code, '#', 1) IN ('WF-EXPRESSION_BESOIN', 'WF-METIER-EXPRESSION_BESOIN') THEN 'EXPRESSION_BESOIN'
+                WHEN split_part(code, '#', 1) = 'WF-RH-RECRUTEMENT' THEN 'EMPLOYE'
+                WHEN split_part(code, '#', 1) = 'CIRCUIT_VALIDATION_STANDARD' THEN 'TOUS_TYPES'
+                ELSE 'OPERATION'
+              END
+              WHERE entite IS NULL
+        - sql:
+            sql: >
+              UPDATE workflows_definitions d SET entite_figee = TRUE
+              WHERE d.actif = TRUE
+                 OR EXISTS (SELECT 1 FROM workflows_instances i WHERE i.workflow_definition_id = d.id)
+        - addNotNullConstraint:
+            tableName: workflows_definitions
+            columnName: entite
+            columnDataType: varchar(60)
+
+  - changeSet:
+      id: 62.0-03-etape-qui-cree-une-entite
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: workflows_etapes_definitions
+            columns:
+              - column:
+                  name: entite_a_creer
+                  type: varchar(60)
+              - column:
+                  name: champs_creation_obligatoires_json
+                  type: jsonb
+
+  - changeSet:
+      id: 62.0-04-operations-en-attente
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: workflows_operations_en_attente
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: workflow_instance_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_wf_op_attente_instance
+                    references: workflows_instances(id)
+              - column:
+                  name: etape_definition_id
+                  type: uuid
+                  constraints:
+                    foreignKeyName: fk_wf_op_attente_etape
+                    references: workflows_etapes_definitions(id)
+              - column:
+                  name: ordre_etape
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nature
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type_entite
+                  type: varchar(60)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: donnees_json
+                  type: jsonb
+              - column:
+                  name: fichiers_json
+                  type: jsonb
+              - column:
+                  name: saisi_par_id
+                  type: uuid
+              - column:
+                  name: saisi_par_nom
+                  type: varchar(200)
+              - column:
+                  name: date_saisie
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: statut
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: entite_id
+                  type: varchar(100)
+              - column:
+                  name: message
+                  type: varchar(1000)
+              - column:
+                  name: date_execution
+                  type: timestamp with time zone
+        - createIndex:
+            tableName: workflows_operations_en_attente
+            indexName: idx_wf_op_attente_instance
+            columns:
+              - column:
+                  name: workflow_instance_id

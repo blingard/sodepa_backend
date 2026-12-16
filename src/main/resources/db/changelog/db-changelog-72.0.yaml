@@ -1,0 +1,66 @@
+# Changelog 72.0 — invités externes d'une réunion.
+#
+# Une personne sans compte, invitée par son e-mail. Elle ne participe pas à la
+# discussion : son lien n'ouvre que la salle d'appel, une fois admise par
+# l'organisateur.
+databaseChangeLog:
+  - changeSet:
+      id: 72.0-01-invites-externes
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: discussions_invites_externes
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: reunion_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nom
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: email
+                  type: varchar(180)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: jeton
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: demande_le
+                  type: timestamp with time zone
+              - column:
+                  name: vu_le
+                  type: timestamp with time zone
+              - column:
+                  name: admis_le
+                  type: timestamp with time zone
+              - column:
+                  name: refuse_le
+                  type: timestamp with time zone
+        - addForeignKeyConstraint:
+            baseTableName: discussions_invites_externes
+            baseColumnNames: reunion_id
+            constraintName: fk_discussions_invites_externes_reunion
+            referencedTableName: discussions_reunions
+            referencedColumnNames: discussion_id
+            onDelete: CASCADE
+        - addUniqueConstraint:
+            tableName: discussions_invites_externes
+            columnNames: reunion_id, email
+            constraintName: uk_discussions_invites_externes_email
+        - addUniqueConstraint:
+            tableName: discussions_invites_externes
+            columnNames: jeton
+            constraintName: uk_discussions_invites_externes_jeton

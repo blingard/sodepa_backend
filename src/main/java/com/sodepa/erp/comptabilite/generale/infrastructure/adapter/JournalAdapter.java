@@ -70,6 +70,22 @@ public class JournalAdapter {
     }
 
     /**
+     * Crée un journal au terme d'un circuit de validation, qui tient lieu de
+     * demande maker-checker : même contenu (journal actif), même écriture qu'à
+     * l'acceptation. Les contrôles ont été faits par l'appelant.
+     *
+     * @param makerId compte qui a saisi le journal
+     * @return identifiant du journal créé
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreateJournalInput request, UUID makerId) {
+        UUID entityPk = UUID.randomUUID();
+        creation(new JournalEventInput(entityPk, request.code(), request.intitule(), request.typeJournal(), true,
+                makerId != null ? makerId.toString() : null), entityPk);
+        return entityPk;
+    }
+
+    /**
      * Récupère un journal par son identifiant.
      *
      * @param id identifiant

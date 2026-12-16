@@ -19,6 +19,8 @@ import java.util.*;
 @Table(name = "workflows_definitions", indexes = {
     @Index(name = "idx_wf_def_code", columnList = "code", unique = true),
     @Index(name = "idx_wf_def_domaine", columnList = "domaine"),
+    @Index(name = "idx_wf_def_entite", columnList = "entite"),
+    @Index(name = "idx_wf_def_operation", columnList = "operation"),
     @Index(name = "idx_wf_def_metier", columnList = "metier_id"),
     @Index(name = "idx_wf_def_unite", columnList = "unite_organisationnelle_id")
 })
@@ -91,6 +93,27 @@ public class WorkflowDefinitionEntity {
     private WorkflowDomaine domaine;
 
     /**
+     * Ce sur quoi porte le circuit : un type d'entité (TIERS, FOURNISSEUR…),
+     * ou OPERATION, DOCUMENT_GED, TOUS_TYPES. Voir {@code CatalogueEntitesCircuit}.
+     */
+    @Column(name = "entite", nullable = false, length = 60)
+    @Builder.Default
+    private String entite = "OPERATION";
+
+    /**
+     * Opération sous circuit que valide ce circuit (CIRCUIT_ACTIVER…), pour un
+     * circuit qui porte sur OPERATION. Vide : le circuit n'est choisi que par
+     * son code.
+     */
+    @Column(name = "operation", length = 100)
+    private String operation;
+
+    /** Vrai dès la première mise en service : l'entité ne change plus. */
+    @Column(name = "entite_figee", nullable = false)
+    @Builder.Default
+    private boolean entiteFigee = false;
+
+    /**
      * Numéro de version du circuit de validation (incrémenté lors des modifications structurelles).
      */
     @Column(nullable = false)
@@ -121,6 +144,14 @@ public class WorkflowDefinitionEntity {
     @OneToMany(mappedBy = "workflowDefinition", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("ordre ASC")
     private List<WorkflowEtapeDefinitionEntity> etapes = new ArrayList<>();
+
+    /**
+     * Qui peut lancer ce circuit. Vide : quiconque a déjà le droit de créer ce
+     * sur quoi il porte. Renseigné, le circuit fait foi : eux seuls ont ce droit.
+     */
+    @Builder.Default
+    @OneToMany(mappedBy = "workflowDefinition", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<WorkflowLanceurEntity> lanceurs = new ArrayList<>();
 
     /**
      * Horodatage de création de cette définition de circuit dans l'ERP.
@@ -177,5 +208,55 @@ public class WorkflowDefinitionEntity {
             actives.get(0).setFirstTaskOfStep(true);
             actives.get(actives.size() - 1).setLastTaskOfStep(true);
         }
+    }
+
+    /** Sépare le code d'un circuit archivé de sa version : {@code WF-X#v2-1a2b3c4d}. */
+    /**
+     * Circuits semés sous un code qui nomme leur entité (WF-TIERS…) : ils
+     * portent sur elle. Les autres restent des opérations métier.
+     */
+    @PrePersist
+    void deduireEntiteDuCode() {
+        if (entite == null || "OPERATION".equals(entite)) {
+            String deduite = entiteDuCode(code);
+            entite = deduite != null ? deduite : "OPERATION";
+        }
+    }
+
+    /** Entité que nomme un code de circuit, ou {@code null}. Même règle que le changelog 62.0. */
+    public static String entiteDuCode(String code) {
+        if (code == null) {
+            return null;
+        }
+        String c = code.contains("#") ? code.substring(0, code.indexOf('#')) : code;
+        return switch (c) {
+            case "WF-TIERS", "WF-METIER-TIERS" -> "TIERS";
+            case "WF-BANQUE", "WF-METIER-BANQUE" -> "BANQUE";
+            case "WF-FOURNISSEUR", "WF-METIER-FOURNISSEUR" -> "FOURNISSEUR";
+            case "WF-EXPRESSION_BESOIN", "WF-METIER-EXPRESSION_BESOIN" -> "EXPRESSION_BESOIN";
+            case "WF-RH-RECRUTEMENT" -> "EMPLOYE";
+            case "CIRCUIT_VALIDATION_STANDARD" -> "TOUS_TYPES";
+            default -> null;
+        };
+    }
+
+    private static final String MARQUE_ARCHIVE = "#";
+
+    /** Code du circuit, le même pour toutes ses versions. */
+    public String getCodeCircuit() {
+        return estArchive() ? code.substring(0, code.indexOf(MARQUE_ARCHIVE)) : code;
+    }
+
+    /** Ancienne version, gardée pour les dossiers qui l'ont suivie. */
+    public boolean estArchive() {
+        return code != null && code.contains(MARQUE_ARCHIVE);
+    }
+
+    /** Retire cette version des circuits proposés ; ses dossiers en cours vont à leur terme. */
+    public void archiver() {
+        String suffixe = MARQUE_ARCHIVE + "v" + version + "-" + id.toString().substring(0, 8);
+        code = code.substring(0, Math.min(code.length(), 60 - suffixe.length())) + suffixe;
+        actif = false;
+        metier = null;
     }
 }

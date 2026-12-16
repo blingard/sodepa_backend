@@ -24,6 +24,29 @@ PUT /api/v1/users/change_photo
 # d'une ligne) en a besoin ; c'est la seule entrée qui ne porte pas que sur soi.
 GET /api/v1/users/annuaire
 
+# Mes boîtes de messagerie : la mienne, celle du compte du jeton, ou une boîte
+# partagée d'un poste que j'occupe aujourd'hui, vérifié à chaque appel ;
+# personne n'y lit le courrier d'un autre.
+GET /api/v1/messagerie/moi
+GET /api/v1/messagerie/moi/boites
+GET /api/v1/messagerie/moi/messages
+GET /api/v1/messagerie/moi/messages/{uid}
+GET /api/v1/messagerie/moi/messages/{uid}/pieces/{index}
+PATCH /api/v1/messagerie/moi/messages/{uid}/lu
+POST /api/v1/messagerie/moi/messages [application/json]
+POST /api/v1/messagerie/moi/messages [multipart/form-data]
+POST /api/v1/messagerie/moi/messages/deplacer
+POST /api/v1/messagerie/moi/messages/supprimer
+GET /api/v1/messagerie/moi/recherche
+GET /api/v1/messagerie/moi/dossiers
+POST /api/v1/messagerie/moi/dossiers
+POST /api/v1/messagerie/moi/dossiers/renommer
+DELETE /api/v1/messagerie/moi/dossiers
+# Classer un de mes mails : la boîte est la mienne (ou une partagée de mes postes,
+# vérifiée à chaque appel) ; la route exige le droit de la GEC ou de la GED, et
+# chacune revérifie le sien (MANAGE_GEC_COURRIER ou ARCHIVE_DOCUMENT_GED).
+POST /api/v1/messagerie/moi/messages/{uid}/classement
+
 # Catalogue des permissions : code, domaine et description, rien sur les droits
 # de quiconque, et la liste est déjà livrée dans le code du front. Les écrans qui
 # choisissent une permission en ont besoin, y compris le studio des circuits
@@ -69,10 +92,12 @@ GET /api/v1/rh/mon-dossier
 GET /api/rh/mon-dossier/contrats
 GET /api/v1/rh/mon-dossier/contrats
 
-# Circuits de validation, vus par la personne connectée : ses tâches en attente,
-# et si elle peut initier un circuit donné (réponse oui/non sur elle-même).
+# Circuits de validation, vus par la personne connectée : ses tâches en attente
+# (et leurs compteurs), et si elle peut initier un circuit donné (réponse oui/non sur elle-même).
 GET /api/workflows/taches/my-tasks
 GET /api/v1/workflows/taches/my-tasks
+GET /api/workflows/taches/my-tasks/synthese
+GET /api/v1/workflows/taches/my-tasks/synthese
 GET /api/workflows/verifier-maker
 GET /api/v1/workflows/verifier-maker
 
@@ -84,11 +109,72 @@ GET /api/v1/workflows/instances/{id}
 GET /api/workflows/instances/entite/{entityName}/{entityId}
 GET /api/v1/workflows/instances/entite/{entityName}/{entityId}
 
-# Démarrer un circuit, au nom de la personne connectée. La permission dépend du
-# circuit : celle que sa définition désigne (permissionInitiatrice), vérifiée par
-# verifierEligibiliteMaker ; sans permission désignée, tout compte actif peut
-# l'initier (congés, notes de frais). Initier pour autrui exige WORKFLOW_SUBSTITUTION.
-POST /api/workflows/instances
-POST /api/v1/workflows/instances
-POST /api/workflows/metiers/demarrer
-POST /api/v1/workflows/metiers/demarrer
+# Portail public externe GED (fail-closed : activé uniquement si ged.public-portal.enabled=true,
+# et ne sert exclusivement que le PDF/A-2b officiel des documents PUBLIC_EXTERNE publiés).
+GET /api/public/ged/documents/{publicSlug}
+GET /api/public/ged/documents/{publicSlug}/download
+GET /api/public/ged/search
+
+# Vérification publique d'authenticité PAdES / QR Code (fail-closed : activée uniquement si
+# ged.signature.public-verify-enabled=true ; n'expose jamais de titre confidentiel ni le binaire).
+GET /api/public/ged/verify/{code}
+
+# Hôte WOPI Collabora Online (fail-closed : authentification stricte par jeton signé HMAC-SHA256
+# et preuve RSA MS-WOPI dans GedWopiHostService ; routes ouvertes dans SecurityConfig uniquement si ged.editor.provider=COLLABORA).
+GET /wopi/files/{fileId}
+POST /wopi/files/{fileId}
+GET /wopi/files/{fileId}/contents
+POST /wopi/files/{fileId}/contents
+
+# Flux temps réel du compte connecté : il ne porte que « ceci a changé », jamais une donnée ; l'écran relit
+# ensuite par les routes habituelles, sous ses droits.
+GET /api/v1/temps-reel/flux
+
+# Mes discussions instantanées : le service vérifie à chaque appel que la personne
+# connectée y participe (participant, ou poste occupé dans l'unité du canal) ; une
+# autre est introuvable. Les ouvrir sans y participer exige DISCUSSIONS_CONSULTER.
+GET /api/v1/discussions
+GET /api/v1/discussions/non-lus
+POST /api/v1/discussions/privees
+POST /api/v1/discussions/groupes
+GET /api/v1/discussions/{id}
+PUT /api/v1/discussions/{id}/nom
+POST /api/v1/discussions/{id}/participants
+DELETE /api/v1/discussions/{id}/participants/{compte}
+GET /api/v1/discussions/{id}/messages
+POST /api/v1/discussions/{id}/messages [application/json]
+POST /api/v1/discussions/{id}/messages [multipart/form-data]
+PUT /api/v1/discussions/{id}/messages/{message}
+DELETE /api/v1/discussions/{id}/messages/{message}
+PUT /api/v1/discussions/{id}/lecture
+GET /api/v1/discussions/{id}/fichiers/{fichier}
+GET /api/v1/discussions/appels
+POST /api/v1/discussions/{id}/appel
+POST /api/v1/discussions/{id}/appel/refus
+# Mes réunions planifiées : mêmes règles ; modifier ou annuler est réservé à l'organisateur.
+GET /api/v1/discussions/reunions
+POST /api/v1/discussions/reunions
+PUT /api/v1/discussions/reunions/{id}
+POST /api/v1/discussions/reunions/{id}/annulation
+PUT /api/v1/discussions/reunions/{id}/reponse
+PUT /api/v1/discussions/reunions/{id}/externes/{externe}/decision
+GET /api/v1/discussions/reunions/{id}/enregistrements
+POST /api/v1/discussions/reunions/{id}/enregistrements
+POST /api/v1/discussions/reunions/{id}/enregistrements/arret
+POST /api/v1/discussions/reunions/{id}/enregistrements/{enregistrement}/lecture
+GET /api/v1/discussions/reunions/{id}/enregistrements/{enregistrement}/retranscription/telecharger
+POST /api/v1/discussions/reunions/{id}/enregistrements/{enregistrement}/retranscription
+
+# Morceaux d'une vidéo de réunion, pour le lecteur du navigateur qui ne présente pas la session :
+# un jeton signé par l'ERP, limité à une vidéo et à quelques heures, obtenu après contrôle des droits.
+GET /api/v1/visio/enregistrements/telecharger
+
+# Annonces du serveur vidéo (LiveKit) : appelées par un serveur, sans session. Chacune
+# porte une signature faite avec le secret partagé et l'empreinte du corps ; sans elle, 403.
+POST /api/v1/visio/annonces
+
+# Invités externes d'une réunion, sans compte : le secret de leur lien (256 bits) est exigé à
+# chaque appel et n'ouvre que l'invitation ; entrer dans la salle demande l'accord de l'organisateur.
+POST /api/v1/visio/invitation/consultation
+POST /api/v1/visio/invitation/demande
+POST /api/v1/visio/invitation/entree

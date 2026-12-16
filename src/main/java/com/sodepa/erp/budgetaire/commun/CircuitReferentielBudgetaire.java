@@ -104,6 +104,24 @@ public class CircuitReferentielBudgetaire {
     }
 
     /**
+     * Ce qui tient lieu de demande quand un circuit de validation crée l'objet :
+     * jamais enregistrée, donc sans identifiant, elle porte l'auteur de la
+     * saisie et l'objet à créer, pour que la création passe par la même méthode
+     * qu'une demande acceptée.
+     *
+     * @param makerId compte qui a saisi l'objet
+     */
+    public MakerCheckerRequestEntity demandeDeCircuit(MakerCheckerEntityName type, UUID objetId, UUID makerId) {
+        return MakerCheckerRequestEntity.builder()
+                .entityName(type)
+                .entityPk(objetId.toString())
+                .makerId(makerId != null ? makerId.toString() : null)
+                .checkerOperationType(MakerCheckerOperationType.CREATE)
+                .createdAt(horloge.instant())
+                .build();
+    }
+
+    /**
      * Ouvre la décision sur une demande : elle doit exister pour ce type
      * d'objet, être en attente et non expirée ; un rejet doit être motivé ;
      * le validateur doit différer de l'auteur.

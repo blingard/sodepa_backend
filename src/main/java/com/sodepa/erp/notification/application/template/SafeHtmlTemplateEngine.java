@@ -50,6 +50,9 @@ public class SafeHtmlTemplateEngine {
             "style", "class", "href", "target", "rel", "colspan", "rowspan"
     );
 
+    /** Dans un texte échappé, seul {@code &amp;} peut appartenir à une adresse ; la ponctuation finale n'en fait pas partie. */
+    private static final Pattern ADRESSE_WEB =
+            Pattern.compile("https?://(?:[^\\s<&]|&amp;)*(?:[^\\s<&.,;:!?)]|&amp;)");
     private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile("\\{\\{\\s*([a-zA-Z0-9_.-]+)\\s*}}");
     private static final Pattern SSTI_PROBE_PATTERN = Pattern.compile("(\\$\\{|<#|<%|\\*\\{|#\\{|\\bth:[a-zA-Z]+|\\[\\[)");
     private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<\\s*(/?)\\s*([a-zA-Z0-9:-]+)([^>]*)>", Pattern.DOTALL);
@@ -174,15 +177,21 @@ public class SafeHtmlTemplateEngine {
             String replacement = "";
             if (whitelist.contains(key)) {
                 String rawValue = safeVars.getOrDefault(key, "");
-                replacement = htmlEscapeValues ? HtmlUtils.htmlEscape(rawValue) : rawValue;
-                if (htmlEscapeValues) {
-                    replacement = replacement.replace("\n", "<br/>");
+                replacement = htmlEscapeValues ? HtmlUtils.htmlEscape(rawValue).replace("\n", "<br/>") : rawValue;
+                // Le corps seulement : une autre valeur peut remplir un attribut du modèle.
+                if (htmlEscapeValues && "message".equals(key)) {
+                    replacement = rendreCliquables(replacement);
                 }
             }
             matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(sb);
         return sb.toString();
+    }
+
+    /** Fait des liens des adresses web d'un texte déjà échappé. */
+    public static String rendreCliquables(String html) {
+        return ADRESSE_WEB.matcher(html).replaceAll("<a href=\"$0\">$0</a>");
     }
 
     private void validateNoSsti(String text, String fieldName) {

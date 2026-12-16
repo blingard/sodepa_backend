@@ -49,8 +49,12 @@ class PermissionCatalogDomainesTest {
     @Test
     @DisplayName("le filtre par domaine ne rend que les permissions déclarées dans ce domaine")
     void filtreParDomaine() {
-        assertEquals(List.of(Permissions.WORKFLOW_CONFIG, Permissions.WORKFLOW_SUPERVISION,
-                        Permissions.WORKFLOW_DECISION, Permissions.WORKFLOW_SUBSTITUTION),
+        assertEquals(List.of(Permissions.WORKFLOW_CONFIG, Permissions.WORKFLOW_CIRCUIT_LIRE,
+                        Permissions.WORKFLOW_CIRCUIT_CREER, Permissions.WORKFLOW_CIRCUIT_MODIFIER,
+                        Permissions.WORKFLOW_CIRCUIT_ACTIVER, Permissions.WORKFLOW_CIRCUIT_DUPLIQUER,
+                        Permissions.WORKFLOW_CIRCUIT_TESTER, Permissions.WORKFLOW_SUPERVISION,
+                        Permissions.WORKFLOW_INSTANCE_SUSPENDRE, Permissions.WORKFLOW_DECISION,
+                        Permissions.WORKFLOW_SUBSTITUTION),
                 catalogue.listAll(DomainePermission.CIRCUITS).stream().map(PermissionCatalogService.PermissionDescriptor::code).toList());
         assertEquals(DomainePermission.ACHATS, Permissions.ENGAGE_BUDGET.domaine());
         assertEquals(DomainePermission.BUDGET, Permissions.BUDGET_CLOTURE_EXERCICE.domaine());

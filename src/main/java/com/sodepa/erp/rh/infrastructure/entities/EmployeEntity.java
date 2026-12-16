@@ -2,6 +2,7 @@ package com.sodepa.erp.rh.infrastructure.entities;
 
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 import org.springframework.data.domain.Persistable;
@@ -81,6 +82,7 @@ public class EmployeEntity implements Persistable<UUID> {
     /**
      * Matricule officiel de l'employé SODEPA dans le cadre des opérations SODEPA.
      */
+    @NonModifiableParCircuit
     @Column(nullable = false, unique = true, length = 50)
     private String matricule;
 
@@ -195,6 +197,7 @@ public class EmployeEntity implements Persistable<UUID> {
     /**
      * Champ statutActivite : statut activite utilisé pour le pilotage et le suivi dans EmployeEntity.
      */
+    @NonModifiableParCircuit
     @Enumerated(EnumType.STRING)
     @Column(name = "statut_activite", nullable = false, length = 30)
     @Builder.Default
@@ -218,6 +221,7 @@ public class EmployeEntity implements Persistable<UUID> {
     /**
      * Champ utilisateur : utilisateur utilisé pour le pilotage et le suivi dans EmployeEntity.
      */
+    @NonModifiableParCircuit
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "utilisateur_id", unique = true)
     private UtilisateurEntity utilisateur;

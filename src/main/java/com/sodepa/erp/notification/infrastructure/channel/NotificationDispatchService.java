@@ -97,7 +97,8 @@ public class NotificationDispatchService implements NotificationDispatcher {
                     notif.getDestinataireNom(),
                     notif.getSujet(),
                     notif.getMessageCorps(),
-                    notif.getMessageHtml()
+                    notif.getMessageHtml(),
+                    notif.getCalendrier()
             );
             case SMS -> smsRegistry.sendSms(
                     notif.getDestinataireTelephoneSms(),

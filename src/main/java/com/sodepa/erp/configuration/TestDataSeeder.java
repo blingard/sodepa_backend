@@ -75,8 +75,6 @@ public class TestDataSeeder implements CommandLineRunner {
 
     // ── Usecases ──
     private final SaisirEcritureUseCase saisirEcritureUseCase;
-    private final ValiderEcritureUseCase validerEcritureUseCase;
-    private final SoumettreEcritureUseCase soumettreEcritureUseCase;
     private final CleRepartitionUseCase cleRepartitionUseCase;
     private final FiscalYearClosingAdapter fiscalYearClosingAdapter;
     private final PlatformTransactionManager transactionManager;
@@ -111,9 +109,12 @@ public class TestDataSeeder implements CommandLineRunner {
         log.info("═══════════════════════════════════════════════════════════════");
 
         try {
-            seedRefData();
-            seedHistoricalData();
-            seedReleveBancaire();
+            // Données de démonstration : leurs demandes sont tranchées comme le ferait le moteur.
+            com.sodepa.erp.workflow.application.DecisionDuMoteur.pendant(() -> {
+                seedRefData();
+                seedHistoricalData();
+                seedReleveBancaire();
+            });
             log.info("═══════════════════════════════════════════════════════════════");
             log.info("  Peuplement des données de test terminé avec succès ✓");
             log.info("═══════════════════════════════════════════════════════════════");
@@ -332,7 +333,7 @@ public class TestDataSeeder implements CommandLineRunner {
                     );
 
                     String numPiece = String.format("HA-%d-%02d", finalAnnee, month);
-                    ecritureAdapter.saisirEcritureDirectePourSeeder(new SaisieEcritureInput(
+                    if (!ecritureRepository.existsByNumeroPiece(numPiece)) ecritureAdapter.saisirEcritureDirectePourSeeder(new SaisieEcritureInput(
                             journalHAId, numPiece, "Facture d'achat mensuelle M" + month,
                             LocalDate.of(finalAnnee, month, 10), Devise.XAF, BigDecimal.ONE, lignes
                     ));
@@ -340,7 +341,7 @@ public class TestDataSeeder implements CommandLineRunner {
                     // Validation
                     new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                         Optional<EcritureEntity> created = ecritureRepository.findAll().stream()
-                                .filter(e -> numPiece.equals(e.getNumeroPiece())).findFirst();
+                                .filter(e -> numPiece.equals(e.getNumeroPiece()) && e.getStatut() == com.sodepa.erp.utils.StatutEcriture.BROUILLON).findFirst();
                         if (created.isPresent()) {
                             Optional<CleRepartitionEntity> cleOpt = cleRepartitionRepository.findByCode("REP_RANCH");
                             if (cleOpt.isPresent()) {
@@ -351,9 +352,7 @@ public class TestDataSeeder implements CommandLineRunner {
                                     }
                                 }
                             }
-                            soumettreEcritureUseCase.execute(created.get().getId());
-                            authenticate("admin_checker", CHECKER_ID);
-                            validerEcritureUseCase.execute(created.get().getId());
+                            ecritureAdapter.validerEcritureDirectePourSeeder(created.get().getId(), CHECKER_ID);
                         }
                     });
                 } catch (Exception e) {
@@ -376,7 +375,7 @@ public class TestDataSeeder implements CommandLineRunner {
                     );
 
                     String numPiece = String.format("VT-%d-%02d", finalAnnee, month);
-                    ecritureAdapter.saisirEcritureDirectePourSeeder(new SaisieEcritureInput(
+                    if (!ecritureRepository.existsByNumeroPiece(numPiece)) ecritureAdapter.saisirEcritureDirectePourSeeder(new SaisieEcritureInput(
                             journalVTId, numPiece, "Facture de vente mensuelle M" + month,
                             LocalDate.of(finalAnnee, month, 15), Devise.XAF, BigDecimal.ONE, lignes
                     ));
@@ -384,7 +383,7 @@ public class TestDataSeeder implements CommandLineRunner {
                     // Validation
                     new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                         Optional<EcritureEntity> created = ecritureRepository.findAll().stream()
-                                .filter(e -> numPiece.equals(e.getNumeroPiece())).findFirst();
+                                .filter(e -> numPiece.equals(e.getNumeroPiece()) && e.getStatut() == com.sodepa.erp.utils.StatutEcriture.BROUILLON).findFirst();
                         if (created.isPresent()) {
                             Optional<CleRepartitionEntity> cleOpt = cleRepartitionRepository.findByCode("REP_RANCH");
                             if (cleOpt.isPresent()) {
@@ -395,9 +394,7 @@ public class TestDataSeeder implements CommandLineRunner {
                                     }
                                 }
                             }
-                            soumettreEcritureUseCase.execute(created.get().getId());
-                            authenticate("admin_checker", CHECKER_ID);
-                            validerEcritureUseCase.execute(created.get().getId());
+                            ecritureAdapter.validerEcritureDirectePourSeeder(created.get().getId(), CHECKER_ID);
                         }
                     });
                 } catch (Exception e) {
@@ -415,7 +412,7 @@ public class TestDataSeeder implements CommandLineRunner {
                     );
 
                     String numPiece = String.format("BQ-%d-%02d", finalAnnee, month);
-                    ecritureAdapter.saisirEcritureDirectePourSeeder(new SaisieEcritureInput(
+                    if (!ecritureRepository.existsByNumeroPiece(numPiece)) ecritureAdapter.saisirEcritureDirectePourSeeder(new SaisieEcritureInput(
                             journalBQId, numPiece, "Paiement salaires mensuels M" + month,
                             LocalDate.of(finalAnnee, month, 25), Devise.XAF, BigDecimal.ONE, lignes
                     ));
@@ -423,7 +420,7 @@ public class TestDataSeeder implements CommandLineRunner {
                     // Validation
                     new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                         Optional<EcritureEntity> created = ecritureRepository.findAll().stream()
-                                .filter(e -> numPiece.equals(e.getNumeroPiece())).findFirst();
+                                .filter(e -> numPiece.equals(e.getNumeroPiece()) && e.getStatut() == com.sodepa.erp.utils.StatutEcriture.BROUILLON).findFirst();
                         if (created.isPresent()) {
                             Optional<CleRepartitionEntity> cleOpt = cleRepartitionRepository.findByCode("REP_RANCH");
                             if (cleOpt.isPresent()) {
@@ -434,9 +431,7 @@ public class TestDataSeeder implements CommandLineRunner {
                                     }
                                 }
                             }
-                            soumettreEcritureUseCase.execute(created.get().getId());
-                            authenticate("admin_checker", CHECKER_ID);
-                            validerEcritureUseCase.execute(created.get().getId());
+                            ecritureAdapter.validerEcritureDirectePourSeeder(created.get().getId(), CHECKER_ID);
                         }
                     });
                 } catch (Exception e) {

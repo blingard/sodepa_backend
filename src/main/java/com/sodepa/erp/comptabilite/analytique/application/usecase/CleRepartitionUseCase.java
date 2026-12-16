@@ -86,6 +86,9 @@ public class CleRepartitionUseCase {
      * @throws IllegalArgumentException si la clé existe déjà ou si le total des pourcentages est différent de 100%
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ANA_CREATION_CLE",
+            libelle = "Création d'une clé de répartition",
+            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE)
     public CleRepartitionEntity creerCle(CleRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         if (cleRepartitionRepository.existsByCode(request.getCode())) {
@@ -146,6 +149,9 @@ public class CleRepartitionUseCase {
      * ou si le compte n'est pas une charge/un produit
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ANA_APPLICATION_CLE",
+            libelle = "Application d'une clé de répartition",
+            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE, objet = 0)
     public LigneEcritureEntity appliquerCle(UUID ligneId, UUID cleId) {
         utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         LigneEcritureEntity ligne = ligneEcritureRepository.findById(ligneId)

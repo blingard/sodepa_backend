@@ -126,10 +126,7 @@ public class ExerciceBudgetaireAdapter {
     public SubmissionOutput initCreer(CreerExerciceInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_EXERCICE);
 
-        int annee = anneeValide(input.annee());
-        if (exerciceRepository.existsByAnnee(annee)) {
-            throw exerciceExistant(annee);
-        }
+        int annee = controlerCreation(input);
 
         UUID exerciceId = identifiantPour(annee);
         circuit.refuserSiDemandeEnAttente(MakerCheckerEntityName.BUDGET_EXERCICE, exerciceId,
@@ -140,6 +137,38 @@ public class ExerciceBudgetaireAdapter {
                 new CreationExerciceEvent(annee).versCharge(), MakerCheckerOperationType.CREATE);
         log.info("Création de l'exercice budgétaire {} soumise (demande {}).", annee, demandeId);
         return new SubmissionOutput(demandeId, exerciceId);
+    }
+
+    /**
+     * Année admise, et exercice encore inexistant. N'écrit rien.
+     *
+     * @return l'année de l'exercice
+     */
+    @Transactional(readOnly = true)
+    public int controlerCreation(CreerExerciceInput input) {
+        int annee = anneeValide(input.annee());
+        if (exerciceRepository.existsByAnnee(annee)) {
+            throw exerciceExistant(annee);
+        }
+        return annee;
+    }
+
+    /**
+     * Crée un exercice au terme d'un circuit de validation : mêmes règles qu'à
+     * la soumission, même création qu'à l'acceptation.
+     *
+     * @param makerId   compte qui a saisi l'exercice
+     * @param checkerId compte qui a approuvé le circuit en dernier
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreerExerciceInput input, UUID makerId, UUID checkerId) {
+        int annee = controlerCreation(input);
+        UUID exerciceId = identifiantPour(annee);
+        MakerCheckerRequestEntity demande =
+                circuit.demandeDeCircuit(MakerCheckerEntityName.BUDGET_EXERCICE, exerciceId, makerId);
+        demande.setPayload(new CreationExerciceEvent(annee).versCharge());
+        creer(demande, String.valueOf(checkerId));
+        return exerciceId;
     }
 
     /**

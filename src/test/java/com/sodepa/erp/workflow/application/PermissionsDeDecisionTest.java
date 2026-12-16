@@ -46,6 +46,8 @@ class PermissionsDeDecisionTest {
     void tableCoherenteAvecLOrchestrateur() throws Exception {
         Set<MakerCheckerEntityName> decides = objetsDecidesParLOrchestrateur();
         assertTrue(decides.size() > 30, "lecture de l'orchestrateur suspecte : " + decides);
+        // Une OPERATION porte sa propre permission de décision, lue au catalogue des opérations.
+        assertTrue(decides.remove(MakerCheckerEntityName.OPERATION));
         assertEquals(decides, PermissionsDeDecision.table().keySet());
     }
 

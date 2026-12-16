@@ -211,9 +211,9 @@ public enum Permissions {
 
     // RH - Gestion du Personnel & Dérogations
     /** Lister les dossiers du personnel et les contrats de travail (son propre dossier se lit par /rh/mon-dossier). */
-    LIST_EMPLOYE(DomainePermission.PERSONNEL, "Lister les dossiers du personnel, y compris les recrutements en cours, et les contrats de travail."),
+    LIST_EMPLOYE(DomainePermission.PERSONNEL, "Lister les dossiers du personnel, y compris les recrutements en cours, et les contrats de travail, sans salaire ni coordonnées bancaires."),
     /** Ouvrir un dossier du personnel ou un contrat de travail, consulter la grille salariale. */
-    VIEW_EMPLOYE(DomainePermission.PERSONNEL, "Ouvrir le dossier d'un employé (par identifiant ou matricule) ou un contrat de travail ; consulter la grille salariale."),
+    VIEW_EMPLOYE(DomainePermission.PERSONNEL, "Ouvrir le dossier d'un employé (par identifiant ou matricule) ou un contrat de travail, salaire et RIB compris ; consulter la grille salariale."),
     CREATE_EMPLOYE(DomainePermission.PERSONNEL, "Soumettre le recrutement d'un employé."),
     VALIDATE_EMPLOYE(DomainePermission.PERSONNEL, "Valider ou rejeter une demande sur un dossier du personnel ; approuver un contrat de travail au titre du DG."),
     UPDATE_EMPLOYE(DomainePermission.PERSONNEL, "Soumettre la modification du dossier d'un employé."),
@@ -435,19 +435,49 @@ public enum Permissions {
     SIGN_DOCUMENT_GED(DomainePermission.GED, "Sceller un document de la GED par une signature électronique."),
     /** Supprimer un document de la GED dont la durée légale de conservation est échue. */
     DELETE_DOCUMENT_GED(DomainePermission.GED, "Supprimer un document de la GED dont la durée de conservation est échue."),
+    /** Administrer les types de documents, schémas de métadonnées et modèles GED. */
+    ADMIN_GED_TYPES(DomainePermission.GED, "Administrer les types de documents, schémas de métadonnées et modèles GED."),
+    /** Créer, renommer et organiser les dossiers du plan de classement GED. */
+    MANAGE_GED_DOSSIERS(DomainePermission.GED, "Créer, renommer et organiser les dossiers du plan de classement GED."),
+    /** Gérer les règles de contrôle d'accès (ACL) sur les dossiers et documents GED. */
+    MANAGE_GED_ACL(DomainePermission.GED, "Gérer les règles de contrôle d'accès (ACL) sur les dossiers et documents GED."),
+    /** Publier ou retirer un document validé sur le portail public externe GED. */
+    PUBLISH_PUBLIC_GED(DomainePermission.GED, "Publier ou retirer un document validé sur le portail public externe GED."),
+    /** Forcer la libération d'un verrou d'édition exclusif sur un document GED (action auditée). */
+    FORCE_UNLOCK_GED(DomainePermission.GED, "Forcer la libération d'un verrou d'édition exclusif sur un document GED (action auditée)."),
+    /** Enregistrer le courrier entrant/sortant/interne, gérer les correspondants et générer les bordereaux PDF GEC. */
+    MANAGE_GEC_COURRIER(DomainePermission.GED, "Enregistrer les courriers GEC, gérer les correspondants, les bannettes et générer les bordereaux PDF."),
+    /** Ventiler et sous-imputer un courrier GEC vers les unités organisationnelles et postes destinataires. */
+    IMPUTER_COURRIER_GEC(DomainePermission.GED, "Ventiler et sous-imputer les courriers GEC vers les directions, services et postes."),
 
     // Workflow Universel
     /**
-     * Consulter le catalogue des métiers et des circuits, créer, modifier,
-     * activer ou désactiver un circuit, ses étapes et ses acteurs.
+     * Gérer le catalogue des opérations métier (consulter, activer, désactiver)
+     * et relancer le circuit d'une demande restée sans circuit. Les circuits
+     * eux-mêmes relèvent des permissions {@code WORKFLOW_CIRCUIT_*}.
      */
-    WORKFLOW_CONFIG(DomainePermission.CIRCUITS, "Consulter le catalogue des métiers et des circuits ; créer, modifier, activer ou désactiver un circuit."),
+    WORKFLOW_CONFIG(DomainePermission.CIRCUITS, "Gérer le catalogue des opérations métier et relancer le circuit d'une demande en attente."),
+    /** Consulter les circuits de validation, leurs versions, leurs étapes et leurs acteurs. */
+    WORKFLOW_CIRCUIT_LIRE(DomainePermission.CIRCUITS, "Consulter les circuits de validation, leurs étapes et leurs acteurs."),
+    /** Créer un circuit de validation ; il naît désactivé, sauf à détenir aussi l'activation. */
+    WORKFLOW_CIRCUIT_CREER(DomainePermission.CIRCUITS, "Créer un circuit de validation, à l'état de brouillon."),
+    /** Modifier un circuit : informations, étapes, acteurs ; activer ou désactiver une étape ou un acteur. */
+    WORKFLOW_CIRCUIT_MODIFIER(DomainePermission.CIRCUITS, "Modifier un circuit : informations, étapes et valideurs."),
+    /** Activer ou désactiver un circuit : seul un circuit actif reçoit de nouvelles demandes. */
+    WORKFLOW_CIRCUIT_ACTIVER(DomainePermission.CIRCUITS, "Activer ou désactiver un circuit de validation."),
+    /** Dupliquer un circuit pour en faire un nouveau brouillon. */
+    WORKFLOW_CIRCUIT_DUPLIQUER(DomainePermission.CIRCUITS, "Dupliquer un circuit pour en faire un nouveau brouillon."),
+    /** Lancer une instance d'essai d'un circuit, sans objet métier, pour vérifier ses valideurs. */
+    WORKFLOW_CIRCUIT_TESTER(DomainePermission.CIRCUITS, "Lancer une instance d'essai d'un circuit, sans objet métier."),
     /**
-     * Consulter toutes les instances de workflow et leurs états, suivre les SLA.
-     * Permission de lecture : elle ne permet ni de décider ni d'initier à la
-     * place d'un autre (voir {@link #WORKFLOW_SUBSTITUTION}).
+     * Lister et consulter toutes les instances de workflow, leurs étapes, leurs
+     * états et leur historique, suivre les SLA. Permission de lecture : elle ne
+     * permet ni de décider ni d'initier à la place d'un autre (voir
+     * {@link #WORKFLOW_SUBSTITUTION}).
      */
-    WORKFLOW_SUPERVISION(DomainePermission.CIRCUITS, "Consulter toutes les instances et leurs états, suivre les SLA (lecture seule)."),
+    WORKFLOW_SUPERVISION(DomainePermission.CIRCUITS, "Lister et consulter toutes les instances, leurs étapes et leur historique (lecture seule)."),
+    /** Suspendre une instance en cours, ou la reprendre. Chaque usage est tracé dans son historique. */
+    WORKFLOW_INSTANCE_SUSPENDRE(DomainePermission.CIRCUITS, "Suspendre une instance en cours, ou la reprendre (action tracée)."),
     /**
      * Décider une tâche de circuit dont on est l'acteur : approuver, rejeter,
      * demander un complément, ou reprendre une opération renvoyée en révision.
@@ -470,7 +500,20 @@ public enum Permissions {
      * et activités de tous les utilisateurs). S'ouvrait aussi avec la supervision
      * ou le paramétrage du workflow, ou la lecture des fiches utilisateur.
      */
-    AUDIT_GLOBAL_READ(DomainePermission.SYSTEME, "Consulter les journaux globaux d'audit et d'activités ClickHouse.");
+    AUDIT_GLOBAL_READ(DomainePermission.SYSTEME, "Consulter les journaux globaux d'audit et d'activités ClickHouse."),
+
+    /**
+     * Administrer la messagerie professionnelle : voir l'état des boîtes,
+     * doter les comptes existants, retenter une création, gérer les boîtes
+     * partagées et leur rattachement aux postes. Ne donne accès au contenu
+     * d'aucune boîte.
+     */
+    MESSAGERIE_ADMINISTRER(DomainePermission.MESSAGERIE, "Administrer les boîtes de la messagerie professionnelle, sans accès à leur contenu."),
+    /**
+     * Ouvrir une discussion instantanée sans y participer, pour une heure et sur
+     * un motif qui se garde. Donne aussi accès au journal de ces consultations.
+     */
+    DISCUSSIONS_CONSULTER(DomainePermission.MESSAGERIE, "Ouvrir une discussion instantanée sans y participer, sur un motif enregistré ; lire le journal de ces consultations.");
 
     private final DomainePermission domaine;
     private final String description;

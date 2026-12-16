@@ -19,7 +19,10 @@ import com.sodepa.erp.comptabilite.generale.infrastructure.repo.EcritureReposito
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.JournalRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.TiersRepository;
 import com.sodepa.erp.share.MakerCheckerOutput;
+import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.utils.Devise;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
@@ -60,6 +63,7 @@ public class EcritureAdapter {
     private final UserAdapterInterface userAdapterInterface;
     private final WorkflowService workflowService;
     private final WorkflowStateService workflowStateService;
+    private final com.sodepa.erp.share.MakerCheckerRequestJpaRepo demandes;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.sodepa.erp.comptabilite.generale.infrastructure.repo.ExerciceComptableRepository exerciceComptableRepository;
@@ -80,6 +84,24 @@ public class EcritureAdapter {
         JournalEntity journal = verifierEtPreparerSaisie(request);
 
         UUID ecritureId = UUID.randomUUID();
+        Map<String, Object> payload = chargeSaisie(ecritureId, journal, request);
+
+        workflowService.submitChange(
+                MakerCheckerEntityName.ECRITURE,
+                ecritureId.toString(),
+                payload,
+                MakerCheckerOperationType.CREATE
+        );
+
+        Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(ECRITURE_WORKFLOW_ENTITY_NAMES, ecritureId);
+        if (activeWfOpt.isPresent()) {
+            return buildDraftEcritureFromWorkflow(ecritureId, activeWfOpt.get());
+        }
+        return buildDraftEcritureFromData(ecritureId, payload, null, List.of());
+    }
+
+    /** Contenu d'une saisie contrôlée, tel qu'il est matérialisé à la validation. */
+    private static Map<String, Object> chargeSaisie(UUID ecritureId, JournalEntity journal, SaisieEcritureInput request) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("id", ecritureId.toString());
         payload.put("journalId", journal.getId().toString());
@@ -101,19 +123,58 @@ public class EcritureAdapter {
             lignesPayload.add(lMap);
         }
         payload.put("lignes", lignesPayload);
+        return payload;
+    }
 
-        workflowService.submitChange(
-                MakerCheckerEntityName.ECRITURE,
-                ecritureId.toString(),
-                payload,
-                MakerCheckerOperationType.CREATE
-        );
+    /**
+     * Contrôle une écriture saisie dans un circuit, sans rien écrire : journal
+     * actif, comptes et tiers connus, équilibre, exercice et période ouverts.
+     */
+    @Transactional(readOnly = true)
+    public void controlerSaisie(SaisieEcritureInput request) {
+        saisieControlee(request);
+    }
 
-        Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(ECRITURE_WORKFLOW_ENTITY_NAMES, ecritureId);
-        if (activeWfOpt.isPresent()) {
-            return buildDraftEcritureFromWorkflow(ecritureId, activeWfOpt.get());
+    private JournalEntity saisieControlee(SaisieEcritureInput request) {
+        try {
+            return verifierEtPreparerSaisie(request);
+        } catch (IllegalStateException ex) {
+            throw new ConflitMetierException("PERIODE_COMPTABLE_FERMEE", ex.getMessage());
+        } catch (IllegalArgumentException ex) {
+            throw new RequeteInvalideException("ECRITURE_INVALIDE", ex.getMessage());
         }
-        return buildDraftEcritureFromData(ecritureId, payload, null, List.of());
+    }
+
+    /**
+     * Passe une écriture au terme d'un circuit de validation, qui tient lieu de
+     * demande : mêmes contrôles qu'à la saisie, même matérialisation qu'à la
+     * validation (écriture validée, événement publié). Sans numéro de pièce,
+     * le prochain libre est attribué.
+     *
+     * @param validateurId compte qui a approuvé le circuit en dernier
+     * @return identifiant de l'écriture créée
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(SaisieEcritureInput request, UUID validateurId) {
+        JournalEntity journal = saisieControlee(request);
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = chargeSaisie(id, journal, request);
+        if (request.numeroPiece() == null || request.numeroPiece().isBlank()) {
+            payload.put("numeroPiece", prochainNumeroPiece(request.dateComptable()));
+        }
+        materialiserEcritureDepuisSnapshot(id, payload, validateurId);
+        return id;
+    }
+
+    /** {@code EC-année-rang} : les écritures existantes plus une, ou le premier rang libre ensuite. */
+    private String prochainNumeroPiece(LocalDate dateComptable) {
+        int annee = (dateComptable != null ? dateComptable : LocalDate.now()).getYear();
+        long rang = ecritureRepository.count() + 1;
+        String numero = String.format("EC-%d-%06d", annee, rang);
+        while (ecritureRepository.existsByNumeroPiece(numero)) {
+            numero = String.format("EC-%d-%06d", annee, ++rang);
+        }
+        return numero;
     }
 
     /**
@@ -149,6 +210,12 @@ public class EcritureAdapter {
         return mapToOutput(ecritureRepository.save(ecriture));
     }
 
+    /** Validation directe réservée au peuplement historique initial (`TestDataSeeder`), comme la saisie ci-dessus. */
+    @Transactional
+    public void validerEcritureDirectePourSeeder(UUID id, UUID validateurId) {
+        materialiserEcritureDepuisSnapshot(id, null, validateurId);
+    }
+
     private JournalEntity verifierEtPreparerSaisie(SaisieEcritureInput request) {
         JournalEntity journal = journalRepository.findById(request.journalId())
                 .orElseThrow(() -> new IllegalArgumentException("Journal introuvable avec l'ID: " + request.journalId()));
@@ -179,11 +246,15 @@ public class EcritureAdapter {
             throw new IllegalArgumentException("Le montant de l'écriture doit être supérieur à zéro.");
         }
 
-        LocalDate dateOperation = request.dateComptable() != null ? request.dateComptable() : LocalDate.now();
+        verifierPeriodeOuverte(request.dateComptable() != null ? request.dateComptable() : LocalDate.now());
+        return journal;
+    }
+
+    private void verifierPeriodeOuverte(LocalDate dateOperation) {
         if (exerciceComptableRepository != null) {
             exerciceComptableRepository.findByAnnee(dateOperation.getYear()).ifPresent(ex -> {
                 if ("CLOTURE_DEFINITIF".equalsIgnoreCase(ex.getStatut())) {
-                    throw new IllegalStateException("Saisie impossible : l'exercice comptable " + dateOperation.getYear() + " est définitivement clôturé.");
+                    throw new IllegalStateException("Opération impossible : l'exercice comptable " + dateOperation.getYear() + " est définitivement clôturé.");
                 }
             });
         }
@@ -191,11 +262,28 @@ public class EcritureAdapter {
             String codePeriode = String.format("%d-%02d", dateOperation.getYear(), dateOperation.getMonthValue());
             periodeComptableRepository.findByCodePeriode(codePeriode).ifPresent(periode -> {
                 if ("CLOTUREE".equalsIgnoreCase(periode.getStatut()) || "VERROUILLEE".equalsIgnoreCase(periode.getStatut())) {
-                    throw new IllegalStateException("Saisie impossible : la période comptable " + codePeriode + " est " + periode.getStatut().toLowerCase() + ".");
+                    throw new IllegalStateException("Opération impossible : la période comptable " + codePeriode + " est " + periode.getStatut().toLowerCase() + ".");
                 }
             });
         }
-        return journal;
+    }
+
+    /** Rejoue à la validation les contrôles de la saisie : la période, le journal ou un compte ont pu changer. */
+    private void verifierValidable(EcritureEntity ecriture) {
+        verifierPeriodeOuverte(ecriture.getDateComptable());
+        JournalEntity journal = ecriture.getJournal();
+        if (journal == null || !Boolean.TRUE.equals(journal.getActif())) {
+            throw new ConflitMetierException("JOURNAL_INACTIF", "Le journal de cette écriture est inactif.");
+        }
+        if (ecriture.getLignes() == null || ecriture.getLignes().isEmpty()) {
+            throw new ConflitMetierException("ECRITURE_SANS_LIGNE", "Cette écriture n'a aucune ligne.");
+        }
+        for (LigneEcritureEntity ligne : ecriture.getLignes()) {
+            if (!compteRepository.existsByCode(ligne.getCompteCode())) {
+                throw new ConflitMetierException("COMPTE_INCONNU",
+                        "Le compte " + ligne.getCompteCode() + " n'existe pas dans le plan comptable.");
+            }
+        }
     }
 
     /**
@@ -262,11 +350,17 @@ public class EcritureAdapter {
         Optional<EcritureEntity> opt = ecritureRepository.findById(id);
         if (opt.isPresent()) {
             EcritureEntity ecriture = opt.get();
-            if (ecriture.getStatut() != StatutEcriture.BROUILLON) {
+            // Une écriture soumise avant ce contrôle n'a pas de demande : elle se soumet à nouveau.
+            boolean soumiseSansDemande = ecriture.getStatut() == StatutEcriture.SOUMIS && demandeEnAttente(id).isEmpty();
+            if (ecriture.getStatut() != StatutEcriture.BROUILLON && !soumiseSansDemande) {
                 throw new IllegalArgumentException("Seules les écritures au statut BROUILLON peuvent être soumises.");
             }
             ecriture.setStatut(StatutEcriture.SOUMIS);
-            return mapToOutput(ecritureRepository.save(ecriture));
+            EcritureEntity soumise = ecritureRepository.save(ecriture);
+            // La demande garde l'auteur de la soumission : il ne pourra pas valider.
+            workflowService.submitChange(MakerCheckerEntityName.ECRITURE, id.toString(),
+                    new LinkedHashMap<>(Map.of("id", id.toString())), MakerCheckerOperationType.UPDATE);
+            return mapToOutput(soumise);
         }
         Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(ECRITURE_WORKFLOW_ENTITY_NAMES, id);
         if (activeWfOpt.isPresent()) {
@@ -284,33 +378,28 @@ public class EcritureAdapter {
     @Transactional
     public EcritureOutput validerEcriture(UUID id) {
         utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_ECRITURE);
-        UUID validateurId = UUID.fromString(utilsService.getCurrentUser().getUserData().get().userId());
+        MakerCheckerRequestEntity demande = demandeEnAttente(id).orElseThrow(() -> new ConflitMetierException(
+                "ECRITURE_NON_SOUMISE", "Cette écriture n'a pas de demande de validation en attente : soumettez-la d'abord."));
+        trancherHorsCircuit(demande, MakerCheckerStatus.ACCEPTED, null);
+        return ecritureRepository.findById(id).map(this::mapToOutput).orElseThrow();
+    }
 
-        Optional<EcritureEntity> opt = ecritureRepository.findById(id);
-        if (opt.isPresent()) {
-            EcritureEntity ecriture = opt.get();
-            if (ecriture.getStatut() != StatutEcriture.SOUMIS && ecriture.getStatut() != StatutEcriture.BROUILLON) {
-                throw new IllegalArgumentException("Seules les écritures au statut SOUMIS peuvent être validées.");
-            }
-            ecriture.validateEquilibre();
-            ecriture.setValide(true);
-            ecriture.setStatut(StatutEcriture.VALIDE);
-            ecriture.setValidePar(validateurId);
-            ecriture.setDateValidation(LocalDateTime.now());
+    private Optional<MakerCheckerRequestEntity> demandeEnAttente(UUID ecritureId) {
+        return demandes.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(
+                ecritureId.toString(), MakerCheckerEntityName.ECRITURE, MakerCheckerStatus.PENDING).stream().findFirst();
+    }
 
-            EcritureEntity saved = ecritureRepository.save(ecriture);
-            eventPublisher.publishEvent(new EcritureValidatedEvent(this, saved));
-            return mapToOutput(saved);
+    /** Un seul clic ne remplace pas les étapes d'un circuit : s'il est en cours, la décision s'y prend. */
+    private void trancherHorsCircuit(MakerCheckerRequestEntity demande, MakerCheckerStatus decision, String notes) {
+        boolean circuitEnCours = demande.getWorkflowInstanceId() != null
+                && workflowStateService.findActiveInstanceForEntity(
+                        ECRITURE_WORKFLOW_ENTITY_NAMES, UUID.fromString(demande.getEntityPk())).isPresent();
+        if (circuitEnCours) {
+            throw new ConflitMetierException("DECISION_PAR_LE_CIRCUIT",
+                    "Un circuit de validation est en cours sur cette écriture : décidez depuis votre boîte de réception.");
         }
-
-        Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(ECRITURE_WORKFLOW_ENTITY_NAMES, id);
-        if (activeWfOpt.isPresent()) {
-            WorkflowCurrentDataResponse current = workflowStateService.getCurrentData(activeWfOpt.get());
-            EcritureEntity saved = materialiserEcritureDepuisSnapshot(id, current.getData(), validateurId);
-            return mapToOutput(saved);
-        }
-
-        throw new IllegalArgumentException("Écriture introuvable avec l'ID: " + id);
+        validateOrReject(new ValidateOrRejectSubmissionInput(
+                demande.getId(), decision, notes, demande.getCheckerOperationType()));
     }
 
     /**
@@ -322,6 +411,12 @@ public class EcritureAdapter {
     @Transactional
     public EcritureOutput rejeterEcriture(UUID id) {
         utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_ECRITURE);
+
+        Optional<MakerCheckerRequestEntity> demande = demandeEnAttente(id);
+        if (demande.isPresent()) {
+            trancherHorsCircuit(demande.get(), MakerCheckerStatus.REJECTED, "Écriture rejetée par le valideur.");
+            return ecritureRepository.findById(id).map(this::mapToOutput).orElse(null);
+        }
 
         Optional<EcritureEntity> opt = ecritureRepository.findById(id);
         if (opt.isPresent()) {
@@ -349,13 +444,19 @@ public class EcritureAdapter {
         utilsService.hasPermission(Permissions.VALIDATE_OR_REJECT_ECRITURE);
         UUID checkerId = UUID.fromString(utilsService.getCurrentUser().getUserData().get().userId());
         if (checkerOutput.maker().id().equals(checkerId)) {
-            throw new IllegalArgumentException("Le validateur doit être différent de l'initiateur.");
+            throw new ConflitMetierException("VALIDATEUR_EST_AUTEUR",
+                    "Vous ne pouvez pas valider votre propre écriture : un second utilisateur doit la traiter.");
         }
         workflowService.validate(checkerOutput.id(), checkerOutput.createdAt(), checkerOutput.expiredAt());
 
         if (input.decision() == MakerCheckerStatus.ACCEPTED) {
             UUID ecritureId = UUID.fromString(checkerOutput.entityPk());
             materialiserEcritureDepuisSnapshot(ecritureId, checkerOutput.payload(), checkerId);
+        } else if (input.decision() == MakerCheckerStatus.REJECTED) {
+            ecritureRepository.findById(UUID.fromString(checkerOutput.entityPk())).ifPresent(e -> {
+                e.setStatut(StatutEcriture.REJETE);
+                ecritureRepository.save(e);
+            });
         }
         workflowService.update(checkerOutput.id(), input.decision(), input.notes(), checkerId.toString());
     }
@@ -369,6 +470,10 @@ public class EcritureAdapter {
                 if (data.get("libelle") != null) existing.setLibelle(data.get("libelle").toString());
                 if (data.get("numeroPiece") != null) existing.setNumeroPiece(data.get("numeroPiece").toString());
             }
+            if (existing.getStatut() != StatutEcriture.SOUMIS && existing.getStatut() != StatutEcriture.BROUILLON) {
+                throw new ConflitMetierException("ECRITURE_DEJA_TRANCHEE", "Cette écriture est déjà validée ou rejetée.");
+            }
+            verifierValidable(existing);
             existing.validateEquilibre();
             existing.setValide(true);
             existing.setStatut(StatutEcriture.VALIDE);
@@ -442,6 +547,7 @@ public class EcritureAdapter {
             }
         }
 
+        verifierValidable(ecriture);
         ecriture.validateEquilibre();
         EcritureEntity saved = ecritureRepository.save(ecriture);
         eventPublisher.publishEvent(new EcritureValidatedEvent(this, saved));

@@ -51,5 +51,15 @@ public enum ActionWorkflowAudit {
      * à autrui, initiation pour le compte d'autrui), au titre de
      * {@code WORKFLOW_SUBSTITUTION}.
      */
-    SUBSTITUTION
+    SUBSTITUTION,
+
+    /**
+     * Mise en pause d'une instance en cours, au titre de
+     * {@code WORKFLOW_INSTANCE_SUSPENDRE} : plus aucune décision n'y est prise
+     * jusqu'à sa reprise.
+     */
+    SUSPENSION,
+
+    /** Reprise d'une instance suspendue : ses tâches en attente redeviennent décidables. */
+    REPRISE
 }

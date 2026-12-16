@@ -42,6 +42,13 @@ public class WorkflowSeeder implements CommandLineRunner {
     private final WorkflowMetierRepository workflowMetierRepository;
 
     /**
+     * Circuits de démonstration créés au démarrage : désactivés par défaut, les
+     * circuits se configurent depuis l'administration des workflows.
+     */
+    @org.springframework.beans.factory.annotation.Value("${sodepa.workflows.circuits-demo:false}")
+    private boolean circuitsDemo;
+
+    /**
      * Enregistrement (Record) immuable modélisant les paramètres de configuration
      * d'une étape de workflow à initialiser dans la base de données.
      *
@@ -77,7 +84,12 @@ public class WorkflowSeeder implements CommandLineRunner {
         log.info("Démarrage de la vérification et initialisation des workflows SODEPA...");
 
         seedMetiers();
+        if (!circuitsDemo) {
+            log.info("Circuits de démonstration non créés (sodepa.workflows.circuits-demo=false).");
+            return;
+        }
         seedRhWorkflows();
+        seedCircuitsDesObjets();
         seedGouvernanceWorkflows();
         seedDafWorkflows();
         seedDpcWorkflows();
@@ -286,6 +298,45 @@ public class WorkflowSeeder implements CommandLineRunner {
                         new EtapeSeed("RH_03_APPROBATION_NOTE_SERVICE_DG", "Approbation finale et signature de la Note de Service / Contrat (Directeur Général)", TypeEtapeWorkflow.SIGNATURE_ELECTRONIQUE, PolitiqueValidation.ONLY_ONE_CAN_VALIDATE, StrategieAssignation.POSTE_SPECIFIQUE, "DIRECTEUR_GENERAL", 48, ActionDepassementSla.ESCALADE_MANAGER)
                 )
         );
+    }
+
+    /** Étape validée par le titulaire d'un poste, désigné par son code exact. */
+    private static EtapeSeed visa(String code, String intitule, String poste) {
+        return new EtapeSeed(code, intitule, TypeEtapeWorkflow.VALIDATION_HUMAINE, PolitiqueValidation.ONLY_ONE_CAN_VALIDATE,
+                StrategieAssignation.POSTE_SPECIFIQUE, poste, 48, ActionDepassementSla.RELANCE_EMAIL);
+    }
+
+    /**
+     * Circuits propres à un objet, trouvés par leur code {@code WF-<objet>} à la
+     * soumission. Sans eux, ces objets suivaient le circuit standard (DAF seul).
+     * Le dernier poste doit pouvoir décider l'objet ; à défaut, la tâche remonte
+     * d'elle-même au supérieur qui le peut.
+     */
+    private void seedCircuitsDesObjets() {
+        seedWorkflowIfNotExists("WF-TIERS", "Création et modification d'un tiers",
+                "Contrôle du tiers par le Chef Service Comptable", WorkflowDomaine.COMPTABILITE,
+                List.of(visa("TIERS_01_COMPTABLE", "Contrôle du Chef Service Comptable", "POSTE_CHEF_COMPTA")));
+        seedWorkflowIfNotExists("WF-BANQUE", "Ouverture et modification d'une banque",
+                "Contrôle comptable puis décision du DAF", WorkflowDomaine.COMPTABILITE,
+                List.of(visa("BANQUE_01_COMPTABLE", "Contrôle du Chef Service Comptable", "POSTE_CHEF_COMPTA"),
+                        visa("BANQUE_02_DAF", "Décision du Directeur Administratif et Financier", "POSTE_DIRECTEUR_DAF")));
+        seedWorkflowIfNotExists("WF-FOURNISSEUR", "Homologation d'un fournisseur",
+                "Contrôle du Chef Service des Marchés puis décision du DAF", WorkflowDomaine.ACHATS,
+                List.of(visa("FRN_01_MARCHES", "Contrôle du Chef Service des Marchés", "POSTE_CHEF_MARCHES"),
+                        visa("FRN_02_DAF", "Décision du Directeur Administratif et Financier", "POSTE_DIRECTEUR_DAF")));
+        seedWorkflowIfNotExists("WF-FISCALYEARCLOSING", "Clôture annuelle des comptes",
+                "Arrêté des comptes : Chef Service Comptable, DAF, puis Directeur Général", WorkflowDomaine.COMPTABILITE,
+                List.of(visa("CLOT_01_COMPTABLE", "Contrôle du Chef Service Comptable", "POSTE_CHEF_COMPTA"),
+                        visa("CLOT_02_DAF", "Visa du Directeur Administratif et Financier", "POSTE_DIRECTEUR_DAF"),
+                        visa("CLOT_03_DG", "Arrêté des comptes par le Directeur Général", "POSTE_DG")));
+        seedWorkflowIfNotExists("WF-CHEPTEL_SORTIE", "Sortie d'un animal du cheptel",
+                "Contrôle du Chef Service des Ranchs puis décision du Directeur DPC", WorkflowDomaine.PASTORAL,
+                List.of(visa("SORTIE_01_RANCHS", "Contrôle du Chef Service des Ranchs", "POSTE_CHEF_RANCHS"),
+                        visa("SORTIE_02_DPC", "Décision du Directeur DPC", "POSTE_DIRECTEUR_DPC")));
+        seedWorkflowIfNotExists("WF-BOVIN_SORTIE", "Sortie d'un animal du cheptel (déclaration)",
+                "Contrôle du Chef Service des Ranchs puis décision du Directeur DPC", WorkflowDomaine.PASTORAL,
+                List.of(visa("BSORTIE_01_RANCHS", "Contrôle du Chef Service des Ranchs", "POSTE_CHEF_RANCHS"),
+                        visa("BSORTIE_02_DPC", "Décision du Directeur DPC", "POSTE_DIRECTEUR_DPC")));
     }
 
     // =========================================================================

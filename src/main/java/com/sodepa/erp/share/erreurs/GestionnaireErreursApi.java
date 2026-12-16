@@ -164,6 +164,15 @@ public class GestionnaireErreursApi {
                 "La taille du fichier dépasse la limite maximale autorisée.", null, requete);
     }
 
+    /** Navigateur parti pendant une réponse asynchrone (flux temps réel) : plus personne à qui répondre. */
+    @ExceptionHandler({
+            org.springframework.web.context.request.async.AsyncRequestNotUsableException.class,
+            org.springframework.web.context.request.async.AsyncRequestTimeoutException.class
+    })
+    public void traiterFluxInterrompu(Exception ex, HttpServletRequest requete) {
+        log.debug("Réponse interrompue sur {} : {}", requete.getRequestURI(), ex.getMessage());
+    }
+
     /** Exceptions déjà porteuses d'un statut, levées par le code d'infrastructure. */
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> traiterStatut(

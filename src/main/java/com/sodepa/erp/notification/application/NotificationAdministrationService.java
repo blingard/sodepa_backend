@@ -75,6 +75,9 @@ public class NotificationAdministrationService {
     }
 
     /** Les règles critiques restent non désactivables : {@link NotificationRuleService} le refuse. */
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "NOTIF_REGLE",
+            libelle = "Règle d'envoi des notifications",
+            permission = Permissions.CONFIGURE_NOTIFICATIONS, decision = Permissions.CONFIGURE_NOTIFICATIONS)
     public NotificationRuleEntity enregistrerRegle(UpsertNotificationRuleRequest request) {
         utilsService.hasPermission(Permissions.CONFIGURE_NOTIFICATIONS);
         return ruleService.upsertRule(request, acteur());
@@ -86,6 +89,9 @@ public class NotificationAdministrationService {
     }
 
     /** Le contenu est contrôlé (anti-SSTI, anti-XSS) par {@link NotificationTemplateService}. */
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "NOTIF_MODELE",
+            libelle = "Modèle de notification",
+            permission = Permissions.CONFIGURE_NOTIFICATIONS, decision = Permissions.CONFIGURE_NOTIFICATIONS)
     public NotificationTemplateEntity enregistrerModele(UpsertNotificationTemplateRequest request) {
         utilsService.hasPermission(Permissions.CONFIGURE_NOTIFICATIONS);
         return templateService.upsertTemplate(request, acteur());

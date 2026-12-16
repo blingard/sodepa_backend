@@ -632,6 +632,104 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # ── GED & Service Courrier (Portail Public / Privé) ──
+      - name: sodepa-ged-public
+        path-patterns:
+          - /api/public/ged/**
+        methods:
+          - GET
+        limit: 60
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-ged-read
+        path-patterns:
+          - /api/ged/**
+          - /api/v1/ged/**
+        methods:
+          - GET
+        limit: 60
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-ged-write
+        path-patterns:
+          - /api/ged/**
+          - /api/v1/ged/**
+        methods:
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+        limit: 30
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-ged-wopi
+        path-patterns:
+          - /wopi/files/**
+        methods:
+          - GET
+          - POST
+        limit: 300
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      # ── Discussions et appels ──
+      # Une discussion animée se relit à chaque message reçu.
+      - name: sodepa-discussions-read
+        path-patterns:
+          - /api/v1/discussions
+          - /api/v1/discussions/**
+        methods:
+          - GET
+        limit: 300
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-discussions-write
+        path-patterns:
+          - /api/v1/discussions/**
+        methods:
+          - POST
+          - PUT
+          - DELETE
+        limit: 120
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      # Le serveur vidéo annonce chaque arrivée, départ, micro et caméra de tous
+      # les appels. Une annonce refusée est perdue ; la signature protège la route.
+      - name: sodepa-visio-annonces
+        path-patterns:
+          - /api/v1/visio/annonces
+        methods:
+          - POST
+        limit: 6000
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+        failure-policy: FAIL_OPEN
+      # Lecteur vidéo : il demande la vidéo par morceaux de 4 Mo, et plus encore
+      # quand on avance dans l'image.
+      - name: sodepa-visio-lecture
+        path-patterns:
+          - /api/v1/visio/enregistrements/telecharger
+        methods:
+          - GET
+        limit: 600
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+      # Invités externes : leur page demande toutes les quelques secondes si elle
+      # peut entrer, et plusieurs invités peuvent partager une même adresse.
+      - name: sodepa-visio-invitation
+        path-patterns:
+          - /api/v1/visio/invitation/**
+        methods:
+          - POST
+        limit: 300
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+        failure-policy: FAIL_CLOSED
 
 management:
   endpoints:
@@ -650,14 +748,41 @@ management:
       enabled: true
     readinessstate:
       enabled: true
-  datadog:
-    metrics:
+  # Observabilité : métriques, traces et logs envoyés en OTLP au collecteur
+  # (docker-compose.observabilite.yml). Sans OBSERVABILITE_EXPORT=true, rien ne
+  # sort de l'application ; /actuator/prometheus reste disponible, authentifié.
+  opentelemetry:
+    resource-attributes:
+      deployment.environment.name: ${SODEPA_ENVIRONNEMENT:local}
+    tracing:
       export:
-        enabled: false
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+  tracing:
+    sampling:
+      probability: ${TRACES_ECHANTILLONNAGE:1.0}
+    export:
+      enabled: ${OBSERVABILITE_EXPORT:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OBSERVABILITE_EXPORT:false}
   otlp:
     metrics:
       export:
-        enabled: false
+        enabled: ${OBSERVABILITE_EXPORT:false}
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: 30s
+        base-time-unit: seconds
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        sodepa.workflow.decision.delai: true
 
 clickhouse:
   url: jdbc:ch://${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}/${CLICKHOUSE_DB}?compress=0&decompress=0&connect_timeout=2000&socket_timeout=5000
@@ -670,6 +795,49 @@ sodepa:
     enabled: ${SODEPA_SEED_ENABLED:false}
     purge-on-startup: ${SODEPA_PURGE_ON_STARTUP:false}
     keep-bootstrap-roots: ${SODEPA_SEED_KEEP_BOOTSTRAP_ROOTS:false}
+  # Messagerie professionnelle : une boîte par compte d'employé, ouverte par
+  # l'ERP avec un mot de passe d'application chiffré (clé lue dans Vault).
+  # Serveur : aucun, docker-mailserver (essais locaux) ou mailcow (production).
+  messagerie:
+    serveur: ${MESSAGERIE_SERVEUR:aucun}
+    domaine: ${MESSAGERIE_DOMAINE:sodepa.cm}
+    quota-mo: ${MESSAGERIE_QUOTA_MO:1024}
+    taille-max-message-mo: ${MESSAGERIE_TAILLE_MAX_MESSAGE_MO:10}
+    cle: ${MESSAGERIE_CLE:}
+    delai-provisionnement-ms: ${MESSAGERIE_DELAI_PROVISIONNEMENT_MS:60000}
+    boites-veillees-max: ${MESSAGERIE_BOITES_VEILLEES_MAX:200}
+    imap:
+      hote: ${MESSAGERIE_IMAP_HOTE:localhost}
+      port: ${MESSAGERIE_IMAP_PORT:3143}
+      ssl: ${MESSAGERIE_IMAP_SSL:false}
+      starttls: ${MESSAGERIE_IMAP_STARTTLS:false}
+    smtp:
+      hote: ${MESSAGERIE_SMTP_HOTE:localhost}
+      port: ${MESSAGERIE_SMTP_PORT:3587}
+      ssl: ${MESSAGERIE_SMTP_SSL:false}
+      starttls: ${MESSAGERIE_SMTP_STARTTLS:false}
+    docker-mailserver:
+      dossier-config: ${MESSAGERIE_DMS_DOSSIER_CONFIG:docker-data/dms/config}
+    mailcow:
+      url: ${MESSAGERIE_MAILCOW_URL:}
+      cle-api: ${MESSAGERIE_MAILCOW_CLE_API:}
+  # Adresse de l'ERP pour ses utilisateurs : les liens des e-mails y mènent.
+  adresse-erp: ${SODEPA_ADRESSE_ERP:http://localhost:4200}
+  # La même vue d'Internet, pour le lien des invités externes d'une réunion.
+  adresse-externe: ${SODEPA_ADRESSE_EXTERNE:${SODEPA_ADRESSE_ERP:http://localhost:4200}}
+  # Appels audio et vidéo : serveur LiveKit. Vide, les appels sont indisponibles.
+  visio:
+    url: ${LIVEKIT_URL:}
+    url-publique: ${LIVEKIT_URL_PUBLIQUE:}
+    cle-api: ${LIVEKIT_CLE_API:}
+    secret: ${LIVEKIT_SECRET:}
+    # Espace MinIO où l'enregistreur dépose ; vidé dès que la GED a pris le relais.
+    espace-depot: ${VISIO_ESPACE_DEPOT:sodepa-visio}
+  # Réunions enregistrées mises en texte, par Whisper, sur un serveur de la SODEPA.
+  # Vide, les réunions s'enregistrent sans retranscription.
+  transcription:
+    url: ${TRANSCRIPTION_URL:}
+    langue: ${TRANSCRIPTION_LANGUE:fr}
   notifications:
     async-enabled: ${NOTIF_ASYNC_ENABLED:true}
     max-retries: ${NOTIF_MAX_RETRIES:5}
@@ -729,3 +897,65 @@ sodepa:
         account-sid: ${WA_TWILIO_ACCOUNT_SID:}
         auth-token: ${WA_TWILIO_AUTH_TOKEN:}
         from-number: ${WA_TWILIO_FROM:}
+
+ged:
+  multi-tenant:
+    enabled: ${GED_MULTI_TENANT_ENABLED:false}
+    default-tenant-id: ${GED_DEFAULT_TENANT:default}
+  courrier:
+    enabled: ${GED_COURRIER_ENABLED:true}
+    unite-courrier-code: ${GED_COURRIER_UNITE_CODE:SERV_COURRIER}
+    sla-defaut-jours: ${GED_COURRIER_SLA_JOURS:5}
+    relance-avant-echeance-jours: ${GED_COURRIER_RELANCE_JOURS:2}
+    sla-check-cron: ${GED_COURRIER_SLA_CRON:0 0/30 * * * *}
+  public-portal:
+    enabled: ${GED_PUBLIC_PORTAL_ENABLED:false}
+    rate-limit-per-min: ${GED_PUBLIC_PORTAL_RATE_LIMIT:60}
+  storage:
+    provider: ${GED_STORAGE_PROVIDER:MINIO}
+    bucket-travail: ${GED_BUCKET_TRAVAIL:sodepa-ged-travail}
+    bucket-archives: ${GED_BUCKET_ARCHIVES:sodepa-ged-archives}
+    worm-mode: ${GED_WORM_MODE:GOVERNANCE}
+    max-file-size-mb: ${GED_MAX_FILE_SIZE_MB:20}
+  editor:
+    provider: ${GED_EDITOR_PROVIDER:COLLABORA}
+    lock-ttl-minutes: ${GED_EDITOR_LOCK_TTL_MINUTES:30}
+    exclusive-lock: ${GED_EDITOR_EXCLUSIVE_LOCK:true}
+    watermark-on-view: ${GED_EDITOR_WATERMARK_ON_VIEW:true}
+    collabora-public-url: ${GED_COLLABORA_PUBLIC_URL:${COLLABORA_URL:}}
+    collabora-discovery-url: ${GED_COLLABORA_DISCOVERY_URL:${COLLABORA_URL:}}
+    wopi-base-url: ${GED_WOPI_BASE_URL:${BACK_END_BASE_URL:}}
+    wopi-token-secret: ${GED_WOPI_TOKEN_SECRET:}
+    require-wopi-proof: ${GED_WOPI_REQUIRE_PROOF:false}
+  search:
+    provider: ${GED_SEARCH_PROVIDER:OPENSEARCH}
+    ocr-enabled: ${GED_OCR_ENABLED:true}
+    ocr-languages: ${GED_OCR_LANGUAGES:fra+eng}
+    opensearch-url: ${GED_OPENSEARCH_URL:${OPENSEARCH_URL:}}
+    opensearch-index: ${GED_OPENSEARCH_INDEX:sodepa-ged-documents}
+    opensearch-username: ${GED_OPENSEARCH_USERNAME:}
+    opensearch-password: ${GED_OPENSEARCH_PASSWORD:}
+    tika-url: ${GED_TIKA_URL:}
+    tesseract-command: ${GED_TESSERACT_COMMAND:tesseract}
+    ocr-dpi: ${GED_OCR_DPI:300}
+    ocr-timeout-seconds: ${GED_OCR_TIMEOUT_SECONDS:60}
+    max-ocr-pages: ${GED_MAX_OCR_PAGES:50}
+    max-extracted-chars: ${GED_MAX_EXTRACTED_CHARS:500000}
+  signature:
+    provider: ${GED_SIGNATURE_PROVIDER:INTERNAL_PADES}
+    verify-base-url: ${GED_VERIFY_BASE_URL:}
+    public-verify-enabled: ${GED_SIGNATURE_PUBLIC_VERIFY_ENABLED:false}
+    keystore-path: ${GED_SIGNATURE_KEYSTORE_PATH:}
+    keystore-password: ${GED_SIGNATURE_KEYSTORE_PASSWORD:}
+    keystore-type: ${GED_SIGNATURE_KEYSTORE_TYPE:PKCS12}
+    key-alias: ${GED_SIGNATURE_KEY_ALIAS:}
+    key-password: ${GED_SIGNATURE_KEY_PASSWORD:}
+    tsa-url: ${GED_SIGNATURE_TSA_URL:}
+  analytics:
+    provider: ${GED_ANALYTICS_PROVIDER:CLICKHOUSE}
+    outbox-replay-cron: ${GED_ANALYTICS_OUTBOX_CRON:0 */1 * * * *}
+    outbox-batch-size: ${GED_ANALYTICS_OUTBOX_BATCH_SIZE:100}
+    outbox-max-retries: ${GED_ANALYTICS_OUTBOX_MAX_RETRIES:5}
+    storage-snapshot-cron: ${GED_STORAGE_SNAPSHOT_CRON:0 15 2 * * *}
+  retention:
+    dua-check-cron: ${GED_RETENTION_DUA_CRON:0 30 1 * * *}

@@ -22,10 +22,12 @@ public class RabbitMqConfig {
     public static final String AUDIT_DLQ = "sodepa.audit.dlq";
 
     public static final String MAKER_CHECKER_QUEUE = "sodepa.audit.makerchecker.queue";
+    public static final String GED_AUDIT_QUEUE = "sodepa.ged.audit.queue";
 
     public static final String ROUTING_TRANSACTION = "audit.transaction";
     public static final String ROUTING_ACTIVITY = "audit.activity";
     public static final String ROUTING_MAKER_CHECKER = "audit.makerchecker";
+    public static final String ROUTING_GED_AUDIT = "audit.ged";
     public static final String ROUTING_DLQ = "audit.dlq";
 
     public static final String NOTIF_EXCHANGE = "sodepa.notifications.exchange";
@@ -34,6 +36,15 @@ public class RabbitMqConfig {
     public static final String NOTIF_DLQ = "sodepa.notifications.dlq";
     public static final String ROUTING_NOTIF_WILDCARD = "notif.dispatch.#";
     public static final String ROUTING_NOTIF_DLQ = "notif.dlq";
+
+    public static final String GED_PIPELINE_EXCHANGE = "sodepa.ged.pipeline.exchange";
+    public static final String GED_PIPELINE_DLX = "sodepa.ged.pipeline.dlx";
+    public static final String GED_OCR_QUEUE = "sodepa.ged.ocr.queue";
+    public static final String GED_INDEX_QUEUE = "sodepa.ged.index.queue";
+    public static final String GED_PIPELINE_DLQ = "sodepa.ged.pipeline.dlq";
+    public static final String ROUTING_GED_OCR = "ged.ocr.extract";
+    public static final String ROUTING_GED_INDEX = "ged.search.index";
+    public static final String ROUTING_GED_PIPELINE_DLQ = "ged.pipeline.dlq";
 
     /**
      * Déclare l'échangeur principal de type Topic pour router les messages d'audit.
@@ -100,6 +111,25 @@ public class RabbitMqConfig {
     }
 
     /**
+     * File d'attente durable dédiée à la réplication analytique GED / Service Courrier vers ClickHouse.
+     */
+    @Bean
+    public Queue gedAuditQueue() {
+        return QueueBuilder.durable(GED_AUDIT_QUEUE)
+                .deadLetterExchange(AUDIT_DLX_EXCHANGE)
+                .deadLetterRoutingKey(ROUTING_DLQ)
+                .build();
+    }
+
+    /**
+     * Lie la file d'audit GED à l'échangeur d'audit avec la clé de routage dédiée.
+     */
+    @Bean
+    public Binding bindingGedAudit(Queue gedAuditQueue, TopicExchange auditExchange) {
+        return BindingBuilder.bind(gedAuditQueue).to(auditExchange).with(ROUTING_GED_AUDIT);
+    }
+
+    /**
      * Configure la sérialisation des messages en JSON pour la transmission AMQP.
      * 
      * @return le MessageConverter configuré avec Jackson
@@ -160,5 +190,51 @@ public class RabbitMqConfig {
     @Bean
     public Binding bindingNotificationsDeadLetter(Queue notificationsDeadLetterQueue, DirectExchange notificationsDeadLetterExchange) {
         return BindingBuilder.bind(notificationsDeadLetterQueue).to(notificationsDeadLetterExchange).with(ROUTING_NOTIF_DLQ);
+    }
+
+    @Bean
+    public TopicExchange gedPipelineExchange() {
+        return new TopicExchange(GED_PIPELINE_EXCHANGE);
+    }
+
+    @Bean
+    public DirectExchange gedPipelineDeadLetterExchange() {
+        return new DirectExchange(GED_PIPELINE_DLX);
+    }
+
+    @Bean
+    public Queue gedOcrQueue() {
+        return QueueBuilder.durable(GED_OCR_QUEUE)
+                .deadLetterExchange(GED_PIPELINE_DLX)
+                .deadLetterRoutingKey(ROUTING_GED_PIPELINE_DLQ)
+                .build();
+    }
+
+    @Bean
+    public Queue gedIndexQueue() {
+        return QueueBuilder.durable(GED_INDEX_QUEUE)
+                .deadLetterExchange(GED_PIPELINE_DLX)
+                .deadLetterRoutingKey(ROUTING_GED_PIPELINE_DLQ)
+                .build();
+    }
+
+    @Bean
+    public Queue gedPipelineDeadLetterQueue() {
+        return QueueBuilder.durable(GED_PIPELINE_DLQ).build();
+    }
+
+    @Bean
+    public Binding bindingGedOcr(Queue gedOcrQueue, TopicExchange gedPipelineExchange) {
+        return BindingBuilder.bind(gedOcrQueue).to(gedPipelineExchange).with(ROUTING_GED_OCR);
+    }
+
+    @Bean
+    public Binding bindingGedIndex(Queue gedIndexQueue, TopicExchange gedPipelineExchange) {
+        return BindingBuilder.bind(gedIndexQueue).to(gedPipelineExchange).with(ROUTING_GED_INDEX);
+    }
+
+    @Bean
+    public Binding bindingGedPipelineDeadLetter(Queue gedPipelineDeadLetterQueue, DirectExchange gedPipelineDeadLetterExchange) {
+        return BindingBuilder.bind(gedPipelineDeadLetterQueue).to(gedPipelineDeadLetterExchange).with(ROUTING_GED_PIPELINE_DLQ);
     }
 }

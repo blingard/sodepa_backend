@@ -1,5 +1,6 @@
 package com.sodepa.erp.organigramme.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -99,6 +100,7 @@ public class UniteOrganisationnelleEntity {
     /**
      * Champ materializedPath : materialized path utilisé pour le pilotage et le suivi dans UniteOrganisationnelleEntity.
      */
+    @NonModifiableParCircuit
     @Column(name = "materialized_path", nullable = false, length = 500)
     private String materializedPath;
 

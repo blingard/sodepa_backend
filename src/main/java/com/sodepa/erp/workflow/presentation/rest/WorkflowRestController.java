@@ -3,10 +3,17 @@ package com.sodepa.erp.workflow.presentation.rest;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.workflow.application.ReferentielCircuitsService;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDecision;
+import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDomaine;
 import com.sodepa.erp.workflow.presentation.requests.*;
+import com.sodepa.erp.workflow.presentation.responses.ChampModifiableResponse;
+import com.sodepa.erp.workflow.presentation.responses.OptionReferenceResponse;
+import com.sodepa.erp.workflow.presentation.responses.ReferentielCircuitsResponse;
+import com.sodepa.erp.workflow.presentation.responses.SyntheseBoiteReceptionResponse;
+import com.sodepa.erp.workflow.presentation.responses.SyntheseCircuitsResponse;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowCurrentDataResponse;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowDefinitionResponse;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowEntityStateResponse;
@@ -60,6 +67,9 @@ public class WorkflowRestController {
     /** Service applicatif orchestrant la logique des circuits et tâches de workflow. */
     private final WorkflowService workflowService;
 
+    /** Listes à choix de l'éditeur de circuit. */
+    private final ReferentielCircuitsService referentielCircuitsService;
+
     /** Service transverse de vérification des habilitations et de sécurité de session. */
 
     /** Sérialiseur JSON pour le parsing des requêtes multipart mixtes. */
@@ -94,22 +104,118 @@ public class WorkflowRestController {
     }
 
     /**
-     * Liste les définitions de circuits de validation configurées dans l'ERP avec pagination.
-     * <p>
-     * Filtre automatiquement les circuits selon l'unité organisationnelle de l'utilisateur connecté
-     * (sauf pour les administrateurs et superviseurs généraux).
+     * Liste, page par page, les circuits de validation, filtrés par la base.
      *
-     * @param pageable paramètres de pagination
-     * @param active filtre optionnel sur les circuits actifs ou archivés
-     * @return la page des définitions de circuits autorisées
+     * @param pageable  pagination (20 par page, par intitulé)
+     * @param active    état du circuit ; absent = tous
+     * @param domaine   domaine ; absent = tous
+     * @param entite    ce sur quoi porte le circuit (TIERS, OPERATION…) ; absent = tous
+     * @param recherche intitulé, code, description, opération métier ou unité
+     * @param archives  inclure les anciennes versions, gardées pour leurs dossiers
+     * @return la page des circuits
      */
     @GetMapping("/definitions")
-    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
-    @Operation(summary = "Lister les circuits de validation configurés (filtrage par unité organisationnelle)")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_LIRE')")
+    @Operation(summary = "Lister, page par page, les circuits de validation")
     public ResponseEntity<Page<WorkflowDefinitionResponse>> listerDefinitions(
-            @PageableDefault(size = 20) @NotNull Pageable pageable,
-            @RequestParam(required = false, name = "active") Boolean active) {
-        return ResponseEntity.ok(workflowService.listerPageDefinitions(pageable, active));
+            @PageableDefault(size = 20, sort = "intitule") @NotNull Pageable pageable,
+            @RequestParam(required = false, name = "active") Boolean active,
+            @RequestParam(required = false) WorkflowDomaine domaine,
+            @RequestParam(required = false) String entite,
+            @RequestParam(required = false) String recherche,
+            @RequestParam(defaultValue = "false") boolean archives) {
+        return ResponseEntity.ok(workflowService.listerPageDefinitions(pageable, active, domaine, entite, recherche, archives));
+    }
+
+    /** Compteurs de l'écran des circuits : total, actifs, inactifs (hors anciennes versions). */
+    @GetMapping("/definitions/synthese")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_LIRE')")
+    @Operation(summary = "Compter les circuits actifs et inactifs")
+    public ResponseEntity<SyntheseCircuitsResponse> getSyntheseDefinitions() {
+        return ResponseEntity.ok(workflowService.getSyntheseDefinitions());
+    }
+
+    /** Un circuit, avec ses étapes, ses valideurs et le nombre de ses dossiers ouverts. */
+    @GetMapping("/definitions/{id}")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_LIRE')")
+    @Operation(summary = "Consulter un circuit de validation")
+    public ResponseEntity<WorkflowDefinitionResponse> getDefinition(@PathVariable UUID id) {
+        return ResponseEntity.ok(workflowService.getDefinition(id));
+    }
+
+    /**
+     * Active ou désactive un circuit. Activé, il reçoit les nouvelles demandes de
+     * son opération ; il faut alors que chaque étape ait un valideur et qu'aucun
+     * autre circuit actif ne couvre la même opération et la même unité.
+     */
+    @PatchMapping("/definitions/{id}/statut")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_ACTIVER')")
+    @Operation(summary = "Activer ou désactiver un circuit de validation")
+    public ResponseEntity<WorkflowDefinitionResponse> changerStatutDefinition(
+            @PathVariable UUID id, @RequestParam boolean actif) {
+        return ResponseEntity.ok(workflowService.changerStatutDefinition(id, actif));
+    }
+
+    /** Copie un circuit en un nouveau brouillon désactivé. */
+    @PostMapping("/definitions/{id}/duplication")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_DUPLIQUER')")
+    @Operation(summary = "Dupliquer un circuit en un nouveau brouillon")
+    public ResponseEntity<WorkflowDefinitionResponse> dupliquerDefinition(
+            @PathVariable UUID id, @Valid @RequestBody(required = false) DupliquerCircuitRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(workflowService.dupliquerDefinition(id, request != null ? request.intitule() : null));
+    }
+
+    /**
+     * Lance une instance d'essai du circuit (actif ou brouillon), sans objet
+     * métier. Ses tâches arrivent chez les valideurs réels ; elle se clôt sans
+     * rien appliquer.
+     */
+    @PostMapping("/definitions/{id}/essais")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_TESTER')")
+    @Operation(summary = "Lancer une instance d'essai d'un circuit")
+    public ResponseEntity<WorkflowInstanceResponse> demarrerEssai(@PathVariable UUID id) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(workflowService.demarrerEssai(id));
+    }
+
+    /**
+     * Champs d'un type d'entité, pour configurer une étape : ceux de son
+     * formulaire de création ({@code usage=CREATION}), ou ceux qu'une étape peut
+     * demander de modifier sur l'entité du circuit ({@code usage=MODIFICATION}).
+     *
+     * @param circuitId pour un document GED, le circuit dont les types de document donnent les champs
+     */
+    @GetMapping("/configuration/entites/{type}/champs")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_LIRE')")
+    @Operation(summary = "Lister les champs d'un type d'entité pour configurer une étape")
+    public ResponseEntity<List<ChampModifiableResponse>> champsEntite(
+            @PathVariable String type,
+            @RequestParam(defaultValue = "CREATION") String usage,
+            @RequestParam(required = false) UUID circuitId) {
+        return ResponseEntity.ok(workflowService.champsEntite(type, usage, circuitId));
+    }
+
+    /**
+     * Liste avec recherche pour un champ qui désigne une entité, dans une tâche
+     * en attente (entité à créer, correction d'une entité en attente, champ à modifier).
+     */
+    @GetMapping("/task/{tacheId}/references")
+    @PreAuthorize("hasAuthority('WORKFLOW_DECISION')")
+    @Operation(summary = "Rechercher les entités qu'un champ peut désigner")
+    public ResponseEntity<List<OptionReferenceResponse>> rechercherReferences(
+            @PathVariable UUID tacheId,
+            @RequestParam String champ,
+            @RequestParam(required = false) UUID operationId,
+            @RequestParam(required = false) String recherche) {
+        return ResponseEntity.ok(workflowService.rechercherReferences(tacheId, champ, operationId, recherche));
+    }
+
+    /** Listes à choix de l'éditeur de circuit : opérations, unités, postes et titulaires, comptes, permissions. */
+    @GetMapping("/configuration/referentiel")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_LIRE')")
+    @Operation(summary = "Lister ce qu'il faut pour configurer un circuit")
+    public ResponseEntity<ReferentielCircuitsResponse> getReferentielCircuits() {
+        return ResponseEntity.ok(referentielCircuitsService.referentiel());
     }
 
     /**
@@ -172,29 +278,32 @@ public class WorkflowRestController {
     }
 
     /**
-     * Démarre une nouvelle instance de circuit de validation à partir d'une définition de workflow existante.
+     * Relance le circuit d'une demande en attente qui n'en a plus.
      *
-     * @param request paramètres de démarrage (définition, entité cible, initiateur, contexte)
+     * @param request seuls {@code entityName} et {@code entityId} sont pris en compte : les données et l'auteur
+     *                sont ceux de la demande, le circuit est choisi par le serveur
      * @return l'instance créée avec les tâches initiales générées
      */
     @PostMapping("/instances")
-    @Operation(summary = "Démarrer une instance de workflow à partir d'une définition")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
+    @Operation(summary = "Relancer le circuit d'une demande en attente qui n'en a plus")
     public ResponseEntity<WorkflowInstanceResponse> demarrerWorkflow(
             @Valid @RequestBody DemarrerWorkflowRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(workflowService.demarrerWorkflow(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(workflowService.relancerCircuit(request.getEntityName(), request.getEntityId()));
     }
 
     /**
-     * Démarre une nouvelle instance de circuit de validation par code d'opération métier et employé.
+     * Même effet que {@link #demarrerWorkflow} : relance le circuit d'une demande en attente.
      *
-     * @param request paramètres métier (code métier, entité cible, employé initiateur, contexte)
+     * @param request seuls {@code entityName} et {@code entityId} sont pris en compte
      * @return l'instance créée avec les tâches initiales générées
      */
     @PostMapping("/metiers/demarrer")
-    @Operation(summary = "Démarrer une instance de workflow par opération métier")
+    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
+    @Operation(summary = "Relancer le circuit d'une demande en attente (même effet que POST /instances)")
     public ResponseEntity<WorkflowInstanceResponse> demarrerWorkflowMetier(
             @Valid @RequestBody DemarrerWorkflowMetierRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(workflowService.demarrerWorkflowMetier(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(workflowService.relancerCircuit(request.getEntityName(), request.getEntityId()));
     }
 
     /**
@@ -217,19 +326,37 @@ public class WorkflowRestController {
     /**
      * Restitue la boîte de réception des dossiers en attente d'approbation pour l'agent connecté ('Mes Tâches').
      * <p>
-     * Affiche l'ensemble des tâches dont la validation incombe personnellement au collaborateur
-     * ou au poste qu'il occupe actuellement.
+     * Affiche, page par page, les tâches dont la validation incombe personnellement au collaborateur
+     * ou au poste qu'il occupe actuellement. Les filtres sont appliqués par la base, si bien que le
+     * nombre total de la page ({@code totalElements}) est exact.
      *
-     * @param statut filtre optionnel sur l'état de la tâche (A_FAIRE, EN_COURS, TERMINEE)
-     * @param pageable pagination des tâches
+     * @param statut    état des tâches (PENDING par défaut)
+     * @param domaine   domaine du circuit ; absent = tous
+     * @param recherche texte libre : intitulé du circuit ou de l'étape, dossier, unité, demandeur
+     * @param enRetard  ne garder que les tâches dont l'échéance est passée
+     * @param pageable  pagination (20 par page par défaut, plus récentes d'abord)
      * @return la page des dossiers soumis au visa de l'utilisateur
      */
     @GetMapping("/taches/my-tasks")
-    @Operation(summary = "Lister les dossiers en attente d'approbation pour l'utilisateur courant")
+    @Operation(summary = "Lister, page par page, les dossiers en attente d'approbation pour l'utilisateur courant")
     public ResponseEntity<Page<WorkflowTacheResponse>> getMesTaches(
             @RequestParam(required = false) StatutWorkflowTache statut,
+            @RequestParam(required = false) WorkflowDomaine domaine,
+            @RequestParam(required = false) String recherche,
+            @RequestParam(defaultValue = "false") boolean enRetard,
             @PageableDefault(size = 20, sort = "dateCreation", direction = org.springframework.data.domain.Sort.Direction.DESC) Pageable pageable) {
-        return ResponseEntity.ok(workflowService.getMesTaches(statut, pageable));
+        return ResponseEntity.ok(workflowService.getMesTaches(statut, domaine, recherche, enRetard, pageable));
+    }
+
+    /**
+     * Compteurs de la boîte de réception de l'agent connecté : total, tâches en retard, et nombre par
+     * domaine de circuit. Même périmètre que {@code /taches/my-tasks}, sans ses filtres.
+     */
+    @GetMapping("/taches/my-tasks/synthese")
+    @Operation(summary = "Compter les dossiers en attente de l'utilisateur courant (total, en retard, par domaine)")
+    public ResponseEntity<SyntheseBoiteReceptionResponse> getSyntheseMesTaches(
+            @RequestParam(required = false) StatutWorkflowTache statut) {
+        return ResponseEntity.ok(workflowService.getSyntheseMesTaches(statut));
     }
 
     /**
@@ -266,6 +393,23 @@ public class WorkflowRestController {
         return ResponseEntity.ok().build();
     }
 
+    /** Fichiers de l'entité à créer : parties {@code fichier.<champ>}, ou {@code fichier.<idOperation>.<champ>}. */
+    private static Map<String, MultipartFile> fichiersEntite(HttpServletRequest httpRequest) throws Exception {
+        if (!(httpRequest instanceof org.springframework.web.multipart.MultipartHttpServletRequest multipart)) {
+            return Map.of();
+        }
+        Map<String, MultipartFile> fichiers = new java.util.LinkedHashMap<>();
+        multipart.getFileMap().forEach((nom, fichier) -> {
+            if (nom.startsWith(PREFIXE_FICHIER_ENTITE) && nom.length() > PREFIXE_FICHIER_ENTITE.length()
+                    && fichier != null && !fichier.isEmpty()) {
+                fichiers.put(nom.substring(PREFIXE_FICHIER_ENTITE.length()), fichier);
+            }
+        });
+        return fichiers;
+    }
+
+    private static final String PREFIXE_FICHIER_ENTITE = "fichier.";
+
     private TraitTaskWorkflowRequest extractMultipartDecisionRequest(HttpServletRequest httpRequest, MultipartFile file) {
         TraitTaskWorkflowRequest request;
         try {
@@ -283,19 +427,28 @@ public class WorkflowRestController {
                 String decisionStr = httpRequest.getParameter("decision");
                 String champsStr = httpRequest.getParameter("champsModifiesJson");
                 String acceptStr = httpRequest.getParameter("accept");
+                String entiteStr = httpRequest.getParameter("entiteACreer");
+                String correctionsStr = httpRequest.getParameter("correctionsEnAttente");
 
                 Map<String, Object> champsMap = null;
                 if (champsStr != null && !champsStr.isBlank()) {
                     champsMap = objectMapper.readValue(champsStr, new TypeReference<>() {});
                 }
+                Map<String, Object> entiteMap = entiteStr != null && !entiteStr.isBlank()
+                        ? objectMapper.readValue(entiteStr, new TypeReference<Map<String, Object>>() {}) : null;
+                Map<UUID, Map<String, Object>> correctionsMap = correctionsStr != null && !correctionsStr.isBlank()
+                        ? objectMapper.readValue(correctionsStr, new TypeReference<Map<UUID, Map<String, Object>>>() {}) : null;
                 request = TraitTaskWorkflowRequest.builder()
                         .workflowTaskId(taskIdStr != null && !taskIdStr.isBlank() ? UUID.fromString(taskIdStr.trim()) : null)
                         .decision(decisionStr != null && !decisionStr.isBlank() ? WorkflowDecision.valueOf(decisionStr.trim()) : null)
                         .commentaire(httpRequest.getParameter("commentaire"))
                         .accept(acceptStr != null && !acceptStr.isBlank() ? Boolean.valueOf(acceptStr.trim()) : null)
                         .champsModifiesJson(champsMap)
+                        .entiteACreer(entiteMap)
+                        .correctionsEnAttente(correctionsMap)
                         .build();
             }
+            request.setFichiersEntite(fichiersEntite(httpRequest));
         } catch (IllegalArgumentException e) {
             throw new RequeteInvalideException("Paramètres multipart invalides : " + e.getMessage());
         } catch (Exception e) {
@@ -342,7 +495,7 @@ public class WorkflowRestController {
      * @return le circuit configuré
      */
     @PostMapping("/definitions")
-    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_CREER')")
     @Operation(summary = "Créer un nouveau circuit de workflow avec ses étapes et validateurs")
     public ResponseEntity<WorkflowDefinitionResponse> creerDefinition(
             @Valid @RequestBody CreerWorkflowDefinitionRequest request) {
@@ -357,7 +510,7 @@ public class WorkflowRestController {
      * @return le circuit mis à jour
      */
     @PutMapping("/definitions/{id}")
-    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_MODIFIER')")
     @Operation(summary = "Modifier la configuration d'un circuit de validation existant")
     public ResponseEntity<WorkflowDefinitionResponse> modifierDefinition(
             @PathVariable UUID id,
@@ -374,7 +527,7 @@ public class WorkflowRestController {
      * @return la définition du circuit mise à jour
      */
     @PatchMapping("/definitions/{definitionId}/etapes/{etapeId}/statut")
-    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_MODIFIER')")
     @Operation(summary = "Activer ou désactiver une étape d'un circuit de workflow")
     public ResponseEntity<WorkflowDefinitionResponse> changerStatutEtape(
             @PathVariable UUID definitionId,
@@ -393,7 +546,7 @@ public class WorkflowRestController {
      * @return le circuit mis à jour
      */
     @PatchMapping("/definitions/{definitionId}/etapes/{etapeId}/acteurs/{acteurId}/statut")
-    @PreAuthorize("hasAuthority('WORKFLOW_CONFIG')")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_MODIFIER')")
     @Operation(summary = "Activer ou désactiver un validateur sur une étape")
     public ResponseEntity<WorkflowDefinitionResponse> changerStatutActeur(
             @PathVariable UUID definitionId,

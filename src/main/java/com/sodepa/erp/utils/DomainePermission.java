@@ -31,7 +31,8 @@ public enum DomainePermission {
     PAIE("Paie"),
     CHEPTEL("Cheptel"),
     PERSONNEL("Personnel"),
-    ACHATS("Achats & marchés");
+    ACHATS("Achats & marchés"),
+    MESSAGERIE("Messagerie professionnelle");
 
     private final String libelle;
 

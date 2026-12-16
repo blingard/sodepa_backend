@@ -1,0 +1,153 @@
+# Changelog 73.0 — enregistrement et retranscription des réunions.
+#
+# La vidéo et le texte finissent dans la GED ; ces tables suivent leur
+# fabrication. Le son de chaque personne est gardé à part le temps de la
+# retranscription : c'est ce qui permet de savoir qui a parlé.
+databaseChangeLog:
+  - changeSet:
+      id: 73.0-01-enregistrements
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: discussions_enregistrements
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: reunion_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: appel_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: lance_par
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: lance_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: capture
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: debut
+                  type: timestamp with time zone
+              - column:
+                  name: duree_secondes
+                  type: bigint
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: video_document_id
+                  type: uuid
+              - column:
+                  name: video_pris_le
+                  type: timestamp with time zone
+              - column:
+                  name: video_essais
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: texte
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: texte_document_id
+                  type: uuid
+              - column:
+                  name: texte_pris_le
+                  type: timestamp with time zone
+              - column:
+                  name: texte_essais
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: discussions_enregistrements
+            baseColumnNames: reunion_id
+            constraintName: fk_discussions_enregistrements_reunion
+            referencedTableName: discussions_reunions
+            referencedColumnNames: discussion_id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: discussions_enregistrements
+            indexName: idx_discussions_enregistrements_reunion
+            columns:
+              - column:
+                  name: reunion_id
+        # Une réunion ne s'enregistre qu'une fois à la fois.
+        - sql:
+            sql: >-
+              CREATE UNIQUE INDEX uk_discussions_enregistrements_en_cours
+              ON discussions_enregistrements (appel_id) WHERE etat = 'EN_COURS'
+        - createTable:
+            tableName: discussions_enregistrements_sons
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: enregistrement_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: piste
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: capture
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nom
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: debut
+                  type: timestamp with time zone
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: phrases
+                  type: text
+        - addForeignKeyConstraint:
+            baseTableName: discussions_enregistrements_sons
+            baseColumnNames: enregistrement_id
+            constraintName: fk_discussions_enregistrements_sons
+            referencedTableName: discussions_enregistrements
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addUniqueConstraint:
+            tableName: discussions_enregistrements_sons
+            columnNames: enregistrement_id, piste
+            constraintName: uk_discussions_enregistrements_sons_piste

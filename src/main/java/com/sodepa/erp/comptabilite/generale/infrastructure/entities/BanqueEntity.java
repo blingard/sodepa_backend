@@ -1,5 +1,6 @@
 package com.sodepa.erp.comptabilite.generale.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 import java.util.UUID;
@@ -65,6 +66,7 @@ public class BanqueEntity {
     /**
      * Logo de la banque (ex: http:www.example.com).
      */
+    @NonModifiableParCircuit
     @Column(name = "logo", nullable = false, length = 250)
     private String logo;
 

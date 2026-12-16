@@ -7,6 +7,7 @@ import com.sodepa.erp.rh.application.RhService;
 import com.sodepa.erp.rh.infrastructure.entities.StatutActivite;
 import com.sodepa.erp.rh.presentation.requests.CreerEmployeRequest;
 import com.sodepa.erp.rh.presentation.requests.ModifierEmployeRequest;
+import com.sodepa.erp.rh.presentation.responses.EmployeChoixResponse;
 import com.sodepa.erp.rh.presentation.responses.EmployeResponse;
 import com.sodepa.erp.rh.presentation.responses.GrilleSalarialeResponse;
 import com.sodepa.erp.rh.infrastructure.entities.StatutContrat;
@@ -60,6 +61,7 @@ public class RhRestController {
 
     /**
      * Liste les collaborateurs de la SODEPA avec possibilites de filtrage par unite d'affectation, statut et recherche textuelle.
+     * Le salaire, la banque, le RIB et le numero CNPS sont absents de la liste : ils se lisent dans le dossier.
      *
      * @param uniteId filtre optionnel par direction, ranch ou abattoir
      * @param statut situation d'activite (ACTIF, CONGE, DETACHE, RETRAITE, SORTI)
@@ -74,6 +76,30 @@ public class RhRestController {
             @RequestParam(required = false) StatutActivite statut,
             @RequestParam(required = false) String recherche) {
         return ResponseEntity.ok(rhService.listerEmployes(uniteId, statut, recherche));
+    }
+
+    /**
+     * Employes en fonction, a choisir pour une affectation : nom, matricule, poste et unite.
+     *
+     * @return la liste reduite, sans donnee personnelle ni remuneration
+     */
+    @GetMapping("/employes/choix/affectation")
+    @PreAuthorize("hasAuthority('CREATE_AFFECTATION')")
+    @Operation(summary = "Choisir l'employé à affecter à un poste (ni salaire ni RIB)")
+    public ResponseEntity<List<EmployeChoixResponse>> employesAAffecter() {
+        return ResponseEntity.ok(rhService.employesAAffecter());
+    }
+
+    /**
+     * Employes en fonction, a choisir pour un reclassement : nom, matricule, poste et unite.
+     *
+     * @return la liste reduite, sans donnee personnelle ni remuneration
+     */
+    @GetMapping("/employes/choix/reclassement")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
+    @Operation(summary = "Choisir l'employé à reclasser (ni salaire ni RIB)")
+    public ResponseEntity<List<EmployeChoixResponse>> employesAReclasser() {
+        return ResponseEntity.ok(rhService.employesAReclasser());
     }
 
     /**
