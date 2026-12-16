@@ -71,7 +71,8 @@ public class ReferentielCircuitsService {
         List<com.sodepa.erp.workflow.presentation.responses.EntiteCircuitResponse> listeEntites = catalogueEntites.lister().stream()
                 .map(e -> new com.sodepa.erp.workflow.presentation.responses.EntiteCircuitResponse(e.code(), e.libelle(),
                         e.module(), e.domaine(), e.speciale(), catalogueEntites.estCreable(e.code()),
-                        !com.sodepa.erp.workflow.application.creation.CatalogueEntitesCircuit.TOUS_TYPES.equals(e.code())))
+                        !com.sodepa.erp.workflow.application.creation.CatalogueEntitesCircuit.TOUS_TYPES.equals(e.code()),
+                        com.sodepa.erp.workflow.application.lanceurs.DroitsDeCreation.pour(e.code()).isPresent()))
                 .toList();
         List<ReferentielCircuitsResponse.Operation> listeOperations = catalogueOperations.toutes().values().stream()
                 .map(o -> new ReferentielCircuitsResponse.Operation(o.regle().operation(), o.regle().libelle()))

@@ -133,3 +133,15 @@ databaseChangeLog:
       file: db/changelog/db-changelog-66.0.yaml
   - include:
       file: db/changelog/db-changelog-67.0.yaml
+  - include:
+      file: db/changelog/db-changelog-68.0.yaml
+  - include:
+      file: db/changelog/db-changelog-69.0.yaml
+  - include:
+      file: db/changelog/db-changelog-70.0.yaml
+  - include:
+      file: db/changelog/db-changelog-71.0.yaml
+  - include:
+      file: db/changelog/db-changelog-72.0.yaml
+  - include:
+      file: db/changelog/db-changelog-73.0.yaml

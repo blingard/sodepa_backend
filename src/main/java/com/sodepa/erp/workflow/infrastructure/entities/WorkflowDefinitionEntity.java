@@ -146,6 +146,14 @@ public class WorkflowDefinitionEntity {
     private List<WorkflowEtapeDefinitionEntity> etapes = new ArrayList<>();
 
     /**
+     * Qui peut lancer ce circuit. Vide : quiconque a déjà le droit de créer ce
+     * sur quoi il porte. Renseigné, le circuit fait foi : eux seuls ont ce droit.
+     */
+    @Builder.Default
+    @OneToMany(mappedBy = "workflowDefinition", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<WorkflowLanceurEntity> lanceurs = new ArrayList<>();
+
+    /**
      * Horodatage de création de cette définition de circuit dans l'ERP.
      */
     @Column(name = "date_creation", nullable = false)

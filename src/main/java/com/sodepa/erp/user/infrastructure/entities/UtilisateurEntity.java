@@ -1,5 +1,6 @@
 package com.sodepa.erp.user.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -78,6 +79,7 @@ public class UtilisateurEntity {
     /**
      * Chemin d'accès ou URL vers la photo de profil de l'utilisateur.
      */
+    @NonModifiableParCircuit
     @Column(name = "photo_profile")
     private String photoProfile;
 

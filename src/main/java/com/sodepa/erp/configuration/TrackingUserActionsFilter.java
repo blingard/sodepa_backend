@@ -219,12 +219,13 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
 
     /**
      * Contenus jamais copiés dans l'audit : identifiants et jetons des routes
-     * d'authentification, et courrier des boîtes de messagerie, que seuls
-     * leurs titulaires lisent. L'événement reste : auteur, méthode, adresse
+     * d'authentification, courrier des boîtes de messagerie, que seuls leurs
+     * titulaires lisent, discussions instantanées, et liens des invités externes. L'événement reste : auteur, méthode, adresse
      * appelée (boîte et message compris), statut.
      */
     static boolean contenuATaire(String chemin) {
-        return chemin != null && (sousChemin(chemin, "/api/auth") || sousChemin(chemin, "/api/v1/messagerie/moi"));
+        return chemin != null && (sousChemin(chemin, "/api/auth") || sousChemin(chemin, "/api/v1/messagerie/moi")
+                || sousChemin(chemin, "/api/v1/discussions") || sousChemin(chemin, "/api/v1/visio"));
     }
 
     private static boolean sousChemin(String chemin, String racine) {
@@ -262,8 +263,9 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
 
     /**
      * Exige l'en-tête de corrélation <em>avant</em> d'exécuter l'opération.
-     * Seule exception : les appels WOPI, émis par le serveur d'édition et non
-     * par le front, qui ne savent pas porter cet en-tête ; on leur en attribue un.
+     * Seules exceptions : les appels WOPI du serveur d'édition, les annonces du
+     * serveur vidéo et le lecteur vidéo du navigateur, qui ne savent pas porter cet
+     * en-tête ; on leur en attribue un.
      */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
@@ -271,10 +273,11 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
 
         String correlationId = request.getHeader(GlobalConstants.CORRELATION_ID_HEADER);
         if (correlationId == null || correlationId.isBlank()) {
-            if (!appelWopi(cheminRoute(request))) {
+            String chemin = cheminRoute(request);
+            if (!appelWopi(chemin) && !ANNONCES_VISIO.equals(chemin) && !LECTURE_VIDEO.equals(chemin)) {
                 throw new RequeteInvalideException(GlobalConstants.CORRELATION_ID_HEADER_ERROR);
             }
-            correlationId = "WOPI-" + UUID.randomUUID();
+            correlationId = (appelWopi(chemin) ? "WOPI-" : "VISIO-") + UUID.randomUUID();
             request.setAttribute(ATTRIBUT_CORRELATION, correlationId);
         }
         response.setHeader(GlobalConstants.CORRELATION_ID_HEADER, correlationId);
@@ -282,6 +285,21 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
     }
 
     private static final String ATTRIBUT_CORRELATION = "correlationIdAttribue";
+
+    /** Où le serveur vidéo annonce arrivées, départs et fins d'appel, sous sa propre signature. */
+    static final String ANNONCES_VISIO = "/api/v1/visio/annonces";
+
+    /**
+     * Relue toutes les quelques secondes par un invité externe qui attend d'entrer en réunion : seuls ses échecs
+     * sont tracés. Sa demande et son entrée, elles, le sont toujours.
+     */
+    static final String ATTENTE_VISIO = "/api/v1/visio/invitation/consultation";
+
+    /**
+     * Lue par petits morceaux par le lecteur du navigateur, qui ne sait pas porter l'en-tête. L'ouverture de la
+     * vidéo est tracée dans la GED ; ici, seuls les échecs le sont.
+     */
+    static final String LECTURE_VIDEO = "/api/v1/visio/enregistrements/telecharger";
 
     /** Appels du serveur d'édition (Collabora) vers l'hôte WOPI. */
     static boolean appelWopi(String chemin) {
@@ -297,6 +315,10 @@ public class TrackingUserActionsFilter implements HandlerInterceptor {
             request.setAttribute("auditLogged", Boolean.TRUE);
 
             String requestPath = cheminRoute(request);
+            if ((ATTENTE_VISIO.equals(requestPath) || LECTURE_VIDEO.equals(requestPath))
+                    && response.getStatus() < 400) {
+                return;
+            }
             String correlationId = request.getHeader(GlobalConstants.CORRELATION_ID_HEADER);
             if ((correlationId == null || correlationId.isBlank())
                     && request.getAttribute(ATTRIBUT_CORRELATION) instanceof String attribue) {

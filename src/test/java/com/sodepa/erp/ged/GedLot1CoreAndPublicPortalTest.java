@@ -408,13 +408,13 @@ class GedLot1CoreAndPublicPortalTest {
 
         SodepaGedReferentielSeeder seeder = new SodepaGedReferentielSeeder(typeRepo, dossierRepo, properties);
         seeder.run();
-        assertThat(seededTypes).hasSize(11);
+        assertThat(seededTypes).hasSize(13);
         assertThat(seededTypes.get("COMMUNIQUE_AO").getConfidentialiteDefaut()).isEqualTo(ConfidentialityLevel.PUBLIC_EXTERNE);
         assertThat(seededFolders).hasSize(7);
 
         // Deuxième exécution : zéro nouvel enregistrement
         seeder.run();
-        verify(typeRepo, times(11)).save(any());
+        verify(typeRepo, times(13)).save(any());
         verify(dossierRepo, times(7)).save(any());
     }
 }

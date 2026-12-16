@@ -87,6 +87,21 @@ public class NatureBudgetaireAdapter {
     public SubmissionOutput initCreer(CreerNatureInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_NATURE);
 
+        DemandeNatureEvent demande = controlerCreation(input);
+        String code = demande.code();
+        UUID natureId = identifiantPour(code);
+        refuserSiDemandeEnAttente(natureId, code);
+        return soumettre(natureId, code, demande);
+    }
+
+    /**
+     * Règles d'une création : code libre, section et sens, compte du plan
+     * cohérent avec eux. N'écrit rien.
+     *
+     * @return la création normalisée
+     */
+    @Transactional(readOnly = true)
+    public DemandeNatureEvent controlerCreation(CreerNatureInput input) {
         String code = CodeReferentiel.valide(input.code());
         String libelle = libelleValide(input.libelle());
         if (input.section() == null || input.sens() == null) {
@@ -97,11 +112,22 @@ public class NatureBudgetaireAdapter {
         if (natureRepository.existsByCode(code)) {
             throw codeExistant(code);
         }
+        return DemandeNatureEvent.creation(code, libelle, input.section(), input.sens(), compte.getId());
+    }
 
-        UUID natureId = identifiantPour(code);
-        refuserSiDemandeEnAttente(natureId, code);
-        return soumettre(natureId, code,
-                DemandeNatureEvent.creation(code, libelle, input.section(), input.sens(), compte.getId()));
+    /**
+     * Crée une nature au terme d'un circuit de validation, par la même méthode
+     * qu'une demande acceptée.
+     *
+     * @param makerId   compte qui a saisi la nature
+     * @param checkerId compte qui a approuvé le circuit en dernier
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreerNatureInput input, UUID makerId, UUID checkerId) {
+        DemandeNatureEvent demande = controlerCreation(input);
+        UUID natureId = identifiantPour(demande.code());
+        creer(circuit.demandeDeCircuit(TYPE, natureId, makerId), demande, natureId, String.valueOf(checkerId));
+        return natureId;
     }
 
     /** Soumet le changement de libellé. */

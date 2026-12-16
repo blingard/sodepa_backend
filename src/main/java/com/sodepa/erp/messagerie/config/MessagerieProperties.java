@@ -46,6 +46,9 @@ public class MessagerieProperties {
     /** Messages copiés au plus par passage, tous départs confondus. */
     private int messagesParPassage = 500;
 
+    /** Boîtes veillées au plus par serveur de l'application (une connexion IMAP chacune), pour le temps réel. */
+    private int boitesVeilleesMax = 200;
+
     private Imap imap = new Imap();
     private Smtp smtp = new Smtp();
     private DockerMailserver dockerMailserver = new DockerMailserver();

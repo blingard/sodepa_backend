@@ -101,6 +101,15 @@ public class StructureBudgetaireAdapter {
     public SubmissionOutput initCreer(CreerStructureInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_STRUCTURE);
 
+        UniteOrganisationnelleEntity unite = verifierCreation(input);
+        UUID structureId = identifiantPour(unite.getId());
+        refuserSiDemandeEnAttente(structureId, unite);
+        return soumettre(structureId, DemandeStructureEvent.creation(
+                unite.getId(), input.ordonnateurPosteId(), input.serviceEngagementUniteId()), unite);
+    }
+
+    /** Règles d'une déclaration : unité active et libre, ordonnateur, service d'engagement, englobement. */
+    private UniteOrganisationnelleEntity verifierCreation(CreerStructureInput input) {
         UniteOrganisationnelleEntity unite = uniteDeclarable(input.uniteId());
         if (structureRepository.existsByUniteId(unite.getId())) {
             throw structureExistante(unite);
@@ -109,10 +118,30 @@ public class StructureBudgetaireAdapter {
         controlerOrdonnateur(unite, input.ordonnateurPosteId());
         controlerService(unite, input.serviceEngagementUniteId(), structureId);
         controlerEnglobement(unite, structureId);
+        return unite;
+    }
 
-        refuserSiDemandeEnAttente(structureId, unite);
-        return soumettre(structureId, DemandeStructureEvent.creation(
-                unite.getId(), input.ordonnateurPosteId(), input.serviceEngagementUniteId()), unite);
+    /** Contrôle une déclaration sans rien écrire. */
+    @Transactional(readOnly = true)
+    public void controlerCreation(CreerStructureInput input) {
+        verifierCreation(input);
+    }
+
+    /**
+     * Déclare une structure au terme d'un circuit de validation, par la même
+     * méthode qu'une demande acceptée, qui rejoue toutes les règles.
+     *
+     * @param makerId   compte qui a saisi la structure
+     * @param checkerId compte qui a approuvé le circuit en dernier
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreerStructureInput input, UUID makerId, UUID checkerId) {
+        UUID structureId = identifiantPour(input.uniteId());
+        creer(circuit.demandeDeCircuit(MakerCheckerEntityName.BUDGET_STRUCTURE, structureId, makerId),
+                DemandeStructureEvent.creation(input.uniteId(), input.ordonnateurPosteId(),
+                        input.serviceEngagementUniteId()),
+                structureId, String.valueOf(checkerId));
+        return structureId;
     }
 
     /** Soumet le changement d'ordonnateur ou de service d'engagement. */

@@ -40,6 +40,7 @@ class VerrouEcrituresTest {
         assertThat(verrou.permis("com.sodepa.erp.workflow.infrastructure.entities.WorkflowTacheEntity")).isTrue();
         assertThat(verrou.permis("com.sodepa.erp.securite.SessionUtilisateurEntity")).isTrue();
         assertThat(verrou.permis("com.sodepa.erp.rh.EmployeEntity")).isTrue();
+        assertThat(verrou.permis("com.sodepa.erp.discussions.infrastructure.MessageEntity")).isTrue();
         assertThat(verrou.permis(EcritureEntity.class.getName())).isFalse();
     }
 

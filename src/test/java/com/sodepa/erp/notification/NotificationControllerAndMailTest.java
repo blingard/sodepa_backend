@@ -79,6 +79,28 @@ class NotificationControllerAndMailTest {
     }
 
     @Test
+    @DisplayName("EmailChannelAdapter : joint le fichier d'agenda d'une réunion, avec sa méthode")
+    void shouldAttachCalendarFile() throws Exception {
+        JavaMailSender mailSender = mock(JavaMailSender.class);
+        MimeMessage mimeMessage = new MimeMessage(Session.getInstance(new Properties()));
+        when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
+        NotificationProperties props = new NotificationProperties();
+        props.getMail().setEnabled(true);
+        props.getMail().setFromAddress("noreply@sodepa.cm");
+
+        assertTrue(new EmailChannelAdapter(mailSender, props).sendEmail("a@sodepa.cm", "Anne", "Invitation", "Texte",
+                null, "BEGIN:VCALENDAR\r\nMETHOD:CANCEL\r\nEND:VCALENDAR\r\n").success());
+
+        mimeMessage.saveChanges();
+        java.io.ByteArrayOutputStream brut = new java.io.ByteArrayOutputStream();
+        mimeMessage.writeTo(brut);
+        String courriel = brut.toString(java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(courriel.contains("text/calendar; charset=UTF-8; method=CANCEL"), courriel);
+        assertTrue(courriel.contains("filename=reunion.ics"), courriel);
+        assertTrue(courriel.contains("METHOD:CANCEL"), courriel);
+    }
+
+    @Test
     @DisplayName("NotificationRestController : /page ne lit que les notifications du jeton, jamais celles d'un paramètre")
     void shouldEnforceAntiIdorOnPagedEndpointAndFilterBell() throws Exception {
         NotificationService notifService = mock(NotificationService.class);

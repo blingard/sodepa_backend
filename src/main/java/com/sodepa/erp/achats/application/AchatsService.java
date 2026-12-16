@@ -20,6 +20,7 @@ import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.MinioService;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
@@ -98,6 +99,20 @@ public class AchatsService {
             FournisseurEntity.class.getSimpleName(),
             FournisseurEntity.class.getName()
     );
+
+    /**
+     * Les fournisseurs actifs à choisir pour un dossier de commande, sans leurs coordonnées bancaires.
+     * Celui dont la création est en cours n'y figure pas : le dossier serait refusé.
+     */
+    @Transactional(readOnly = true)
+    public List<FournisseurChoixResponse> choisirFournisseur() {
+        securityService.checkPermission(Permissions.CREATE_FOLDER);
+        return fournisseurRepository.findByActifTrue().stream()
+                .map(f -> new FournisseurChoixResponse(f.getId(), f.getCode(), f.getRaisonSociale()))
+                .sorted(java.util.Comparator.comparing(FournisseurChoixResponse::raisonSociale,
+                        java.util.Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
+                .toList();
+    }
 
     @Transactional
     public List<FournisseurResponse> listerFournisseurs(boolean agreeSeulement) {
@@ -574,6 +589,26 @@ public class AchatsService {
         WorkflowInstanceEntity activeWf = findActiveEbWorkflow(id).orElse(null);
         WorkflowCurrentDataResponse current = activeWf != null ? workflowStateService.getCurrentData(activeWf) : null;
         return buildDraftResponseFromWorkflow(id, activeWf, payload, current);
+    }
+
+    /**
+     * Crée une expression de besoin au terme d'un circuit de validation, qui
+     * tient lieu de demande : même numérotation et même matérialisation qu'à
+     * l'acceptation. Le demandeur est fourni par l'appelant.
+     *
+     * @return identifiant de l'expression de besoin créée
+     */
+    @Transactional
+    public UUID creerExpressionBesoinDepuisCircuit(CreerExpressionBesoinRequest request) {
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.put("id", id.toString());
+        if (request.getStructureNom() == null && request.getUniteOrganisationnelleId() != null) {
+            uniteOrganisationnelleRepository.findById(request.getUniteOrganisationnelleId())
+                    .ifPresent(u -> payload.put("structureNom", u.getIntitule()));
+        }
+        materialiserExpressionBesoinFinale(id, payload);
+        return id;
     }
 
     @Transactional
@@ -1062,6 +1097,40 @@ public class AchatsService {
                     "Accès refusé pour la création du dossier : l'expression de besoin est hors périmètre.");
         }
 
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = chargeDossier(request, frn, eb, id);
+        String numeroDossier = (String) payload.get("numeroDossier");
+        TypeProcedureAchat procedure = TypeProcedureAchat.valueOf((String) payload.get("typeProcedure"));
+
+        UUID uuid = workflowService.submitChange(
+                MakerCheckerEntityName.MARCHE_DOSSIER,
+                id.toString(),
+                payload,
+                MakerCheckerOperationType.CREATE
+        );
+        log.info("Dossier de commande soumis au Maker-Checker: {} (Ticket: {})", numeroDossier, uuid);
+
+        return marcheDossierRepository.findById(id)
+                .map(MarcheDossierResponse::fromEntity)
+                .orElseGet(() -> MarcheDossierResponse.builder()
+                        .id(id)
+                        .numeroDossier(numeroDossier)
+                        .typeProcedure(procedure)
+                        .objet(request.getObjet())
+                        .fournisseurNom(frn.getRaisonSociale())
+                        .montantHt((BigDecimal) payload.get("montantHt"))
+                        .montantTva((BigDecimal) payload.get("montantTva"))
+                        .montantTtc((BigDecimal) payload.get("montantTtc"))
+                        .statut(StatutMarcheDossier.BROUILLON)
+                        .build());
+    }
+
+    /**
+     * Contenu d'un dossier à créer : montants calculés au taux de TVA en
+     * vigueur, procédure déduite du montant, examen CIPM, numéro attribué.
+     */
+    private Map<String, Object> chargeDossier(CreerMarcheDossierRequest request, FournisseurEntity frn,
+                                              ExpressionBesoinEntity eb, UUID id) {
         BigDecimal totalHt = BigDecimal.ZERO;
         BigDecimal totalTva = BigDecimal.ZERO;
 
@@ -1100,7 +1169,6 @@ public class AchatsService {
         int annee = LocalDate.now().getYear();
         long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_marche_dossier", marcheDossierRepository::count);
         String numeroDossier = String.format("%s-%d-%04d", procedure.getPrefix(), annee, count);
-        UUID id = UUID.randomUUID();
 
         Map<String, Object> payload = new java.util.HashMap<>();
         payload.put("id", id.toString());
@@ -1121,31 +1189,27 @@ public class AchatsService {
         } else if (request.getLigneBudgetaireCode() != null) {
             payload.put("ligneBudgetaireCode", request.getLigneBudgetaireCode());
         }
+        return payload;
+    }
 
-        UUID uuid = workflowService.submitChange(
-                MakerCheckerEntityName.MARCHE_DOSSIER,
-                id.toString(),
-                payload,
-                MakerCheckerOperationType.CREATE
-        );
-        log.info("Dossier de commande soumis au Maker-Checker: {} (Ticket: {})", numeroDossier, uuid);
-
-        final BigDecimal finalTotalHt = totalHt;
-        final BigDecimal finalTotalTva = totalTva;
-
-        return marcheDossierRepository.findById(id)
-                .map(MarcheDossierResponse::fromEntity)
-                .orElseGet(() -> MarcheDossierResponse.builder()
-                        .id(id)
-                        .numeroDossier(numeroDossier)
-                        .typeProcedure(procedure)
-                        .objet(request.getObjet())
-                        .fournisseurNom(frn.getRaisonSociale())
-                        .montantHt(finalTotalHt)
-                        .montantTva(finalTotalTva)
-                        .montantTtc(totalTtc)
-                        .statut(StatutMarcheDossier.BROUILLON)
-                        .build());
+    /**
+     * Crée un dossier de commande au terme d'un circuit de validation : même
+     * contenu qu'à la soumission, même matérialisation qu'à l'acceptation.
+     *
+     * @return identifiant du dossier créé
+     */
+    @Transactional
+    public UUID creerDossierDepuisCircuit(CreerMarcheDossierRequest request) {
+        FournisseurEntity frn = fournisseurRepository.findById(request.getFournisseurId())
+                .orElseThrow(() -> new RequeteInvalideException("FOURNISSEUR_INTROUVABLE",
+                        "Le fournisseur désigné n'existe pas."));
+        ExpressionBesoinEntity eb = request.getExpressionBesoinId() == null ? null
+                : expressionBesoinRepository.findById(request.getExpressionBesoinId())
+                        .orElseThrow(() -> new RequeteInvalideException("EXPRESSION_BESOIN_INTROUVABLE",
+                                "L'expression de besoin désignée n'existe pas."));
+        UUID id = UUID.randomUUID();
+        creationMarcheDossier(chargeDossier(request, frn, eb, id), id);
+        return id;
     }
 
     @Transactional
@@ -1470,12 +1534,28 @@ public class AchatsService {
                     Permissions.CREATE_RECEPTION.name());
         }
 
+        PvEventInput pvEventInput = preparerPv(request);
+        UUID id = pvEventInput.id();
+        String numeroPv = pvEventInput.numeroPv();
+        Map<String, Object> payload = objectMapper.convertValue(pvEventInput, Map.class);
+        UUID uuid = workflowService.submitChange(
+                MakerCheckerEntityName.MARCHE_RECEPTION_PV,
+                id.toString(),
+                payload,
+                MakerCheckerOperationType.CREATE
+        );
+        log.info("Procès-verbal de réception soumis au pattern Maker-Checker. PV {} pour le dossier {}", numeroPv, dossier.getNumeroDossier());
+        return uuid;
+    }
+
+    /** Numérote le procès-verbal et dépose son fichier. */
+    private PvEventInput preparerPv(EnregistrerPvReceptionRequest request) {
         long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_reception_pv", marcheReceptionPvRepository::count);
         int annee = LocalDate.now().getYear();
         String numeroPv = String.format(GlobalConstants.PV_REC, annee, count);
         UUID id = UUID.randomUUID();
         String fichierUrl = minioService.uploadFile(request.getFichierPv(), "achats/receptions/" + id + "/pv_reception_" + System.currentTimeMillis() + "_" +numeroPv );
-        PvEventInput pvEventInput = PvEventInput.builder()
+        return PvEventInput.builder()
                 .id(id)
                 .numeroPv(numeroPv)
                 .dossierId(request.getDossierId())
@@ -1487,15 +1567,21 @@ public class AchatsService {
                 .montantFactureLiquide(request.getMontantFactureLiquide())
                 .fichierUrl(fichierUrl)
                 .build();
-        Map<String, Object> payload = objectMapper.convertValue(pvEventInput, Map.class);
-        UUID uuid = workflowService.submitChange(
-                MakerCheckerEntityName.MARCHE_RECEPTION_PV,
-                id.toString(),
-                payload,
-                MakerCheckerOperationType.CREATE
-        );
-        log.info("Procès-verbal de réception soumis au pattern Maker-Checker. PV {} pour le dossier {}", numeroPv, dossier.getNumeroDossier());
-        return uuid;
+    }
+
+    /**
+     * Enregistre un procès-verbal de réception au terme d'un circuit de
+     * validation : même numéro et même dépôt du fichier qu'à la soumission,
+     * même matérialisation qu'à l'acceptation (le dossier passe « réceptionné »).
+     *
+     * @return identifiant du procès-verbal créé
+     */
+    @Transactional
+    public UUID enregistrerPvDepuisCircuit(EnregistrerPvReceptionRequest request) {
+        getDossierOrThrow(request.getDossierId());
+        PvEventInput pv = preparerPv(request);
+        creationPvReception(pv, pv.id());
+        return pv.id();
     }
 
     @Transactional

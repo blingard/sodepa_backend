@@ -7,6 +7,7 @@ import com.sodepa.erp.achats.presentation.requests.CreerMarcheDossierRequest;
 import com.sodepa.erp.achats.presentation.requests.EnregistrerPvReceptionRequest;
 import com.sodepa.erp.achats.presentation.requests.RejectOrValidateAchatsSubmitRequest;
 import com.sodepa.erp.achats.presentation.responses.ExpressionBesoinResponse;
+import com.sodepa.erp.achats.presentation.responses.FournisseurChoixResponse;
 import com.sodepa.erp.achats.presentation.responses.FournisseurResponse;
 import com.sodepa.erp.achats.presentation.responses.MarcheDossierResponse;
 import com.sodepa.erp.achats.presentation.responses.MarcheReceptionPvResponse;
@@ -78,6 +79,18 @@ public class AchatsRestController {
     @Operation(summary = "Enregistrer un nouveau fournisseur / prestataire")
     public ResponseEntity<UUID> creerFournisseur(@Valid @RequestBody CreerFournisseurRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(achatsService.creerFournisseur(request));
+    }
+
+    /**
+     * Liste reduite des fournisseurs actifs, pour en choisir un dans un dossier de commande.
+     *
+     * @return code et raison sociale, sans coordonnees bancaires
+     */
+    @GetMapping("/fournisseurs/choix")
+    @PreAuthorize("hasAuthority('CREATE_FOLDER')")
+    @Operation(summary = "Choisir un fournisseur dans un formulaire (code et raison sociale, sans RIB)")
+    public ResponseEntity<List<FournisseurChoixResponse>> choisirFournisseur() {
+        return ResponseEntity.ok(achatsService.choisirFournisseur());
     }
 
     @GetMapping("/fournisseurs/{id}")

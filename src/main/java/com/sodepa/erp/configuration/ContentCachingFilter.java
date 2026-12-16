@@ -31,6 +31,8 @@ public class ContentCachingFilter implements Filter {
                     || path.startsWith("/api-docs") || path.startsWith("/actuator")
                     || path.contains("/export") || path.contains("/fec")
                     || path.contains("/download") || path.contains("/telecharger")
+                    // Un flux d'événements gardé en mémoire n'arriverait jamais à l'écran.
+                    || path.equals("/api/v1/temps-reel/flux")
                     || path.endsWith(".pdf") || path.endsWith(".xlsx") || path.endsWith(".csv")
                     || (contentType != null && contentType.toLowerCase().startsWith("multipart/"))) {
                 chain.doFilter(request, response);

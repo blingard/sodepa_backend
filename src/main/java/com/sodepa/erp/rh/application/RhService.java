@@ -24,6 +24,7 @@ import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 import com.sodepa.erp.rh.infrastructure.repo.GrilleSalarialeRepository;
 import com.sodepa.erp.rh.presentation.requests.CreerEmployeRequest;
 import com.sodepa.erp.rh.presentation.requests.ModifierEmployeRequest;
+import com.sodepa.erp.rh.presentation.responses.EmployeChoixResponse;
 import com.sodepa.erp.rh.presentation.responses.EmployeResponse;
 import com.sodepa.erp.rh.presentation.responses.GrilleSalarialeResponse;
 import com.sodepa.erp.rh.infrastructure.repo.ContratTravailRepository;
@@ -35,6 +36,7 @@ import com.sodepa.erp.share.CodeSequenceService;
 import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
@@ -226,6 +228,52 @@ public class RhService {
                 .collect(Collectors.toList());
     }
 
+    /** Les employés en fonction, à choisir pour les affecter à un poste. */
+    @Transactional(readOnly = true)
+    public List<EmployeChoixResponse> employesAAffecter() {
+        utilsService.hasPermission(Permissions.CREATE_AFFECTATION);
+        return employesEnFonction();
+    }
+
+    /** Les employés en fonction, à choisir pour proposer leur reclassement. */
+    @Transactional(readOnly = true)
+    public List<EmployeChoixResponse> employesAReclasser() {
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
+        return employesEnFonction();
+    }
+
+    private List<EmployeChoixResponse> employesEnFonction() {
+        List<EmployeEntity> employes = employeRepository.findByStatutActivite(StatutActivite.EN_FONCTION);
+        Map<UUID, PosteEntity> postes = postesOccupes.postesActuels(
+                employes.stream().map(EmployeEntity::getId).toList());
+        return employes.stream()
+                .map(e -> mapToChoix(e, postes.get(e.getId())))
+                .sorted(java.util.Comparator.comparing(EmployeChoixResponse::nomComplet, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    private static EmployeChoixResponse mapToChoix(EmployeEntity e, PosteEntity poste) {
+        UniteOrganisationnelleEntity unite = e.getUniteOrganisationnelle();
+        return new EmployeChoixResponse(
+                e.getId(),
+                e.getUtilisateur() != null ? e.getUtilisateur().getId() : null,
+                e.getMatricule(),
+                e.getPrenom() + " " + e.getNom(),
+                poste != null ? poste.getId() : null,
+                poste != null ? poste.getIntitule() : null,
+                unite != null ? unite.getId() : null,
+                unite != null ? unite.getIntitule() : null);
+    }
+
+    /** Salaire, banque et numéro CNPS ne se lisent que dans le dossier ({@code VIEW_EMPLOYE}). */
+    private static void masquerDonneesSensibles(EmployeResponse employe) {
+        employe.setSalaireBase(null);
+        employe.setTauxHoraire(null);
+        employe.setCompteBancaireRib(null);
+        employe.setBanqueNom(null);
+        employe.setNumeroCnps(null);
+    }
+
     @Transactional
     public List<EmployeResponse> listerEmployes(UUID uniteId, StatutActivite statut, String recherche) {
         utilsService.hasPermission(Permissions.LIST_EMPLOYE);
@@ -278,6 +326,7 @@ public class RhService {
             }
         }
 
+        responses.forEach(RhService::masquerDonneesSensibles);
         return responses;
     }
 
@@ -369,63 +418,13 @@ public class RhService {
         }
 
         // =========================================================================
-        // ÉTAPE 1 : Pré-validations strictes sans aucune écriture prématurée PostgreSQL / Keycloak
+        // ÉTAPES 1 et 2 : contrôles, puis identifiants et état initial (zéro INSERT métier Postgres)
         // =========================================================================
-        // Le compte de l'employé sera neuf (RG-HAB-002) : un e-mail déjà pris est
-        // refusé dès la soumission, puis de nouveau à la validation.
-        exigerEmailLibre(adresseDuCompte(req));
-
-        // Résolution de la grille indiciaire et de l'unité en lecture seule. Pas de
-        // poste : l'affectation est une étape distincte, dans l'organigramme (RG-HAB-004).
-        GrilleSalarialeEntity grille = grilleSalarialeRepository
-                .findByCategorieAndEchelon(req.getCategorie(), req.getEchelon().toUpperCase().trim())
-                .orElseThrow(() -> new IllegalArgumentException("Échelon " + req.getEchelon() + " invalide pour la catégorie " + req.getCategorie()));
-
-        UniteOrganisationnelleEntity unite = null;
-        if (req.getUniteOrganisationnelleId() != null) {
-            unite = uniteRepository.findById(req.getUniteOrganisationnelleId())
-                    .orElseThrow(() -> new IllegalArgumentException("Unité organisationnelle introuvable"));
-        }
-
-        // =========================================================================
-        // ÉTAPE 2 : Préparation des identifiants et état initial ClickHouse (zéro INSERT métier Postgres)
-        // =========================================================================
-        long activeCount = workflowStateService.findActiveInstancesByEntityUuid(EMPLOYE_WORKFLOW_ENTITY_NAMES).size();
-        long count = employeRepository.count() + activeCount + 1;
-        String matricule = String.format("SDP-%d-%04d", LocalDate.now().getYear(), count);
-        while (employeRepository.findByMatricule(matricule).isPresent()) {
-            count++;
-            matricule = String.format("SDP-%d-%04d", LocalDate.now().getYear(), count);
-        }
         UUID employeId = UUID.randomUUID();
+        Map<String, Object> payload = chargeRecrutement(req, employeId);
+        String matricule = asString(payload.get("matricule"));
+        String numeroContrat = asString(payload.get("numeroContrat"));
 
-        long contratCount = contratTravailRepository.count() + activeCount + 1;
-        String numeroContrat = String.format("CT-%d-%04d", LocalDate.now().getYear(), contratCount);
-        while (contratTravailRepository.findByNumeroContrat(numeroContrat).isPresent()) {
-            contratCount++;
-            numeroContrat = String.format("CT-%d-%04d", LocalDate.now().getYear(), contratCount);
-        }
-        UUID contratId = UUID.randomUUID();
-        TypeContrat typeContrat = req.getTypeContrat() != null ? req.getTypeContrat() : TypeContrat.CDI;
-
-        Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(req, Map.class));
-        payload.put("id", employeId.toString());
-        payload.put("matricule", matricule);
-        payload.put("contratId", contratId.toString());
-        payload.put("numeroContrat", numeroContrat);
-        payload.put("typeContrat", typeContrat.name());
-        payload.put("statutActivite", StatutActivite.EN_FONCTION.name());
-        payload.put("statutContrat", StatutContrat.EN_ATTENTE_VALIDATION.name());
-        payload.put("grilleSalarialeId", grille.getId().toString());
-        payload.put("categorie", grille.getCategorie());
-        payload.put("echelon", grille.getEchelon());
-        payload.put("groupe", grille.getGroupe());
-        payload.put("salaireBase", grille.getSalaireBase());
-        payload.put("tauxHoraire", grille.getTauxHoraire());
-        if (unite != null) {
-            payload.put("uniteCode", unite.getCode());
-            payload.put("uniteIntitule", unite.getIntitule());
-        }
         // =========================================================================
         // ÉTAPE 3 : Soumission unifiée vers le Moteur Workflow (instance unique WF-RH-RECRUTEMENT)
         // =========================================================================
@@ -457,6 +456,102 @@ public class RhService {
         log.info("Dossier recrutement {} ({}) initié dans ClickHouse sans écriture anticipée PostgreSQL (Instance: {})",
                 matricule, employeId, wfInstanceId);
         return draftResp;
+    }
+
+    /** Grille et unité d'un recrutement qui a passé tous les contrôles ; l'unité peut manquer. */
+    private record RecrutementControle(GrilleSalarialeEntity grille, UniteOrganisationnelleEntity unite) {
+    }
+
+    /** Règles d'un recrutement, sans rien écrire : e-mail libre, échelon de la grille, unité existante. */
+    @Transactional(readOnly = true)
+    public void controlerRecrutement(CreerEmployeRequest req) {
+        verifierRecrutement(req);
+    }
+
+    private RecrutementControle verifierRecrutement(CreerEmployeRequest req) {
+        // Le compte de l'employé sera neuf (RG-HAB-002) : un e-mail déjà pris est
+        // refusé dès la soumission, puis de nouveau à la validation.
+        exigerEmailLibre(adresseDuCompte(req));
+
+        // Résolution de la grille indiciaire et de l'unité en lecture seule. Pas de
+        // poste : l'affectation est une étape distincte, dans l'organigramme (RG-HAB-004).
+        GrilleSalarialeEntity grille = grilleSalarialeRepository
+                .findByCategorieAndEchelon(req.getCategorie(), req.getEchelon().toUpperCase().trim())
+                .orElseThrow(() -> new RequeteInvalideException("ECHELON_INVALIDE",
+                        "Échelon " + req.getEchelon() + " invalide pour la catégorie " + req.getCategorie()));
+
+        UniteOrganisationnelleEntity unite = null;
+        if (req.getUniteOrganisationnelleId() != null) {
+            unite = uniteRepository.findById(req.getUniteOrganisationnelleId())
+                    .orElseThrow(() -> new RequeteInvalideException("UNITE_INTROUVABLE",
+                            "Unité organisationnelle introuvable"));
+        }
+        return new RecrutementControle(grille, unite);
+    }
+
+    /** Contenu d'un recrutement contrôlé : matricule et numéro de contrat attribués, éléments de la grille. */
+    private Map<String, Object> chargeRecrutement(CreerEmployeRequest req, UUID employeId) {
+        RecrutementControle controle = verifierRecrutement(req);
+        GrilleSalarialeEntity grille = controle.grille();
+        UniteOrganisationnelleEntity unite = controle.unite();
+
+        long activeCount = workflowStateService.findActiveInstancesByEntityUuid(EMPLOYE_WORKFLOW_ENTITY_NAMES).size();
+        long count = employeRepository.count() + activeCount + 1;
+        String matricule = String.format("SDP-%d-%04d", LocalDate.now().getYear(), count);
+        while (employeRepository.findByMatricule(matricule).isPresent()) {
+            count++;
+            matricule = String.format("SDP-%d-%04d", LocalDate.now().getYear(), count);
+        }
+
+        long contratCount = contratTravailRepository.count() + activeCount + 1;
+        String numeroContrat = String.format("CT-%d-%04d", LocalDate.now().getYear(), contratCount);
+        while (contratTravailRepository.findByNumeroContrat(numeroContrat).isPresent()) {
+            contratCount++;
+            numeroContrat = String.format("CT-%d-%04d", LocalDate.now().getYear(), contratCount);
+        }
+        UUID contratId = UUID.randomUUID();
+        TypeContrat typeContrat = req.getTypeContrat() != null ? req.getTypeContrat() : TypeContrat.CDI;
+
+        Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(req, Map.class));
+        payload.put("id", employeId.toString());
+        payload.put("matricule", matricule);
+        payload.put("contratId", contratId.toString());
+        payload.put("numeroContrat", numeroContrat);
+        payload.put("typeContrat", typeContrat.name());
+        payload.put("statutActivite", StatutActivite.EN_FONCTION.name());
+        payload.put("statutContrat", StatutContrat.EN_ATTENTE_VALIDATION.name());
+        payload.put("grilleSalarialeId", grille.getId().toString());
+        payload.put("categorie", grille.getCategorie());
+        payload.put("echelon", grille.getEchelon());
+        payload.put("groupe", grille.getGroupe());
+        payload.put("salaireBase", grille.getSalaireBase());
+        payload.put("tauxHoraire", grille.getTauxHoraire());
+        if (unite != null) {
+            payload.put("uniteCode", unite.getCode());
+            payload.put("uniteIntitule", unite.getIntitule());
+        }
+        return payload;
+    }
+
+    /**
+     * Recrute un employé au terme d'un circuit de validation, qui tient lieu
+     * de demande : mêmes contrôles et mêmes numéros qu'à la soumission, puis la
+     * finalisation d'un recrutement approuvé (compte neuf, Keycloak, boîte
+     * professionnelle, dossier et contrat signé).
+     *
+     * @param instanceId circuit qui a approuvé le recrutement
+     * @param checkerId  compte qui a approuvé le circuit en dernier
+     * @return identifiant de l'employé créé
+     */
+    @Transactional
+    public UUID creerEmployeDepuisCircuit(CreerEmployeRequest req, UUID instanceId, UUID checkerId) {
+        UUID employeId = UUID.randomUUID();
+        Map<String, Object> payload = chargeRecrutement(req, employeId);
+        if (instanceId != null) {
+            payload.put("workflowInstanceId", instanceId.toString());
+        }
+        finaliserRecrutement(employeId, null, checkerId, payload);
+        return employeId;
     }
 
     @Transactional
@@ -723,17 +818,7 @@ public class RhService {
     @Transactional
     public DerogationPermissionResponse accorderDerogation(AccorderDerogationRequest req) {
         utilsService.hasPermission(Permissions.CREATE_DEROGATION);
-
-        if (req.getDateFin().isBefore(req.getDateDebut())) {
-            throw new IllegalArgumentException("La date de fin doit être postérieure à la date de début.");
-        }
-
-        UtilisateurEntity beneficiaire = userRepository.findById(req.getUtilisateurId())
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur bénéficiaire introuvable: " + req.getUtilisateurId()));
-
-        if ("admin_maker".equalsIgnoreCase(beneficiaire.getUsername()) || "admin_checker".equalsIgnoreCase(beneficiaire.getUsername())) {
-            throw new IllegalArgumentException("Les comptes racines d'initialisation système détiennent déjà tous les privilèges sans dérogation.");
-        }
+        UtilisateurEntity beneficiaire = verifierDerogation(req);
 
         String accordeParId = null;
         try {
@@ -777,6 +862,46 @@ public class RhService {
                         .accordeParNom("Direction Générale")
                         .dateCreation(Instant.now())
                         .build());
+    }
+
+    /** Règles d'un octroi de dérogation, sans rien écrire. */
+    @Transactional(readOnly = true)
+    public void controlerDerogation(AccorderDerogationRequest req) {
+        verifierDerogation(req);
+    }
+
+    /** Période cohérente, bénéficiaire existant et hors comptes racines. */
+    private UtilisateurEntity verifierDerogation(AccorderDerogationRequest req) {
+        if (req.getDateFin().isBefore(req.getDateDebut())) {
+            throw new RequeteInvalideException("PERIODE_INVALIDE",
+                    "La date de fin doit être postérieure à la date de début.");
+        }
+        UtilisateurEntity beneficiaire = userRepository.findById(req.getUtilisateurId())
+                .orElseThrow(() -> new RequeteInvalideException("BENEFICIAIRE_INTROUVABLE",
+                        "Utilisateur bénéficiaire introuvable: " + req.getUtilisateurId()));
+        if ("admin_maker".equalsIgnoreCase(beneficiaire.getUsername()) || "admin_checker".equalsIgnoreCase(beneficiaire.getUsername())) {
+            throw new RequeteInvalideException("DEROGATION_COMPTE_RACINE",
+                    "Les comptes racines d'initialisation système détiennent déjà tous les privilèges sans dérogation.");
+        }
+        return beneficiaire;
+    }
+
+    /**
+     * Accorde une dérogation au terme d'un circuit de validation : mêmes règles
+     * qu'à la soumission, même écriture qu'à l'acceptation.
+     *
+     * @param makerId compte qui a saisi la dérogation, retenu comme auteur de l'octroi
+     * @return identifiant de la dérogation créée
+     */
+    @Transactional
+    public UUID accorderDerogationDepuisCircuit(AccorderDerogationRequest req, UUID makerId) {
+        verifierDerogation(req);
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = new java.util.HashMap<>(objectMapper.convertValue(req, Map.class));
+        payload.put("id", id.toString());
+        payload.put("accordeParId", makerId != null ? makerId.toString() : null);
+        creationDerogation(payload, id);
+        return id;
     }
 
     @Transactional
@@ -1034,6 +1159,11 @@ public class RhService {
                 throw new AccesRefuseException("Seule l'autorité DG/DRH ou un décideur workflow habilité peut finaliser ce recrutement.");
             }
         }
+        finaliserRecrutement(employeId, commentaire, dgUserId, finalData);
+    }
+
+    /** Finalisation sans contrôle de droit : l'appelant a déjà établi qui décide. */
+    private void finaliserRecrutement(UUID employeId, String commentaire, UUID dgUserId, Map<String, Object> finalData) {
         log.info("Finalisation de l'approbation DG du recrutement pour l'employé: {}", employeId);
 
         EmployeEntity employe = employeRepository.findById(employeId).orElse(null);
@@ -1264,6 +1394,8 @@ public class RhService {
         return baseList.stream()
                 .filter(c -> statut == null || c.getStatut() == statut)
                 .map(this::mapToContratResponse)
+                // Le salaire ne se lit que dans le contrat lui-même (VIEW_EMPLOYE).
+                .peek(c -> c.setSalaireBase(null))
                 .collect(Collectors.toList());
     }
 

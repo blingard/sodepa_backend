@@ -139,10 +139,14 @@ public class ConnexionBoite {
 
     /** Les boîtes que j'ouvre aujourd'hui : la mienne d'abord, puis les partagées de mes postes. */
     public List<BoiteMessagerieEntity> mesBoites() {
-        UUID moi = utilisateurConnecte();
+        return boitesDe(utilisateurConnecte());
+    }
+
+    /** Les boîtes que ce compte ouvre aujourd'hui, pour la veille des arrivées. */
+    List<BoiteMessagerieEntity> boitesDe(UUID compte) {
         List<BoiteMessagerieEntity> liste = new ArrayList<>();
-        boites.findByUtilisateurId(moi).ifPresent(liste::add);
-        Set<UUID> postes = postesDuCompte.occupes(moi);
+        boites.findByUtilisateurId(compte).ifPresent(liste::add);
+        Set<UUID> postes = postesDuCompte.occupes(compte);
         if (!postes.isEmpty()) {
             liste.addAll(boites.findPartageesDesPostes(postes));
         }
@@ -182,6 +186,21 @@ public class ConnexionBoite {
             throw new ServiceIndisponibleException("MESSAGERIE_INDISPONIBLE",
                     "Le serveur de mail ne répond pas. Réessayez dans un instant.");
         }
+    }
+
+    /**
+     * Ouvre la boîte pour y attendre les arrivées ; à refermer par l'appelant.
+     * Le serveur donne signe de vie toutes les deux minutes pendant l'attente :
+     * cinq minutes de silence valent une connexion perdue.
+     */
+    Store ouvrirPourVeille(BoiteMessagerieEntity boite) throws MessagingException {
+        Properties p = proprietes(boite);
+        p.put("mail.imap.timeout", "300000");
+        p.put("mail.imaps.timeout", "300000");
+        Store store = Session.getInstance(p).getStore(proprietes.getImap().isSsl() ? "imaps" : "imap");
+        store.connect(proprietes.getImap().getHote(), proprietes.getImap().getPort(), boite.getAdresse(),
+                chiffrement.dechiffrer(boite.getSecretChiffre()));
+        return store;
     }
 
     /** Mot de passe d'application de la boîte : il ne sort jamais du backend. */

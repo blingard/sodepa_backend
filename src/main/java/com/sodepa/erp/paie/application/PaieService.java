@@ -3,6 +3,7 @@ package com.sodepa.erp.paie.application;
 import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
 import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
@@ -92,6 +93,29 @@ public class PaieService {
         }
     }
 
+    /** Les périodes existantes, pour qui en ouvre une sans lire la paie ({@code VIEW_PAIE}). */
+    @Transactional(readOnly = true)
+    public List<PeriodePaieChoixResponse> periodesPourOuverture() {
+        utilsService.hasPermission(Permissions.CREATE_PERIODE_PAIE);
+        return periodesSansMontant();
+    }
+
+    /** Les périodes à choisir pour y saisir une variable, sans lire la paie ({@code VIEW_PAIE}). */
+    @Transactional(readOnly = true)
+    public List<PeriodePaieChoixResponse> periodesPourVariable() {
+        utilsService.hasPermission(Permissions.CREATE_VARIABLE_PAIE);
+        return periodesSansMontant();
+    }
+
+    private List<PeriodePaieChoixResponse> periodesSansMontant() {
+        return periodeRepository.findAll().stream()
+                .sorted(Comparator.comparing(PeriodePaieEntity::getAnnee)
+                        .thenComparing(PeriodePaieEntity::getMois).reversed())
+                .map(p -> new PeriodePaieChoixResponse(p.getId(), p.getCode(), p.getMois(), p.getAnnee(),
+                        p.getDateDebut(), p.getDateFin(), p.getStatut()))
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<PeriodePaieResponse> listerPeriodes() {
         utilsService.hasPermission(Permissions.VIEW_PAIE);
@@ -113,10 +137,7 @@ public class PaieService {
     @Transactional
     public PeriodePaieResponse creerPeriode(CreerPeriodePaieRequest req) {
         utilsService.hasPermission(Permissions.CREATE_PERIODE_PAIE);
-        String code = String.format("%d-%02d", req.getAnnee(), req.getMois());
-        if (periodeRepository.findByCode(code).isPresent()) {
-            throw new IllegalArgumentException("La période de paie " + code + " existe déjà.");
-        }
+        String code = controlerPeriode(req);
 
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(req, Map.class));
@@ -156,6 +177,31 @@ public class PaieService {
                         .totalChargesPatronales(BigDecimal.ZERO)
                         .coutGlobalSodepa(BigDecimal.ZERO)
                         .build());
+    }
+
+    /**
+     * Période encore inexistante. N'écrit rien.
+     *
+     * @return le code de la période
+     */
+    @Transactional(readOnly = true)
+    public String controlerPeriode(CreerPeriodePaieRequest req) {
+        String code = String.format("%d-%02d", req.getAnnee(), req.getMois());
+        if (periodeRepository.findByCode(code).isPresent()) {
+            throw new RequeteInvalideException("PERIODE_PAIE_EXISTANTE", "La période de paie " + code + " existe déjà.");
+        }
+        return code;
+    }
+
+    /** Ouvre une période de paie au terme d'un circuit de validation, comme à l'acceptation d'une demande. */
+    @Transactional
+    public UUID creerPeriodeDepuisCircuit(CreerPeriodePaieRequest req) {
+        String code = controlerPeriode(req);
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(req, Map.class));
+        payload.put("code", code);
+        creationPeriodePaie(payload, id);
+        return id;
     }
 
     private PeriodePaieEntity creationPeriodePaie(Map<String, Object> payload, UUID periodeId) {
@@ -250,6 +296,16 @@ public class PaieService {
                 "montant", req.getMontant(),
                 "ticket", uuid.toString()
         ));
+    }
+
+    /** Ajoute une variable de paie au terme d'un circuit de validation, comme à l'acceptation d'une demande. */
+    @Transactional
+    public UUID ajouterVariableDepuisCircuit(UUID periodeId, AjouterVariablePaieRequest req) {
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(req, Map.class));
+        payload.put("periodeId", periodeId.toString());
+        creationVariablePaie(payload, id);
+        return id;
     }
 
     private VariablePaieEntity creationVariablePaie(Map<String, Object> payload, UUID variableId) {

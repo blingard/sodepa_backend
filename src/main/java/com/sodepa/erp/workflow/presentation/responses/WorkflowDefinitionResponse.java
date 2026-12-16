@@ -70,6 +70,13 @@ public class WorkflowDefinitionResponse {
     /** Permission exigée pour initier le circuit (Maker) ; absente, tout compte actif peut l'initier. */
     private Permissions permissionInitiatrice;
 
+    /** Qui peut lancer le circuit ; vide : quiconque a déjà le droit de créer. */
+    private List<LanceurResponse> lanceurs;
+
+    /** Un poste, un compte ou une unité : un seul des trois identifiants est renseigné. */
+    public record LanceurResponse(UUID posteId, UUID utilisateurId, UUID uniteOrganisationnelleId, String libelle) {
+    }
+
     /** Code commun à toutes les versions du circuit (sans la marque d'archive). */
     private String codeCircuit;
 

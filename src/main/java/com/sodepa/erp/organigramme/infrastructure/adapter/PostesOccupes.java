@@ -95,6 +95,16 @@ public class PostesOccupes {
                 .toList();
     }
 
+    /** Comptes de ceux qui occupent aujourd'hui un poste de cette unité, sans ses sous-unités. */
+    @Transactional(readOnly = true)
+    public java.util.Set<UUID> comptesDeLUnite(UUID uniteId) {
+        return enCours(affectations.findByPosteUniteOrganisationnelleIdAndStatut(uniteId, StatutAffectation.ACTIF))
+                .map(AffectationPosteEntity::getEmploye)
+                .filter(e -> e != null && e.getUtilisateur() != null)
+                .map(e -> e.getUtilisateur().getId())
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
     private static java.util.stream.Stream<AffectationPosteEntity> enCours(List<AffectationPosteEntity> actives) {
         LocalDate aujourdhui = LocalDate.now(FUSEAU);
         return actives.stream()

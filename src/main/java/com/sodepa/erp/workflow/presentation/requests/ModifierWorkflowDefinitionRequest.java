@@ -56,6 +56,12 @@ public class ModifierWorkflowDefinitionRequest {
     private Permissions permissionInitiatrice;
 
     /**
+     * Qui peut lancer le circuit, s'il porte sur un type d'entité : eux seuls reçoivent le droit
+     * de créer. Absent : inchangé ; vide : quiconque a déjà ce droit.
+     */
+    private List<LanceurRequest> lanceurs;
+
+    /**
      * Indicateur d'activation opérationnelle (true si actif, false si archivé/désactivé) dans le cadre des opérations SODEPA.
      */
     private Boolean actif;

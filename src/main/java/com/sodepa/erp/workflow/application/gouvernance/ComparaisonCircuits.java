@@ -6,6 +6,7 @@ import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRep
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.workflow.application.creation.CatalogueEntitesCircuit;
+import com.sodepa.erp.workflow.application.lanceurs.ReglesLanceurs;
 import com.sodepa.erp.workflow.application.operations.CatalogueOperations;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDefinitionEntity;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowEtapeActeurDefinitionEntity;
@@ -13,6 +14,7 @@ import com.sodepa.erp.workflow.infrastructure.entities.WorkflowEtapeDefinitionEn
 import com.sodepa.erp.workflow.infrastructure.repo.WorkflowDefinitionRepository;
 import com.sodepa.erp.workflow.presentation.requests.CreerWorkflowDefinitionRequest.CreerActeurDefinitionRequest;
 import com.sodepa.erp.workflow.presentation.requests.CreerWorkflowDefinitionRequest.CreerEtapeDefinitionRequest;
+import com.sodepa.erp.workflow.presentation.requests.LanceurRequest;
 import com.sodepa.erp.workflow.presentation.requests.ModifierWorkflowDefinitionRequest;
 import com.sodepa.erp.workflow.presentation.responses.ComparaisonCircuitResponse;
 import com.sodepa.erp.workflow.presentation.responses.ComparaisonCircuitResponse.Changement;
@@ -38,6 +40,8 @@ import java.util.stream.Collectors;
 public class ComparaisonCircuits {
 
     private static final String RIEN = "—";
+    private static final String PEUVENT_LANCER = "Peuvent lancer";
+    private static final String TOUS_AVEC_LE_DROIT = "Quiconque a le droit de créer";
 
     private final WorkflowDefinitionRepository definitions;
     private final CatalogueEntitesCircuit catalogueEntites;
@@ -71,7 +75,7 @@ public class ComparaisonCircuits {
         }
         WorkflowDefinitionEntity def = trouve.get();
         List<Changement> changements = switch (operation) {
-            case GouvernanceCircuits.ACTIVER -> List.of(new Changement("État", etat(def), "En service"));
+            case GouvernanceCircuits.ACTIVER -> miseEnService(def);
             case GouvernanceCircuits.DESACTIVER -> List.of(new Changement("État", etat(def), "Hors service"));
             default -> arguments.size() > 2
                     ? modification(def, objectMapper.convertValue(arguments.get(2), ModificationCircuit.class))
@@ -84,6 +88,36 @@ public class ComparaisonCircuits {
 
     private static String etat(WorkflowDefinitionEntity def) {
         return def.isActif() ? "En service" : "Brouillon";
+    }
+
+    /** Le valideur voit qui recevra le droit de lancer : la mise en service le donne. */
+    private static List<Changement> miseEnService(WorkflowDefinitionEntity def) {
+        List<Changement> lignes = new ArrayList<>();
+        lignes.add(new Changement("État", etat(def), "En service"));
+        if (!def.getLanceurs().isEmpty()) {
+            lignes.add(new Changement(PEUVENT_LANCER, TOUS_AVEC_LE_DROIT, lanceurs(def)));
+        }
+        return lignes;
+    }
+
+    private static String lanceurs(WorkflowDefinitionEntity def) {
+        return def.getLanceurs().isEmpty() ? TOUS_AVEC_LE_DROIT : def.getLanceurs().stream()
+                .map(l -> decrireLanceur(l.getPoste() != null, l.getUtilisateur() != null, ReglesLanceurs.libelle(l)))
+                .sorted().collect(Collectors.joining(", "));
+    }
+
+    private String lanceurs(List<LanceurRequest> demandes) {
+        return demandes.isEmpty() ? TOUS_AVEC_LE_DROIT : demandes.stream().map(l -> decrireLanceur(
+                        l.posteId() != null, l.utilisateurId() != null,
+                        l.posteId() != null ? postes.findById(l.posteId()).map(p -> p.getIntitule()).orElse("?")
+                                : l.utilisateurId() != null ? comptes.findById(l.utilisateurId())
+                                .map(u -> (Objects.toString(u.getPrenom(), "") + " " + Objects.toString(u.getNom(), "")).trim()).orElse("?")
+                                : unites.findById(l.uniteOrganisationnelleId()).map(u -> u.getIntitule()).orElse("?")))
+                .distinct().sorted().collect(Collectors.joining(", "));
+    }
+
+    private static String decrireLanceur(boolean poste, boolean compte, String nom) {
+        return (poste ? "poste " : compte ? "" : "unité ") + nom;
     }
 
     private List<Changement> modification(WorkflowDefinitionEntity def, ModificationCircuit modification) {
@@ -109,6 +143,9 @@ public class ComparaisonCircuits {
                     libelleOperation(p.getOperation().isBlank() ? null : p.getOperation().trim()));
         }
         comparer(lignes, "Permission pour lancer", nom(def.getPermissionInitiatrice()), nom(p.getPermissionInitiatrice()));
+        if (p.getLanceurs() != null) {
+            comparer(lignes, PEUVENT_LANCER, lanceurs(def), lanceurs(p.getLanceurs()));
+        }
         if (p.getUniteOrganisationnelleId() != null) {
             comparer(lignes, "Unité", def.getUniteOrganisationnelle() != null ? def.getUniteOrganisationnelle().getIntitule() : null,
                     unites.findById(p.getUniteOrganisationnelleId()).map(u -> u.getIntitule()).orElse(null));

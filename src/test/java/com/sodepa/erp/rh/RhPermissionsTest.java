@@ -52,6 +52,8 @@ class RhPermissionsTest {
         Map<String, Cas> cas = new LinkedHashMap<>();
         cas.put("grille salariale", new Cas(() -> rh.getGrilleSalariale(), VIEW_EMPLOYE));
         cas.put("employés", new Cas(() -> rh.listerEmployes(null, null, null), LIST_EMPLOYE));
+        cas.put("employés à affecter", new Cas(() -> rh.employesAAffecter(), CREATE_AFFECTATION));
+        cas.put("employés à reclasser", new Cas(() -> rh.employesAReclasser(), MANAGE_FORMATION));
         cas.put("employé", new Cas(() -> rh.getEmployeById(id), VIEW_EMPLOYE));
         cas.put("employé par matricule", new Cas(() -> rh.getEmployeByMatricule("MAT-0001"), VIEW_EMPLOYE));
         cas.put("recrutement", new Cas(() -> rh.creerEmploye(null), CREATE_EMPLOYE));

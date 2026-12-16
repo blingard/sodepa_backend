@@ -1,5 +1,6 @@
 package com.sodepa.erp.achats.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -45,6 +46,7 @@ public class MarcheReceptionPvEntity {
     /**
      * Champ numeroPv : numero pv utilisé pour le pilotage et le suivi dans MarcheReceptionPvEntity.
      */
+    @NonModifiableParCircuit
     @Column(name = "numero_pv", nullable = false, unique = true, length = 60)
     private String numeroPv;
 
@@ -96,6 +98,7 @@ public class MarcheReceptionPvEntity {
     /**
      * Champ fichierUrl : fichier url utilisé pour le pilotage et le suivi dans MarcheReceptionPvEntity.
      */
+    @NonModifiableParCircuit
     @Column(name = "fichier_url", length = 500)
     private String fichierUrl;
 

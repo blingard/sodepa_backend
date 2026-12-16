@@ -211,9 +211,9 @@ public enum Permissions {
 
     // RH - Gestion du Personnel & Dérogations
     /** Lister les dossiers du personnel et les contrats de travail (son propre dossier se lit par /rh/mon-dossier). */
-    LIST_EMPLOYE(DomainePermission.PERSONNEL, "Lister les dossiers du personnel, y compris les recrutements en cours, et les contrats de travail."),
+    LIST_EMPLOYE(DomainePermission.PERSONNEL, "Lister les dossiers du personnel, y compris les recrutements en cours, et les contrats de travail, sans salaire ni coordonnées bancaires."),
     /** Ouvrir un dossier du personnel ou un contrat de travail, consulter la grille salariale. */
-    VIEW_EMPLOYE(DomainePermission.PERSONNEL, "Ouvrir le dossier d'un employé (par identifiant ou matricule) ou un contrat de travail ; consulter la grille salariale."),
+    VIEW_EMPLOYE(DomainePermission.PERSONNEL, "Ouvrir le dossier d'un employé (par identifiant ou matricule) ou un contrat de travail, salaire et RIB compris ; consulter la grille salariale."),
     CREATE_EMPLOYE(DomainePermission.PERSONNEL, "Soumettre le recrutement d'un employé."),
     VALIDATE_EMPLOYE(DomainePermission.PERSONNEL, "Valider ou rejeter une demande sur un dossier du personnel ; approuver un contrat de travail au titre du DG."),
     UPDATE_EMPLOYE(DomainePermission.PERSONNEL, "Soumettre la modification du dossier d'un employé."),
@@ -508,7 +508,12 @@ public enum Permissions {
      * partagées et leur rattachement aux postes. Ne donne accès au contenu
      * d'aucune boîte.
      */
-    MESSAGERIE_ADMINISTRER(DomainePermission.MESSAGERIE, "Administrer les boîtes de la messagerie professionnelle, sans accès à leur contenu.");
+    MESSAGERIE_ADMINISTRER(DomainePermission.MESSAGERIE, "Administrer les boîtes de la messagerie professionnelle, sans accès à leur contenu."),
+    /**
+     * Ouvrir une discussion instantanée sans y participer, pour une heure et sur
+     * un motif qui se garde. Donne aussi accès au journal de ces consultations.
+     */
+    DISCUSSIONS_CONSULTER(DomainePermission.MESSAGERIE, "Ouvrir une discussion instantanée sans y participer, sur un motif enregistré ; lire le journal de ces consultations.");
 
     private final DomainePermission domaine;
     private final String description;

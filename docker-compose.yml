@@ -48,6 +48,14 @@ services:
       # Notifications de l'ERP : déposées sur le serveur de mail interne.
       MAIL_HOST: mailserver
       MAIL_PORT: "25"
+      SODEPA_ADRESSE_ERP: "${SODEPA_ADRESSE_ERP:-http://localhost:4200}"
+      SODEPA_ADRESSE_EXTERNE: "${SODEPA_ADRESSE_EXTERNE:-${SODEPA_ADRESSE_ERP:-http://localhost:4200}}"
+      # Appels audio et vidéo. Mêmes clé et secret que le service livekit.
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_URL_PUBLIQUE: "${LIVEKIT_URL_PUBLIQUE:-ws://localhost:7880}"
+      LIVEKIT_CLE_API: "${LIVEKIT_CLE_API:-sodepa}"
+      LIVEKIT_SECRET: "${LIVEKIT_SECRET:-essais-locaux-seulement-a-remplacer}"
+      TRANSCRIPTION_URL: http://transcription:8178
       # Messagerie professionnelle : l'ERP écrit les boîtes dans la
       # configuration de docker-mailserver et les ouvre en IMAP/SMTP.
       MESSAGERIE_SERVEUR: docker-mailserver
@@ -213,6 +221,7 @@ services:
         hard: 262144
     volumes:
       - clickhouse_data:/var/lib/clickhouse
+      - ./scripts/clickhouse-memoire.xml:/etc/clickhouse-server/config.d/memoire.xml:ro
     networks:
       - sodepa-net-db
     deploy:
@@ -298,6 +307,9 @@ services:
     environment:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin123}
+      # L'enregistreur des réunions ne fait que déposer, dans son seul espace.
+      VISIO_DEPOT_CLE: ${VISIO_DEPOT_CLE:-visio-depot}
+      VISIO_DEPOT_SECRET: ${VISIO_DEPOT_SECRET:-essais-locaux-seulement}
     entrypoint: >
       /bin/sh -c "
       echo 'Waiting for MinIO...';
@@ -309,8 +321,14 @@ services:
       mcli mb --ignore-existing myminio/sodepa-ged-travail;
       mcli version enable myminio/sodepa-ged-travail;
       mcli mb --ignore-existing --with-lock myminio/sodepa-ged-archives;
+      mcli mb --ignore-existing myminio/sodepa-visio;
+      mcli admin policy create myminio visio-depot /visio-depot.json;
+      mcli admin user add myminio \$${VISIO_DEPOT_CLE} \$${VISIO_DEPOT_SECRET};
+      mcli admin policy attach myminio visio-depot --user \$${VISIO_DEPOT_CLE};
       exit 0;
       "
+    volumes:
+      - ./scripts/visio-depot.json:/visio-depot.json:ro
     networks:
       - sodepa-net-app
 
@@ -460,6 +478,163 @@ services:
       timeout: 5s
       retries: 5
 
+  livekit:
+    image: livekit/livekit-server:v1.14.0
+    container_name: sodepa-livekit
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          # Le son et l'image passent par ce port UDP ; en TCP si l'UDP est bloqué.
+          udp_port: 7882
+          tcp_port: 7881
+          use_external_ip: false
+          node_ip: ${LIVEKIT_IP:-127.0.0.1}
+          # L'enregistreur, sur le même réseau Docker, passe par l'adresse interne.
+          advertise_internal_ip: true
+          # Sans cette ligne, l'enregistreur demanderait son adresse à des serveurs de Google et de Twilio.
+          stun_servers: ["127.0.0.1:3478"]
+        # L'enregistreur reçoit ses ordres par Redis.
+        redis:
+          address: redis:6379
+          password: ${REDIS_PASSWORD:-redispassword}
+          db: 7
+        keys:
+          ${LIVEKIT_CLE_API:-sodepa}: ${LIVEKIT_SECRET:-essais-locaux-seulement-a-remplacer}
+        room:
+          # Seul l'ERP ouvre une salle : un jeton gardé n'en rouvre pas une fermée.
+          auto_create: false
+        token_revocation:
+          # Une personne retirée d'un appel n'y revient pas avec son ancien jeton.
+          enabled: true
+        webhook:
+          api_key: ${LIVEKIT_CLE_API:-sodepa}
+          urls: ["${LIVEKIT_ANNONCES:-http://host.docker.internal:8087/api/v1/visio/annonces}"]
+    ports:
+      # Signalisation : à placer derrière le serveur HTTPS en production.
+      - "127.0.0.1:7880:7880"
+      # Son et image : à ouvrir aux postes des utilisateurs en production.
+      - "${LIVEKIT_ECOUTE:-127.0.0.1}:7881:7881"
+      - "${LIVEKIT_ECOUTE:-127.0.0.1}:7882:7882/udp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - sodepa-net-app
+      - sodepa-net-db
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:7880"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # Enregistre une réunion : l'image de la salle, et le son de chacun à part
+  # pour savoir qui a parlé. Une réunion à la fois par instance.
+  enregistreur:
+    image: livekit/egress:v1.15.0
+    container_name: sodepa-enregistreur
+    restart: unless-stopped
+    depends_on:
+      livekit:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      EGRESS_CONFIG_BODY: |
+        api_key: ${LIVEKIT_CLE_API:-sodepa}
+        api_secret: ${LIVEKIT_SECRET:-essais-locaux-seulement-a-remplacer}
+        # Réseau interne à Docker : la liaison n'a pas besoin d'être chiffrée.
+        ws_url: ws://livekit:7880
+        insecure: true
+        health_port: 9091
+        redis:
+          address: redis:6379
+          password: ${REDIS_PASSWORD:-redispassword}
+          db: 7
+        cpu_cost:
+          # Saturé, l'enregistreur interrompt la vidéo : il lui faut des cœurs à lui.
+          max_cpu_utilization: 1
+          # Une fois la vidéo lancée, il reste de quoi garder les sons, pas de quoi en filmer une autre.
+          room_composite_cpu_cost: 3
+          # Le son d'une personne est recopié tel quel : il ne coûte presque rien.
+          track_cpu_cost: 0.05
+        session_limits:
+          file_output_max_duration: 12h
+        storage:
+          s3:
+            access_key: ${VISIO_DEPOT_CLE:-visio-depot}
+            secret: ${VISIO_DEPOT_SECRET:-essais-locaux-seulement}
+            region: us-east-1
+            endpoint: http://minio:9000
+            bucket: sodepa-visio
+            force_path_style: true
+    networks:
+      - sodepa-net-app
+      - sodepa-net-db
+    deploy:
+      resources:
+        limits:
+          cpus: '${ENREGISTREUR_COEURS:-4}'
+          memory: 4096M
+
+  # Modèles de reconnaissance de la parole, téléchargés une fois et vérifiés.
+  transcription-modeles:
+    image: curlimages/curl:8.17.0
+    container_name: sodepa-transcription-modeles
+    user: root
+    environment:
+      MODELE: ${TRANSCRIPTION_MODELE:-ggml-large-v3-turbo-q5_0.bin}
+    entrypoint: ["sh", "/telecharger.sh"]
+    volumes:
+      - ./scripts/transcription-modeles.sh:/telecharger.sh:ro
+      - transcription_modeles:/modeles
+
+  # Parole en texte, sur place : aucun son ne sort de la SODEPA.
+  transcription:
+    # Ce projet ne publie pas de version figée : celle du 16/12/2026 est désignée par son empreinte.
+    image: ghcr.io/ggml-org/whisper.cpp:main@sha256:b3410a4dab3232bf53ff7b475d151d5f343000a87e3b988fd5c66b289ded510a
+    container_name: sodepa-transcription
+    restart: unless-stopped
+    # Rien ne presse : quand le processeur manque, les réunions en cours passent d'abord.
+    cpu_shares: 64
+    depends_on:
+      transcription-modeles:
+        condition: service_completed_successfully
+    entrypoint: ["whisper-server"]
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8178"
+      - --model
+      - /modeles/${TRANSCRIPTION_MODELE:-ggml-large-v3-turbo-q5_0.bin}
+      - --threads
+      - "${TRANSCRIPTION_COEURS:-4}"
+      - --convert
+      # Ne transcrit que là où quelqu'un parle : le silence ferait inventer du texte.
+      - --vad
+      - --vad-model
+      - /modeles/ggml-silero-v5.1.2.bin
+    volumes:
+      - transcription_modeles:/modeles:ro
+    ports:
+      - "127.0.0.1:8178:8178"
+    networks:
+      - sodepa-net-app
+    deploy:
+      resources:
+        limits:
+          cpus: '${TRANSCRIPTION_COEURS:-4}'
+          memory: 4096M
+
   opensearch:
     image: opensearchproject/opensearch:2.18.0
     container_name: sodepa-opensearch
@@ -549,6 +724,7 @@ volumes:
   observabilite_data:
   mail_data:
   mail_state:
+  transcription_modeles:
 
 networks:
   sodepa-net-db:

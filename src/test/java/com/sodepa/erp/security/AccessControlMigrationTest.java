@@ -463,7 +463,6 @@ class AccessControlMigrationTest {
         java.nio.file.Path mainSrc = java.nio.file.Paths.get("src", "main", "java");
         Set<String> allowlistedFiles = Set.of(
                 // Seeders de données de démo uniquement (exécution au démarrage dev)
-                "CompteSeeder.java",
                 "TestDataSeeder.java",
                 // Documentation / métadonnées d'assignation workflow (Stratégie ROLE_KEYCLOAK)
                 "StrategieAssignation.java",

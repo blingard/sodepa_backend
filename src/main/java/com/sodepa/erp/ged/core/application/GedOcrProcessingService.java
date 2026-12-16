@@ -111,6 +111,14 @@ public class GedOcrProcessingService {
             return;
         }
 
+        if (version.getMimeType() != null && version.getMimeType().startsWith("video/")) {
+            // Rien à lire dans une vidéo, et elle ne tiendrait pas en mémoire.
+            version.setStatutOcr("NON_REQUIS");
+            versionRepository.save(version);
+            searchService.indexDocumentById(documentId);
+            return;
+        }
+
         version.setStatutOcr("EN_COURS");
         version.setOcrErreur(null);
         versionRepository.save(version);

@@ -52,6 +52,8 @@ class PaiePermissionsTest {
         Map<String, Cas> cas = new LinkedHashMap<>();
         cas.put("périodes", new Cas(() -> paie.listerPeriodes(), VIEW_PAIE));
         cas.put("période", new Cas(() -> paie.getPeriodeById(id), VIEW_PAIE));
+        cas.put("périodes pour en ouvrir une", new Cas(() -> paie.periodesPourOuverture(), CREATE_PERIODE_PAIE));
+        cas.put("périodes pour une variable", new Cas(() -> paie.periodesPourVariable(), CREATE_VARIABLE_PAIE));
         cas.put("bulletins d'une période", new Cas(() -> paie.getBulletins(id, PageRequest.of(0, 20)), VIEW_PAIE));
         cas.put("bulletin", new Cas(() -> paie.getBulletinById(id), VIEW_PAIE));
         cas.put("DIPE", new Cas(() -> paie.genererDipe(id), VIEW_PAIE));

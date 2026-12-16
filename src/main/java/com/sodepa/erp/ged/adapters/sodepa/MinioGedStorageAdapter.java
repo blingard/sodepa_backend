@@ -25,6 +25,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
@@ -72,6 +73,40 @@ public class MinioGedStorageAdapter implements GedBinaryStoragePort {
             throw ex;
         } catch (Exception ex) {
             log.error("[GED-MINIO] Échec écriture version de travail {}/{}: {}", safeBucket, safeKey, ex.getMessage());
+            throw new IllegalStateException("Impossible d'enregistrer le fichier dans le stockage objet.", ex);
+        }
+    }
+
+    @Override
+    public GedStoredObject storeLargeWorkingVersion(
+            String bucket,
+            String objectKey,
+            InputStream content,
+            long contentLength,
+            String contentType
+    ) {
+        String safeBucket = requireAllowedBucket(bucket);
+        String safeKey = GedFileSecurityValidator.sanitizeObjectKey(objectKey);
+        String safeMime = safeContentType(contentType);
+        if (content == null || contentLength <= 0) {
+            throw new GedValidationException("Le flux binaire est vide.");
+        }
+        try {
+            ensureBucketReady(safeBucket, false);
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            // Le client envoie par morceaux de quelques Mo : l'empreinte se calcule au passage.
+            ObjectWriteResponse response = minioClient.putObject(
+                    PutObjectArgs.builder()
+                            .bucket(safeBucket)
+                            .object(safeKey)
+                            .stream(new DigestInputStream(content, md), contentLength, -1)
+                            .contentType(safeMime)
+                            .build()
+            );
+            return new GedStoredObject(safeBucket, safeKey, response.versionId(),
+                    HexFormat.of().formatHex(md.digest()), contentLength, false);
+        } catch (Exception ex) {
+            log.error("[GED-MINIO] Échec écriture du fichier volumineux {}/{}: {}", safeBucket, safeKey, ex.getMessage());
             throw new IllegalStateException("Impossible d'enregistrer le fichier dans le stockage objet.", ex);
         }
     }
@@ -125,6 +160,15 @@ public class MinioGedStorageAdapter implements GedBinaryStoragePort {
 
     @Override
     public InputStream openStream(String bucket, String objectKey, String versionId) {
+        return open(bucket, objectKey, versionId, null, null);
+    }
+
+    @Override
+    public InputStream openRange(String bucket, String objectKey, String versionId, long offset, long length) {
+        return open(bucket, objectKey, versionId, offset, length);
+    }
+
+    private InputStream open(String bucket, String objectKey, String versionId, Long offset, Long length) {
         String safeBucket = requireAllowedBucket(bucket);
         String safeKey = GedFileSecurityValidator.sanitizeObjectKey(objectKey);
         try {
@@ -133,6 +177,9 @@ public class MinioGedStorageAdapter implements GedBinaryStoragePort {
                     .object(safeKey);
             if (versionId != null && !versionId.isBlank()) {
                 builder.versionId(versionId.trim());
+            }
+            if (offset != null) {
+                builder.offset(offset).length(length);
             }
             return minioClient.getObject(builder.build());
         } catch (Exception ex) {

@@ -37,6 +37,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if(requestPath.startsWith("/public") ||
                         requestPath.startsWith("/api/public/ged/") ||
                         requestPath.startsWith("/wopi/files/") ||
+                        requestPath.equals(TrackingUserActionsFilter.ANNONCES_VISIO) ||
+                        requestPath.equals(TrackingUserActionsFilter.LECTURE_VIDEO) ||
                         requestPath.startsWith("/swagger-ui") ||
                         requestPath.startsWith("/v3/api-docs") ||
                         requestPath.startsWith("/api-docs") ||

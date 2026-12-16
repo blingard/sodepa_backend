@@ -16,6 +16,7 @@ import java.util.UUID;
 public interface CompteRepository extends JpaRepository<CompteEntity, UUID> {
     Optional<CompteEntity> findByCode(String code);
     boolean existsByCode(String code);
+    boolean existsByNiveau(Integer niveau);
 
     /** Comptes dont le code ou l'intitulé contient la recherche (tous si elle est vide), par code. */
     List<CompteEntity> findByCodeContainingIgnoreCaseOrIntituleContainingIgnoreCaseOrderByCodeAsc(

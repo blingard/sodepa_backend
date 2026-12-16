@@ -22,6 +22,7 @@ import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.utils.Devise;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
@@ -83,6 +84,24 @@ public class EcritureAdapter {
         JournalEntity journal = verifierEtPreparerSaisie(request);
 
         UUID ecritureId = UUID.randomUUID();
+        Map<String, Object> payload = chargeSaisie(ecritureId, journal, request);
+
+        workflowService.submitChange(
+                MakerCheckerEntityName.ECRITURE,
+                ecritureId.toString(),
+                payload,
+                MakerCheckerOperationType.CREATE
+        );
+
+        Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(ECRITURE_WORKFLOW_ENTITY_NAMES, ecritureId);
+        if (activeWfOpt.isPresent()) {
+            return buildDraftEcritureFromWorkflow(ecritureId, activeWfOpt.get());
+        }
+        return buildDraftEcritureFromData(ecritureId, payload, null, List.of());
+    }
+
+    /** Contenu d'une saisie contrôlée, tel qu'il est matérialisé à la validation. */
+    private static Map<String, Object> chargeSaisie(UUID ecritureId, JournalEntity journal, SaisieEcritureInput request) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("id", ecritureId.toString());
         payload.put("journalId", journal.getId().toString());
@@ -104,19 +123,58 @@ public class EcritureAdapter {
             lignesPayload.add(lMap);
         }
         payload.put("lignes", lignesPayload);
+        return payload;
+    }
 
-        workflowService.submitChange(
-                MakerCheckerEntityName.ECRITURE,
-                ecritureId.toString(),
-                payload,
-                MakerCheckerOperationType.CREATE
-        );
+    /**
+     * Contrôle une écriture saisie dans un circuit, sans rien écrire : journal
+     * actif, comptes et tiers connus, équilibre, exercice et période ouverts.
+     */
+    @Transactional(readOnly = true)
+    public void controlerSaisie(SaisieEcritureInput request) {
+        saisieControlee(request);
+    }
 
-        Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(ECRITURE_WORKFLOW_ENTITY_NAMES, ecritureId);
-        if (activeWfOpt.isPresent()) {
-            return buildDraftEcritureFromWorkflow(ecritureId, activeWfOpt.get());
+    private JournalEntity saisieControlee(SaisieEcritureInput request) {
+        try {
+            return verifierEtPreparerSaisie(request);
+        } catch (IllegalStateException ex) {
+            throw new ConflitMetierException("PERIODE_COMPTABLE_FERMEE", ex.getMessage());
+        } catch (IllegalArgumentException ex) {
+            throw new RequeteInvalideException("ECRITURE_INVALIDE", ex.getMessage());
         }
-        return buildDraftEcritureFromData(ecritureId, payload, null, List.of());
+    }
+
+    /**
+     * Passe une écriture au terme d'un circuit de validation, qui tient lieu de
+     * demande : mêmes contrôles qu'à la saisie, même matérialisation qu'à la
+     * validation (écriture validée, événement publié). Sans numéro de pièce,
+     * le prochain libre est attribué.
+     *
+     * @param validateurId compte qui a approuvé le circuit en dernier
+     * @return identifiant de l'écriture créée
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(SaisieEcritureInput request, UUID validateurId) {
+        JournalEntity journal = saisieControlee(request);
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = chargeSaisie(id, journal, request);
+        if (request.numeroPiece() == null || request.numeroPiece().isBlank()) {
+            payload.put("numeroPiece", prochainNumeroPiece(request.dateComptable()));
+        }
+        materialiserEcritureDepuisSnapshot(id, payload, validateurId);
+        return id;
+    }
+
+    /** {@code EC-année-rang} : les écritures existantes plus une, ou le premier rang libre ensuite. */
+    private String prochainNumeroPiece(LocalDate dateComptable) {
+        int annee = (dateComptable != null ? dateComptable : LocalDate.now()).getYear();
+        long rang = ecritureRepository.count() + 1;
+        String numero = String.format("EC-%d-%06d", annee, rang);
+        while (ecritureRepository.existsByNumeroPiece(numero)) {
+            numero = String.format("EC-%d-%06d", annee, ++rang);
+        }
+        return numero;
     }
 
     /**

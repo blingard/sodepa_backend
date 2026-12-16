@@ -1,0 +1,88 @@
+package com.sodepa.erp.tresorerie.regies.infrastructure.adapter.circuit;
+
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.tresorerie.regies.application.RegiesTresorerieService;
+import com.sodepa.erp.tresorerie.regies.infrastructure.repo.TresorerieRegieRepository;
+import com.sodepa.erp.tresorerie.regies.presentation.requests.EnregistrerDepenseRegieRequest;
+import com.sodepa.erp.workflow.application.creation.ContexteCreation;
+import com.sodepa.erp.workflow.application.creation.CreateurEntite;
+import com.sodepa.erp.workflow.application.creation.ReferenceCible;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Dépense de régie par une étape de circuit : plafond d'une menue dépense et
+ * solde de la caisse sont contrôlés par le module, qui débite la régie.
+ */
+@Component
+@RequiredArgsConstructor
+public class RegieDepenseCreateurCircuit
+        implements CreateurEntite<RegieDepenseCreateurCircuit.CreationDepenseRegieCircuit> {
+
+    public record CreationDepenseRegieCircuit(
+            @NotNull UUID regieId,
+            @NotNull LocalDate dateDepense,
+            @NotBlank @Size(max = 150) String beneficiaire,
+            @NotBlank @Size(max = 255) String motif,
+            @Size(max = 100) String imputationBudgetaire,
+            @NotNull @DecimalMin("1") BigDecimal montantDepenseFcfa,
+            @Size(max = 100) String justificatifRef
+    ) {
+    }
+
+    private final RegiesTresorerieService regiesService;
+    private final TresorerieRegieRepository regieRepository;
+
+    @Override
+    public String type() {
+        return "REGIE_DEPENSE";
+    }
+
+    @Override
+    public Class<CreationDepenseRegieCircuit> formulaire() {
+        return CreationDepenseRegieCircuit.class;
+    }
+
+    @Override
+    public Map<String, ReferenceCible> references() {
+        return Map.of(
+                "regieId", ReferenceCible.parId(RegieReferencesCircuit.TYPE));
+    }
+
+    /** La régie peut naître dans le même circuit ; connue, elle est active et sa caisse suffit. */
+    @Override
+    public void verifier(CreationDepenseRegieCircuit f) {
+        regieRepository.findById(f.regieId()).ifPresent(regie -> {
+            if (!regie.isActif()) {
+                throw new ConflitMetierException("REGIE_INACTIVE", "La régie " + regie.getCode() + " est inactive.");
+            }
+            regiesService.controlerDepense(requete(f));
+        });
+    }
+
+    @Override
+    public String creer(CreationDepenseRegieCircuit f, ContexteCreation contexte) {
+        return regiesService.enregistrerDepenseDepuisCircuit(requete(f)).toString();
+    }
+
+    private static EnregistrerDepenseRegieRequest requete(CreationDepenseRegieCircuit f) {
+        return EnregistrerDepenseRegieRequest.builder()
+                .regieId(f.regieId())
+                .dateDepense(f.dateDepense())
+                .beneficiaire(f.beneficiaire().trim())
+                .motif(f.motif().trim())
+                .imputationBudgetaire(f.imputationBudgetaire())
+                .montantDepenseFcfa(f.montantDepenseFcfa())
+                .justificatifRef(f.justificatifRef() != null && !f.justificatifRef().isBlank() ? f.justificatifRef().trim() : null)
+                .build();
+    }
+}

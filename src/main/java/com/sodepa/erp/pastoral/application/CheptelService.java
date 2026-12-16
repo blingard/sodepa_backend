@@ -17,6 +17,7 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -146,11 +147,7 @@ public class CheptelService {
         PastoralCategorieCheptelEntity catVeau = categorieRepository.findByCode("VEAUX")
                 .orElseThrow(() -> new IllegalStateException("Catégorie VEAUX introuvable dans le référentiel"));
 
-        int annee = request.getDateNaissance().getYear();
-        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_bovin", bovinRepository::count);
-        String codeRanch = ranch.getCode().replace("RANCH_", "");
-        String masque = configService.getString("pastoral.matricule_masque", "SDP-%s-%d-%04d");
-        String matricule = String.format(masque, codeRanch, annee, count);
+        String matricule = prochainMatricule(ranch, request.getDateNaissance());
         UUID id = UUID.randomUUID();
 
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
@@ -191,6 +188,34 @@ public class CheptelService {
                         .statut(StatutBovin.VIVANT_AU_RANCH)
                         .valeurComptableActuelle(catVeau.getValeurForfaitaireBareme())
                         .build());
+    }
+
+    /** Prochain matricule de boucle du ranch, selon le masque paramétré. */
+    private String prochainMatricule(PastoralRanchEntity ranch, LocalDate dateNaissance) {
+        int annee = dateNaissance.getYear();
+        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_bovin", bovinRepository::count);
+        String codeRanch = ranch.getCode().replace("RANCH_", "");
+        String masque = configService.getString("pastoral.matricule_masque", "SDP-%s-%d-%04d");
+        return String.format(masque, codeRanch, annee, count);
+    }
+
+    /**
+     * Enregistre une naissance au terme d'un circuit de validation : même
+     * matricule qu'à la soumission, même écriture qu'à l'acceptation (valeur
+     * du barème, mouvement de cheptel).
+     *
+     * @return identifiant du bovin créé
+     */
+    @Transactional
+    public UUID enregistrerNaissanceDepuisCircuit(EnregistrerNaissanceRequest request) {
+        PastoralRanchEntity ranch = ranchRepository.findById(request.getRanchId())
+                .orElseThrow(() -> new RequeteInvalideException("RANCH_INTROUVABLE", "Le ranch désigné n'existe pas."));
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.put("id", id.toString());
+        payload.put("matriculeBoucle", prochainMatricule(ranch, request.getDateNaissance()));
+        creationNaissance(payload, id);
+        return id;
     }
 
     private PastoralBovinEntity creationNaissance(Map<String, Object> payload, UUID bovinId) {
@@ -546,6 +571,18 @@ public class CheptelService {
                         .dateInventaire(LocalDate.now())
                         .statutRapprochement("EN_ATTENTE_VALIDATION")
                         .build());
+    }
+
+    /**
+     * Établit la composition du troupeau au terme d'un circuit de validation,
+     * comme à l'acceptation d'une demande.
+     *
+     * @return identifiant de l'inventaire, celui qui existait déjà pour ce ranch et cet exercice le cas échéant
+     */
+    @Transactional
+    public UUID genererHerdCompositionDepuisCircuit(UUID ranchId, int annee) {
+        return applyGenererHerdComposition(
+                Map.of("ranchId", ranchId.toString(), "annee", annee), UUID.randomUUID()).getId();
     }
 
     private PastoralHerdCompositionEntity applyGenererHerdComposition(Map<String, Object> payload, UUID herdId) {

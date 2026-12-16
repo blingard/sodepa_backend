@@ -67,7 +67,11 @@ public class SecurityConfig {
             "/api/auth/login",
             "/api/auth/refresh",
             "/api/auth/logout",
-            "/api/auth/premier-mot-de-passe"};
+            "/api/auth/premier-mot-de-passe",
+            // Annonces du serveur vidéo : signées, la signature est exigée par le service.
+            "/api/v1/visio/annonces",
+            // Invités externes d'une réunion : le service exige le secret de leur lien.
+            "/api/v1/visio/invitation/*", "/api/v1/visio/enregistrements/telecharger"};
 
     @Bean
     public RestTemplate restTemplate() {
@@ -91,6 +95,8 @@ public class SecurityConfig {
                 .permissionsPolicy(perms -> perms.policy("geolocation=(), camera=(), microphone=()"))
             )
             .authorizeHttpRequests(authorize -> {
+                // Fin d'une réponse asynchrone (flux temps réel) : la requête a déjà été autorisée à son arrivée.
+                authorize.dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll();
                 authorize.requestMatchers(PUBLIC_ENDPOINTS).permitAll();
                 if (gedPublicPortalEnabled) {
                     authorize.requestMatchers(

@@ -7,6 +7,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToMany;
@@ -56,8 +57,10 @@ public final class DescripteurChamps {
             "id", "version", "statut", "status", "etat", "actif", "active", "enabled", "supprime", "deleted",
             "createdat", "createdby", "updatedat", "updatedby", "modifiedat", "modifiedby", "lastmodifiedat",
             "lastmodifiedby", "datecreation", "datemodification", "datemaj", "datemiseajour", "creepar",
-            "modifiepar", "creeparid", "modifieparid", "workflowinstanceid", "makercheckerrequestid", "makerid",
-            "checkerid", "requestid", "tenantid");
+            "modifiepar", "creeparid", "modifieparid", "creele", "modifiele", "validepar", "validele",
+            "demandecreationid", "demandeapprobationid", "datesaisie", "optimisticversion",
+            "numerochrono", "referenceinterne", "materializedpath",
+            "workflowinstanceid", "makercheckerrequestid", "makerid", "checkerid", "requestid", "tenantid");
 
     private DescripteurChamps() {
     }
@@ -73,9 +76,21 @@ public final class DescripteurChamps {
     public static List<ChampModifiableResponse> pourFormulaire(Class<?> formulaire,
                                                                Map<String, ReferenceCible> references,
                                                                Set<String> ignores) {
+        return pourFormulaire(formulaire, references, ignores, null);
+    }
+
+    /**
+     * Champs d'un formulaire de création, en excluant les champs ignorés,
+     * les champs techniques et ceux marqués auto-générés / non modifiables
+     * sur le formulaire ou sur l'entité JPA correspondante.
+     */
+    public static List<ChampModifiableResponse> pourFormulaire(Class<?> formulaire,
+                                                               Map<String, ReferenceCible> references,
+                                                               Set<String> ignores,
+                                                               Class<?> entiteJpa) {
         List<ChampModifiableResponse> champs = new ArrayList<>();
         for (Field f : champsDeclares(formulaire)) {
-            if (ignores.contains(f.getName())) {
+            if (ignores.contains(f.getName()) || !formulaireModifiable(f, entiteJpa)) {
                 continue;
             }
             ReferenceCible reference = references.get(f.getName());
@@ -86,6 +101,29 @@ public final class DescripteurChamps {
             champ.ifPresent(champs::add);
         }
         return List.copyOf(champs);
+    }
+
+    private static boolean formulaireModifiable(Field f, Class<?> entiteJpa) {
+        if (f.isAnnotationPresent(NonModifiableParCircuit.class) || f.isAnnotationPresent(Id.class)
+                || f.isAnnotationPresent(EmbeddedId.class) || f.isAnnotationPresent(GeneratedValue.class)
+                || f.isAnnotationPresent(Version.class) || TECHNIQUES.contains(f.getName().toLowerCase(Locale.ROOT))) {
+            return false;
+        }
+        if (entiteJpa != null) {
+            for (Field champEntite : champsAvecHeritage(entiteJpa)) {
+                if (!champEntite.getName().equals(f.getName())) {
+                    continue;
+                }
+                if (champEntite.isAnnotationPresent(NonModifiableParCircuit.class)
+                        || champEntite.isAnnotationPresent(Id.class)
+                        || champEntite.isAnnotationPresent(EmbeddedId.class)
+                        || champEntite.isAnnotationPresent(GeneratedValue.class)
+                        || champEntite.isAnnotationPresent(Version.class)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** Annotations de présence du formulaire. */

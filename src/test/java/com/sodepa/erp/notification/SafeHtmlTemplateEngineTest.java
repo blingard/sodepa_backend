@@ -54,6 +54,15 @@ class SafeHtmlTemplateEngineTest {
     }
 
     @Test
+    @DisplayName("les adresses web d'un texte échappé deviennent des liens, sans la ponctuation qui les suit")
+    void adressesCliquables() {
+        assertEquals("Voir <a href=\"https://erp/a?x=1&amp;y=2#z\">https://erp/a?x=1&amp;y=2#z</a>.<br/>Merci",
+                SafeHtmlTemplateEngine.rendreCliquables("Voir https://erp/a?x=1&amp;y=2#z.<br/>Merci"));
+        assertEquals("&quot;<a href=\"http://erp/b\">http://erp/b</a>&quot; javascript:alert(1)",
+                SafeHtmlTemplateEngine.rendreCliquables("&quot;http://erp/b&quot; javascript:alert(1)"));
+    }
+
+    @Test
     @DisplayName("Rendu HTML sûr : échappe les variables utilisateur en une passe unique sans ré-évaluation")
     void shouldEscapeUserInputInSinglePassHtmlRender() {
         String htmlTpl = "<div class=\"card\"><p>Bonjour <strong>{{destinataireNom}}</strong>,</p><p>{{motif}}</p></div>";

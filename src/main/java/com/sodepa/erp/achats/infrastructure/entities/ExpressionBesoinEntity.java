@@ -2,6 +2,7 @@ package com.sodepa.erp.achats.infrastructure.entities;
 
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -49,6 +50,7 @@ public class ExpressionBesoinEntity {
     /**
      * Champ numero : numero utilisé pour le pilotage et le suivi dans ExpressionBesoinEntity.
      */
+    @NonModifiableParCircuit
     @Column(nullable = false, unique = true, length = 50)
     private String numero;
 

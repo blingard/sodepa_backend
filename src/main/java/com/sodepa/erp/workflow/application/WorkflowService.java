@@ -116,6 +116,10 @@ public class WorkflowService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CodeSequenceService codeSequenceService;
 
+    /** Qui peut lancer un circuit. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.sodepa.erp.workflow.application.lanceurs.ReglesLanceurs reglesLanceurs;
+
     /** Opérations sous circuit : droit du valideur final. Dépendance circulaire, résolue tard. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     @org.springframework.context.annotation.Lazy
@@ -804,7 +808,11 @@ public class WorkflowService {
         // délégations), comme partout ailleurs. Les anciennes listes de rôles et de postes
         // étaient comparées par sous-chaînes au nom d'utilisateur et à l'intitulé du poste, et
         // ne lisaient que les permissions attribuées en direct au compte.
-        Permissions exigee = def.getPermissionInitiatrice();
+        // Un circuit qui désigne ses lanceurs fait foi : le moteur de droits a déjà donné ou retiré
+        // le droit de créer selon la désignation.
+        Permissions exigee = def.getLanceurs().isEmpty() ? def.getPermissionInitiatrice()
+                : com.sodepa.erp.workflow.application.lanceurs.DroitsDeCreation.pour(def.getEntite())
+                        .orElse(def.getPermissionInitiatrice());
         if (exigee != null && !aLaPermission(userData, exigee)) {
             throw new AccesRefuseException("Initier le circuit [" + workflowCode + "] exige la permission "
                     + exigee.name() + ".");
@@ -999,6 +1007,23 @@ public class WorkflowService {
         exigerSeulActif(def);
         controleDerniereEtape.verifier(def);
         reglesEntite.verifierEtapes(def);
+        verifierLanceurs(def, true);
+    }
+
+    /** @param entreEnService les droits des personnes désignées vont changer */
+    private void verifierLanceurs(WorkflowDefinitionEntity def, boolean entreEnService) {
+        if (def.getLanceurs().isEmpty()) {
+            return;
+        }
+        reglesLanceurs.verifier(def);
+        if (entreEnService) {
+            reglesLanceurs.verifierMiseEnService(def);
+        }
+    }
+
+    /** Porte les lanceurs d'un circuit sur sa copie ou sa nouvelle version. */
+    private static void copierLanceurs(WorkflowDefinitionEntity source, WorkflowDefinitionEntity cible) {
+        source.getLanceurs().forEach(l -> cible.getLanceurs().add(l.copiePour(cible)));
     }
 
     /** Version courante du circuit ; une ancienne version est refusée avec ce message. */
@@ -1086,6 +1111,7 @@ public class WorkflowService {
                     }
                     copie.getEtapes().add(c);
                 });
+        copierLanceurs(def, copie);
         copie.recalculerBornes();
         return copie;
     }
@@ -1122,6 +1148,7 @@ public class WorkflowService {
         modele.getEtapes().stream()
                 .sorted(Comparator.comparing(WorkflowEtapeDefinitionEntity::getOrdre, Comparator.nullsLast(Comparator.naturalOrder())))
                 .forEach(etape -> copie.getEtapes().add(copierEtape(etape, copie)));
+        copierLanceurs(modele, copie);
         copie.recalculerBornes();
         WorkflowDefinitionEntity enregistree = workflowDefinitionRepository.save(copie);
 
@@ -3094,8 +3121,12 @@ public class WorkflowService {
                 .build();
 
         peuplerEtapesEtActeurs(def, request.getEtapes());
+        if (request.getLanceurs() != null) {
+            reglesLanceurs.remplacer(def, request.getLanceurs());
+        }
         controleDerniereEtape.verifier(def);
         reglesEntite.verifierEtapes(def);
+        verifierLanceurs(def, reglesDuService);
         if (reglesDuService) {
             exigerEtapesDecidables(def);
             exigerSeulActif(def);
@@ -3237,8 +3268,12 @@ public class WorkflowService {
             def.getEtapes().clear();
             peuplerEtapesEtActeurs(def, request.getEtapes());
         }
+        if (request.getLanceurs() != null) {
+            reglesLanceurs.remplacer(def, request.getLanceurs());
+        }
         controleDerniereEtape.verifier(def);
         reglesEntite.verifierEtapes(def);
+        verifierLanceurs(def, def.isActif() && (activation || request.getLanceurs() != null));
         // Un circuit en service doit le rester : chaque étape active garde un valideur,
         // et il ne rejoint pas l'opération et l'unité d'un autre circuit actif.
         if (def.isActif()) {
@@ -3267,6 +3302,7 @@ public class WorkflowService {
                 .actif(ancien.isActif())
                 .dateCreation(Instant.now())
                 .build();
+        copierLanceurs(ancien, nouveau);
         ancien.archiver();
         workflowDefinitionRepository.saveAndFlush(ancien);
         return nouveau;
@@ -3688,6 +3724,14 @@ public class WorkflowService {
                 .version(def.getVersion())
                 .actif(def.isActif())
                 .permissionInitiatrice(def.getPermissionInitiatrice())
+                .lanceurs(def.getLanceurs().stream()
+                        .map(l -> new WorkflowDefinitionResponse.LanceurResponse(
+                                l.getPoste() != null ? l.getPoste().getId() : null,
+                                l.getUtilisateur() != null ? l.getUtilisateur().getId() : null,
+                                l.getUniteOrganisationnelle() != null ? l.getUniteOrganisationnelle().getId() : null,
+                                com.sodepa.erp.workflow.application.lanceurs.ReglesLanceurs.libelle(l)))
+                        .sorted(Comparator.comparing(WorkflowDefinitionResponse.LanceurResponse::libelle))
+                        .toList())
                 .etapes(etapes)
                 .codeCircuit(def.getCodeCircuit())
                 .archive(def.estArchive())

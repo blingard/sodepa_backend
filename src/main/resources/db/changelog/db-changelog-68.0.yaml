@@ -1,0 +1,73 @@
+# Changelog 68.0 — qui peut lancer un circuit.
+#
+# Un circuit qui porte sur un type d'entité peut désigner qui le lance : des
+# postes, des comptes, des unités. Sans ligne ici, rien ne change : lance qui
+# en a déjà le droit.
+#
+# Un poste, un compte ou une unité désigné ne se supprime pas tant que le
+# circuit le nomme : sa ligne partie, le circuit redeviendrait ouvert à tous.
+databaseChangeLog:
+  - changeSet:
+      id: 68.0-01-lanceurs-des-circuits
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: workflows_lanceurs
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_workflows_lanceurs
+                    nullable: false
+              - column:
+                  name: workflow_definition_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: poste_id
+                  type: uuid
+              - column:
+                  name: utilisateur_id
+                  type: uuid
+              - column:
+                  name: unite_organisationnelle_id
+                  type: uuid
+        - addForeignKeyConstraint:
+            baseTableName: workflows_lanceurs
+            baseColumnNames: workflow_definition_id
+            constraintName: fk_workflows_lanceurs_circuit
+            referencedTableName: workflows_definitions
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: workflows_lanceurs
+            baseColumnNames: poste_id
+            constraintName: fk_workflows_lanceurs_poste
+            referencedTableName: postes
+            referencedColumnNames: id
+        - addForeignKeyConstraint:
+            baseTableName: workflows_lanceurs
+            baseColumnNames: utilisateur_id
+            constraintName: fk_workflows_lanceurs_compte
+            referencedTableName: utilisateurs
+            referencedColumnNames: id
+        - addForeignKeyConstraint:
+            baseTableName: workflows_lanceurs
+            baseColumnNames: unite_organisationnelle_id
+            constraintName: fk_workflows_lanceurs_unite
+            referencedTableName: unites_organisationnelles
+            referencedColumnNames: id
+        - createIndex:
+            tableName: workflows_lanceurs
+            indexName: idx_workflows_lanceurs_circuit
+            columns:
+              - column:
+                  name: workflow_definition_id
+        - sql:
+            comment: une ligne désigne exactement un poste, un compte ou une unité
+            sql: >-
+              ALTER TABLE workflows_lanceurs ADD CONSTRAINT ck_workflows_lanceurs_un_seul
+              CHECK (num_nonnulls(poste_id, utilisateur_id, unite_organisationnelle_id) = 1)

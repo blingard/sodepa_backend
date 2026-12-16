@@ -1,5 +1,6 @@
 package com.sodepa.erp.notification.infrastructure.entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -170,4 +171,9 @@ public class NotificationEntity {
     /** Paramètres structurés JSON (notamment template WhatsApp HSM et variables résolues). */
     @Column(name = "metadata_json", columnDefinition = "TEXT")
     private String metadataJson;
+
+    /** Fichier d'agenda (iCalendar) joint à l'e-mail ; vide pour les autres notifications. */
+    @JsonIgnore
+    @Column(columnDefinition = "TEXT")
+    private String calendrier;
 }

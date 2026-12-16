@@ -125,3 +125,56 @@ GET /wopi/files/{fileId}
 POST /wopi/files/{fileId}
 GET /wopi/files/{fileId}/contents
 POST /wopi/files/{fileId}/contents
+
+# Flux temps réel du compte connecté : il ne porte que « ceci a changé », jamais une donnée ; l'écran relit
+# ensuite par les routes habituelles, sous ses droits.
+GET /api/v1/temps-reel/flux
+
+# Mes discussions instantanées : le service vérifie à chaque appel que la personne
+# connectée y participe (participant, ou poste occupé dans l'unité du canal) ; une
+# autre est introuvable. Les ouvrir sans y participer exige DISCUSSIONS_CONSULTER.
+GET /api/v1/discussions
+GET /api/v1/discussions/non-lus
+POST /api/v1/discussions/privees
+POST /api/v1/discussions/groupes
+GET /api/v1/discussions/{id}
+PUT /api/v1/discussions/{id}/nom
+POST /api/v1/discussions/{id}/participants
+DELETE /api/v1/discussions/{id}/participants/{compte}
+GET /api/v1/discussions/{id}/messages
+POST /api/v1/discussions/{id}/messages [application/json]
+POST /api/v1/discussions/{id}/messages [multipart/form-data]
+PUT /api/v1/discussions/{id}/messages/{message}
+DELETE /api/v1/discussions/{id}/messages/{message}
+PUT /api/v1/discussions/{id}/lecture
+GET /api/v1/discussions/{id}/fichiers/{fichier}
+GET /api/v1/discussions/appels
+POST /api/v1/discussions/{id}/appel
+POST /api/v1/discussions/{id}/appel/refus
+# Mes réunions planifiées : mêmes règles ; modifier ou annuler est réservé à l'organisateur.
+GET /api/v1/discussions/reunions
+POST /api/v1/discussions/reunions
+PUT /api/v1/discussions/reunions/{id}
+POST /api/v1/discussions/reunions/{id}/annulation
+PUT /api/v1/discussions/reunions/{id}/reponse
+PUT /api/v1/discussions/reunions/{id}/externes/{externe}/decision
+GET /api/v1/discussions/reunions/{id}/enregistrements
+POST /api/v1/discussions/reunions/{id}/enregistrements
+POST /api/v1/discussions/reunions/{id}/enregistrements/arret
+POST /api/v1/discussions/reunions/{id}/enregistrements/{enregistrement}/lecture
+GET /api/v1/discussions/reunions/{id}/enregistrements/{enregistrement}/retranscription/telecharger
+POST /api/v1/discussions/reunions/{id}/enregistrements/{enregistrement}/retranscription
+
+# Morceaux d'une vidéo de réunion, pour le lecteur du navigateur qui ne présente pas la session :
+# un jeton signé par l'ERP, limité à une vidéo et à quelques heures, obtenu après contrôle des droits.
+GET /api/v1/visio/enregistrements/telecharger
+
+# Annonces du serveur vidéo (LiveKit) : appelées par un serveur, sans session. Chacune
+# porte une signature faite avec le secret partagé et l'empreinte du corps ; sans elle, 403.
+POST /api/v1/visio/annonces
+
+# Invités externes d'une réunion, sans compte : le secret de leur lien (256 bits) est exigé à
+# chaque appel et n'ouvre que l'invitation ; entrer dans la salle demande l'accord de l'organisateur.
+POST /api/v1/visio/invitation/consultation
+POST /api/v1/visio/invitation/demande
+POST /api/v1/visio/invitation/entree

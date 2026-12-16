@@ -154,6 +154,30 @@ public class LigneBudgetaireAdapter {
                 d.element().getId(), d.nature().getId(), d.source() == null ? null : d.source().getId(), credit));
     }
 
+    /** Contrôle une création de ligne sans rien écrire : crédit, dimensions, source, branche, budget en préparation. */
+    @Transactional(readOnly = true)
+    public void controler(CreerLigneInput input) {
+        creditValide(input.creditInitial());
+        controlerCreation(input.exerciceId(), input.structureId(), input.elementId(), input.natureId(), input.sourceId());
+    }
+
+    /**
+     * Crée une ligne au terme d'un circuit de validation, par la même méthode
+     * qu'une demande acceptée, qui rejoue toutes les règles.
+     *
+     * @param makerId   compte qui a saisi la ligne
+     * @param checkerId compte qui a approuvé le circuit en dernier
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreerLigneInput input, UUID makerId, UUID checkerId) {
+        UUID ligneId = identifiantPour(input.exerciceId(), input.structureId(), input.elementId(), input.natureId());
+        creer(circuit.demandeDeCircuit(TYPE, ligneId, makerId),
+                DemandeLigneEvent.creation(input.exerciceId(), input.structureId(), input.elementId(), input.natureId(),
+                        input.sourceId(), creditValide(input.creditInitial())),
+                ligneId, String.valueOf(checkerId));
+        return ligneId;
+    }
+
     /** Soumet le changement de source ou de crédit. */
     @Transactional
     public SubmissionOutput initModifier(ModifierLigneInput input) {

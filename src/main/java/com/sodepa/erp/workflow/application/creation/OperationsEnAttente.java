@@ -97,8 +97,9 @@ public class OperationsEnAttente {
 
     /** Champs du formulaire de création d'un type ; vide si aucun module ne sait le créer. */
     public List<ChampModifiableResponse> champsCreation(String type) {
+        Class<?> entiteJpa = catalogue.classeJpa(type).orElse(null);
         return catalogue.createur(type)
-                .map(c -> DescripteurChamps.pourFormulaire(c.formulaire(), c.references(), c.champsIgnores()))
+                .map(c -> DescripteurChamps.pourFormulaire(c.formulaire(), c.references(), c.champsIgnores(), entiteJpa))
                 .orElse(List.of());
     }
 

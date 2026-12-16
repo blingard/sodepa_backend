@@ -67,6 +67,7 @@ class AchatsPermissionsTest {
             UUID id = UUID.randomUUID();
             Map<String, Cas> cas = new LinkedHashMap<>();
             cas.put("fournisseurs", new Cas(() -> service.listerFournisseurs(false), LIST_PROVIDERS));
+            cas.put("fournisseurs à choisir", new Cas(() -> service.choisirFournisseur(), CREATE_FOLDER));
             cas.put("fournisseur", new Cas(() -> service.obtenirFournisseur(id), LIST_PROVIDERS));
             cas.put("nouveau fournisseur", new Cas(() -> service.creerFournisseur(null), CREATE_PROVIDER));
             cas.put("modification d'un fournisseur", new Cas(() -> service.modifierFournisseur(id, null), CREATE_PROVIDER));

@@ -675,6 +675,61 @@ app:
         duration-seconds: 60
         key-type: PUBLIC_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # ── Discussions et appels ──
+      # Une discussion animée se relit à chaque message reçu.
+      - name: sodepa-discussions-read
+        path-patterns:
+          - /api/v1/discussions
+          - /api/v1/discussions/**
+        methods:
+          - GET
+        limit: 300
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-discussions-write
+        path-patterns:
+          - /api/v1/discussions/**
+        methods:
+          - POST
+          - PUT
+          - DELETE
+        limit: 120
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      # Le serveur vidéo annonce chaque arrivée, départ, micro et caméra de tous
+      # les appels. Une annonce refusée est perdue ; la signature protège la route.
+      - name: sodepa-visio-annonces
+        path-patterns:
+          - /api/v1/visio/annonces
+        methods:
+          - POST
+        limit: 6000
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+        failure-policy: FAIL_OPEN
+      # Lecteur vidéo : il demande la vidéo par morceaux de 4 Mo, et plus encore
+      # quand on avance dans l'image.
+      - name: sodepa-visio-lecture
+        path-patterns:
+          - /api/v1/visio/enregistrements/telecharger
+        methods:
+          - GET
+        limit: 600
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+      # Invités externes : leur page demande toutes les quelques secondes si elle
+      # peut entrer, et plusieurs invités peuvent partager une même adresse.
+      - name: sodepa-visio-invitation
+        path-patterns:
+          - /api/v1/visio/invitation/**
+        methods:
+          - POST
+        limit: 300
+        duration-seconds: 60
+        key-type: PUBLIC_ENDPOINT
+        failure-policy: FAIL_CLOSED
 
 management:
   endpoints:
@@ -750,6 +805,7 @@ sodepa:
     taille-max-message-mo: ${MESSAGERIE_TAILLE_MAX_MESSAGE_MO:10}
     cle: ${MESSAGERIE_CLE:}
     delai-provisionnement-ms: ${MESSAGERIE_DELAI_PROVISIONNEMENT_MS:60000}
+    boites-veillees-max: ${MESSAGERIE_BOITES_VEILLEES_MAX:200}
     imap:
       hote: ${MESSAGERIE_IMAP_HOTE:localhost}
       port: ${MESSAGERIE_IMAP_PORT:3143}
@@ -765,6 +821,23 @@ sodepa:
     mailcow:
       url: ${MESSAGERIE_MAILCOW_URL:}
       cle-api: ${MESSAGERIE_MAILCOW_CLE_API:}
+  # Adresse de l'ERP pour ses utilisateurs : les liens des e-mails y mènent.
+  adresse-erp: ${SODEPA_ADRESSE_ERP:http://localhost:4200}
+  # La même vue d'Internet, pour le lien des invités externes d'une réunion.
+  adresse-externe: ${SODEPA_ADRESSE_EXTERNE:${SODEPA_ADRESSE_ERP:http://localhost:4200}}
+  # Appels audio et vidéo : serveur LiveKit. Vide, les appels sont indisponibles.
+  visio:
+    url: ${LIVEKIT_URL:}
+    url-publique: ${LIVEKIT_URL_PUBLIQUE:}
+    cle-api: ${LIVEKIT_CLE_API:}
+    secret: ${LIVEKIT_SECRET:}
+    # Espace MinIO où l'enregistreur dépose ; vidé dès que la GED a pris le relais.
+    espace-depot: ${VISIO_ESPACE_DEPOT:sodepa-visio}
+  # Réunions enregistrées mises en texte, par Whisper, sur un serveur de la SODEPA.
+  # Vide, les réunions s'enregistrent sans retranscription.
+  transcription:
+    url: ${TRANSCRIPTION_URL:}
+    langue: ${TRANSCRIPTION_LANGUE:fr}
   notifications:
     async-enabled: ${NOTIF_ASYNC_ENABLED:true}
     max-retries: ${NOTIF_MAX_RETRIES:5}

@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire.exercice.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -50,15 +51,18 @@ public class ExerciceBudgetaireEntity {
     @Column(nullable = false, unique = true)
     private Integer annee;
 
+    @NonModifiableParCircuit
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private EtatExercice etat;
 
     /** Premier jour de l'exercice : le 1er janvier. */
+    @NonModifiableParCircuit
     @Column(name = "date_debut", nullable = false)
     private LocalDate dateDebut;
 
     /** Dernier jour de l'exercice : le 31 décembre. */
+    @NonModifiableParCircuit
     @Column(name = "date_fin", nullable = false)
     private LocalDate dateFin;
 

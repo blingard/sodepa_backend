@@ -56,6 +56,8 @@ public class VerrouEcritures implements PreInsertEventListener, PreUpdateEventLi
             "com.sodepa.erp.share.MakerCheckerRequestEntity",
             "com.sodepa.erp.notification.",
             "com.sodepa.erp.audit.",
+            // Messages, appels et réunions : des échanges entre personnes, pas des données métier.
+            "com.sodepa.erp.discussions.",
             "Session", "Audit", "Trace", "Historique", "Journalisation", "Notification", "Outbox",
             "Connexion", "Jeton", "Token", "Brouillon", "Preference", "Sequence");
 

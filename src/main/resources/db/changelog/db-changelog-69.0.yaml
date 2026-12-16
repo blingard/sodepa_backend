@@ -1,0 +1,280 @@
+# Changelog 69.0 — messagerie instantanée : les discussions.
+#
+# Trois sortes de discussion : à deux, en groupe, et le canal d'une unité de
+# l'organigramme. Un canal d'unité porte l'identifiant de son unité ; ses
+# membres se lisent dans les affectations, jamais dans la table des
+# participants, qui n'y retient que ce que chacun a lu.
+#
+# Les messages se gardent sans limite. Les ouvrir sans y participer demande
+# DISCUSSIONS_CONSULTER et un motif, gardé dans discussions_consultations. Cette
+# permission est nouvelle : elle n'est donnée à personne ici. Les comptes
+# racines la reçoivent avec toutes les autres.
+databaseChangeLog:
+  - changeSet:
+      id: 69.0-01-discussions
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: discussions
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nom
+                  type: varchar(100)
+              - column:
+                  name: cle_privee
+                  type: varchar(73)
+              - column:
+                  name: dernier_numero
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: dernier_message_le
+                  type: timestamp with time zone
+              - column:
+                  name: cree_par
+                  type: uuid
+              - column:
+                  name: date_creation
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: discussions
+            constraintName: uk_discussions_cle_privee
+            columnNames: cle_privee
+        - createTable:
+            tableName: discussions_participants
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: discussion_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: utilisateur_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: gestionnaire
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: visible_depuis
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: lu_jusqua
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_ajout
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: discussions_participants
+            baseColumnNames: discussion_id
+            constraintName: fk_discussions_participants_discussion
+            referencedTableName: discussions
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: discussions_participants
+            baseColumnNames: utilisateur_id
+            constraintName: fk_discussions_participants_compte
+            referencedTableName: utilisateurs
+            referencedColumnNames: id
+        - addUniqueConstraint:
+            tableName: discussions_participants
+            constraintName: uk_discussions_participants
+            columnNames: discussion_id, utilisateur_id
+        - createIndex:
+            tableName: discussions_participants
+            indexName: idx_discussions_participants_compte
+            columns:
+              - column:
+                  name: utilisateur_id
+        - createTable:
+            tableName: discussions_messages
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: discussion_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: numero
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: auteur_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: texte
+                  type: text
+              - column:
+                  name: date_envoi
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: modifie_le
+                  type: timestamp with time zone
+              - column:
+                  name: supprime_le
+                  type: timestamp with time zone
+        - addForeignKeyConstraint:
+            baseTableName: discussions_messages
+            baseColumnNames: discussion_id
+            constraintName: fk_discussions_messages_discussion
+            referencedTableName: discussions
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: discussions_messages
+            baseColumnNames: auteur_id
+            constraintName: fk_discussions_messages_auteur
+            referencedTableName: utilisateurs
+            referencedColumnNames: id
+        - addUniqueConstraint:
+            tableName: discussions_messages
+            constraintName: uk_discussions_messages_numero
+            columnNames: discussion_id, numero
+        - createIndex:
+            tableName: discussions_messages
+            indexName: idx_discussions_messages_auteur
+            columns:
+              - column:
+                  name: auteur_id
+        - createTable:
+            tableName: discussions_fichiers
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: message_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nom
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(150)
+              - column:
+                  name: taille
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: objet
+                  type: varchar(300)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: discussions_fichiers
+            baseColumnNames: message_id
+            constraintName: fk_discussions_fichiers_message
+            referencedTableName: discussions_messages
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: discussions_fichiers
+            indexName: idx_discussions_fichiers_message
+            columns:
+              - column:
+                  name: message_id
+        - createTable:
+            tableName: discussions_consultations
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: discussion_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: consulte_par
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif
+                  type: varchar(500)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_ouverture
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expire_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: discussions_consultations
+            baseColumnNames: discussion_id
+            constraintName: fk_discussions_consultations_discussion
+            referencedTableName: discussions
+            referencedColumnNames: id
+        - addForeignKeyConstraint:
+            baseTableName: discussions_consultations
+            baseColumnNames: consulte_par
+            constraintName: fk_discussions_consultations_compte
+            referencedTableName: utilisateurs
+            referencedColumnNames: id
+        - createIndex:
+            tableName: discussions_consultations
+            indexName: idx_discussions_consultations_date
+            columns:
+              - column:
+                  name: date_ouverture

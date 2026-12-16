@@ -293,14 +293,7 @@ public class UserAdapter implements UserAdapterInterface {
     @Transactional
     public SubmissionOutput initCreateUser(CreateUserInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_USER);
-
-        if (userRepository.findByUsername(input.username()).isPresent()) {
-            throw new ConflitMetierException("IDENTIFIANT_DEJA_UTILISE", "Le nom d'utilisateur " + input.username() + " existe déjà.");
-        }
-        if (userRepository.findByEmail(input.email()).isPresent()) {
-            throw new ConflitMetierException("EMAIL_DEJA_UTILISE", "L'e-mail " + input.email() + " est déjà utilisé.");
-        }
-        exigerFinAccesFuture(input.finAcces());
+        controlerCreation(input);
 
         String photoUrl = null;
         if (input.photoProfile() != null && !input.photoProfile().isEmpty()) {
@@ -335,6 +328,35 @@ public class UserAdapter implements UserAdapterInterface {
         // pour appeler `validate_or_reject`, `newUserId` pour retrouver le
         // compte une fois la demande acceptée.
         return new SubmissionOutput(requestId, newUserId);
+    }
+
+    /** Règles d'une création de compte : identifiant et e-mail libres, fin d'accès future. N'écrit rien. */
+    @Transactional(readOnly = true)
+    public void controlerCreation(CreateUserInput input) {
+        if (userRepository.findByUsername(input.username()).isPresent()) {
+            throw new ConflitMetierException("IDENTIFIANT_DEJA_UTILISE", "Le nom d'utilisateur " + input.username() + " existe déjà.");
+        }
+        if (userRepository.findByEmail(input.email()).isPresent()) {
+            throw new ConflitMetierException("EMAIL_DEJA_UTILISE", "L'e-mail " + input.email() + " est déjà utilisé.");
+        }
+        exigerFinAccesFuture(input.finAcces());
+    }
+
+    /**
+     * Crée un compte hors employé au terme d'un circuit de validation, qui
+     * tient lieu de demande maker-checker : mêmes règles qu'à la soumission,
+     * même création qu'à l'acceptation (Keycloak, mot de passe provisoire).
+     *
+     * @param makerId compte qui a saisi la création
+     * @return identifiant du compte créé
+     */
+    @Transactional
+    public UUID creerDepuisCircuit(CreateUserInput input, UUID makerId) {
+        controlerCreation(input);
+        UUID id = UUID.randomUUID();
+        creation(new UserEventInput(id, input.username(), input.nom(), input.prenom(), input.email(), null,
+                input.telephones(), input.finAcces(), true, makerId != null ? makerId.toString() : null), id);
+        return id;
     }
 
     /**

@@ -309,6 +309,26 @@ public class IamGouvernanceService {
         return saved;
     }
 
+    /**
+     * Contrôle un profil créé par un circuit : les règles de
+     * {@link #controlerProfilFonctionnel}, et un code encore libre. Un circuit
+     * crée, il ne modifie pas un profil existant.
+     */
+    @Transactional(readOnly = true)
+    public void controlerNouveauProfil(ProfilFonctionnelEntity input) {
+        if (controlerProfilFonctionnel(input).isPresent()) {
+            throw new ConflitMetierException("CODE_PROFIL_EXISTANT",
+                    "Le profil fonctionnel " + input.getCode().trim().toUpperCase(Locale.ROOT) + " existe déjà.");
+        }
+    }
+
+    /** Crée un profil fonctionnel au terme d'un circuit de validation ; un code existant est refusé. */
+    @Transactional
+    public ProfilFonctionnelEntity creerProfilDepuisCircuit(ProfilFonctionnelEntity input) {
+        controlerNouveauProfil(input);
+        return creerOuMettreAJourProfil(input);
+    }
+
     // ==========================================
     // AFFECTATION DE PROFIL MULTIDIMENSIONNELLE & CONTRÔLE SOD (CA-REF-025-01 & CA-REF-027-01)
     // ==========================================
@@ -379,6 +399,25 @@ public class IamGouvernanceService {
         evictCacheSafe(utilisateurId);
 
         return affectation;
+    }
+
+    /**
+     * Attribue un profil au terme d'un circuit de validation. La session est
+     * alors celle du dernier valideur : la personne qui a saisi l'attribution
+     * est contrôlée ici, en plus, pour qu'elle ne se vise pas elle-même.
+     *
+     * @param makerId compte qui a saisi l'attribution
+     */
+    @Transactional
+    public AffectationProfilUtilisateurEntity affecterProfilDepuisCircuit(
+            UUID utilisateurId, String codeProfil, UUID uniteOrganisationnelleId, String codeMagasinOuSite,
+            Integer exerciceAutorise, LocalDate dateFin, UUID makerId) {
+        if (makerId != null && makerId.equals(utilisateurId)) {
+            throw new ConflitMetierException("AUTO_ATTRIBUTION_INTERDITE",
+                    "La personne qui a saisi cette attribution en est la bénéficiaire : un autre administrateur doit la saisir.");
+        }
+        return affecterProfilAUtilisateur(utilisateurId, codeProfil, uniteOrganisationnelleId, codeMagasinOuSite,
+                exerciceAutorise, dateFin);
     }
 
     /** Compte, profil et terme d'une attribution qui a passé toutes les règles. */
@@ -590,6 +629,25 @@ public class IamGouvernanceService {
         log.info("Profil {} rattaché au poste {} ({} titulaire(s) actif(s)).",
                 prepare.profil().getCode(), prepare.poste().getCodePoste(), prepare.titulaires().size());
         return ProfilPosteResponse.depuis(rattachement);
+    }
+
+    /**
+     * Rattache un profil à un poste au terme d'un circuit de validation. La
+     * session est celle du dernier valideur : la personne qui a saisi le
+     * rattachement est contrôlée ici, en plus, pour qu'elle n'occupe pas le poste.
+     *
+     * @param makerId compte qui a saisi le rattachement
+     */
+    @Transactional
+    public ProfilPosteResponse rattacherProfilDepuisCircuit(UUID posteId, String codeProfil, UUID makerId) {
+        boolean saisiParUnTitulaire = makerId != null
+                && affectationPosteRepository.findByPosteIdAndStatut(posteId, StatutAffectation.ACTIF).stream()
+                        .anyMatch(a -> a.compte() != null && makerId.equals(a.compte().getId()));
+        if (saisiParUnTitulaire) {
+            throw new ConflitMetierException("AUTO_ATTRIBUTION_INTERDITE",
+                    "La personne qui a saisi ce rattachement occupe le poste : un autre administrateur doit le saisir.");
+        }
+        return rattacherProfilAuPoste(posteId, codeProfil);
     }
 
     /** Poste, profil et titulaires d'un rattachement qui a passé toutes les règles. */
@@ -1040,6 +1098,30 @@ public class IamGouvernanceService {
         target.setBloquant(input.isBloquant());
         target.setActif(true);
         return regleSodRepository.save(target);
+    }
+
+    /**
+     * Contrôle une règle créée par un circuit : les règles de
+     * {@link #controlerRegleSod}, deux éléments distincts, et un code encore
+     * libre. Un circuit crée, il ne modifie pas une règle existante.
+     */
+    @Transactional(readOnly = true)
+    public void controlerNouvelleRegleSod(RegleSodEntity input) {
+        if (controlerRegleSod(input).isPresent()) {
+            throw new ConflitMetierException("CODE_REGLE_SOD_EXISTANT",
+                    "La règle SoD " + input.getCodeRegle().trim().toUpperCase(Locale.ROOT) + " existe déjà.");
+        }
+        if (paire(input.getElementA(), input.getElementB()).size() < 2) {
+            throw new RequeteInvalideException("ELEMENTS_REGLE_SOD_IDENTIQUES",
+                    "Les deux éléments incompatibles doivent être distincts.");
+        }
+    }
+
+    /** Crée une règle SoD au terme d'un circuit de validation ; un code existant est refusé. */
+    @Transactional
+    public RegleSodEntity creerRegleSodDepuisCircuit(RegleSodEntity input) {
+        controlerNouvelleRegleSod(input);
+        return creerRegleSod(input);
     }
 
     /**

@@ -10,6 +10,7 @@ import com.sodepa.erp.share.CodeSequenceService;
 import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.tresorerie.regies.infrastructure.entities.*;
 import com.sodepa.erp.tresorerie.regies.infrastructure.repo.*;
@@ -114,9 +115,7 @@ public class RegiesTresorerieService {
         TresorerieRegieEntity regie = regieRepository.findById(request.getRegieId())
                 .orElseThrow(() -> new IllegalArgumentException("Régie introuvable: " + request.getRegieId()));
 
-        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_regie_approv", approvRepository::count);
-        int annee = LocalDate.now().getYear();
-        String numero = String.format("APPROV-%s-%d-%04d", regie.getCode().replace("REGIE_", ""), annee, count);
+        String numero = prochainNumeroApprovisionnement(regie);
         UUID id = UUID.randomUUID();
 
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
@@ -156,6 +155,32 @@ public class RegiesTresorerieService {
                         .signatureDaf(false)
                         .signatureDg(false)
                         .build());
+    }
+
+    private String prochainNumeroApprovisionnement(TresorerieRegieEntity regie) {
+        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_regie_approv", approvRepository::count);
+        return String.format("APPROV-%s-%d-%04d", regie.getCode().replace("REGIE_", ""), LocalDate.now().getYear(), count);
+    }
+
+    /**
+     * Crée une demande d'approvisionnement au terme d'un circuit de validation,
+     * comme à l'acceptation : elle attend encore les signatures du DAF puis du DG.
+     *
+     * @return identifiant de la demande créée
+     */
+    @Transactional
+    public UUID creerApprovisionnementDepuisCircuit(CreerDemandeApprovisionnementRequest request) {
+        TresorerieRegieEntity regie = regieDesignee(request.getRegieId());
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.put("numeroDemande", prochainNumeroApprovisionnement(regie));
+        creationApprovisionnement(payload, id);
+        return id;
+    }
+
+    private TresorerieRegieEntity regieDesignee(UUID regieId) {
+        return regieRepository.findById(regieId)
+                .orElseThrow(() -> new RequeteInvalideException("REGIE_INTROUVABLE", "La régie désignée n'existe pas."));
     }
 
     private TresorerieRegieApprovisionnementEntity creationApprovisionnement(Map<String, Object> payload, UUID approvId) {
@@ -317,20 +342,9 @@ public class RegiesTresorerieService {
         TresorerieRegieEntity regie = regieRepository.findById(request.getRegieId())
                 .orElseThrow(() -> new IllegalArgumentException("Régie introuvable: " + request.getRegieId()));
 
-        BigDecimal plafondDepense = configService.getDecimal("tresorerie.regie_plafond_menue_depense", BigDecimal.valueOf(100_000));
-        if (request.getMontantDepenseFcfa().compareTo(plafondDepense) > 0) {
-            throw new IllegalArgumentException(String.format("La dépense de %s FCFA excède le plafond légal autorisé pour les menues dépenses de régie (%s FCFA)",
-                    request.getMontantDepenseFcfa(), plafondDepense));
-        }
+        verifierDepense(regie, request.getMontantDepenseFcfa());
 
-        if (regie.getSoldeActuelFcfa().compareTo(request.getMontantDepenseFcfa()) < 0) {
-            throw new IllegalStateException(String.format("Solde insuffisant en caisse de régie (%s FCFA disponibles pour une dépense de %s FCFA)",
-                    regie.getSoldeActuelFcfa(), request.getMontantDepenseFcfa()));
-        }
-
-        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_regie_depense", depenseRepository::count);
-        int annee = LocalDate.now().getYear();
-        String numeroPiece = String.format("DEP-%s-%d-%05d", regie.getCode().replace("REGIE_", ""), annee, count);
+        String numeroPiece = prochainNumeroDepense(regie);
         UUID id = UUID.randomUUID();
 
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
@@ -370,7 +384,50 @@ public class RegiesTresorerieService {
                         .build());
     }
 
-    private TresorerieRegieDepenseEntity creationDepense(Map<String, Object> payload, UUID depenseId) {
+    /** Plafond d'une menue dépense et solde de la caisse. */
+    private void verifierDepense(TresorerieRegieEntity regie, BigDecimal montant) {
+        BigDecimal plafondDepense = configService.getDecimal("tresorerie.regie_plafond_menue_depense", BigDecimal.valueOf(100_000));
+        if (montant.compareTo(plafondDepense) > 0) {
+            throw new RequeteInvalideException("PLAFOND_DEPENSE_DEPASSE", String.format("La dépense de %s FCFA excède le plafond légal autorisé pour les menues dépenses de régie (%s FCFA)",
+                    montant, plafondDepense));
+        }
+
+        if (regie.getSoldeActuelFcfa().compareTo(montant) < 0) {
+            throw new ConflitMetierException("SOLDE_REGIE_INSUFFISANT", String.format("Solde insuffisant en caisse de régie (%s FCFA disponibles pour une dépense de %s FCFA)",
+                    regie.getSoldeActuelFcfa(), montant));
+        }
+    }
+
+    private String prochainNumeroDepense(TresorerieRegieEntity regie) {
+        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_regie_depense", depenseRepository::count);
+        return String.format("DEP-%s-%d-%05d", regie.getCode().replace("REGIE_", ""), LocalDate.now().getYear(), count);
+    }
+
+    /** Contrôle une dépense de régie sans rien écrire. */
+    @Transactional(readOnly = true)
+    public void controlerDepense(EnregistrerDepenseRegieRequest request) {
+        verifierDepense(regieDesignee(request.getRegieId()), request.getMontantDepenseFcfa());
+    }
+
+    /**
+     * Enregistre une dépense de régie au terme d'un circuit de validation :
+     * mêmes règles qu'à la soumission, même écriture qu'à l'acceptation (la
+     * caisse est débitée), à la date saisie.
+     *
+     * @return identifiant de la dépense créée
+     */
+    @Transactional
+    public UUID enregistrerDepenseDepuisCircuit(EnregistrerDepenseRegieRequest request) {
+        TresorerieRegieEntity regie = regieDesignee(request.getRegieId());
+        verifierDepense(regie, request.getMontantDepenseFcfa());
+        UUID id = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.put("numeroPiece", prochainNumeroDepense(regie));
+        creationDepense(payload, id, request.getDateDepense() != null ? request.getDateDepense() : LocalDate.now());
+        return id;
+    }
+
+    private TresorerieRegieDepenseEntity creationDepense(Map<String, Object> payload, UUID depenseId, LocalDate dateDepense) {
         UUID regieId = UUID.fromString(payload.get("regieId").toString());
         TresorerieRegieEntity regie = regieRepository.findById(regieId)
                 .orElseThrow(() -> new IllegalArgumentException("Régie introuvable: " + regieId));
@@ -386,7 +443,7 @@ public class RegiesTresorerieService {
                 .id(depenseId)
                 .numeroPiece(numeroPiece)
                 .regie(regie)
-                .dateDepense(LocalDate.now())
+                .dateDepense(dateDepense)
                 .beneficiaire(beneficiaire)
                 .motif(motif)
                 .imputationBudgetaire(imputation)
@@ -433,7 +490,7 @@ public class RegiesTresorerieService {
         } else if (MakerCheckerStatus.ACCEPTED.equals(newStatus)) {
             UUID depenseId = UUID.fromString(checkerOutput.entityPk());
             if (checkerOutput.checkerOperationType() == MakerCheckerOperationType.CREATE) {
-                creationDepense(checkerOutput.payload(), depenseId);
+                creationDepense(checkerOutput.payload(), depenseId, LocalDate.now());
             }
             workflowService.update(checkerOutput.id(), input.decision(), input.notes(), checkerId.toString());
             log.info("Dépense régie approuvée par Checker {}. Ticket: {}, Dépense PK: {}", checkerId, checkerOutput.id(), depenseId);

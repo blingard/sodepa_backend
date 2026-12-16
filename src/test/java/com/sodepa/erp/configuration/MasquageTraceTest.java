@@ -80,6 +80,9 @@ class MasquageTraceTest {
         assertTrue(TrackingUserActionsFilter.contenuATaire("/api/v1/messagerie/moi"));
         assertFalse(TrackingUserActionsFilter.contenuATaire("/api/v1/messagerie/boites"));
         assertFalse(TrackingUserActionsFilter.contenuATaire("/api/v1/messagerie/moisson"));
+        assertTrue(TrackingUserActionsFilter.contenuATaire("/api/v1/discussions/12/messages"));
+        assertTrue(TrackingUserActionsFilter.contenuATaire("/api/v1/visio/invitation/entree"));
+        assertTrue(TrackingUserActionsFilter.contenuATaire("/api/v1/discussions/consultations/12/messages"));
         assertEquals("a=1&access_token=***&b=2", TrackingUserActionsFilter.masquerParametres("a=1&access_token=eyJ.x&b=2"));
     }
 
