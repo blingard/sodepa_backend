@@ -35,16 +35,27 @@ public class JournalRestController {
     private final UpdateJournalUseCase updateJournalUseCase;
     private final ToggleActiveJournalUseCase toggleActiveJournalUseCase;
     private final JournalValidateOrRejectUseCase journalValidateOrRejectUseCase;
+    private final com.sodepa.erp.comptabilite.generale.infrastructure.adapter.JournalAdapter journalAdapter;
 
     @PreAuthorize("hasAuthority('INIT_CREATE_JOURNAL')")
     @PostMapping("/init_create")
     public com.sodepa.erp.share.SubmissionOutput initCreate(@Valid @RequestBody CreateJournalRequest request) {
-        CreateJournalInput input = CreateJournalInput.builder()
+        return createJournalUseCase.execute(enEntree(request));
+    }
+
+    /** Contrôle une création sans rien écrire : code journal libre. */
+    @PreAuthorize("hasAuthority('INIT_CREATE_JOURNAL')")
+    @PostMapping("/verifier-creation")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreation(@RequestBody CreateJournalRequest request) {
+        return journalAdapter.verifierCreation(enEntree(request));
+    }
+
+    private static CreateJournalInput enEntree(CreateJournalRequest request) {
+        return CreateJournalInput.builder()
                 .code(request.code())
                 .intitule(request.intitule())
                 .typeJournal(request.typeJournal())
                 .build();
-        return createJournalUseCase.execute(input);
     }
 
     @PreAuthorize("hasAuthority('LIST_ALL_JOURNAUX')")

@@ -39,6 +39,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.time.Instant;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -75,6 +77,10 @@ public class OperationsEnAttente {
     private final NotificationService notificationService;
     private final UserRepository userRepository;
     private final ObjectProvider<ChampsDocumentGed> champsGed;
+    private final ControleCreation controleCreation;
+
+    /** Clé, dans une saisie, du motif qui maintient une création malgré un doublon probable. */
+    public static final String MOTIF_DOUBLON = "_motifDoublon";
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -82,7 +88,7 @@ public class OperationsEnAttente {
     public OperationsEnAttente(WorkflowOperationEnAttenteRepository repository, CatalogueEntitesCircuit catalogue,
                                ObjectMapper objectMapper, Validator validator, MinioService minioService,
                                NotificationService notificationService, UserRepository userRepository,
-                               ObjectProvider<ChampsDocumentGed> champsGed) {
+                               ObjectProvider<ChampsDocumentGed> champsGed, ControleCreation controleCreation) {
         this.repository = repository;
         this.catalogue = catalogue;
         this.objectMapper = objectMapper;
@@ -91,6 +97,7 @@ public class OperationsEnAttente {
         this.notificationService = notificationService;
         this.userRepository = userRepository;
         this.champsGed = champsGed;
+        this.controleCreation = controleCreation;
     }
 
     // ─── Description des champs ──────────────────────────────────────────────
@@ -186,11 +193,15 @@ public class OperationsEnAttente {
         Map<String, MultipartFile> deposes = fichiersDuChamp(fichiers, null);
         Set<String> presents = new LinkedHashSet<>(deposes.keySet());
         precedente.map(WorkflowOperationEnAttenteEntity::getFichiers).ifPresent(f -> presents.addAll(f.keySet()));
-        Map<String, Object> saisie = imposerVerrouilles(champs, donnees);
-        verifier(type, champs, saisie, presents, verrouilles(champs));
+        Map<String, Object> sansMotif = new LinkedHashMap<>(donnees != null ? donnees : Map.of());
+        String motif = motifDe(sansMotif);
+        Map<String, Object> saisie = imposerVerrouilles(champs, sansMotif);
+        Object formulaire = verifier(type, champs, saisie, presents, verrouilles(champs));
+        UUID operationId = precedente.map(WorkflowOperationEnAttenteEntity::getId).orElseGet(UUID::randomUUID);
+        SignalementDoublon doublon = controlerDoublon(type, formulaire, motif, operationId);
 
         WorkflowOperationEnAttenteEntity op = precedente.orElseGet(() -> WorkflowOperationEnAttenteEntity.builder()
-                .id(UUID.randomUUID())
+                .id(operationId)
                 .workflowInstance(instance)
                 .etapeDefinition(etape)
                 .ordreEtape(etape.getOrdre())
@@ -199,6 +210,7 @@ public class OperationsEnAttente {
                 .statut(Statut.EN_ATTENTE)
                 .build());
         op.setDonnees(new LinkedHashMap<>(saisie));
+        retenir(op, doublon);
         op.setFichiers(deposer(instance.getId(), op.getId(), deposes, op.getFichiers()));
         op.setSaisiParId(auteurId);
         op.setSaisiParNom(auteurNom);
@@ -228,13 +240,16 @@ public class OperationsEnAttente {
             List<ChampModifiableResponse> champs = champsDeLEtape(op.getEtapeDefinition(), instance);
             Map<String, Object> donnees = new LinkedHashMap<>(op.getDonnees() != null ? op.getDonnees() : Map.of());
             donnees.putAll(parOperation.getOrDefault(id, Map.of()));
+            String motif = motifDe(donnees);
             donnees = imposerVerrouilles(champs, donnees);
             Map<String, MultipartFile> deposes = fichiersDuChamp(fichiers, id.toString());
             Set<String> presents = new LinkedHashSet<>(deposes.keySet());
             if (op.getFichiers() != null) {
                 presents.addAll(op.getFichiers().keySet());
             }
-            verifier(op.getTypeEntite(), champs, donnees, presents, verrouilles(champs));
+            Object formulaire = verifier(op.getTypeEntite(), champs, donnees, presents, verrouilles(champs));
+            retenir(op, controlerDoublon(op.getTypeEntite(), formulaire,
+                    motif != null ? motif : op.getMotifDoublon(), op.getId()));
             op.setDonnees(donnees);
             op.setFichiers(deposer(instance.getId(), op.getId(), deposes, op.getFichiers()));
             repository.save(op);
@@ -421,7 +436,8 @@ public class OperationsEnAttente {
         return new OperationEnAttenteResponse(op.getId(), op.getNature().name(), op.getTypeEntite(),
                 catalogue.libelle(op.getTypeEntite()), op.getOrdreEtape(), etape != null ? etape.getIntitule() : null,
                 valeurs, fichiers, op.getSaisiParNom(), op.getDateSaisie(), op.getStatut().name(), op.getEntiteId(),
-                op.getMessage(), corrigibles);
+                op.getMessage(), corrigibles, op.getMotifDoublon(),
+                op.getRessemblances() != null ? op.getRessemblances() : List.of());
     }
 
     private String affichage(String type, ChampModifiableResponse champ, Object valeur) {
@@ -530,8 +546,38 @@ public class OperationsEnAttente {
                         champ.libelle() + " : « " + valeur + " » n'existe pas (ou plus).");
             }
         }
-        createur.verifier(formulaire);
+        RegleDeCreation<Object> regle = createur.regle();
+        if (regle != null) {
+            controleCreation.exigerSansDoublon(regle, formulaire);
+        } else {
+            createur.verifier(formulaire);
+        }
         return formulaire;
+    }
+
+    /**
+     * Doublons d'une saisie : en base, dans les demandes et les autres saisies
+     * en attente. Un doublon probable se maintient avec un motif.
+     */
+    private SignalementDoublon controlerDoublon(String type, Object formulaire, String motif, UUID saisie) {
+        RegleDeCreation<Object> regle = catalogue.createur(type).map(CreateurEntite::regle).orElse(null);
+        return regle == null ? SignalementDoublon.AUCUN : controleCreation.exiger(regle, formulaire, motif, saisie);
+    }
+
+    private void retenir(WorkflowOperationEnAttenteEntity op, SignalementDoublon doublon) {
+        op.setCleDoublon(doublon.cle());
+        op.setMotifDoublon(doublon.motif());
+        op.setRessemblances(doublon.confirme()
+                ? doublon.ressemblances().stream()
+                        .map(r -> objectMapper.convertValue(r, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}))
+                        .toList()
+                : null);
+    }
+
+    /** Retire le motif de doublon d'une saisie, où il n'est pas un champ de l'entité. */
+    private static String motifDe(Map<String, Object> donnees) {
+        Object motif = donnees.remove(MOTIF_DOUBLON);
+        return motif == null || motif.toString().isBlank() ? null : motif.toString().strip();
     }
 
     private static String racine(ConstraintViolation<?> v) {

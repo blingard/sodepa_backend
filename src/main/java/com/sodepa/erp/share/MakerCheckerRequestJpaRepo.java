@@ -5,6 +5,8 @@ import com.sodepa.erp.utils.MakerCheckerStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -44,4 +46,14 @@ public interface MakerCheckerRequestJpaRepo extends JpaRepository<MakerCheckerRe
 
     List<MakerCheckerRequestEntity> findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(
             String entityPk, MakerCheckerEntityName entityName, MakerCheckerStatus status);
+
+    /**
+     * Demandes de création de ce type, encore en attente, qui portent cette
+     * clé de doublon : [identifiant, circuit]. Sans ce contrôle, deux demandes
+     * pour la même chose partaient en validation chacune de leur côté.
+     */
+    @Query(value = "SELECT CAST(id AS varchar), CAST(workflow_instance_id AS varchar) FROM maker_checker_requests"
+            + " WHERE entity_name = :type AND status = 'PENDING' AND checker_operation_type = 'CREATE'"
+            + " AND cle_doublon = :cle", nativeQuery = true)
+    List<Object[]> creationsEnAttenteAvecCle(@Param("type") String type, @Param("cle") String cle);
 }

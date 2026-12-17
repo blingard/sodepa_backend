@@ -2733,6 +2733,7 @@ public class WorkflowService {
                 .etapes(etapesDuDossier(e, tachesDuDossier))
                 .historique(historiqueDuDossier(e))
                 .operationsEnAttente(operationsEnAttente.vue(e, false))
+                .doublonSignale(doublonSignale(e.getId()).orElse(null))
                 .entiteCircuit(circuit != null ? circuit.getEntite() : null)
                 .build();
     }
@@ -2928,6 +2929,7 @@ public class WorkflowService {
                         ? t.getWorkflowInstance().getUniteOrganisationnelle().getIntitule() : null)
                 .entiteACreer(enAttente && !isRevisionTask(t) ? operationsEnAttente.formulaire(t).orElse(null) : null)
                 .operationsEnAttente(enAttente ? operationsEnAttente.vue(t.getWorkflowInstance(), isRevisionTask(t)) : null)
+                .doublonSignale(enAttente ? doublonSignale(t.getWorkflowInstance().getId()).orElse(null) : null)
                 .comparaisonCircuit(enAttente ? comparaisonCircuit(t.getWorkflowInstance()) : null)
                 .correctionEnAttentePossible(enAttente && isRevisionTask(t)
                         ? operationsEnAttente.enAttente(t.getWorkflowInstance().getId()).stream()
@@ -3775,6 +3777,25 @@ public class WorkflowService {
             MakerCheckerOperationType checkerOperationType,
             String preferredDefinitionCode
     ) {
+        return submitChange(entityName, entityPk, appliedPatch, checkerOperationType, preferredDefinitionCode,
+                com.sodepa.erp.share.doublons.SignalementDoublon.AUCUN);
+    }
+
+    /**
+     * Soumission d'une création contrôlée : la demande garde sa clé de doublon,
+     * pour que les créations suivantes la reconnaissent, et, si l'auteur l'a
+     * maintenue malgré une ressemblance, son motif — tracé dans l'historique du
+     * circuit et montré aux valideurs.
+     */
+    @Transactional
+    public UUID submitChange(
+            MakerCheckerEntityName entityName,
+            String entityPk,
+            Map<String, Object> appliedPatch,
+            MakerCheckerOperationType checkerOperationType,
+            String preferredDefinitionCode,
+            com.sodepa.erp.share.doublons.SignalementDoublon doublon
+    ) {
         UUID requestId = UUID.randomUUID();
 
         String makerId = "SYSTEM";
@@ -3794,6 +3815,9 @@ public class WorkflowService {
                 .status(MakerCheckerStatus.PENDING)
                 .payload(appliedPatch)
                 .checkerOperationType(checkerOperationType)
+                .cleDoublon(doublon.cle())
+                .motifDoublon(doublon.motif())
+                .ressemblances(doublon.confirme() ? ressemblancesEnJson(doublon.ressemblances()) : null)
                 .createdAt(Instant.now())
                 .expiredAt(Instant.now().plus(makerCheckerDurationDays != null ? makerCheckerDurationDays : 30L, ChronoUnit.DAYS))
                 .build();
@@ -3807,12 +3831,34 @@ public class WorkflowService {
                     entityName.name(), entityPk, appliedPatch, request.getId(), checkerOperationType, preferredDefinitionCode);
             request.setWorkflowInstanceId(wfInstance.getId());
             request = makerCheckerRequestRepo.save(request);
+            if (doublon.confirme()) {
+                enregistrerAudit(wfInstance, wfInstance.getEtapeCourante() != null ? wfInstance.getEtapeCourante().getCodeEtape() : null,
+                        UUID.fromString(makerId), ActionWorkflowAudit.INITIATION, null,
+                        "Doublon probable maintenu par l'auteur — motif : " + doublon.motif());
+            }
         }
 
         // Publier l'événement de soumission vers ClickHouse via RabbitMQ
         publishMakerCheckerEvent(request, makerId, null);
 
         return request.getId();
+    }
+
+    private List<Map<String, Object>> ressemblancesEnJson(List<com.sodepa.erp.share.doublons.Ressemblance> ressemblances) {
+        return ressemblances.stream()
+                .map(r -> objectMapper.convertValue(r, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}))
+                .toList();
+    }
+
+    /** Doublon signalé à la soumission de la demande que porte ce circuit ; vide sinon. */
+    public java.util.Optional<com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse> doublonSignale(UUID instanceId) {
+        if (instanceId == null) {
+            return java.util.Optional.empty();
+        }
+        return makerCheckerRequestRepo.findByWorkflowInstanceId(instanceId)
+                .filter(d -> d.getMotifDoublon() != null && !d.getMotifDoublon().isBlank())
+                .map(d -> new com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse(
+                        d.getMotifDoublon(), d.getRessemblances() != null ? d.getRessemblances() : List.of()));
     }
 
     @Transactional

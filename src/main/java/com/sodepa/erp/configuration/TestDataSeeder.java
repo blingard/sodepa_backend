@@ -198,11 +198,12 @@ public class TestDataSeeder implements CommandLineRunner {
             {"UBA", "UBA Cameroun", "526", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTIpO4KursaiwAzpIYskhhaV3ZpETftfNf7Wa4sz07XhQ&s=10"}
         };
         for (Object[] b : banks) {
-            if (banqueRepository.findByCode((String) b[0]).isPresent()) continue;
+            if (banqueRepository.findByCode((String) b[0]).isPresent()
+                    || !banqueRepository.memeNom(com.sodepa.erp.share.doublons.CleMetier.de(b[1])).isEmpty()) continue;
             try {
                 byte[] logoBytes = downloadBytes((String) b[3]);
                 DummyMultipartFile logoFile = new DummyMultipartFile("logo", "logo.png", "image/png", logoBytes);
-                bankAdapter.initCreateBank(new CreateBankInput((String) b[0], (String) b[1], (String) b[2], logoFile));
+                bankAdapter.initCreateBank(new CreateBankInput((String) b[1], (String) b[2], logoFile, null));
             } catch (Exception e) {
                 log.warn("Échec flow normal Banque {}, repli direct...", b[0]);
                 banqueRepository.save(BanqueEntity.builder()
@@ -210,7 +211,15 @@ public class TestDataSeeder implements CommandLineRunner {
             }
         }
         approvePendingRequests(MakerCheckerEntityName.BANQUE, bankAdapter);
-        banqueRepository.findAll().forEach(b -> bankIds.put(b.getCode(), b.getId()));
+        // Les codes sont attribués par le système : la donnée de démonstration retrouve ses banques par leur nom.
+        banqueRepository.findAll().forEach(e -> {
+            bankIds.put(e.getCode(), e.getId());
+            for (Object[] b : banks) {
+                if (com.sodepa.erp.share.doublons.CleMetier.de(b[1]).equals(com.sodepa.erp.share.doublons.CleMetier.de(e.getNom()))) {
+                    bankIds.put((String) b[0], e.getId());
+                }
+            }
+        });
 
         // 3. Tiers (partenaires réels de la SODEPA)
         Object[][] partners = {
@@ -230,10 +239,11 @@ public class TestDataSeeder implements CommandLineRunner {
             {"FOU008", "CENEEMA", "Yaoundé Mvan", "+237 222 30 15 15", "ceneema@ceneema.cm", TypeTiers.FOURNISSEUR, "401"}
         };
         for (Object[] p : partners) {
-            if (tiersRepository.findByCode((String) p[0]).isPresent()) continue;
+            if (tiersRepository.findByCode((String) p[0]).isPresent()
+                    || !tiersRepository.memeRaisonSociale(com.sodepa.erp.share.doublons.CleMetier.de(p[1])).isEmpty()) continue;
             try {
                 tiersAdapter.initCreateTiers(new CreateTiersInput(
-                        (String) p[0], (String) p[1], (String) p[2], (String) p[3], (String) p[4], (TypeTiers) p[5], (String) p[6]
+                        (String) p[1], (String) p[2], (String) p[3], (String) p[4], (TypeTiers) p[5], (String) p[6], null
                 ));
             } catch (Exception e) {
                 log.warn("Échec flow normal Tiers {}, repli direct...", p[0]);
@@ -243,7 +253,14 @@ public class TestDataSeeder implements CommandLineRunner {
             }
         }
         approvePendingRequests(MakerCheckerEntityName.TIERS, tiersAdapter);
-        tiersRepository.findAll().forEach(t -> tiersIds.put(t.getCode(), t.getId()));
+        tiersRepository.findAll().forEach(t -> {
+            tiersIds.put(t.getCode(), t.getId());
+            for (Object[] p : partners) {
+                if (com.sodepa.erp.share.doublons.CleMetier.de(p[1]).equals(com.sodepa.erp.share.doublons.CleMetier.de(t.getRaisonSociale()))) {
+                    tiersIds.put((String) p[0], t.getId());
+                }
+            }
+        });
 
         approvePendingRequests(MakerCheckerEntityName.USER, userAdapter);
 
@@ -256,11 +273,13 @@ public class TestDataSeeder implements CommandLineRunner {
             {"IMM-005", "Véhicule Toyota Hilux double cabine", 22_000_000, LocalDate.of(2017, 5, 10), ModeAmortissement.LINEAIRE, 5}
         };
         for (Object[] im : immos) {
-            if (immobilisationRepository.findByCode((String) im[0]).isPresent()) continue;
+            if (immobilisationRepository.findByCode((String) im[0]).isPresent()
+                    || !immobilisationRepository.memeBienMemeDate(
+                            com.sodepa.erp.share.doublons.CleMetier.de(im[1], im[3])).isEmpty()) continue;
             try {
                 immobilisationAdapter.initCreateImmo(new CreateImmoInput(
-                        (String) im[0], (String) im[1], BigDecimal.valueOf((int) im[2]), (LocalDate) im[3], (LocalDate) im[3],
-                        (ModeAmortissement) im[4], (int) im[5], BigDecimal.ZERO
+                        (String) im[1], BigDecimal.valueOf((int) im[2]), (LocalDate) im[3], (LocalDate) im[3],
+                        (ModeAmortissement) im[4], (int) im[5], BigDecimal.ZERO, null
                 ));
             } catch (Exception e) {
                 log.warn("Échec flow normal Immobilisation {}, repli direct...", im[0]);

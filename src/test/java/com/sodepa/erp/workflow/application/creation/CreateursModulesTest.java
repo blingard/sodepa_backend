@@ -463,13 +463,20 @@ class CreateursModulesTest {
         ApplicationEventPublisher evenements = mock(ApplicationEventPublisher.class);
         EcritureAdapter adaptateur = service(EcritureAdapter.class, ecritures, journaux, plan, tiers, evenements, utils, workflow);
         ReflectionTestUtils.setField(adaptateur, "periodeComptableRepository", periodes);
+        com.sodepa.erp.share.doublons.GenerateurDeCodes codes = mock(com.sodepa.erp.share.doublons.GenerateurDeCodes.class);
+        when(codes.attribuer(eq("EC"), eq("seq_code_ecriture"), any(), any(), eq(6))).thenReturn("EC-2026-000001", "EC-2026-000002");
+        ReflectionTestUtils.setField(adaptateur, "codes", codes);
         UUID journalId = UUID.randomUUID();
         connu(journaux, journalId, JournalEntity.builder().id(journalId).code(CodeJournal.HA).actif(true).build());
         when(plan.existsByCode(any())).thenReturn(true);
         when(periodes.findByCodePeriode("2026-03")).thenReturn(Optional.of(PeriodeComptableEntity.builder().statut("CLOTUREE").build()));
-        EcritureCreateurCircuit createur = new EcritureCreateurCircuit(adaptateur, journaux, plan, tiers);
+        EcritureCreateurCircuit createur = new EcritureCreateurCircuit(adaptateur,
+                new com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationEcriture(adaptateur, null),
+                journaux, plan, tiers);
+        com.sodepa.erp.workflow.application.creation.ControleCreation controle =
+                new com.sodepa.erp.workflow.application.creation.ControleCreation(null, null);
 
-        refuse("PERIODE_COMPTABLE_FERMEE", () -> createur.verifier(ecriture(journalId, LocalDate.of(2026, 3, 15))));
+        refuse("PERIODE_COMPTABLE_FERMEE", () -> controle.exigerSansDoublon(createur.regle(), ecriture(journalId, LocalDate.of(2026, 3, 15))));
         refuse("PERIODE_COMPTABLE_FERMEE", () -> createur.creer(ecriture(journalId, LocalDate.of(2026, 3, 15)), contexte));
         verify(ecritures, never()).save(any());
 

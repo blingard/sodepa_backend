@@ -38,6 +38,8 @@ public class CompteAdapter {
     private final CompteRepository compteRepository;
     private final ObjectMapper objectMapper;
     private final UtilsService utilsService;
+    private final com.sodepa.erp.workflow.application.creation.ControleCreation controleCreation;
+    private final com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationCompte regle;
 
     private final static int MAX_PAGE_SIZE = 100;
 
@@ -49,16 +51,22 @@ public class CompteAdapter {
     @Transactional
     public void initCreateCompte(CreateCompteInput request) {
         utilsService.hasPermission(Permissions.INIT_CREATE_COMPTE);
-        if (compteRepository.findByCode(request.code()).isPresent()) {
-            throw new IllegalArgumentException("Le code compte " + request.code() + " est déjà utilisé.");
-        }
+        // Un numéro de compte n'existe qu'une fois, en base comme en attente : aucun motif ne le force.
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon = controleCreation.exiger(regle, request, null);
         UUID entityPk = UUID.randomUUID();
         Map<String, Object> payload = toPayload(request, entityPk, Boolean.TRUE.equals(request.isAuxiliaire()));
         workflowService.submitChange(
                 MakerCheckerEntityName.COMPTE,
                 entityPk.toString(),
-                payload, MakerCheckerOperationType.CREATE
+                payload, MakerCheckerOperationType.CREATE, null, doublon
         );
+    }
+
+    /** Contrôle une création de compte sans rien écrire : numéro libre, compte parent existant. */
+    @Transactional(readOnly = true)
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreation(CreateCompteInput request) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_COMPTE);
+        return controleCreation.verifier(regle, request);
     }
 
     /**
@@ -276,6 +284,8 @@ public class CompteAdapter {
     }
 
     private void creation(CompteEventInput input, UUID id) {
+        controleCreation.exigerALaCreation(regle, CreateCompteInput.builder().code(input.code())
+                .intitule(input.intitule()).parentCode(input.parentCode()).niveau(input.niveau()).build());
         CompteEntity entity = CompteEntity.builder()
                 .id(id)
                 .code(input.code())

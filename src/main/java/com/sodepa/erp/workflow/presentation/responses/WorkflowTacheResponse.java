@@ -147,6 +147,9 @@ public class WorkflowTacheResponse {
     /** Ce que le dossier écrira à sa fin (entités saisies, champs modifiés), en lecture seule. */
     private List<OperationEnAttenteResponse> operationsEnAttente;
 
+    /** Doublon probable maintenu par l'auteur de la demande : motif et ressemblances. */
+    private DoublonSignaleResponse doublonSignale;
+
     /** Demande sur un circuit : le circuit en service et ce qui est proposé, côte à côte. */
     private ComparaisonCircuitResponse comparaisonCircuit;
 

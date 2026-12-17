@@ -43,6 +43,15 @@ public interface CreateurEntite<F> {
     }
 
     /**
+     * Contrôle unique de la création, partagé avec l'API du module : quand il
+     * est fourni, il remplace {@link #verifier} et apporte le contrôle des
+     * doublons (en base, dans les demandes et les saisies en attente).
+     */
+    default com.sodepa.erp.share.doublons.RegleDeCreation<F> regle() {
+        return null;
+    }
+
+    /**
      * Crée l'entité, sans passer par une demande de validation : le circuit qui
      * se termine en tient lieu.
      *

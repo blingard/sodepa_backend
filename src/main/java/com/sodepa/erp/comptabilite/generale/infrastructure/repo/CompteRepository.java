@@ -21,4 +21,9 @@ public interface CompteRepository extends JpaRepository<CompteEntity, UUID> {
     /** Comptes dont le code ou l'intitulé contient la recherche (tous si elle est vide), par code. */
     List<CompteEntity> findByCodeContainingIgnoreCaseOrIntituleContainingIgnoreCaseOrderByCodeAsc(
             String code, String intitule, Pageable pageable);
+
+    /** Comptes de même numéro, aux espaces et à la casse près : [id, numéro — intitulé]. */
+    @org.springframework.data.jpa.repository.Query(value = "SELECT CAST(id AS varchar), code || ' — ' || intitule FROM comptes"
+            + " WHERE sodepa_cle(code) = :cle", nativeQuery = true)
+    java.util.List<Object[]> memeNumero(@org.springframework.data.repository.query.Param("cle") String cle);
 }

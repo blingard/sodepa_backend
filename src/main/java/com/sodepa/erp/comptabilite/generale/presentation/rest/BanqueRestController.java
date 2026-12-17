@@ -39,6 +39,7 @@ public class BanqueRestController {
     private final UpdateBankImageUseCase updateBankImageUseCase;
     private final UpdateBankUseCase updateBankUseCase;
     private final BankValidateOrRejectUseCase bankValidateOrRejectUseCase;
+    private final com.sodepa.erp.comptabilite.generale.infrastructure.adapter.BankAdapter bankAdapter;
 
 
     @PreAuthorize("hasAuthority('INIT_CREATE_BANK')")
@@ -46,15 +47,25 @@ public class BanqueRestController {
     public com.sodepa.erp.share.SubmissionOutput createBank(
             @Valid @RequestPart("request") CreateBankRequest request,
             @RequestPart(name = "file", required = false) MultipartFile logo) {
-        CreateBankInput input = new CreateBankInput(request.code(), request.name(), request.accountAccountingCode(), logo);
+        CreateBankInput input = new CreateBankInput(request.name(), request.accountAccountingCode(), logo, request.motifDoublon());
         return createBankUseCase.execute(input);
     }
 
     @PreAuthorize("hasAuthority('INIT_CREATE_BANK')")
     @PostMapping(value = "init_create", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     public com.sodepa.erp.share.SubmissionOutput createBankJson(@Valid @RequestBody CreateBankRequest request) {
-        CreateBankInput input = new CreateBankInput(request.code(), request.name(), request.accountAccountingCode(), null);
+        CreateBankInput input = new CreateBankInput(request.name(), request.accountAccountingCode(), null,
+                request.motifDoublon());
         return createBankUseCase.execute(input);
+    }
+
+    /** Contrôle une création sans rien écrire : refus et doublons probables, champ par champ. */
+    @PreAuthorize("hasAuthority('INIT_CREATE_BANK')")
+    @PostMapping("verifier-creation")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreation(
+            @RequestBody CreateBankRequest request) {
+        return bankAdapter.verifierCreation(new CreateBankInput(request.name(), request.accountAccountingCode(),
+                null, null));
     }
 
     @PreAuthorize("hasAuthority('LIST_ALL_BANKS')")

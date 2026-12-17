@@ -38,7 +38,7 @@ class CreateursLot1Test {
     @Test
     @DisplayName("tiers : compte collectif choisi par code dans le plan, type de tiers en liste")
     void tiers() {
-        TiersCreateurCircuit createur = new TiersCreateurCircuit(null, null, null);
+        TiersCreateurCircuit createur = new TiersCreateurCircuit(null, null);
         assertThat(createur.type()).isEqualTo("TIERS");
 
         List<ChampModifiableResponse> champs = champs(createur);
@@ -46,11 +46,10 @@ class CreateursLot1Test {
         assertThat(champs).extracting(ChampModifiableResponse::cle, ChampModifiableResponse::type,
                         ChampModifiableResponse::obligatoire)
                 .containsExactly(
-                        tuple("code", TypeChamp.TEXTE, true),
                         tuple("raisonSociale", TypeChamp.TEXTE, true),
-                        tuple("adresse", TypeChamp.TEXTE, false),
-                        tuple("telephone", TypeChamp.TEXTE, false),
-                        tuple("email", TypeChamp.TEXTE, false),
+                        tuple("adresse", TypeChamp.TEXTE, true),
+                        tuple("telephone", TypeChamp.TEXTE, true),
+                        tuple("email", TypeChamp.TEXTE, true),
                         tuple("typeTiers", TypeChamp.LISTE, true),
                         tuple("compteCollectifCode", TypeChamp.REFERENCE, true));
         assertThat(parCle(champs).get("compteCollectifCode").reference()).isEqualTo("COMPTE");
@@ -115,7 +114,6 @@ class CreateursLot1Test {
         assertThat(champs(createur)).extracting(ChampModifiableResponse::cle, ChampModifiableResponse::type,
                         ChampModifiableResponse::obligatoire)
                 .containsExactly(
-                        tuple("code", TypeChamp.TEXTE, true),
                         tuple("designation", TypeChamp.TEXTE, true),
                         tuple("valeurOrigine", TypeChamp.NOMBRE, true),
                         tuple("dateAcquisition", TypeChamp.DATE, true),
@@ -129,7 +127,7 @@ class CreateursLot1Test {
     @Test
     @DisplayName("banque : compte de trésorerie choisi par code, logo en fichier facultatif")
     void banque() {
-        BanqueCreateurCircuit createur = new BanqueCreateurCircuit(null, null, null);
+        BanqueCreateurCircuit createur = new BanqueCreateurCircuit(null, null);
         assertThat(createur.type()).isEqualTo("BANQUE");
 
         List<ChampModifiableResponse> champs = champs(createur);
@@ -137,22 +135,22 @@ class CreateursLot1Test {
         assertThat(champs).extracting(ChampModifiableResponse::cle, ChampModifiableResponse::type,
                         ChampModifiableResponse::obligatoire)
                 .containsExactly(
-                        tuple("code", TypeChamp.TEXTE, true),
                         tuple("nom", TypeChamp.TEXTE, true),
                         tuple("compteComptableCode", TypeChamp.REFERENCE, true),
                         tuple(BanqueCreateurCircuit.CHAMP_LOGO, TypeChamp.FICHIER, false));
         assertThat(parCle(champs).get("compteComptableCode").reference()).isEqualTo("COMPTE");
-        assertThat(parCle(champs).get("code").longueurMax()).isEqualTo(20);
+        assertThat(parCle(champs).get("nom").longueurMax()).isEqualTo(255);
+        assertThat(parCle(champs)).doesNotContainKey("code");
     }
 
     @Test
     @DisplayName("banque : la saisie, sans le logo, se convertit en formulaire comme le fait le moteur")
     void banqueConversion() {
-        Map<String, Object> saisie = Map.of("code", "BICEC", "nom", "Bicec", "compteComptableCode", "521100");
+        Map<String, Object> saisie = Map.of("nom", "Bicec", "compteComptableCode", "521100");
 
         CreationBanqueCircuit formulaire = new ObjectMapper().convertValue(saisie, CreationBanqueCircuit.class);
 
-        assertThat(formulaire.code()).isEqualTo("BICEC");
+        assertThat(formulaire.nom()).isEqualTo("Bicec");
         assertThat(formulaire.compteComptableCode()).isEqualTo("521100");
         assertThat(formulaire.logo()).isNull();
     }
@@ -189,9 +187,9 @@ class CreateursLot1Test {
     void referencesConnuesDuCatalogue() {
         CatalogueEntitesCircuit catalogue = new CatalogueEntitesCircuit(null, null);
         List<CreateurEntite<?>> createurs = List.of(
-                new TiersCreateurCircuit(null, null, null), new CompteCreateurCircuit(null, null),
+                new TiersCreateurCircuit(null, null), new CompteCreateurCircuit(null, null),
                 new FournisseurCreateurCircuit(null), new ImmobilisationCreateurCircuit(null, null),
-                new BanqueCreateurCircuit(null, null, null), new PosteCreateurCircuit(null, null, null));
+                new BanqueCreateurCircuit(null, null), new PosteCreateurCircuit(null, null, null));
 
         for (CreateurEntite<?> createur : createurs) {
             assertThat(catalogue.trouver(createur.type())).as(createur.type()).isPresent();

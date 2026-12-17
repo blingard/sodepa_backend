@@ -41,5 +41,8 @@ public interface BanqueRepository extends JpaRepository<BanqueEntity, UUID> {
      */
     List<BanqueEntity> findAllByStatusIsTrueOrderByNomAsc();
 
-
+    /** Banques de même nom, à la casse, aux accents et aux espaces près : [id, code — nom]. */
+    @org.springframework.data.jpa.repository.Query(value = "SELECT CAST(id AS varchar), code || ' — ' || nom FROM banques"
+            + " WHERE sodepa_cle(nom) = :cle", nativeQuery = true)
+    java.util.List<Object[]> memeNom(@org.springframework.data.repository.query.Param("cle") String cle);
 }

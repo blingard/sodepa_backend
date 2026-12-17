@@ -57,4 +57,10 @@ public interface EcritureRepository extends JpaRepository<EcritureEntity, UUID> 
             @Param("excluded") Collection<Devise> excluded);
 
     boolean existsByNumeroPiece(String numeroPiece);
+
+    /** Écritures du même journal, à la même date, de même libellé : [id, numéro de pièce — libellé]. */
+    @org.springframework.data.jpa.repository.Query(value = "SELECT CAST(id AS varchar), numero_piece || ' — ' || libelle FROM ecritures"
+            + " WHERE CAST(journal_id AS varchar) || '|' || to_char(date_comptable, 'YYYY-MM-DD') || '|' || sodepa_cle(libelle) = :cle",
+            nativeQuery = true)
+    java.util.List<Object[]> memeJournalDateLibelle(@org.springframework.data.repository.query.Param("cle") String cle);
 }

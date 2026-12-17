@@ -25,7 +25,9 @@ public record OperationEnAttenteResponse(
         String statut,
         String entiteId,
         String message,
-        List<ChampModifiableResponse> champs) {
+        List<ChampModifiableResponse> champs,
+        String motifDoublon,
+        List<java.util.Map<String, Object>> ressemblances) {
 
     /** Valeur saisie, avec ce qu'il faut afficher (libellé de l'entité désignée, par exemple). */
     public record Valeur(String cle, String libelle, Object valeur, String affichage) {

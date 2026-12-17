@@ -26,4 +26,9 @@ public interface TiersRepository extends JpaRepository<TiersEntity, UUID> {
     boolean existsByNumeroContribuableIgnoreCase(String numeroContribuable);
 
     boolean existsByRaisonSocialeIgnoreCase(String raisonSociale);
+
+    /** Tiers de même raison sociale, à la casse, aux accents et aux espaces près : [id, code — raison sociale]. */
+    @org.springframework.data.jpa.repository.Query(value = "SELECT CAST(id AS varchar), code || ' — ' || intitule FROM tiers"
+            + " WHERE sodepa_cle(intitule) = :cle", nativeQuery = true)
+    java.util.List<Object[]> memeRaisonSociale(@org.springframework.data.repository.query.Param("cle") String cle);
 }

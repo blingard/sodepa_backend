@@ -97,11 +97,11 @@ class CatalogueEntitesCompletudeTest {
         assertChampsExclus(catalogue, "REGIE_DEPENSE", "numeroPiece");
         assertChampsExclus(catalogue, "UNITE_ORGANISATIONNELLE", "materializedPath");
 
-        assertChampsPresents(catalogue, "TIERS", "code");
-        assertChampsPresents(catalogue, "BANQUE", "code");
+        assertChampsExclus(catalogue, "TIERS", "code");
+        assertChampsExclus(catalogue, "BANQUE", "code");
         assertChampsPresents(catalogue, "COMPTE", "code");
         assertChampsPresents(catalogue, "JOURNAL", "code");
-        assertChampsPresents(catalogue, "IMMOBILISATION", "code");
+        assertChampsExclus(catalogue, "IMMOBILISATION", "code");
         assertChampsPresents(catalogue, "POSTE", "codePoste");
     }
 

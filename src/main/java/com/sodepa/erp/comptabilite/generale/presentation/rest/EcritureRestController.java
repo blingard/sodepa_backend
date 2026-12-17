@@ -50,9 +50,20 @@ public class EcritureRestController {
     @PreAuthorize("hasAuthority('INIT_CREATE_ECRITURE')")
     @PostMapping
     public EcritureOutput saisirEcriture(@Valid @RequestBody SaisieEcritureRequest request) {
-        SaisieEcritureInput input = new SaisieEcritureInput(
+        return saisirEcritureUseCase.execute(enEntree(request));
+    }
+
+    /** Contrôle une saisie sans rien écrire : refus et doublons probables. */
+    @PreAuthorize("hasAuthority('INIT_CREATE_ECRITURE')")
+    @PostMapping("/verifier-creation")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreation(@RequestBody SaisieEcritureRequest request) {
+        return ecritureAdapter.verifierCreation(enEntree(request));
+    }
+
+    private static SaisieEcritureInput enEntree(SaisieEcritureRequest request) {
+        return new SaisieEcritureInput(
                 request.journalId(),
-                request.numeroPiece(),
+                null,
                 request.libelle(),
                 request.dateComptable(),
                 request.typeDevise(),
@@ -63,9 +74,9 @@ public class EcritureRestController {
                         l.debit(),
                         l.credit(),
                         l.libelleLigne()
-                )).collect(Collectors.toList())
+                )).collect(Collectors.toList()),
+                request.motifDoublon()
         );
-        return saisirEcritureUseCase.execute(input);
     }
 
     /**
