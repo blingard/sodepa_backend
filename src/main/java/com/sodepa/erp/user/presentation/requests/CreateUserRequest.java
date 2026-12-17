@@ -16,9 +16,13 @@ import java.util.Set;
  * Pas de permissions : le compte reçoit ses droits par des profils, attribués
  * une fois le compte créé. La fin d'accès est obligatoire et future (RG-HAB-010).
  * </p>
+ * <p>
+ * L'identifiant de connexion n'est pas saisi : il est attribué à la création
+ * réelle, {@code prénom.nom} en minuscules sans accents, suivi d'un numéro
+ * s'il est déjà pris. L'e-mail est unique : un compte de même e-mail est refusé.
+ * </p>
  */
 public record CreateUserRequest(
-        @NotBlank String username,
         @NotBlank String nom,
         @NotBlank String prenom,
         @Email @NotBlank String email,

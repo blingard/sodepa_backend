@@ -1,5 +1,8 @@
 package com.sodepa.erp.authorisation.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationRegleSod;
+import com.sodepa.erp.authorisation.presentation.requests.DemandeRegleSodRequest;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
@@ -22,7 +25,6 @@ public class RegleSodCreateurCircuit
     }
 
     public record CreationRegleSodCircuit(
-            @NotBlank @Size(max = 50) String codeRegle,
             @NotBlank @Size(max = 200) String libelle,
             @NotNull TypeIncompatibiliteSod typeIncompatibilite,
             @NotBlank @Size(max = 100) String elementA,
@@ -34,6 +36,7 @@ public class RegleSodCreateurCircuit
     }
 
     private final IamGouvernanceService iamGouvernanceService;
+    private final RegleCreationRegleSod regleRegleSod;
 
     @Override
     public String type() {
@@ -45,9 +48,16 @@ public class RegleSodCreateurCircuit
         return CreationRegleSodCircuit.class;
     }
 
+    /**
+     * Même contrôle que l'API : libellé, type, deux éléments distincts, règle
+     * de même type sur les mêmes éléments. Le code ({@code RS-AAAA-NNNN}) est
+     * attribué à la création.
+     */
     @Override
-    public void verifier(CreationRegleSodCircuit f) {
-        iamGouvernanceService.controlerNouvelleRegleSod(regle(f));
+    public RegleDeCreation<CreationRegleSodCircuit> regle() {
+        return regleRegleSod.pour((CreationRegleSodCircuit f) -> new DemandeRegleSodRequest(null, f.libelle(),
+                f.typeIncompatibilite().name(), f.elementA(), f.elementB(), f.regleGestionRef(), f.risqueMetier(),
+                f.bloquant() == null || f.bloquant(), null));
     }
 
     @Override
@@ -58,7 +68,6 @@ public class RegleSodCreateurCircuit
     /** Une règle est bloquante sauf mention contraire. */
     private static RegleSodEntity regle(CreationRegleSodCircuit f) {
         return RegleSodEntity.builder()
-                .codeRegle(f.codeRegle())
                 .libelle(f.libelle())
                 .typeIncompatibilite(f.typeIncompatibilite().name())
                 .elementA(f.elementA())

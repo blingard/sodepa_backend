@@ -1,5 +1,15 @@
 package com.sodepa.erp.organigramme;
 
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationAffectation;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationDelegation;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationPoste;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationUnite;
+import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.share.erreurs.ApiException;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.rh.infrastructure.entities.StatutActivite;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
@@ -76,7 +86,12 @@ class OrganigrammeAdapterTest {
     @Mock
     private com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager clickHouseManager;
 
-@InjectMocks
+    @Mock
+    private MakerCheckerRequestJpaRepo demandes;
+
+    @Mock
+    private WorkflowOperationEnAttenteRepository saisies;
+
     private OrganigrammeAdapter adapter;
 
     private UniteOrganisationnelleEntity directionGenerale;
@@ -90,6 +105,13 @@ class OrganigrammeAdapterTest {
 
     @BeforeEach
     void setUp() {
+        adapter = new OrganigrammeAdapter(uniteRepository, posteRepository, affectationRepository, versionRepository,
+                delegationRepository, userRepository, typeStructureRepository, objectifRepository, employeRepository,
+                workflowService, utilsService, objectMapper, clickHouseManager, new ControleCreation(demandes, saisies),
+                new GenerateurDeCodes(null), new RegleCreationUnite(() -> adapter, uniteRepository),
+                new RegleCreationPoste(() -> adapter, posteRepository),
+                new RegleCreationAffectation(() -> adapter, affectationRepository),
+                new RegleCreationDelegation(() -> adapter, delegationRepository));
         directionGenerale = UniteOrganisationnelleEntity.builder()
                 .id(UUID.randomUUID())
                 .code("DG")
@@ -164,12 +186,9 @@ class OrganigrammeAdapterTest {
     }
 
     @Test
-    @DisplayName("Création d'une unité racine : chemin matérialisé '/CODE/'")
+    @DisplayName("Création d'une unité racine : soumise sans code, le code et le chemin sont attribués à la création")
     void testCreerUniteRacine() {
-        when(uniteRepository.existsByCode("DG")).thenReturn(false);
-
         CreerUniteInput input = CreerUniteInput.builder()
-                .code("DG")
                 .intitule("Direction Générale SODEPA")
                 .typeUnite(TypeUniteOrganisationnelle.DIRECTION_GENERALE)
                 .parentId(null)
@@ -179,19 +198,17 @@ class OrganigrammeAdapterTest {
         UniteOrganisationnelleOutput output = adapter.creerUnite(input);
 
         assertNotNull(output);
-        assertEquals("/DG/", output.materializedPath());
-        assertEquals("DG", output.code());
-        verify(workflowService).submitChange(eq(com.sodepa.erp.utils.MakerCheckerEntityName.UNITE_ORGANISATIONNELLE), anyString(), anyMap(), eq(com.sodepa.erp.utils.MakerCheckerOperationType.CREATE));
+        assertNull(output.code());
+        verify(workflowService).submitChange(eq(com.sodepa.erp.utils.MakerCheckerEntityName.UNITE_ORGANISATIONNELLE), anyString(),
+                argThat(charge -> !charge.containsKey("code")), eq(com.sodepa.erp.utils.MakerCheckerOperationType.CREATE), isNull(), any());
     }
 
     @Test
-    @DisplayName("Création d'une unité enfant : chemin matérialisé concaténé depuis le parent")
+    @DisplayName("Création d'une unité enfant : le parent est vérifié, la demande part sans code")
     void testCreerUniteEnfant() {
-        when(uniteRepository.existsByCode("RNCH-FARO")).thenReturn(false);
         when(uniteRepository.findById(directionGenerale.getId())).thenReturn(Optional.of(directionGenerale));
 
         CreerUniteInput input = CreerUniteInput.builder()
-                .code("RNCH-FARO")
                 .intitule("Ranch de Faro")
                 .typeUnite(TypeUniteOrganisationnelle.RANCH)
                 .parentId(directionGenerale.getId())
@@ -201,9 +218,9 @@ class OrganigrammeAdapterTest {
         UniteOrganisationnelleOutput output = adapter.creerUnite(input);
 
         assertNotNull(output);
-        assertEquals("/DG/RNCH-FARO/", output.materializedPath());
-        assertEquals("RNCH-FARO", output.code());
-        verify(workflowService).submitChange(eq(com.sodepa.erp.utils.MakerCheckerEntityName.UNITE_ORGANISATIONNELLE), anyString(), anyMap(), eq(com.sodepa.erp.utils.MakerCheckerOperationType.CREATE));
+        assertNull(output.code());
+        verify(workflowService).submitChange(eq(com.sodepa.erp.utils.MakerCheckerEntityName.UNITE_ORGANISATIONNELLE), anyString(),
+                anyMap(), eq(com.sodepa.erp.utils.MakerCheckerOperationType.CREATE), isNull(), any());
     }
 
     @Test
@@ -241,7 +258,9 @@ class OrganigrammeAdapterTest {
                 .dateDebut(LocalDate.now())
                 .build();
 
-        assertThrows(BudgetedHeadcountExceededException.class, () -> adapter.affecterCollaborateur(input));
+        CreationContesteeException refus = assertThrows(CreationContesteeException.class, () -> adapter.affecterCollaborateur(input));
+        assertEquals("EFFECTIF_BUDGETE_ATTEINT", refus.getCode());
+        assertEquals("posteId", refus.getVerification().constats().get(0).champ());
     }
 
     @Test
@@ -269,7 +288,8 @@ class OrganigrammeAdapterTest {
                 .dateDebut(LocalDate.now())
                 .build();
 
-        assertThrows(ConflictAffectationException.class, () -> adapter.affecterCollaborateur(input));
+        assertEquals("AFFECTATION_TITULAIRE_EXISTANTE",
+                assertThrows(CreationContesteeException.class, () -> adapter.affecterCollaborateur(input)).getCode());
     }
 
     @Test
@@ -281,8 +301,7 @@ class OrganigrammeAdapterTest {
                 .dateDebut(LocalDate.now())
                 .build();
 
-        com.sodepa.erp.share.erreurs.RequeteInvalideException refus = assertThrows(
-                com.sodepa.erp.share.erreurs.RequeteInvalideException.class, () -> adapter.affecterCollaborateur(input));
+        ApiException refus = assertThrows(ApiException.class, () -> adapter.affecterCollaborateur(input));
         assertEquals("EMPLOYE_REQUIS", refus.getCode());
         verifyNoInteractions(workflowService);
     }
@@ -300,7 +319,8 @@ class OrganigrammeAdapterTest {
                 .dateDebut(LocalDate.now())
                 .build();
 
-        assertThrows(OrganigrammeNotFoundException.class, () -> adapter.affecterCollaborateur(input));
+        assertEquals("EMPLOYE_INTROUVABLE",
+                assertThrows(CreationContesteeException.class, () -> adapter.affecterCollaborateur(input)).getCode());
         verifyNoInteractions(workflowService);
     }
 
@@ -317,8 +337,7 @@ class OrganigrammeAdapterTest {
                 .dateDebut(LocalDate.now())
                 .build();
 
-        com.sodepa.erp.share.erreurs.ConflitMetierException refus = assertThrows(
-                com.sodepa.erp.share.erreurs.ConflitMetierException.class, () -> adapter.affecterCollaborateur(input));
+        ApiException refus = assertThrows(ApiException.class, () -> adapter.affecterCollaborateur(input));
         assertEquals("EMPLOYE_SORTI", refus.getCode());
         verifyNoInteractions(workflowService);
     }
@@ -339,8 +358,7 @@ class OrganigrammeAdapterTest {
                 .dateFin(Instant.now().plus(10, ChronoUnit.DAYS))
                 .build();
 
-        com.sodepa.erp.share.erreurs.ConflitMetierException refus = assertThrows(
-                com.sodepa.erp.share.erreurs.ConflitMetierException.class, () -> adapter.creerDelegation(input));
+        ApiException refus = assertThrows(ApiException.class, () -> adapter.creerDelegation(input));
         assertEquals("DELEGATION_HORS_EMPLOYE", refus.getCode());
         verifyNoInteractions(workflowService);
     }
@@ -361,20 +379,19 @@ class OrganigrammeAdapterTest {
     @Test
     @DisplayName("#227 : une délégation limitée à un type est refusée (400), rien n'est soumis")
     void delegationLimiteeRefusee() {
-        com.sodepa.erp.share.erreurs.RequeteInvalideException refus = assertThrows(
-                com.sodepa.erp.share.erreurs.RequeteInvalideException.class,
+        CreationContesteeException refus = assertThrows(CreationContesteeException.class,
                 () -> adapter.creerDelegation(delegation(TypeDelegation.RH_CONGES, null)));
 
         assertEquals("TYPE_DELEGATION_NON_APPLIQUE", refus.getCode());
-        assertTrue(refus.getMessage().contains("tous les droits"), refus.getMessage());
+        String message = refus.getVerification().constats().get(0).message();
+        assertTrue(message.contains("tous les droits"), message);
         verifyNoInteractions(workflowService);
     }
 
     @Test
     @DisplayName("#227 : une délégation totale plafonnée est refusée (400), le plafond n'étant pas appliqué")
     void delegationPlafonneeRefusee() {
-        com.sodepa.erp.share.erreurs.RequeteInvalideException refus = assertThrows(
-                com.sodepa.erp.share.erreurs.RequeteInvalideException.class,
+        CreationContesteeException refus = assertThrows(CreationContesteeException.class,
                 () -> adapter.creerDelegation(delegation(TypeDelegation.TOTALE, BigDecimal.valueOf(5_000_000))));
 
         assertEquals("PLAFOND_DELEGATION_NON_APPLIQUE", refus.getCode());

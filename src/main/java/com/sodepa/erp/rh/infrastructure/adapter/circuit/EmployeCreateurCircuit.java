@@ -1,5 +1,7 @@
 package com.sodepa.erp.rh.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationEmploye;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.UnitesReferencesCircuit;
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.rh.application.RhService;
@@ -58,6 +60,7 @@ public class EmployeCreateurCircuit
 
     private final RhService rhService;
     private final UniteOrganisationnelleRepository uniteRepository;
+    private final RegleCreationEmploye regleEmploye;
 
     @Override
     public String type() {
@@ -75,11 +78,15 @@ public class EmployeCreateurCircuit
                 "uniteOrganisationnelleId", ReferenceCible.parId(UnitesReferencesCircuit.TYPE));
     }
 
-    /** L'unité peut naître dans le même circuit : sans elle, le reste du recrutement est déjà contrôlé. */
+    /**
+     * Même contrôle que l'API : e-mail du compte, échelon, unité, employé de
+     * même identité. L'unité peut naître dans le même circuit : sans elle, le
+     * reste du recrutement est déjà contrôlé. Le matricule est attribué à la création.
+     */
     @Override
-    public void verifier(CreationEmployeCircuit f) {
-        rhService.controlerRecrutement(
-                requete(f, uniteRepository.existsById(f.uniteOrganisationnelleId()) ? f.uniteOrganisationnelleId() : null));
+    public RegleDeCreation<CreationEmployeCircuit> regle() {
+        return regleEmploye.pour(f -> requete(f,
+                uniteRepository.existsById(f.uniteOrganisationnelleId()) ? f.uniteOrganisationnelleId() : null));
     }
 
     @Override

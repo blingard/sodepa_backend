@@ -78,4 +78,12 @@ public interface UserRepository extends JpaRepository<UtilisateurEntity, UUID> {
             @Param("nature") NatureCompte nature,
             Pageable pageable
     );
+
+    /** Comptes de même e-mail, à la casse et aux espaces près : [id, identifiant — prénom nom]. */
+    @Query(value = "SELECT CAST(id AS varchar), username || ' — ' || prenom || ' ' || nom FROM utilisateurs"
+            + " WHERE sodepa_cle(email) = :cle", nativeQuery = true)
+    List<Object[]> memeEmail(@Param("cle") String cle);
+
+    /** Vrai si l'identifiant de connexion est déjà pris, quelle que soit sa casse. */
+    boolean existsByUsernameIgnoreCase(String username);
 }

@@ -1,5 +1,60 @@
 package com.sodepa.erp.workflow;
 
+import com.sodepa.erp.authorisation.application.inputs.RattachementProfilInput;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilFonctionnel;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilPoste;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationRegleSod;
+import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
+import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
+import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
+import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
+import com.sodepa.erp.authorisation.infrastructure.repo.ProfilPosteRepository;
+import com.sodepa.erp.authorisation.infrastructure.repo.RegleSodRepository;
+import com.sodepa.erp.authorisation.presentation.requests.DemandeProfilFonctionnelRequest;
+import com.sodepa.erp.authorisation.presentation.requests.DemandeRegleSodRequest;
+import com.sodepa.erp.organigramme.application.inputs.AffecterCollaborateurInput;
+import com.sodepa.erp.organigramme.application.inputs.CreerDelegationInput;
+import com.sodepa.erp.organigramme.application.inputs.CreerPosteInput;
+import com.sodepa.erp.organigramme.application.inputs.CreerUniteInput;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationAffectation;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationDelegation;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationPoste;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationUnite;
+import com.sodepa.erp.organigramme.infrastructure.entities.AffectationPosteEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.CategorieConvention;
+import com.sodepa.erp.organigramme.infrastructure.entities.DelegationPouvoirEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.DerogationPermissionEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.StatutAffectation;
+import com.sodepa.erp.organigramme.infrastructure.entities.StatutDelegation;
+import com.sodepa.erp.organigramme.infrastructure.entities.StatutDerogation;
+import com.sodepa.erp.organigramme.infrastructure.entities.TypeAffectation;
+import com.sodepa.erp.organigramme.infrastructure.entities.TypeDelegation;
+import com.sodepa.erp.organigramme.infrastructure.entities.TypeUniteOrganisationnelle;
+import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
+import com.sodepa.erp.organigramme.infrastructure.repo.AffectationPosteRepository;
+import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirRepository;
+import com.sodepa.erp.organigramme.infrastructure.repo.DerogationPermissionRepository;
+import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
+import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
+import com.sodepa.erp.organigramme.presentation.requests.AccorderDerogationRequest;
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationDerogation;
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationEmploye;
+import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
+import com.sodepa.erp.rh.infrastructure.entities.Sexe;
+import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
+import com.sodepa.erp.rh.presentation.requests.CreerEmployeRequest;
+import com.sodepa.erp.share.doublons.CleDoublon;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
+import com.sodepa.erp.user.application.inputs.CreateUserInput;
+import com.sodepa.erp.user.infrastructure.adapter.regles.RegleCreationUser;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
+import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
+import com.sodepa.erp.user.infrastructure.repo.UserRepository;
+import com.sodepa.erp.utils.Permissions;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import java.time.temporal.ChronoUnit;
+import java.util.Set;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
@@ -60,6 +115,18 @@ class DoublonsEnBaseIntegrationTest extends PostgresIntegrationTest {
     @Autowired private NatureBudgetaireRepository natures;
     @Autowired private SourceFinancementRepository sources;
     @Autowired private ElementProgrammatiqueRepository elements;
+
+    @Autowired private TestEntityManager em;
+    @Autowired private UserRepository comptes;
+    @Autowired private EmployeRepository employes;
+    @Autowired private UniteOrganisationnelleRepository unites;
+    @Autowired private PosteRepository postes;
+    @Autowired private AffectationPosteRepository affectations;
+    @Autowired private DelegationPouvoirRepository delegations;
+    @Autowired private DerogationPermissionRepository derogations;
+    @Autowired private ProfilFonctionnelRepository profils;
+    @Autowired private ProfilPosteRepository profilsDesPostes;
+    @Autowired private RegleSodRepository reglesSod;
 
     private static final Instant MAINTENANT = Instant.parse("2026-11-30T09:00:00Z");
 
@@ -189,6 +256,159 @@ class DoublonsEnBaseIntegrationTest extends PostgresIntegrationTest {
     void sequencesBudget() {
         assertThat(jdbc.queryForObject("select nextval('seq_code_nature_budget')", Long.class)).isPositive();
         assertThat(jdbc.queryForObject("select nextval('seq_code_source_financement')", Long.class)).isPositive();
+    }
+
+    // ─── Lot 3 : RH, organigramme, comptes et habilitations ─────────────────
+    // La clé est calculée par la règle de création elle-même, puis cherchée en
+    // base par la requête de la règle : Java et SQL normalisent à l'identique.
+
+    @Test
+    @DisplayName("lot 3 : compte par e-mail (certain), employé par identité (et CNPS saisi)")
+    void comptesEtEmployes() {
+        jdbc.execute("SET session_replication_role = replica");
+        UtilisateurEntity compte = compte("ndongo.essai", "Ndongo", "Jean-Éric", "JE.Ndongo@Sodepa-Essai.cm");
+        RegleCreationUser regleCompte = new RegleCreationUser(null, comptes);
+        assertThat(existants(regleCompte, new CreateUserInput("X", "Y", " je.ndongo@sodepa-essai.CM ", Set.of(), null, null)))
+                .hasSize(1);
+        assertThat(existants(regleCompte, new CreateUserInput("X", "Y", "autre@sodepa-essai.cm", Set.of(), null, null)))
+                .isEmpty();
+        assertThat(comptes.existsByUsernameIgnoreCase("NDONGO.Essai")).isTrue();
+
+        em.persistAndFlush(EmployeEntity.builder().id(UUID.randomUUID()).matricule("SDP-ESSAI-0001").nom("NDONGO")
+                .prenom("Jean-Éric").sexe(Sexe.values()[0]).dateNaissance(LocalDate.of(1988, 2, 14))
+                .numeroCnps("CNPS-778").dateEmbauche(LocalDate.of(2020, 1, 1)).utilisateur(compte).build());
+        RegleCreationEmploye regleEmploye = new RegleCreationEmploye(null, employes);
+        assertThat(existants(regleEmploye, employe("ndongo ", "JEAN-ERIC", LocalDate.of(1988, 2, 14), null)))
+                .as("sans CNPS saisi").hasSize(1);
+        assertThat(existants(regleEmploye, employe("Ndongo", "Jean-Éric", LocalDate.of(1988, 2, 14), "cnps-778")))
+                .as("même CNPS").hasSize(1);
+        assertThat(existants(regleEmploye, employe("Ndongo", "Jean-Éric", LocalDate.of(1988, 2, 14), "CNPS-999")))
+                .as("autre CNPS").isEmpty();
+        assertThat(existants(regleEmploye, employe("Ndongo", "Jean-Éric", LocalDate.of(1990, 2, 14), null)))
+                .as("autre date de naissance").isEmpty();
+        jdbc.execute("SET session_replication_role = origin");
+    }
+
+    @Test
+    @DisplayName("lot 3 : unité par intitulé sous son parent, poste par intitulé dans son unité, affectation et délégation en cours")
+    void organigramme() {
+        jdbc.execute("SET session_replication_role = replica");
+        UniteOrganisationnelleEntity racine = unite("UO-ESSAI-1", "Direction Essai Études", null);
+        UniteOrganisationnelleEntity fille = unite("UO-ESSAI-2", "Service Prévisions", racine);
+        RegleCreationUnite regleUnite = new RegleCreationUnite(null, unites);
+        assertThat(existants(regleUnite, CreerUniteInput.builder().intitule("DIRECTION essai  etudes").build())).hasSize(1);
+        assertThat(existants(regleUnite, CreerUniteInput.builder().intitule("service previsions").parentId(racine.getId()).build()))
+                .hasSize(1);
+        assertThat(existants(regleUnite, CreerUniteInput.builder().intitule("Service Prévisions").build()))
+                .as("autre parent").isEmpty();
+
+        PosteEntity poste = em.persistAndFlush(PosteEntity.builder().id(UUID.randomUUID()).codePoste("PST-ESSAI-1")
+                .intitule("Chef de bureau Prévisions").uniteOrganisationnelle(fille)
+                .categorieConvention(CategorieConvention.values()[0]).build());
+        RegleCreationPoste reglePoste = new RegleCreationPoste(null, postes);
+        assertThat(existants(reglePoste, CreerPosteInput.builder().intitule("chef de BUREAU previsions")
+                .uniteOrganisationnelleId(fille.getId()).build())).hasSize(1);
+        assertThat(existants(reglePoste, CreerPosteInput.builder().intitule("Chef de bureau Prévisions")
+                .uniteOrganisationnelleId(racine.getId()).build())).as("autre unité").isEmpty();
+
+        UtilisateurEntity compte = compte("awa.essai", "Bello", "Awa", "awa.bello@sodepa-essai.cm");
+        UtilisateurEntity autre = compte("paul.essai", "Mbarga", "Paul", "paul.mbarga@sodepa-essai.cm");
+        EmployeEntity employe = em.persistAndFlush(EmployeEntity.builder().id(UUID.randomUUID()).matricule("SDP-ESSAI-0002")
+                .nom("Bello").prenom("Awa").sexe(Sexe.values()[0]).dateNaissance(LocalDate.of(1991, 6, 1))
+                .dateEmbauche(LocalDate.of(2021, 1, 1)).utilisateur(compte).build());
+        AffectationPosteEntity affectation = em.persistAndFlush(AffectationPosteEntity.builder().id(UUID.randomUUID())
+                .employe(employe).poste(poste).typeAffectation(TypeAffectation.TITULAIRE)
+                .dateDebut(LocalDate.of(2026, 1, 5)).statut(StatutAffectation.ACTIF).build());
+        RegleCreationAffectation regleAffectation = new RegleCreationAffectation(null, affectations);
+        AffecterCollaborateurInput memeAffectation = AffecterCollaborateurInput.builder().employeId(employe.getId())
+                .posteId(poste.getId()).typeAffectation(TypeAffectation.INTERIMAIRE).build();
+        assertThat(existants(regleAffectation, memeAffectation)).hasSize(1);
+        affectation.setStatut(StatutAffectation.CLOTURE);
+        em.flush();
+        assertThat(existants(regleAffectation, memeAffectation)).as("affectation close").isEmpty();
+
+        Instant maintenant = Instant.now();
+        em.persistAndFlush(DelegationPouvoirEntity.builder().id(UUID.randomUUID()).delegant(compte).delegataire(autre)
+                .typeDelegation(TypeDelegation.TOTALE).dateDebut(maintenant.minus(1, ChronoUnit.DAYS))
+                .dateFin(maintenant.plus(10, ChronoUnit.DAYS)).statut(StatutDelegation.ACTIVE).build());
+        RegleCreationDelegation regleDelegation = new RegleCreationDelegation(null, delegations);
+        assertThat(existants(regleDelegation, CreerDelegationInput.builder().delegantId(compte.getId())
+                .delegataireId(autre.getId()).build())).hasSize(1);
+        assertThat(existants(regleDelegation, CreerDelegationInput.builder().delegantId(autre.getId())
+                .delegataireId(compte.getId()).build())).as("sens inverse").isEmpty();
+        jdbc.execute("SET session_replication_role = origin");
+    }
+
+    @Test
+    @DisplayName("lot 3 : dérogation en cours, profil par libellé, rattachement (certain), règle SoD dans un ordre ou l'autre")
+    void habilitations() {
+        jdbc.execute("SET session_replication_role = replica");
+        UtilisateurEntity compte = compte("derog.essai", "Essai", "Dérogation", "derog@sodepa-essai.cm");
+        Instant maintenant = Instant.now();
+        em.persistAndFlush(DerogationPermissionEntity.builder().id(UUID.randomUUID()).utilisateur(compte)
+                .permission(Permissions.VIEW_ECRITURE).dateDebut(maintenant.minus(1, ChronoUnit.DAYS))
+                .dateFin(maintenant.plus(5, ChronoUnit.DAYS)).statut(StatutDerogation.ACTIVE).motif("Intérim").build());
+        RegleCreationDerogation regleDerogation = new RegleCreationDerogation(null, derogations);
+        assertThat(existants(regleDerogation, AccorderDerogationRequest.builder().utilisateurId(compte.getId())
+                .permission(Permissions.VIEW_ECRITURE).build())).hasSize(1);
+        assertThat(existants(regleDerogation, AccorderDerogationRequest.builder().utilisateurId(compte.getId())
+                .permission(Permissions.INIT_CREATE_ECRITURE).build())).as("autre permission").isEmpty();
+
+        ProfilFonctionnelEntity profil = em.persistAndFlush(ProfilFonctionnelEntity.builder().code("PF-ESSAI-0001")
+                .libelle("Contrôle de gestion Essai").build());
+        RegleCreationProfilFonctionnel regleProfil = new RegleCreationProfilFonctionnel(null, profils);
+        assertThat(existants(regleProfil, new DemandeProfilFonctionnelRequest(null, " controle de GESTION  essai", null,
+                null, false, Set.of(), null))).hasSize(1);
+        assertThat(profils.existsByCodeIgnoreCase("pf-essai-0001")).isTrue();
+
+        UUID posteId = UUID.randomUUID();
+        em.persistAndFlush(ProfilPosteEntity.builder().posteId(posteId).profil(profil).dateRattachement(maintenant).build());
+        RegleCreationProfilPoste regleRattachement = new RegleCreationProfilPoste(null, profilsDesPostes);
+        assertThat(regleRattachement.cle(new RattachementProfilInput(posteId, "x")).orElseThrow().bloquante()).isTrue();
+        assertThat(existants(regleRattachement, new RattachementProfilInput(posteId, " pf-essai-0001 "))).hasSize(1);
+        assertThat(existants(regleRattachement, new RattachementProfilInput(UUID.randomUUID(), "PF-ESSAI-0001")))
+                .as("autre poste").isEmpty();
+
+        em.persistAndFlush(RegleSodEntity.builder().codeRegle("RS-ESSAI-0001").libelle("Essai")
+                .typeIncompatibilite("PERMISSION_VS_PERMISSION").elementA("VALIDATE_OR_REJECT_TIERS")
+                .elementB("INIT_CREATE_TIERS").regleGestionRef("RG-ESSAI").build());
+        RegleCreationRegleSod regleSod = new RegleCreationRegleSod(null, reglesSod);
+        assertThat(existants(regleSod, new DemandeRegleSodRequest(null, "Autre", null, "init_create_tiers",
+                "validate_or_reject_tiers", null, null, true, null))).as("ordre inversé, type par défaut").hasSize(1);
+        assertThat(existants(regleSod, new DemandeRegleSodRequest(null, "Autre", "PROFIL_VS_PROFIL", "INIT_CREATE_TIERS",
+                "VALIDATE_OR_REJECT_TIERS", null, null, true, null))).as("autre type").isEmpty();
+        assertThat(reglesSod.existsByCodeRegleIgnoreCase("rs-essai-0001")).isTrue();
+        jdbc.execute("SET session_replication_role = origin");
+    }
+
+    @Test
+    @DisplayName("lot 3 : les séquences des codes d'unité, de poste, de profil, de règle SoD, de matricule et de contrat existent")
+    void sequencesLot3() {
+        for (String sequence : List.of("seq_code_unite", "seq_code_poste", "seq_code_profil_fonctionnel",
+                "seq_code_regle_sod", "seq_code_employe", "seq_code_contrat_travail")) {
+            assertThat(jdbc.queryForObject("select nextval('" + sequence + "')", Long.class)).as(sequence).isPositive();
+        }
+    }
+
+    private static <F> List<?> existants(RegleDeCreation<F> regle, F formulaire) {
+        CleDoublon cle = regle.cle(formulaire).orElseThrow();
+        return regle.existants(cle);
+    }
+
+    private UtilisateurEntity compte(String identifiant, String nom, String prenom, String email) {
+        return em.persistAndFlush(UtilisateurEntity.builder().id(UUID.randomUUID()).username(identifiant).nom(nom)
+                .prenom(prenom).email(email).iam(UUID.randomUUID()).natureCompte(NatureCompte.EMPLOYE).build());
+    }
+
+    private static CreerEmployeRequest employe(String nom, String prenom, LocalDate naissance, String cnps) {
+        return CreerEmployeRequest.builder().nom(nom).prenom(prenom).dateNaissance(naissance).numeroCnps(cnps).build();
+    }
+
+    private UniteOrganisationnelleEntity unite(String code, String intitule, UniteOrganisationnelleEntity parent) {
+        String chemin = (parent != null ? parent.getMaterializedPath() : "/") + code + "/";
+        return em.persistAndFlush(UniteOrganisationnelleEntity.builder().id(UUID.randomUUID()).code(code)
+                .intitule(intitule).typeUnite(TypeUniteOrganisationnelle.values()[0]).parent(parent)
+                .materializedPath(chemin).dateCreation(LocalDate.of(2026, 1, 1)).build());
     }
 
     private static ElementProgrammatiqueEntity element(UUID id, String code, String libelle,

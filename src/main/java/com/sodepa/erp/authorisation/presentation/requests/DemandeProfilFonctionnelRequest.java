@@ -12,15 +12,21 @@ import java.util.Set;
  * <p>
  * Aucun identifiant technique {@code id} n'est accepté depuis le client : le profil cible
  * est résolu exclusivement par son {@code code} métier normalisé.
+ * <p>
+ * Sans {@code code}, la demande crée un profil : son code ({@code PF-AAAA-NNNN})
+ * est attribué à la validation, et {@code motifDoublon} maintient la création
+ * quand un profil de même libellé existe ou attend sa validation. Avec un
+ * {@code code}, elle modifie le profil existant qui le porte.
  */
 public record DemandeProfilFonctionnelRequest(
-        @NotBlank(message = "Le code du profil fonctionnel est obligatoire.")
         String code,
         @NotBlank(message = "Le libellé du profil fonctionnel est obligatoire.")
         String libelle,
         String description,
         BigDecimal plafondEngagementFcfa,
         boolean mfaRequis,
-        Set<Permissions> permissions
+        Set<Permissions> permissions,
+        @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+        String motifDoublon
 ) {
 }

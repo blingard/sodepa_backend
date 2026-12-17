@@ -1,5 +1,9 @@
 package com.sodepa.erp.authorisation.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilFonctionnel;
+import com.sodepa.erp.authorisation.presentation.requests.DemandeProfilFonctionnelRequest;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
+import java.util.Set;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
@@ -23,7 +27,6 @@ public class ProfilFonctionnelCreateurCircuit
         implements CreateurEntite<ProfilFonctionnelCreateurCircuit.CreationProfilFonctionnelCircuit> {
 
     public record CreationProfilFonctionnelCircuit(
-            @NotBlank @Size(max = 60) String code,
             @NotBlank @Size(max = 180) String libelle,
             @Size(max = 400) String description,
             BigDecimal plafondEngagementFcfa,
@@ -32,6 +35,7 @@ public class ProfilFonctionnelCreateurCircuit
     }
 
     private final IamGouvernanceService iamGouvernanceService;
+    private final RegleCreationProfilFonctionnel regleProfilFonctionnel;
 
     @Override
     public String type() {
@@ -43,9 +47,15 @@ public class ProfilFonctionnelCreateurCircuit
         return CreationProfilFonctionnelCircuit.class;
     }
 
+    /**
+     * Même contrôle que l'API : libellé, profil de même libellé. Le code
+     * ({@code PF-AAAA-NNNN}) est attribué à la création.
+     */
     @Override
-    public void verifier(CreationProfilFonctionnelCircuit f) {
-        iamGouvernanceService.controlerNouveauProfil(profil(f));
+    public RegleDeCreation<CreationProfilFonctionnelCircuit> regle() {
+        return regleProfilFonctionnel.pour((CreationProfilFonctionnelCircuit f) -> new DemandeProfilFonctionnelRequest(
+                null, f.libelle(), f.description(), f.plafondEngagementFcfa(), Boolean.TRUE.equals(f.mfaRequis()),
+                Set.of(), null));
     }
 
     @Override
@@ -55,7 +65,6 @@ public class ProfilFonctionnelCreateurCircuit
 
     private static ProfilFonctionnelEntity profil(CreationProfilFonctionnelCircuit f) {
         return ProfilFonctionnelEntity.builder()
-                .code(f.code())
                 .libelle(f.libelle())
                 .description(f.description())
                 .plafondEngagementFcfa(f.plafondEngagementFcfa())

@@ -158,7 +158,7 @@ class CreateursLot1Test {
     @Test
     @DisplayName("poste : unité et poste N+1 choisis par identifiant, habilitations écartées")
     void poste() {
-        PosteCreateurCircuit createur = new PosteCreateurCircuit(null, null, null);
+        PosteCreateurCircuit createur = new PosteCreateurCircuit(null, null, null, null);
         assertThat(createur.type()).isEqualTo("POSTE");
 
         List<ChampModifiableResponse> champs = champs(createur);
@@ -166,7 +166,6 @@ class CreateursLot1Test {
         assertThat(champs).extracting(ChampModifiableResponse::cle, ChampModifiableResponse::type,
                         ChampModifiableResponse::obligatoire)
                 .containsExactly(
-                        tuple("codePoste", TypeChamp.TEXTE, true),
                         tuple("intitule", TypeChamp.TEXTE, true),
                         tuple("uniteOrganisationnelleId", TypeChamp.REFERENCE, true),
                         tuple("posteSuperieurId", TypeChamp.REFERENCE, false),
@@ -178,8 +177,8 @@ class CreateursLot1Test {
         assertThat(parCle.get("posteSuperieurId").reference()).isEqualTo("POSTE");
         assertThat(createur.references().values()).extracting(ReferenceCible::cle)
                 .containsOnly(ReferenceCible.Cle.ID);
-        assertThat(parCle.get("codePoste").longueurMax()).isEqualTo(50);
-        assertThat(createur.champsIgnores()).containsExactly("permissions");
+        assertThat(parCle).doesNotContainKey("codePoste");
+        assertThat(createur.champsIgnores()).containsExactlyInAnyOrder("permissions", "motifDoublon");
     }
 
     @Test
@@ -189,7 +188,7 @@ class CreateursLot1Test {
         List<CreateurEntite<?>> createurs = List.of(
                 new TiersCreateurCircuit(null, null), new CompteCreateurCircuit(null, null),
                 new FournisseurCreateurCircuit(null), new ImmobilisationCreateurCircuit(null, null),
-                new BanqueCreateurCircuit(null, null), new PosteCreateurCircuit(null, null, null));
+                new BanqueCreateurCircuit(null, null), new PosteCreateurCircuit(null, null, null, null));
 
         for (CreateurEntite<?> createur : createurs) {
             assertThat(catalogue.trouver(createur.type())).as(createur.type()).isPresent();

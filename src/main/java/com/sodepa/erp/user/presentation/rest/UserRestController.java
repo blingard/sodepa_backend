@@ -1,5 +1,7 @@
 package com.sodepa.erp.user.presentation.rest;
 
+import com.sodepa.erp.user.infrastructure.adapter.UserAdapter;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.share.MakerCheckerSmartOutput;
 import com.sodepa.erp.share.SubmissionOutput;
@@ -49,6 +51,7 @@ import java.util.UUID;
 public class UserRestController {
 
     private final CreateUserUseCase createUserUseCase;
+    private final UserAdapter userAdapter;
     private final UpdateUserUseCase updateUserUseCase;
     private final ChangePhotoUseCase changePhotoUseCase;
     private final ChangeOwnPhotoUseCase changeOwnPhotoUseCase;
@@ -86,7 +89,6 @@ public class UserRestController {
             @RequestPart(name = "file", required = false) MultipartFile file
     ) {
         CreateUserInput input = new CreateUserInput(
-                request.username(),
                 request.nom(),
                 request.prenom(),
                 request.email(),
@@ -95,6 +97,18 @@ public class UserRestController {
                 file
         );
         return ResponseEntity.accepted().body(createUserUseCase.execute(input));
+    }
+
+    /**
+     * Contrôle une création de compte sans rien écrire : fin d'accès, compte de
+     * même e-mail (doublon certain). La photo n'est pas contrôlée ici.
+     */
+    @PostMapping("/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_CREATE_USER')")
+    @Operation(summary = "Vérifier une création de compte hors employé, sans rien écrire")
+    public VerificationCreation verifierCreation(@RequestBody CreateUserRequest request) {
+        return userAdapter.verifierCreation(new CreateUserInput(request.nom(), request.prenom(), request.email(),
+                request.telephones(), request.finAcces(), null));
     }
 
     /**

@@ -1,5 +1,16 @@
 package com.sodepa.erp.authorisation;
 
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilCompte;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilFonctionnel;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilPoste;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationRegleSod;
+import com.sodepa.erp.authorisation.infrastructure.repo.ProfilPosteRepository;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
+import com.sodepa.erp.authorisation.application.inputs.AttributionProfilInput;
+import com.sodepa.erp.authorisation.application.inputs.RattachementProfilInput;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.application.OperationProfil;
 import com.sodepa.erp.authorisation.application.ProfilsSousControle;
@@ -92,7 +103,10 @@ class ProfilsSousControleTest {
 
     private final ProfilsSousControle controle = new ProfilsSousControle(iam,
             new CircuitReferentielBudgetaire(demandes, workflowService, utilsService, utilisateurs, horloge),
-            demandes, utilisateurs, postes, profils, regles, utilsService, horloge);
+            demandes, utilisateurs, postes, profils, regles, utilsService, horloge,
+            new ControleCreation(demandes, mock(WorkflowOperationEnAttenteRepository.class)),
+            new RegleCreationProfilCompte(iam), new RegleCreationProfilPoste(iam, mock(ProfilPosteRepository.class)),
+            new RegleCreationProfilFonctionnel(iam, profils), new RegleCreationRegleSod(iam, regles));
 
     private final UUID compteId = UUID.randomUUID();
     private final UUID posteId = UUID.randomUUID();
@@ -104,6 +118,7 @@ class ProfilsSousControleTest {
     void preparer() {
         connecte(AUTEUR);
         when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(requestId);
+        when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any())).thenReturn(requestId);
         when(demandes.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(anyString(), any(), any())).thenReturn(List.of());
     }
 
@@ -113,9 +128,15 @@ class ProfilsSousControleTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> chargeSoumise(MakerCheckerEntityName type, UUID objet, MakerCheckerOperationType operation) {
-        ArgumentCaptor<Map<String, Object>> charge = ArgumentCaptor.forClass(Map.class);
-        verify(workflowService).submitChange(eq(type), eq(objet.toString()), charge.capture(), eq(operation));
-        return charge.getValue();
+        // Une création contrôlée part avec sa clé de doublon (six arguments), le reste sans.
+        List<Map<String, Object>> charges = mockingDetails(workflowService).getInvocations().stream()
+                .filter(i -> i.getMethod().getName().equals("submitChange"))
+                .filter(i -> i.getArgument(0) == type && objet.toString().equals(i.getArgument(1))
+                        && i.getArgument(3) == operation)
+                .map(i -> (Map<String, Object>) i.getArgument(2))
+                .toList();
+        assertEquals(1, charges.size(), "une seule demande soumise");
+        return charges.get(0);
     }
 
     private MakerCheckerRequestEntity enAttente(MakerCheckerEntityName type, UUID objet, Map<String, Object> charge, String auteur) {
@@ -148,7 +169,8 @@ class ProfilsSousControleTest {
 
             assertEquals(new SubmissionOutput(requestId, compteId), sortie);
             verify(utilsService).hasPermission(Permissions.INIT_UPDATE_USER);
-            verify(iam).controlerAttribution(compteId, "PROFIL_AUDIT", LocalDate.of(2027, 3, 31));
+            verify(iam).controlerAttribution(eq(new AttributionProfilInput(compteId, "PROFIL_AUDIT", null, null, 2027,
+                    LocalDate.of(2027, 3, 31))), any(Constats.class));
             assertEquals(Map.of("operation", "ATTRIBUER", "codeProfil", "PROFIL_AUDIT", "exerciceAutorise", 2027,
                             "dateFin", "2027-03-31"),
                     chargeSoumise(MakerCheckerEntityName.PROFIL_COMPTE, compteId, MakerCheckerOperationType.CREATE));
@@ -158,12 +180,15 @@ class ProfilsSousControleTest {
         @Test
         @DisplayName("une attribution que les règles refusent ne part pas")
         void attributionRefuseeNePartPas() {
-            doThrow(new ConflitMetierException("PROFIL_SUR_COMPTE_EMPLOYE", "refus"))
-                    .when(iam).controlerAttribution(compteId, "PROFIL_AUDIT", null);
+            doAnswer(inv -> inv.getArgument(1, Constats.class).refuser("utilisateurId", "PROFIL_SUR_COMPTE_EMPLOYE", "refus"))
+                    .when(iam).controlerAttribution(any(AttributionProfilInput.class), any(Constats.class));
 
-            assertThrows(ConflitMetierException.class,
+            CreationContesteeException refus = assertThrows(CreationContesteeException.class,
                     () -> controle.demanderAttribution(compteId, "PROFIL_AUDIT", null, null, null, null));
+            assertEquals("PROFIL_SUR_COMPTE_EMPLOYE", refus.getCode());
+            assertEquals("utilisateurId", refus.getVerification().constats().get(0).champ());
             verify(workflowService, never()).submitChange(any(), anyString(), any(), any());
+            verify(workflowService, never()).submitChange(any(), anyString(), any(), any(), any(), any());
         }
 
         @Test
@@ -293,7 +318,7 @@ class ProfilsSousControleTest {
         void rattachement() {
             controle.demanderRattachement(posteId, " PROFIL_AUDIT ");
 
-            verify(iam).controlerRattachement(posteId, " PROFIL_AUDIT ");
+            verify(iam).controlerRattachement(eq(new RattachementProfilInput(posteId, " PROFIL_AUDIT ")), any(Constats.class));
             Map<String, Object> soumise = chargeSoumise(MakerCheckerEntityName.PROFIL_POSTE, posteId, MakerCheckerOperationType.CREATE);
             assertEquals(Map.of("operation", "RATTACHER", "codeProfil", "PROFIL_AUDIT"), soumise);
             verify(iam, never()).rattacherProfilAuPoste(any(), any());
@@ -535,16 +560,23 @@ class ProfilsSousControleTest {
         @DisplayName("sur un profil : « Une demande sur le profil X »")
         void profil() {
             assertEquals("Une demande sur le profil PROFIL_AUDIT attend déjà sa validation : faites-la trancher d'abord.",
-                    message(() -> controle.demanderProfilFonctionnel(
-                            new DemandeProfilFonctionnelRequest("profil_audit", "Audit", null, null, false, Set.of()))));
+                    message(() -> {
+                        when(profils.findByCodeIgnoreCase("PROFIL_AUDIT")).thenReturn(Optional.of(audit));
+                        controle.demanderProfilFonctionnel(
+                                new DemandeProfilFonctionnelRequest("profil_audit", "Audit", null, null, false, Set.of(), null));
+                    }));
         }
 
         @Test
         @DisplayName("sur une règle SoD : « Une demande sur la règle SoD X »")
         void regleSod() {
             assertEquals("Une demande sur la règle SoD SOD-X attend déjà sa validation : faites-la trancher d'abord.",
-                    message(() -> controle.demanderRegleSod(new DemandeRegleSodRequest("sod-x", "Règle",
-                            "PERMISSION_VS_PERMISSION", "INIT_CREATE_TIERS", "VALIDATE_OR_REJECT_TIERS", null, null, true))));
+                    message(() -> {
+                        when(regles.findByCodeRegleIgnoreCase("SOD-X")).thenReturn(Optional.of(RegleSodEntity.builder()
+                                .id(UUID.randomUUID()).codeRegle("SOD-X").build()));
+                        controle.demanderRegleSod(new DemandeRegleSodRequest("sod-x", "Règle",
+                                "PERMISSION_VS_PERMISSION", "INIT_CREATE_TIERS", "VALIDATE_OR_REJECT_TIERS", null, null, true, null));
+                    }));
         }
 
         @Test

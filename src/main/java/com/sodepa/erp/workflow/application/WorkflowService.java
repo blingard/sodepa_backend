@@ -2170,11 +2170,9 @@ public class WorkflowService {
         UtilisateurEntity auteur = auteurDe(demande).orElseThrow(() -> new ConflitMetierException("AUTEUR_INCONNU",
                 "L'auteur de cette demande est inconnu : son circuit ne peut pas être relancé."));
 
-        boolean recrutement = type == MakerCheckerEntityName.EMPLOYE
-                && demande.getCheckerOperationType() == MakerCheckerOperationType.CREATE;
+        // Le circuit est celui que la configuration attache au type, recrutement compris.
         WorkflowInstanceEntity instance = demarrerPourInitiateur(auteur, auteur.getId(), type.name(), entityId,
-                demande.getPayload(), demande.getId(), demande.getCheckerOperationType(),
-                recrutement ? "WF-RH-RECRUTEMENT" : null);
+                demande.getPayload(), demande.getId(), demande.getCheckerOperationType(), null);
         demande.setWorkflowInstanceId(instance.getId());
         makerCheckerRequestRepo.save(demande);
         tracerSubstitution(instance, instance.getEtapeCourante().getCodeEtape(), utilsService.getCurrentUserIdOrNull(),

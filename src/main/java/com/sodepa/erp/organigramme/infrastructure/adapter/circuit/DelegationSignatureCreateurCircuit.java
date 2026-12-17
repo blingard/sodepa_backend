@@ -1,5 +1,7 @@
 package com.sodepa.erp.organigramme.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationDelegation;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.organigramme.application.inputs.CreerDelegationInput;
 import com.sodepa.erp.organigramme.infrastructure.adapter.OrganigrammeAdapter;
 import com.sodepa.erp.organigramme.infrastructure.entities.TypeDelegation;
@@ -36,6 +38,7 @@ public class DelegationSignatureCreateurCircuit
     }
 
     private final OrganigrammeAdapter organigrammeAdapter;
+    private final RegleCreationDelegation regleDelegation;
     private final UserRepository userRepository;
 
     @Override
@@ -55,17 +58,15 @@ public class DelegationSignatureCreateurCircuit
                 "delegataireId", ReferenceCible.parId(UtilisateurReferencesCircuit.TYPE));
     }
 
-    /** Les comptes peuvent naître dans le même circuit : les règles sont alors celles de la création. */
+    /**
+     * Même contrôle que l'API : deux employés distincts, fin après le début,
+     * délégation en cours entre les mêmes comptes. Les comptes peuvent naître
+     * dans le même circuit : leurs refus attendent alors la création.
+     */
     @Override
-    public void verifier(CreationDelegationCircuit f) {
-        if (f.dateFin().isBefore(f.dateDebut())) {
-            throw new RequeteInvalideException("PERIODE_INVALIDE",
-                    "La date de fin de la délégation précède sa date de début.");
-        }
-        if (!userRepository.existsById(f.delegantId()) || !userRepository.existsById(f.delegataireId())) {
-            return;
-        }
-        organigrammeAdapter.controlerDelegation(entree(f));
+    public RegleDeCreation<CreationDelegationCircuit> regle() {
+        return regleDelegation.pour(DelegationSignatureCreateurCircuit::entree)
+                .sansRefusSi(f -> !userRepository.existsById(f.delegantId()) || !userRepository.existsById(f.delegataireId()));
     }
 
     @Override
@@ -76,6 +77,6 @@ public class DelegationSignatureCreateurCircuit
     private static CreerDelegationInput entree(CreationDelegationCircuit f) {
         return new CreerDelegationInput(f.delegantId(), f.delegataireId(), TypeDelegation.TOTALE, null,
                 f.dateDebut().atStartOfDay(ZoneOffset.UTC).toInstant(),
-                f.dateFin().atTime(23, 59, 59).toInstant(ZoneOffset.UTC));
+                f.dateFin().atTime(23, 59, 59).toInstant(ZoneOffset.UTC), null);
     }
 }

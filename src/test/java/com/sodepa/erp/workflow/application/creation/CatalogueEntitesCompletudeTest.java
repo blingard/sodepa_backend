@@ -102,7 +102,11 @@ class CatalogueEntitesCompletudeTest {
         assertChampsPresents(catalogue, "COMPTE", "code");
         assertChampsPresents(catalogue, "JOURNAL", "code");
         assertChampsExclus(catalogue, "IMMOBILISATION", "code");
-        assertChampsPresents(catalogue, "POSTE", "codePoste");
+        assertChampsExclus(catalogue, "POSTE", "codePoste");
+        assertChampsExclus(catalogue, "UNITE_ORGANISATIONNELLE", "code");
+        assertChampsExclus(catalogue, "USER", "username");
+        assertChampsExclus(catalogue, "PROFIL_FONCTIONNEL", "code");
+        assertChampsExclus(catalogue, "REGLE_SOD", "codeRegle");
 
         assertChampsPresents(catalogue, "BUDGET_EXERCICE", "annee");
         assertChampsExclus(catalogue, "BUDGET_NATURE", "code");

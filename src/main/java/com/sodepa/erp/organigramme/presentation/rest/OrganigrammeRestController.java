@@ -1,5 +1,6 @@
 package com.sodepa.erp.organigramme.presentation.rest;
 
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.organigramme.application.outputs.*;
 import com.sodepa.erp.organigramme.application.ports.OrganigrammePort;
@@ -117,6 +118,17 @@ public class OrganigrammeRestController {
     }
 
     /**
+     * Contrôle une création sans rien écrire : refus champ par champ, unité active de même intitulé sous le même parent
+     * (doublon probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/unites/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_UNITE')")
+    @Operation(summary = "Vérifier une création d'unité, sans rien écrire")
+    public VerificationCreation verifierCreationUnite(@RequestBody CreerUniteRequest request) {
+        return organigrammePort.verifierCreationUnite(request.toInput());
+    }
+
+    /**
      * Deplace une unite organisationnelle vers un nouveau rattachement hierarchique.
      * <p>
      * Verifie et bloque toute tentative de creation de cycle hierarchique (une unite ne peut devenir descendante d'elle-meme).
@@ -187,6 +199,17 @@ public class OrganigrammeRestController {
     }
 
     /**
+     * Contrôle une création sans rien écrire : refus champ par champ, poste de même intitulé dans la même unité
+     * (doublon probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/postes/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_POSTE')")
+    @Operation(summary = "Vérifier une création de poste, sans rien écrire")
+    public VerificationCreation verifierCreationPoste(@RequestBody CreerPosteRequest request) {
+        return organigrammePort.verifierCreationPoste(request.toInput());
+    }
+
+    /**
      * Arbitre la validation d'un nouveau poste budgete dans le circuit a 4 yeux.
      *
      * @param id identifiant du ticket
@@ -225,6 +248,17 @@ public class OrganigrammeRestController {
     public ResponseEntity<AffectationOutput> affecterCollaborateur(@Valid @RequestBody AffecterCollaborateurRequest request) {
         AffectationOutput output = affecterCollaborateurUseCase.execute(request.toInput());
         return ResponseEntity.status(HttpStatus.CREATED).body(output);
+    }
+
+    /**
+     * Contrôle une création sans rien écrire : refus champ par champ, affectation en cours du même employé sur le même poste
+     * (doublon probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/affectations/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_AFFECTATION')")
+    @Operation(summary = "Vérifier une affectation, sans rien écrire")
+    public VerificationCreation verifierCreationAffectation(@RequestBody AffecterCollaborateurRequest request) {
+        return organigrammePort.verifierCreationAffectation(request.toInput());
     }
 
     /**
@@ -317,6 +351,17 @@ public class OrganigrammeRestController {
     public ResponseEntity<DelegationOutput> creerDelegation(@Valid @RequestBody CreerDelegationRequest request) {
         DelegationOutput output = creerDelegationUseCase.execute(request.toInput());
         return ResponseEntity.status(HttpStatus.CREATED).body(output);
+    }
+
+    /**
+     * Contrôle une création sans rien écrire : refus champ par champ, délégation active du même délégant au même délégataire
+     * (doublon probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/delegations/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_DELEGATION')")
+    @Operation(summary = "Vérifier une délégation, sans rien écrire")
+    public VerificationCreation verifierCreationDelegation(@RequestBody CreerDelegationRequest request) {
+        return organigrammePort.verifierCreationDelegation(request.toInput());
     }
 
     /**

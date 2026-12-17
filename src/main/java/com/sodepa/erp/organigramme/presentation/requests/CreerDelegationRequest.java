@@ -18,7 +18,8 @@ public record CreerDelegationRequest(
         @NotNull TypeDelegation typeDelegation,
         BigDecimal plafondMontant,
         @NotNull Instant dateDebut,
-        @NotNull Instant dateFin
+        @NotNull Instant dateFin,
+        @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.") String motifDoublon
 ) {
     public CreerDelegationInput toInput() {
         return CreerDelegationInput.builder()
@@ -28,6 +29,7 @@ public record CreerDelegationRequest(
                 .plafondMontant(plafondMontant)
                 .dateDebut(dateDebut)
                 .dateFin(dateFin)
+                .motifDoublon(motifDoublon)
                 .build();
     }
 }

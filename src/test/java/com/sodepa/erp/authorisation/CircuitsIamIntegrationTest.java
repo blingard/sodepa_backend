@@ -1,5 +1,12 @@
 package com.sodepa.erp.authorisation;
 
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilCompte;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilFonctionnel;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilPoste;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationRegleSod;
+import com.sodepa.erp.share.CodeSequenceService;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.application.ProfilsSousControle;
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
@@ -73,6 +80,13 @@ import static org.mockito.Mockito.when;
         ProfilsSousControle.class,
         IamGouvernanceService.class,
         UserManagementEngine.class,
+        ControleCreation.class,
+        RegleCreationProfilCompte.class,
+        RegleCreationProfilPoste.class,
+        RegleCreationProfilFonctionnel.class,
+        RegleCreationRegleSod.class,
+        GenerateurDeCodes.class,
+        CodeSequenceService.class,
 })
 class CircuitsIamIntegrationTest extends PostgresIntegrationTest {
 
@@ -121,12 +135,16 @@ class CircuitsIamIntegrationTest extends PostgresIntegrationTest {
         when(utilsService.getCurrentUserData()).thenAnswer(i -> new UserData("u", "Test", utilisateurCourant, Set.of(),
                 "test@sodepa.cm", Set.of(), "session", "jwt", "iam", Set.of(), false));
         when(utilsService.getCurrentUserIdOrNull()).thenAnswer(i -> UUID.fromString(utilisateurCourant));
-        when(workflowService.submitChange(any(MakerCheckerEntityName.class), anyString(), anyMap(),
-                any(MakerCheckerOperationType.class))).thenAnswer(i -> demandes.save(MakerCheckerRequestEntity.builder()
+        org.mockito.stubbing.Answer<UUID> enregistrer = i -> demandes.save(MakerCheckerRequestEntity.builder()
                 .id(UUID.randomUUID()).entityName(i.getArgument(0)).entityPk(i.getArgument(1))
                 .payload(i.<Map<String, Object>>getArgument(2)).checkerOperationType(i.getArgument(3))
                 .makerId(utilisateurCourant).status(MakerCheckerStatus.PENDING).createdAt(MAINTENANT)
-                .expiredAt(MAINTENANT.plus(30, ChronoUnit.DAYS)).build()).getId());
+                .expiredAt(MAINTENANT.plus(30, ChronoUnit.DAYS)).build()).getId();
+        when(workflowService.submitChange(any(MakerCheckerEntityName.class), anyString(), anyMap(),
+                any(MakerCheckerOperationType.class))).thenAnswer(enregistrer);
+        // Une création contrôlée part avec sa clé de doublon.
+        when(workflowService.submitChange(any(MakerCheckerEntityName.class), anyString(), anyMap(),
+                any(MakerCheckerOperationType.class), any(), any())).thenAnswer(enregistrer);
         doAnswer(i -> {
             MakerCheckerRequestEntity demande = demandes.findById(i.getArgument(0)).orElseThrow();
             demande.setStatus(i.getArgument(1));
@@ -167,7 +185,7 @@ class CircuitsIamIntegrationTest extends PostgresIntegrationTest {
     @DisplayName("profil : soumis sans effet, l'auteur ne valide pas, le valideur voit le contenu puis valide, le porteur reçoit le droit")
     void circuitDuProfil() {
         SubmissionOutput soumise = controle.demanderProfilFonctionnel(new DemandeProfilFonctionnelRequest("profil_audit_it",
-                "Audit externe", null, null, false, Set.of(Permissions.GET_FULL_USER_INFO, Permissions.GET_BUDGET_LIGNE_INFO)));
+                "Audit externe", null, null, false, Set.of(Permissions.GET_FULL_USER_INFO, Permissions.GET_BUDGET_LIGNE_INFO), null));
 
         assertEquals(Set.of(Permissions.GET_FULL_USER_INFO), droitsDuConsultant(), "rien n'est accordé avant la validation");
         assertTrue(controle.profilsFonctionnelsAValider(PageRequest.of(0, 20)).content().isEmpty(),
@@ -195,38 +213,43 @@ class CircuitsIamIntegrationTest extends PostgresIntegrationTest {
     @Test
     @DisplayName("règle SoD : création validée ; rétrogradation et modification d'une règle socle refusées, à la soumission comme à la validation")
     void circuitDesRegles() {
-        SubmissionOutput creation = controle.demanderRegleSod(new DemandeRegleSodRequest("SOD-IT-001", "Saisie contre validation",
-                null, "init_update_user", "VALIDATE_OR_REJECT_USER", "RG-REF-021", "Compte créé et validé seul", true));
+        // Création : sans code, attribué à la validation (RS-AAAA-NNNN).
+        SubmissionOutput creation = controle.demanderRegleSod(new DemandeRegleSodRequest(null, "Saisie contre validation",
+                null, "init_update_user", "VALIDATE_OR_REJECT_USER", "RG-REF-021", "Compte créé et validé seul", true, null));
         connecte(VALIDATEUR);
         DemandeRegleSodOutput vue = controle.reglesSodAValider(PageRequest.of(0, 20)).content().get(0);
         assertEquals("INIT_UPDATE_USER", vue.proposition().elementA());
         assertEquals("PERMISSION_VS_PERMISSION", vue.proposition().typeIncompatibilite());
         assertNull(vue.actuel());
         controle.deciderRegleSod(creation.requestId(), MakerCheckerStatus.ACCEPTED, null);
-        assertTrue(regles.findByCodeRegleIgnoreCase("SOD-IT-001").orElseThrow().isBloquant());
+        RegleSodEntity creee = regles.findAll().stream()
+                .filter(r -> "Saisie contre validation".equals(r.getLibelle())).findFirst().orElseThrow();
+        String code = creee.getCodeRegle();
+        assertTrue(code.matches("RS-\\d{4}-\\d{4,}"), code);
+        assertTrue(creee.isBloquant());
 
         connecte(AUTEUR);
         ConflitMetierException retrogradation = assertThrows(ConflitMetierException.class, () -> controle.demanderRegleSod(
-                new DemandeRegleSodRequest("SOD-IT-001", "Saisie contre validation", null, "INIT_UPDATE_USER",
-                        "VALIDATE_OR_REJECT_USER", "RG-REF-021", null, false)));
+                new DemandeRegleSodRequest(code, "Saisie contre validation", null, "INIT_UPDATE_USER",
+                        "VALIDATE_OR_REJECT_USER", "RG-REF-021", null, false, null)));
         assertEquals("RETROGRADATION_REGLE_SOD_INTERDITE", retrogradation.getCode());
 
         ConflitMetierException socle = assertThrows(ConflitMetierException.class, () -> controle.demanderRegleSod(
                 new DemandeRegleSodRequest("SOD-IT-SOCLE", "Tiers", null, "INIT_CREATE_TIERS",
-                        "GET_FULL_USER_INFO", "RG-REF-020", null, true)));
+                        "GET_FULL_USER_INFO", "RG-REF-020", null, true, null)));
         assertEquals("REGLE_SOD_SOCLE_INALTERABLE", socle.getCode());
 
         // Une règle devenue socle entre la soumission et la validation : le contrôle est rejoué.
-        SubmissionOutput modification = controle.demanderRegleSod(new DemandeRegleSodRequest("SOD-IT-001",
-                "Saisie contre validation", null, "INIT_UPDATE_USER", "GET_FULL_USER_INFO", "RG-REF-021", null, true));
+        SubmissionOutput modification = controle.demanderRegleSod(new DemandeRegleSodRequest(code,
+                "Saisie contre validation", null, "INIT_UPDATE_USER", "GET_FULL_USER_INFO", "RG-REF-021", null, true, null));
         em.flush();
-        jdbc.update("UPDATE iam_matrice_sod SET socle = TRUE WHERE code_regle = 'SOD-IT-001'");
+        jdbc.update("UPDATE iam_matrice_sod SET socle = TRUE WHERE code_regle = ?", code);
         em.clear();
         connecte(VALIDATEUR);
         assertThrows(ConflitMetierException.class,
                 () -> controle.deciderRegleSod(modification.requestId(), MakerCheckerStatus.ACCEPTED, null));
         assertEquals("VALIDATE_OR_REJECT_USER", jdbc.queryForObject(
-                "SELECT element_b FROM iam_matrice_sod WHERE code_regle = 'SOD-IT-001'", String.class));
+                "SELECT element_b FROM iam_matrice_sod WHERE code_regle = ?", String.class, code));
     }
 
     @Test

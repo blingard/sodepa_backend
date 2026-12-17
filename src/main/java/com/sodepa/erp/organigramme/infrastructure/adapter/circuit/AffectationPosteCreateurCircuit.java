@@ -1,5 +1,7 @@
 package com.sodepa.erp.organigramme.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationAffectation;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.organigramme.application.inputs.AffecterCollaborateurInput;
 import com.sodepa.erp.organigramme.infrastructure.adapter.OrganigrammeAdapter;
 import com.sodepa.erp.organigramme.infrastructure.entities.TypeAffectation;
@@ -39,6 +41,7 @@ public class AffectationPosteCreateurCircuit
     }
 
     private final OrganigrammeAdapter organigrammeAdapter;
+    private final RegleCreationAffectation regleAffectation;
     private final EmployeRepository employeRepository;
     private final PosteRepository posteRepository;
 
@@ -59,17 +62,16 @@ public class AffectationPosteCreateurCircuit
                 "posteId", ReferenceCible.parId(PostesReferencesCircuit.TYPE));
     }
 
-    /** Employé ou poste peuvent naître dans le même circuit : les règles sont alors celles de la création. */
+    /**
+     * Même contrôle que l'API : employé présent, poste existant, période,
+     * titulaire unique, effectif budgété, affectation en cours identique.
+     * Employé ou poste peuvent naître dans le même circuit : leurs refus
+     * attendent alors la création.
+     */
     @Override
-    public void verifier(CreationAffectationPosteCircuit f) {
-        if (f.dateFin() != null && f.dateFin().isBefore(f.dateDebut())) {
-            throw new RequeteInvalideException("PERIODE_INVALIDE",
-                    "La date de fin de l'affectation précède sa date de début.");
-        }
-        if (!employeRepository.existsById(f.employeId()) || !posteRepository.existsById(f.posteId())) {
-            return;
-        }
-        organigrammeAdapter.controlerAffectation(entree(f));
+    public RegleDeCreation<CreationAffectationPosteCircuit> regle() {
+        return regleAffectation.pour(AffectationPosteCreateurCircuit::entree)
+                .sansRefusSi(f -> !employeRepository.existsById(f.employeId()) || !posteRepository.existsById(f.posteId()));
     }
 
     @Override
@@ -79,6 +81,6 @@ public class AffectationPosteCreateurCircuit
 
     private static AffecterCollaborateurInput entree(CreationAffectationPosteCircuit f) {
         return new AffecterCollaborateurInput(f.employeId(), f.posteId(), f.typeAffectation(), f.dateDebut(),
-                f.dateFin(), f.referenceDecision());
+                f.dateFin(), f.referenceDecision(), null);
     }
 }

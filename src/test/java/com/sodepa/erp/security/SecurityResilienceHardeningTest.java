@@ -414,7 +414,8 @@ class SecurityResilienceHardeningTest {
         UtilsService utilsService = new UtilsService();
         com.sodepa.erp.rh.application.RhService rhService = new com.sodepa.erp.rh.application.RhService(
                 empRepo, grilleRepo, uniteRepo, mock(com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes.class), userRepository, derogationPermissionRepository,
-                clickHouseManager, utilsService, new ObjectMapper(), contratTravailRepository, wfService, wfStateService);
+                clickHouseManager, utilsService, new ObjectMapper(), contratTravailRepository, wfService, wfStateService,
+                null, null, null);
 
         UUID aliceUserId = UUID.randomUUID();
         UUID bobEmpId = UUID.randomUUID();

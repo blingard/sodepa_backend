@@ -31,4 +31,10 @@ public interface DelegationPouvoirRepository extends JpaRepository<DelegationPou
             @Param("delegantId") UUID delegantId,
             @Param("moment") Instant moment,
             @Param("typeDelegation") TypeDelegation typeDelegation);
+
+    /** Délégations actives et non échues du même délégant au même délégataire : [id, jusqu'au …]. */
+    @Query(value = "SELECT CAST(id AS varchar), 'Délégation active jusqu''au ' || to_char(date_fin, 'DD/MM/YYYY')"
+            + " FROM delegations_pouvoir WHERE statut = 'ACTIVE' AND date_fin >= now()"
+            + " AND CAST(delegant_id AS varchar) || '|' || CAST(delegataire_id AS varchar) = :cle", nativeQuery = true)
+    List<Object[]> enCoursEntreLesMemesComptes(@Param("cle") String cle);
 }

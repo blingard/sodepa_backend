@@ -33,4 +33,10 @@ public interface PosteRepository extends JpaRepository<PosteEntity, UUID> {
             + "OR LOWER(p.intitule) LIKE LOWER(CONCAT('%', :recherche, '%'))) ORDER BY p.codePoste ASC")
     List<PosteEntity> rechercherParCodeOuIntitule(@Param("recherche") String recherche,
                                                   @Param("exclu") StatutPoste exclu, Pageable pageable);
+
+    /** Postes non supprimés de même intitulé dans la même unité, à la casse et aux accents près : [id, code — intitulé]. */
+    @Query(value = "SELECT CAST(id AS varchar), code_poste || ' — ' || intitule FROM postes"
+            + " WHERE statut <> 'SUPPRIME' AND CAST(unite_id AS varchar) || '|' || sodepa_cle(intitule) = :cle",
+            nativeQuery = true)
+    List<Object[]> memeIntituleDansLUnite(@Param("cle") String cle);
 }

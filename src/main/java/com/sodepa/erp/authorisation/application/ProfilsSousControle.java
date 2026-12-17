@@ -1,5 +1,14 @@
 package com.sodepa.erp.authorisation.application;
 
+import com.sodepa.erp.authorisation.application.inputs.AttributionProfilInput;
+import com.sodepa.erp.authorisation.application.inputs.RattachementProfilInput;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilCompte;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilFonctionnel;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilPoste;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationRegleSod;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
@@ -105,6 +114,11 @@ public class ProfilsSousControle {
     private final RegleSodRepository regles;
     private final UtilsService utilsService;
     private final Clock horloge;
+    private final ControleCreation controleCreation;
+    private final RegleCreationProfilCompte regleProfilCompte;
+    private final RegleCreationProfilPoste regleProfilPoste;
+    private final RegleCreationProfilFonctionnel regleProfilFonctionnel;
+    private final RegleCreationRegleSod regleRegleSod;
 
     // ─── Profils d'un compte ────────────────────────────────────────────────
 
@@ -119,14 +133,23 @@ public class ProfilsSousControle {
                                                 String codeMagasinOuSite, Integer exerciceAutorise, LocalDate dateFin) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
         refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_COMPTE, compteId, "les profils de ce compte");
-        iam.controlerAttribution(compteId, codeProfil, dateFin);
+        SignalementDoublon doublon = controleCreation.exiger(regleProfilCompte, new AttributionProfilInput(compteId,
+                codeProfil, uniteOrganisationnelleId, codeMagasinOuSite, exerciceAutorise, dateFin), null);
 
         Map<String, Object> charge = charge(OperationProfil.ATTRIBUER, codeProfil);
         mettre(charge, UNITE_ID, uniteOrganisationnelleId);
         mettre(charge, SITE, codeMagasinOuSite);
         mettre(charge, EXERCICE, exerciceAutorise);
         mettre(charge, DATE_FIN, dateFin);
-        return soumettre(MakerCheckerEntityName.PROFIL_COMPTE, compteId, charge, MakerCheckerOperationType.CREATE);
+        return soumettre(MakerCheckerEntityName.PROFIL_COMPTE, compteId, charge, MakerCheckerOperationType.CREATE,
+                doublon);
+    }
+
+    /** Contrôle une attribution sans rien écrire : refus champ par champ. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierAttribution(AttributionProfilInput attribution) {
+        utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
+        return controleCreation.verifier(regleProfilCompte, attribution);
     }
 
     /** Demande le retrait d'un profil attribué à un compte. */
@@ -172,9 +195,17 @@ public class ProfilsSousControle {
     public SubmissionOutput demanderRattachement(UUID posteId, String codeProfil) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
         refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_POSTE, posteId, "les profils de ce poste");
-        iam.controlerRattachement(posteId, codeProfil);
+        SignalementDoublon doublon = controleCreation.exiger(regleProfilPoste,
+                new RattachementProfilInput(posteId, codeProfil), null);
         return soumettre(MakerCheckerEntityName.PROFIL_POSTE, posteId,
-                charge(OperationProfil.RATTACHER, codeProfil), MakerCheckerOperationType.CREATE);
+                charge(OperationProfil.RATTACHER, codeProfil), MakerCheckerOperationType.CREATE, doublon);
+    }
+
+    /** Contrôle un rattachement sans rien écrire : refus champ par champ, profil déjà rattaché (doublon certain). */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierRattachement(RattachementProfilInput rattachement) {
+        utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
+        return controleCreation.verifier(regleProfilPoste, rattachement);
     }
 
     /** Demande le détachement d'un profil d'un poste. */
@@ -216,10 +247,17 @@ public class ProfilsSousControle {
     @Transactional
     public SubmissionOutput demanderProfilFonctionnel(DemandeProfilFonctionnelRequest request) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
-        if (request == null || request.code() == null || request.code().isBlank()) {
-            throw new RequeteInvalideException("CODE_PROFIL_OBLIGATOIRE", "Le code du profil fonctionnel est obligatoire.");
+        if (request == null) {
+            throw new RequeteInvalideException("LIBELLE_PROFIL_OBLIGATOIRE", "Le libellé du profil fonctionnel est obligatoire.");
+        }
+        if (request.code() == null || request.code().isBlank()) {
+            return demanderCreationProfil(request);
         }
         String normalizedCode = request.code().trim().toUpperCase(java.util.Locale.ROOT);
+        if (profils.findByCodeIgnoreCase(normalizedCode).isEmpty()) {
+            throw new RequeteInvalideException("PROFIL_INCONNU", "Aucun profil ne porte le code " + normalizedCode
+                    + " : pour créer un profil, laissez le code vide, il sera attribué à la validation.");
+        }
         ProfilFonctionnelEntity candidat = ProfilFonctionnelEntity.builder()
                 .code(normalizedCode)
                 .libelle(request.libelle())
@@ -235,7 +273,31 @@ public class ProfilsSousControle {
                 .orElseGet(() -> objetIdPourCode("PROFIL_FONCTIONNEL", normalizedCode));
         refuserSiDemandeEnAttente(MakerCheckerEntityName.PROFIL_FONCTIONNEL, objetId, "le profil " + normalizedCode);
 
-        Map<String, Object> charge = charge(OperationProfil.CREER_OU_MODIFIER_PROFIL, normalizedCode);
+        MakerCheckerOperationType op = existant.isPresent()
+                ? MakerCheckerOperationType.UPDATE
+                : MakerCheckerOperationType.CREATE;
+        return soumettre(MakerCheckerEntityName.PROFIL_FONCTIONNEL, objetId, chargeProfil(request, normalizedCode), op);
+    }
+
+    /**
+     * Demande la création d'un profil : son code ({@code PF-AAAA-NNNN}) est
+     * attribué à la validation ; un profil de même libellé demande un motif.
+     */
+    private SubmissionOutput demanderCreationProfil(DemandeProfilFonctionnelRequest request) {
+        SignalementDoublon doublon = controleCreation.exiger(regleProfilFonctionnel, request, request.motifDoublon());
+        return soumettre(MakerCheckerEntityName.PROFIL_FONCTIONNEL, UUID.randomUUID(), chargeProfil(request, null),
+                MakerCheckerOperationType.CREATE, doublon);
+    }
+
+    /** Contrôle une création de profil sans rien écrire : refus champ par champ, profil de même libellé. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierProfilFonctionnel(DemandeProfilFonctionnelRequest request) {
+        utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
+        return controleCreation.verifier(regleProfilFonctionnel, request);
+    }
+
+    private static Map<String, Object> chargeProfil(DemandeProfilFonctionnelRequest request, String code) {
+        Map<String, Object> charge = charge(OperationProfil.CREER_OU_MODIFIER_PROFIL, code);
         mettre(charge, LIBELLE, request.libelle() != null ? request.libelle().trim() : null);
         mettre(charge, DESCRIPTION, request.description());
         if (request.plafondEngagementFcfa() != null) {
@@ -245,11 +307,7 @@ public class ProfilsSousControle {
         List<String> permsTriees = request.permissions() == null ? List.of()
                 : request.permissions().stream().filter(java.util.Objects::nonNull).map(Enum::name).sorted().toList();
         charge.put(PERMISSIONS, permsTriees);
-
-        MakerCheckerOperationType op = existant.isPresent()
-                ? MakerCheckerOperationType.UPDATE
-                : MakerCheckerOperationType.CREATE;
-        return soumettre(MakerCheckerEntityName.PROFIL_FONCTIONNEL, objetId, charge, op);
+        return charge;
     }
 
     /**
@@ -266,7 +324,16 @@ public class ProfilsSousControle {
             if (operationLisible(demande) != OperationProfil.CREER_OU_MODIFIER_PROFIL) {
                 throw demandeIllisible(demande);
             }
-            iam.creerOuMettreAJourProfil(profilPropose(demande.getPayload()));
+            ProfilFonctionnelEntity propose = profilPropose(demande.getPayload());
+            if (demande.getCheckerOperationType() == MakerCheckerOperationType.CREATE) {
+                // Création : règles et code attribué maintenant (PF-AAAA-NNNN).
+                controleCreation.exigerALaCreation(regleProfilFonctionnel, new DemandeProfilFonctionnelRequest(null,
+                        propose.getLibelle(), propose.getDescription(), propose.getPlafondEngagementFcfa(),
+                        propose.isMfaRequis(), propose.getPermissions(), null));
+                iam.creerProfilDepuisCircuit(propose);
+            } else {
+                iam.creerOuMettreAJourProfil(propose);
+            }
         }
         circuit.cloturer(ouverte, notes);
     }
@@ -280,10 +347,17 @@ public class ProfilsSousControle {
     @Transactional
     public SubmissionOutput demanderRegleSod(DemandeRegleSodRequest request) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
-        if (request == null || request.codeRegle() == null || request.codeRegle().isBlank()) {
-            throw new RequeteInvalideException("CODE_REGLE_SOD_OBLIGATOIRE", "Le code de la règle SoD est obligatoire.");
+        if (request == null) {
+            throw new RequeteInvalideException("LIBELLE_REGLE_SOD_OBLIGATOIRE", "Le libellé de la règle SoD est obligatoire.");
+        }
+        if (request.codeRegle() == null || request.codeRegle().isBlank()) {
+            return demanderCreationRegleSod(request);
         }
         String normalizedCode = request.codeRegle().trim().toUpperCase(java.util.Locale.ROOT);
+        if (regles.findByCodeRegleIgnoreCase(normalizedCode).isEmpty()) {
+            throw new RequeteInvalideException("REGLE_SOD_INCONNUE", "Aucune règle SoD ne porte le code " + normalizedCode
+                    + " : pour créer une règle, laissez le code vide, il sera attribué à la validation.");
+        }
         RegleSodEntity candidate = RegleSodEntity.builder()
                 .codeRegle(normalizedCode)
                 .libelle(request.libelle())
@@ -301,7 +375,32 @@ public class ProfilsSousControle {
                 .orElseGet(() -> objetIdPourCode("REGLE_SOD", normalizedCode));
         refuserSiDemandeEnAttente(MakerCheckerEntityName.REGLE_SOD, objetId, "la règle SoD " + normalizedCode);
 
-        Map<String, Object> charge = charge(OperationProfil.CREER_OU_MODIFIER_REGLE_SOD, normalizedCode);
+        MakerCheckerOperationType op = existante.isPresent()
+                ? MakerCheckerOperationType.UPDATE
+                : MakerCheckerOperationType.CREATE;
+        return soumettre(MakerCheckerEntityName.REGLE_SOD, objetId, chargeRegleSod(request, normalizedCode), op);
+    }
+
+    /**
+     * Demande la création d'une règle SoD : son code ({@code RS-AAAA-NNNN}) est
+     * attribué à la validation ; une règle de même type sur les mêmes éléments
+     * demande un motif.
+     */
+    private SubmissionOutput demanderCreationRegleSod(DemandeRegleSodRequest request) {
+        SignalementDoublon doublon = controleCreation.exiger(regleRegleSod, request, request.motifDoublon());
+        return soumettre(MakerCheckerEntityName.REGLE_SOD, UUID.randomUUID(), chargeRegleSod(request, null),
+                MakerCheckerOperationType.CREATE, doublon);
+    }
+
+    /** Contrôle une création de règle SoD sans rien écrire : refus champ par champ, règle sur les mêmes éléments. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierRegleSod(DemandeRegleSodRequest request) {
+        utilsService.hasPermission(Permissions.INIT_UPDATE_USER);
+        return controleCreation.verifier(regleRegleSod, request);
+    }
+
+    private static Map<String, Object> chargeRegleSod(DemandeRegleSodRequest request, String code) {
+        Map<String, Object> charge = charge(OperationProfil.CREER_OU_MODIFIER_REGLE_SOD, code);
         mettre(charge, LIBELLE, request.libelle() != null ? request.libelle().trim() : null);
         mettre(charge, TYPE_INCOMPATIBILITE, request.typeIncompatibilite());
         mettre(charge, ELEMENT_A, request.elementA() != null ? request.elementA().trim().toUpperCase(java.util.Locale.ROOT) : null);
@@ -309,11 +408,7 @@ public class ProfilsSousControle {
         mettre(charge, REGLE_GESTION_REF, request.regleGestionRef());
         mettre(charge, RISQUE_METIER, request.risqueMetier());
         charge.put(BLOQUANT, request.bloquant());
-
-        MakerCheckerOperationType op = existante.isPresent()
-                ? MakerCheckerOperationType.UPDATE
-                : MakerCheckerOperationType.CREATE;
-        return soumettre(MakerCheckerEntityName.REGLE_SOD, objetId, charge, op);
+        return charge;
     }
 
     /**
@@ -330,7 +425,17 @@ public class ProfilsSousControle {
             if (operationLisible(demande) != OperationProfil.CREER_OU_MODIFIER_REGLE_SOD) {
                 throw demandeIllisible(demande);
             }
-            iam.creerRegleSod(reglePropose(demande.getPayload()));
+            RegleSodEntity proposee = reglePropose(demande.getPayload());
+            if (demande.getCheckerOperationType() == MakerCheckerOperationType.CREATE) {
+                // Création : règles et code attribué maintenant (RS-AAAA-NNNN).
+                controleCreation.exigerALaCreation(regleRegleSod, new DemandeRegleSodRequest(null,
+                        proposee.getLibelle(), proposee.getTypeIncompatibilite(), proposee.getElementA(),
+                        proposee.getElementB(), proposee.getRegleGestionRef(), proposee.getRisqueMetier(),
+                        proposee.isBloquant(), null));
+                iam.creerRegleSodDepuisCircuit(proposee);
+            } else {
+                iam.creerRegleSod(proposee);
+            }
         }
         circuit.cloturer(ouverte, notes);
     }
@@ -401,6 +506,15 @@ public class ProfilsSousControle {
     private void refuserSiDemandeEnAttente(MakerCheckerEntityName type, UUID objetId, String objet) {
         circuit.refuserSiDemandeEnAttente(type, objetId, "DEMANDE_EN_ATTENTE",
                 "Une demande sur " + objet + " attend déjà sa validation : faites-la trancher d'abord.");
+    }
+
+    /** Soumet une création contrôlée : la demande garde sa clé de doublon, et le motif s'il y en a un. */
+    private SubmissionOutput soumettre(MakerCheckerEntityName type, UUID objetId, Map<String, Object> charge,
+                                       MakerCheckerOperationType operation, SignalementDoublon doublon) {
+        UUID requestId = circuit.soumettre(type, objetId, charge, operation, doublon);
+        log.info("Création {} {} {} soumise sur {} (demande {}).", type, charge.get(OPERATION), charge.get(CODE_PROFIL),
+                objetId, requestId);
+        return new SubmissionOutput(requestId, objetId);
     }
 
     private SubmissionOutput soumettre(MakerCheckerEntityName type, UUID objetId, Map<String, Object> charge,

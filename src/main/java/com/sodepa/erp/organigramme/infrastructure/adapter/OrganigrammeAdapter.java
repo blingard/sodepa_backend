@@ -1,5 +1,14 @@
 package com.sodepa.erp.organigramme.infrastructure.adapter;
 
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationAffectation;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationDelegation;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationPoste;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationUnite;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
 import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
@@ -64,6 +73,24 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     private final UtilsService utilsService;
     private final ObjectMapper objectMapper;
     private final ClickHouseManager clickHouseManager;
+    private final ControleCreation controleCreation;
+    private final GenerateurDeCodes codes;
+    private final RegleCreationUnite regleUnite;
+    private final RegleCreationPoste reglePoste;
+    private final RegleCreationAffectation regleAffectation;
+    private final RegleCreationDelegation regleDelegation;
+
+    static final String PREFIXE_CODE_UNITE = "UO";
+    static final String SEQUENCE_CODE_UNITE = "seq_code_unite";
+    static final String PREFIXE_CODE_POSTE = "PST";
+    static final String SEQUENCE_CODE_POSTE = "seq_code_poste";
+
+    /** Charge d'une demande de création : le motif d'un doublon voyage avec la demande, pas dans l'entité. */
+    private Map<String, Object> charge(Object input) {
+        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(input, Map.class));
+        payload.remove("motifDoublon");
+        return payload;
+    }
 
     public boolean canValidate(Permissions permission) {
         try {
@@ -104,52 +131,61 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     public UniteOrganisationnelleOutput creerUnite(CreerUniteInput input) {
         utilsService.hasPermission(Permissions.CREATE_UNITE);
-        controlerUnite(input);
+        SignalementDoublon doublon = controleCreation.exiger(regleUnite, input, input.motifDoublon());
 
         UUID id = UUID.randomUUID();
-        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(input, Map.class));
+        Map<String, Object> payload = charge(input);
         payload.put("id", id.toString());
 
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.UNITE_ORGANISATIONNELLE,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
-        log.info("Création unité soumise au Maker-Checker: {} (Ticket: {})", input.code(), uuid);
+        log.info("Création unité soumise au Maker-Checker: {} (Ticket: {})", input.intitule(), uuid);
 
         trackClickHouse(MakerCheckerEntityName.UNITE_ORGANISATIONNELLE.name(), id.toString(), Map.of(
                 "action", "SOUMISSION_CREER_UNITE",
-                "code", input.code(),
+                "intitule", String.valueOf(input.intitule()),
                 "ticket", uuid != null ? uuid.toString() : "TICKET-AUTO"
         ));
 
-        String previewPath = input.parentId() != null
-                ? uniteRepository.findById(input.parentId())
-                        .map(p -> p.getMaterializedPath() + input.code() + "/")
-                        .orElse("/" + input.code() + "/")
-                : "/" + input.code() + "/";
-
+        // Le code, et avec lui le chemin dans l'arbre, est attribué à la création réelle.
         return uniteRepository.findById(id)
                 .map(this::mapToUniteOutput)
                 .orElseGet(() -> UniteOrganisationnelleOutput.builder()
                         .id(id)
-                        .code(input.code())
                         .intitule(input.intitule())
                         .typeUnite(input.typeUnite())
-                        .materializedPath(previewPath)
                         .localisation(input.localisation())
                         .statut(StatutUnite.ACTIF)
                         .dateCreation(input.dateCreation() != null ? input.dateCreation() : LocalDate.now())
                         .build());
     }
 
-    /** Code d'unité encore libre. N'écrit rien. */
+    /** Contrôle une création d'unité sans rien écrire : refus champ par champ, unité de même intitulé. */
+    @Override
     @Transactional(readOnly = true)
-    public void controlerUnite(CreerUniteInput input) {
-        if (uniteRepository.existsByCode(input.code())) {
-            throw new RequeteInvalideException("UNITE_CODE_EXISTANT",
-                    "Une unité organisationnelle avec le code " + input.code() + " existe déjà.");
+    public VerificationCreation verifierCreationUnite(CreerUniteInput input) {
+        utilsService.hasPermission(Permissions.CREATE_UNITE);
+        return controleCreation.verifier(regleUnite, input);
+    }
+
+    /**
+     * Références d'une création d'unité, chacune sous son champ : unité parente,
+     * type de structure. Le doublon relève de la clé de {@link RegleCreationUnite}.
+     * N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreationUnite(CreerUniteInput input, Constats constats) {
+        if (input.parentId() != null && uniteRepository.findById(input.parentId()).isEmpty()) {
+            constats.refuser("parentId", "UNITE_PARENTE_INTROUVABLE", "L'unité parente choisie n'existe pas.");
+        }
+        if (input.typeStructureId() != null && typeStructureRepository.findById(input.typeStructureId()).isEmpty()) {
+            constats.refuser("typeStructureId", "TYPE_STRUCTURE_INTROUVABLE", "Le type de structure choisi n'existe pas.");
         }
     }
 
@@ -162,26 +198,62 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     public UUID creerUniteDepuisCircuit(CreerUniteInput input) {
-        controlerUnite(input);
         UUID id = UUID.randomUUID();
-        creationUnite(new HashMap<>(objectMapper.convertValue(input, Map.class)), id);
-        log.info("Unité créée au terme d'un circuit : {} ({})", input.code(), id);
+        UniteOrganisationnelleEntity unite = creationUnite(charge(input), id);
+        log.info("Unité créée au terme d'un circuit : {} ({})", unite.getCode(), id);
         return id;
+    }
+
+    /**
+     * Code {@code UO-AAAA-NNNN} de la séquence, l'année étant celle de la
+     * création ; un code déjà pris (saisi avant la génération) est sauté.
+     */
+    private String nouveauCodeUnite() {
+        for (int essai = 0; essai < 1000; essai++) {
+            String code = codes.attribuer(PREFIXE_CODE_UNITE, SEQUENCE_CODE_UNITE, uniteRepository::count);
+            if (!uniteRepository.existsByCode(code)) {
+                return code;
+            }
+        }
+        throw new IllegalStateException("Aucun code d'unité libre : la séquence " + SEQUENCE_CODE_UNITE + " est à recaler.");
+    }
+
+    /**
+     * Code {@code PST-AAAA-NNNN} de la séquence, l'année étant celle de la
+     * création ; un code déjà pris (saisi avant la génération) est sauté.
+     */
+    private String nouveauCodePoste() {
+        for (int essai = 0; essai < 1000; essai++) {
+            String code = codes.attribuer(PREFIXE_CODE_POSTE, SEQUENCE_CODE_POSTE, posteRepository::count);
+            if (!posteRepository.existsByCodePoste(code)) {
+                return code;
+            }
+        }
+        throw new IllegalStateException("Aucun code de poste libre : la séquence " + SEQUENCE_CODE_POSTE + " est à recaler.");
+    }
+
+    /** Code saisi par une demande soumise avant l'attribution des codes, s'il est encore libre. */
+    private static String codeSaisi(Map<String, Object> payload, String champ, java.util.function.Predicate<String> pris) {
+        Object valeur = payload.get(champ);
+        return valeur instanceof String s && !s.isBlank() && !pris.test(s.trim()) ? s.trim() : null;
     }
 
     private UniteOrganisationnelleEntity creationUnite(Map<String, Object> payload, UUID uniteId) {
         Map<String, Object> cleanPayload = new HashMap<>(payload);
         cleanPayload.remove("id");
         CreerUniteInput input = objectMapper.convertValue(cleanPayload, CreerUniteInput.class);
+        controleCreation.exigerALaCreation(regleUnite, input);
+        String saisi = codeSaisi(cleanPayload, "code", uniteRepository::existsByCode);
+        String code = saisi != null ? saisi : nouveauCodeUnite();
         UniteOrganisationnelleEntity parent = null;
         String materializedPath;
 
         if (input.parentId() != null) {
             parent = uniteRepository.findById(input.parentId())
                     .orElseThrow(() -> new OrganigrammeNotFoundException("Unité parente introuvable : " + input.parentId()));
-            materializedPath = parent.getMaterializedPath() + input.code() + "/";
+            materializedPath = parent.getMaterializedPath() + code + "/";
         } else {
-            materializedPath = "/" + input.code() + "/";
+            materializedPath = "/" + code + "/";
         }
 
         TypeStructureEntity typeStructure = null;
@@ -192,7 +264,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
 
         UniteOrganisationnelleEntity unite = UniteOrganisationnelleEntity.builder()
                 .id(uniteId)
-                .code(input.code())
+                .code(code)
                 .intitule(input.intitule())
                 .typeUnite(input.typeUnite())
                 .typeStructure(typeStructure)
@@ -356,33 +428,33 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     public PosteOutput creerPoste(CreerPosteInput input) {
         utilsService.hasPermission(Permissions.CREATE_POSTE);
-        if (posteRepository.existsByCodePoste(input.codePoste())) {
-            throw new IllegalArgumentException("Le poste avec le code " + input.codePoste() + " existe déjà.");
-        }
+        SignalementDoublon doublon = controleCreation.exiger(reglePoste, input, input.motifDoublon());
 
         UUID id = UUID.randomUUID();
-        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(input, Map.class));
+        Map<String, Object> payload = charge(input);
         payload.put("id", id.toString());
 
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.POSTE,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
-        log.info("Création poste soumise au Maker-Checker: {} (Ticket: {})", input.codePoste(), uuid);
+        log.info("Création poste soumise au Maker-Checker: {} (Ticket: {})", input.intitule(), uuid);
 
         trackClickHouse(MakerCheckerEntityName.POSTE.name(), id.toString(), Map.of(
                 "action", "SOUMISSION_CREER_POSTE",
-                "codePoste", input.codePoste(),
+                "intitule", String.valueOf(input.intitule()),
                 "ticket", uuid != null ? uuid.toString() : "TICKET-AUTO"
         ));
 
+        // Le code est attribué à la création réelle.
         return posteRepository.findById(id)
                 .map(this::mapToPosteOutput)
                 .orElseGet(() -> PosteOutput.builder()
                         .id(id)
-                        .codePoste(input.codePoste())
                         .intitule(input.intitule())
                         .uniteId(input.uniteOrganisationnelleId())
                         .effectifAutorise(input.effectifAutorise() != null ? input.effectifAutorise() : 1)
@@ -394,10 +466,46 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                         .build());
     }
 
+    /** Contrôle une création de poste sans rien écrire : refus champ par champ, poste de même intitulé. */
+    @Override
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreationPoste(CreerPosteInput input) {
+        utilsService.hasPermission(Permissions.CREATE_POSTE);
+        return controleCreation.verifier(reglePoste, input);
+    }
+
+    /**
+     * Références d'une création de poste, chacune sous son champ : unité
+     * existante et active, poste N+1 existant et non supprimé. Le doublon
+     * relève de la clé de {@link RegleCreationPoste}. N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreationPoste(CreerPosteInput input, Constats constats) {
+        if (input.uniteOrganisationnelleId() == null) {
+            constats.refuser("uniteOrganisationnelleId", "UNITE_REQUISE", "Choisissez l'unité de rattachement du poste.");
+        } else {
+            uniteRepository.findById(input.uniteOrganisationnelleId()).ifPresentOrElse(u -> {
+                if (u.getStatut() == StatutUnite.INACTIF) {
+                    constats.refuser("uniteOrganisationnelleId", "UNITE_INACTIVE",
+                            "L'unité « " + u.getIntitule() + " » est inactive : rattachez le poste à une unité en activité.");
+                }
+            }, () -> constats.refuser("uniteOrganisationnelleId", "UNITE_INTROUVABLE",
+                    "L'unité de rattachement choisie n'existe pas."));
+        }
+        if (input.posteSuperieurId() != null) {
+            posteRepository.findById(input.posteSuperieurId()).ifPresentOrElse(p -> {
+                if (p.getStatut() == StatutPoste.SUPPRIME) {
+                    constats.refuser("posteSuperieurId", "POSTE_SUPERIEUR_SUPPRIME",
+                            "Le poste N+1 « " + p.getIntitule() + " » est supprimé.");
+                }
+            }, () -> constats.refuser("posteSuperieurId", "POSTE_SUPERIEUR_INTROUVABLE",
+                    "Le poste N+1 choisi n'existe pas."));
+        }
+    }
+
     /**
      * Crée un poste au terme d'un circuit de validation, qui tient lieu de
      * demande maker-checker : même contenu, même écriture qu'à l'acceptation.
-     * Les contrôles ont été faits par l'appelant.
      *
      * @return identifiant du poste créé
      */
@@ -405,15 +513,21 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     public UUID creerPosteDepuisCircuit(CreerPosteInput input) {
         UUID id = UUID.randomUUID();
-        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(input, Map.class));
+        Map<String, Object> payload = charge(input);
         payload.put("id", id.toString());
-        creationPoste(payload, id);
-        log.info("Poste créé au terme d'un circuit : {} ({})", input.codePoste(), id);
+        PosteEntity poste = creationPoste(payload, id);
+        log.info("Poste créé au terme d'un circuit : {} ({})", poste.getCodePoste(), id);
         return id;
     }
 
     private PosteEntity creationPoste(Map<String, Object> payload, UUID posteId) {
-        CreerPosteInput input = objectMapper.convertValue(payload, CreerPosteInput.class);
+        Map<String, Object> cleanPayload = new HashMap<>(payload);
+        cleanPayload.remove("id");
+        String saisi = codeSaisi(cleanPayload, "codePoste", posteRepository::existsByCodePoste);
+        cleanPayload.remove("codePoste");
+        CreerPosteInput input = objectMapper.convertValue(cleanPayload, CreerPosteInput.class);
+        controleCreation.exigerALaCreation(reglePoste, input);
+        String code = saisi != null ? saisi : nouveauCodePoste();
         UniteOrganisationnelleEntity unite = uniteRepository.findById(input.uniteOrganisationnelleId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Unité organisationnelle introuvable : " + input.uniteOrganisationnelleId()));
 
@@ -425,7 +539,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
 
         PosteEntity poste = PosteEntity.builder()
                 .id(posteId)
-                .codePoste(input.codePoste())
+                .codePoste(code)
                 .intitule(input.intitule())
                 .uniteOrganisationnelle(unite)
                 .posteSuperieur(posteSuperieur)
@@ -495,19 +609,23 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     public AffectationOutput affecterCollaborateur(AffecterCollaborateurInput input) {
         utilsService.hasPermission(Permissions.CREATE_AFFECTATION);
-        AffectationControlee controlee = verifierAffectation(input);
-        EmployeEntity employe = controlee.employe();
-        PosteEntity poste = controlee.poste();
+        SignalementDoublon doublon = controleCreation.exiger(regleAffectation, input, input.motifDoublon());
+        EmployeEntity employe = employeRepository.findById(input.employeId())
+                .orElseThrow(() -> new OrganigrammeNotFoundException("Employé introuvable : " + input.employeId()));
+        PosteEntity poste = posteRepository.findById(input.posteId())
+                .orElseThrow(() -> new OrganigrammeNotFoundException("Poste introuvable : " + input.posteId()));
 
         UUID id = UUID.randomUUID();
-        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(input, Map.class));
+        Map<String, Object> payload = charge(input);
         payload.put("id", id.toString());
 
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.AFFECTATION_POSTE,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
         log.info("Affectation soumise au Maker-Checker pour l'employé {} (Ticket: {})", employe.getMatricule(), uuid);
 
@@ -539,42 +657,65 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                         .build());
     }
 
-    /** Employé et poste d'une affectation qui a passé toutes les règles. */
-    private record AffectationControlee(EmployeEntity employe, PosteEntity poste) {
+    /** Contrôle une affectation sans rien écrire : refus champ par champ, affectation en cours identique. */
+    @Override
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreationAffectation(AffecterCollaborateurInput input) {
+        utilsService.hasPermission(Permissions.CREATE_AFFECTATION);
+        return controleCreation.verifier(regleAffectation, input);
     }
 
-    /** Règles d'une affectation : employé présent, un seul poste de titulaire, effectif budgété du poste. */
-    private AffectationControlee verifierAffectation(AffecterCollaborateurInput input) {
-        EmployeEntity employe = employeAffectable(input.employeId());
-
-        PosteEntity poste = posteRepository.findById(input.posteId())
-                .orElseThrow(() -> new OrganigrammeNotFoundException("Poste introuvable : " + input.posteId()));
-
-        if (input.typeAffectation() == TypeAffectation.TITULAIRE) {
-            // Vérifier s'il a déjà une affectation titulaire active
-            Optional<AffectationPosteEntity> affectationExistante = affectationRepository
-                    .findFirstByEmployeIdAndTypeAffectationAndStatut(
-                            employe.getId(), TypeAffectation.TITULAIRE, StatutAffectation.ACTIF);
-            if (affectationExistante.isPresent()) {
-                throw new ConflictAffectationException("L'employé " + employe.getMatricule() +
-                        " possède déjà une affectation TITULAIRE active sur le poste " +
-                        affectationExistante.get().getPoste().getCodePoste());
-            }
-
-            // Vérifier le plafond d'effectif budgété
-            long actifs = affectationRepository.countByPosteIdAndStatut(poste.getId(), StatutAffectation.ACTIF);
-            if (actifs >= poste.getEffectifAutorise()) {
-                throw new BudgetedHeadcountExceededException("L'effectif budgété autorisé (" +
-                        poste.getEffectifAutorise() + ") pour le poste " + poste.getCodePoste() + " est déjà atteint.");
+    /**
+     * Règles d'une affectation, chacune sous son champ : employé présent et
+     * encore dans les effectifs, poste existant, période cohérente, un seul
+     * poste de titulaire, effectif budgété du poste. Le doublon relève de la
+     * clé de {@link RegleCreationAffectation}. N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreationAffectation(AffecterCollaborateurInput input, Constats constats) {
+        EmployeEntity employe = null;
+        if (input.employeId() == null) {
+            constats.refuser("employeId", "EMPLOYE_REQUIS", "Choisissez l'employé à affecter.");
+        } else {
+            employe = employeRepository.findById(input.employeId()).orElse(null);
+            if (employe == null) {
+                constats.refuser("employeId", "EMPLOYE_INTROUVABLE", "L'employé choisi n'existe pas.");
+            } else if (employe.getStatutActivite() != null && STATUTS_DE_SORTIE.contains(employe.getStatutActivite())) {
+                constats.refuser("employeId", "EMPLOYE_SORTI", "L'employé " + employe.getMatricule()
+                        + " est sorti des effectifs : il ne peut plus être affecté.");
+                employe = null;
             }
         }
-        return new AffectationControlee(employe, poste);
-    }
-
-    /** Contrôle une affectation sans rien écrire. */
-    @Transactional(readOnly = true)
-    public void controlerAffectation(AffecterCollaborateurInput input) {
-        verifierAffectation(input);
+        PosteEntity poste = null;
+        if (input.posteId() == null) {
+            constats.refuser("posteId", "POSTE_REQUIS", "Choisissez le poste.");
+        } else {
+            poste = posteRepository.findById(input.posteId()).orElse(null);
+            if (poste == null) {
+                constats.refuser("posteId", "POSTE_INTROUVABLE", "Le poste choisi n'existe pas.");
+            }
+        }
+        if (input.dateDebut() != null && input.dateFin() != null && input.dateFin().isBefore(input.dateDebut())) {
+            constats.refuser("dateFin", "PERIODE_INVALIDE", "La date de fin de l'affectation précède sa date de début.");
+        }
+        if (input.typeAffectation() != TypeAffectation.TITULAIRE) {
+            return;
+        }
+        if (employe != null) {
+            EmployeEntity titulaire = employe;
+            affectationRepository.findFirstByEmployeIdAndTypeAffectationAndStatut(
+                            employe.getId(), TypeAffectation.TITULAIRE, StatutAffectation.ACTIF)
+                    .ifPresent(a -> constats.refuser("employeId", "AFFECTATION_TITULAIRE_EXISTANTE",
+                            "L'employé " + titulaire.getMatricule() + " possède déjà une affectation TITULAIRE active"
+                                    + " sur le poste " + a.getPoste().getCodePoste() + "."));
+        }
+        if (poste != null) {
+            long actifs = affectationRepository.countByPosteIdAndStatut(poste.getId(), StatutAffectation.ACTIF);
+            if (actifs >= poste.getEffectifAutorise()) {
+                constats.refuser("posteId", "EFFECTIF_BUDGETE_ATTEINT", "L'effectif budgété autorisé ("
+                        + poste.getEffectifAutorise() + ") pour le poste " + poste.getCodePoste() + " est déjà atteint.");
+            }
+        }
     }
 
     /**
@@ -586,9 +727,8 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
      */
     @Transactional
     public UUID affecterDepuisCircuit(AffecterCollaborateurInput input) {
-        verifierAffectation(input);
         UUID id = UUID.randomUUID();
-        creationAffectation(new HashMap<>(objectMapper.convertValue(input, Map.class)), id);
+        creationAffectation(charge(input), id);
         log.info("Affectation créée au terme d'un circuit : {}", id);
         return id;
     }
@@ -629,25 +769,13 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     static final String TYPE_NON_APPLIQUE = "TYPE_DELEGATION_NON_APPLIQUE";
     static final String PLAFOND_NON_APPLIQUE = "PLAFOND_DELEGATION_NON_APPLIQUE";
 
-    /**
+    /*
      * Mesure provisoire (#227) : le calcul des droits transmet au délégataire
      * tout le poste du délégant, sans regarder le type ni le plafond. Accepter
      * une délégation « RH congés » ou plafonnée ferait croire à une limite qui
      * n'existe pas : seule la délégation totale, sans plafond, est acceptée
-     * jusqu'à US-HAB-003 (#228).
+     * jusqu'à US-HAB-003 (#228). Voir controlerCreationDelegation.
      */
-    private static void exigerDelegationTotale(CreerDelegationInput input) {
-        if (input.typeDelegation() != TypeDelegation.TOTALE) {
-            throw new RequeteInvalideException(TYPE_NON_APPLIQUE,
-                    "Seule la délégation totale est appliquée pour l'instant : le délégataire reçoit tous les droits "
-                            + "du poste du délégant. Les délégations limitées (budget, RH, achats) viendront plus tard.");
-        }
-        if (input.plafondMontant() != null) {
-            throw new RequeteInvalideException(PLAFOND_NON_APPLIQUE,
-                    "Le plafond d'une délégation n'est pas encore appliqué : laissez-le vide. "
-                            + "Le délégataire reçoit tous les droits du poste du délégant.");
-        }
-    }
 
     /**
      * La même règle, rejouée à la validation d'une demande soumise avant elle :
@@ -668,7 +796,10 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     }
 
     private AffectationPosteEntity creationAffectation(Map<String, Object> payload, UUID affectationId) {
-        AffecterCollaborateurInput input = objectMapper.convertValue(payload, AffecterCollaborateurInput.class);
+        Map<String, Object> cleanPayload = new HashMap<>(payload);
+        cleanPayload.remove("id");
+        AffecterCollaborateurInput input = objectMapper.convertValue(cleanPayload, AffecterCollaborateurInput.class);
+        controleCreation.exigerALaCreation(regleAffectation, input);
         EmployeEntity employe = employeAffectable(input.employeId());
         PosteEntity poste = posteRepository.findById(input.posteId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Poste introuvable : " + input.posteId()));
@@ -780,19 +911,23 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @Transactional
     public DelegationOutput creerDelegation(CreerDelegationInput input) {
         utilsService.hasPermission(Permissions.CREATE_DELEGATION);
-        DelegationControlee controlee = verifierDelegation(input);
-        UtilisateurEntity delegant = controlee.delegant();
-        UtilisateurEntity delegataire = controlee.delegataire();
+        SignalementDoublon doublon = controleCreation.exiger(regleDelegation, input, input.motifDoublon());
+        UtilisateurEntity delegant = userRepository.findById(input.delegantId())
+                .orElseThrow(() -> new OrganigrammeNotFoundException("Délégant introuvable : " + input.delegantId()));
+        UtilisateurEntity delegataire = userRepository.findById(input.delegataireId())
+                .orElseThrow(() -> new OrganigrammeNotFoundException("Délégataire introuvable : " + input.delegataireId()));
 
         UUID id = UUID.randomUUID();
-        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(input, Map.class));
+        Map<String, Object> payload = charge(input);
         payload.put("id", id.toString());
 
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.DELEGATION_SIGNATURE,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
         log.info("Délégation de signature soumise au Maker-Checker: {} vers {} (Ticket: {})",
                 delegant.getUsername(), delegataire.getUsername(), uuid);
@@ -821,31 +956,57 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
                         .build());
     }
 
-    /** Délégant et délégataire d'une délégation qui a passé toutes les règles. */
-    private record DelegationControlee(UtilisateurEntity delegant, UtilisateurEntity delegataire) {
+    /** Contrôle une délégation sans rien écrire : refus champ par champ, délégation en cours identique. */
+    @Override
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreationDelegation(CreerDelegationInput input) {
+        utilsService.hasPermission(Permissions.CREATE_DELEGATION);
+        return controleCreation.verifier(regleDelegation, input);
     }
 
-    /** Règles d'une délégation : totale et sans plafond, entre deux employés distincts. */
-    private DelegationControlee verifierDelegation(CreerDelegationInput input) {
-        exigerDelegationTotale(input);
-        if (input.delegantId().equals(input.delegataireId())) {
-            throw new RequeteInvalideException("DELEGATION_A_SOI_MEME",
+    /**
+     * Règles d'une délégation, chacune sous son champ : totale et sans plafond,
+     * entre deux employés distincts et existants, fin après le début. Le
+     * doublon relève de la clé de {@link RegleCreationDelegation}. N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreationDelegation(CreerDelegationInput input, Constats constats) {
+        if (input.typeDelegation() != TypeDelegation.TOTALE) {
+            constats.refuser("typeDelegation", TYPE_NON_APPLIQUE,
+                    "Seule la délégation totale est appliquée pour l'instant : le délégataire reçoit tous les droits "
+                            + "du poste du délégant. Les délégations limitées (budget, RH, achats) viendront plus tard.");
+        }
+        if (input.plafondMontant() != null) {
+            constats.refuser("plafondMontant", PLAFOND_NON_APPLIQUE,
+                    "Le plafond d'une délégation n'est pas encore appliqué : laissez-le vide. "
+                            + "Le délégataire reçoit tous les droits du poste du délégant.");
+        }
+        UtilisateurEntity delegant = compteDeDelegation(input.delegantId(), "delegantId", "délégant", constats);
+        UtilisateurEntity delegataire = compteDeDelegation(input.delegataireId(), "delegataireId", "délégataire", constats);
+        if (input.delegantId() != null && input.delegantId().equals(input.delegataireId())) {
+            constats.refuser("delegataireId", "DELEGATION_A_SOI_MEME",
                     "Le délégant et le délégataire ne peuvent pas être la même personne.");
         }
-
-        UtilisateurEntity delegant = userRepository.findById(input.delegantId())
-                .orElseThrow(() -> new OrganigrammeNotFoundException("Délégant introuvable : " + input.delegantId()));
-
-        UtilisateurEntity delegataire = userRepository.findById(input.delegataireId())
-                .orElseThrow(() -> new OrganigrammeNotFoundException("Délégataire introuvable : " + input.delegataireId()));
-        exigerDelegationEntreEmployes(delegant, delegataire);
-        return new DelegationControlee(delegant, delegataire);
+        if (input.dateDebut() != null && input.dateFin() != null && !input.dateFin().isAfter(input.dateDebut())) {
+            constats.refuser("dateFin", "PERIODE_INVALIDE", "La date de fin de la délégation précède sa date de début.");
+        }
+        if (delegant != null && delegataire != null && !(delegant.estCompteEmploye() && delegataire.estCompteEmploye())) {
+            constats.refuser(delegant.estCompteEmploye() ? "delegataireId" : "delegantId", "DELEGATION_HORS_EMPLOYE",
+                    "Une délégation se fait entre employés.");
+        }
     }
 
-    /** Contrôle une délégation sans rien écrire. */
-    @Transactional(readOnly = true)
-    public void controlerDelegation(CreerDelegationInput input) {
-        verifierDelegation(input);
+    /** Compte désigné par une délégation, ou {@code null} après un refus sous son champ. */
+    private UtilisateurEntity compteDeDelegation(UUID id, String champ, String role, Constats constats) {
+        if (id == null) {
+            constats.refuser(champ, "COMPTE_REQUIS", "Choisissez le " + role + ".");
+            return null;
+        }
+        UtilisateurEntity compte = userRepository.findById(id).orElse(null);
+        if (compte == null) {
+            constats.refuser(champ, "COMPTE_INTROUVABLE", "Le " + role + " choisi n'existe pas.");
+        }
+        return compte;
     }
 
     /**
@@ -856,16 +1017,18 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
      */
     @Transactional
     public UUID creerDelegationDepuisCircuit(CreerDelegationInput input) {
-        verifierDelegation(input);
         UUID id = UUID.randomUUID();
-        creationDelegation(new HashMap<>(objectMapper.convertValue(input, Map.class)), id);
+        creationDelegation(charge(input), id);
         log.info("Délégation créée au terme d'un circuit : {}", id);
         return id;
     }
 
     private DelegationPouvoirEntity creationDelegation(Map<String, Object> payload, UUID delegationId) {
-        CreerDelegationInput input = objectMapper.convertValue(payload, CreerDelegationInput.class);
+        Map<String, Object> cleanPayload = new HashMap<>(payload);
+        cleanPayload.remove("id");
+        CreerDelegationInput input = objectMapper.convertValue(cleanPayload, CreerDelegationInput.class);
         exigerDelegationTotaleALaValidation(input);
+        controleCreation.exigerALaCreation(regleDelegation, input);
         UtilisateurEntity delegant = userRepository.findById(input.delegantId())
                 .orElseThrow(() -> new OrganigrammeNotFoundException("Délégant introuvable : " + input.delegantId()));
         UtilisateurEntity delegataire = userRepository.findById(input.delegataireId())
