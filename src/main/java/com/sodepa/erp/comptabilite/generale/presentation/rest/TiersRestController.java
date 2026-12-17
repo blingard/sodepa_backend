@@ -69,8 +69,9 @@ public class TiersRestController {
 
     @PreAuthorize("hasAuthority('GET_FULL_TIERS_INFO')")
     @GetMapping
-    public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable) {
-        return getPageTiersUseCase.execute(pageable);
+    public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String recherche) {
+        return getPageTiersUseCase.execute(pageable, recherche);
     }
 
     @PreAuthorize("hasAuthority('LIST_ALL_TIERS')")

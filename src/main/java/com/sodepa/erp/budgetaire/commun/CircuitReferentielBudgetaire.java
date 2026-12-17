@@ -3,6 +3,7 @@ package com.sodepa.erp.budgetaire.commun;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
@@ -101,6 +102,15 @@ public class CircuitReferentielBudgetaire {
     public UUID soumettre(MakerCheckerEntityName type, UUID objetId, Map<String, Object> charge,
                           MakerCheckerOperationType operation) {
         return workflowService.submitChange(type, objetId.toString(), charge, operation);
+    }
+
+    /**
+     * Soumet une création contrôlée : la demande garde sa clé de doublon, et
+     * le motif de l'auteur s'il l'a maintenue malgré une ressemblance.
+     */
+    public UUID soumettre(MakerCheckerEntityName type, UUID objetId, Map<String, Object> charge,
+                          MakerCheckerOperationType operation, SignalementDoublon doublon) {
+        return workflowService.submitChange(type, objetId.toString(), charge, operation, null, doublon);
     }
 
     /**

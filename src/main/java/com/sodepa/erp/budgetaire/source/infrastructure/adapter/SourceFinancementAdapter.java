@@ -2,7 +2,6 @@ package com.sodepa.erp.budgetaire.source.infrastructure.adapter;
 
 import com.sodepa.erp.budgetaire.commun.ChangerEtatInput;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
-import com.sodepa.erp.budgetaire.commun.CodeReferentiel;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
@@ -12,6 +11,7 @@ import com.sodepa.erp.budgetaire.source.application.inputs.CreerSourceInput;
 import com.sodepa.erp.budgetaire.source.application.inputs.ListerSourcesInput;
 import com.sodepa.erp.budgetaire.source.application.inputs.ModifierSourceInput;
 import com.sodepa.erp.budgetaire.source.application.outputs.SourceFinancementOutput;
+import com.sodepa.erp.budgetaire.source.infrastructure.adapter.regles.RegleCreationSource;
 import com.sodepa.erp.budgetaire.source.infrastructure.entities.SourceFinancementEntity;
 import com.sodepa.erp.budgetaire.source.infrastructure.entities.TypeSourceFinancement;
 import com.sodepa.erp.budgetaire.source.infrastructure.event.DemandeSourceEvent;
@@ -19,12 +19,17 @@ import com.sodepa.erp.budgetaire.source.infrastructure.repo.SourceFinancementRep
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -34,8 +39,8 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -47,6 +52,13 @@ import java.util.UUID;
  * chef du budget la crée sous maker-checker, comme les autres, pour que son
  * auteur et son validateur soient connus. Le circuit maker-checker est porté
  * par {@link CircuitReferentielBudgetaire}.
+ * </p>
+ *
+ * <p>
+ * Le code d'une source ({@code SF-AAAA-NNNN}) est attribué à sa création
+ * réelle, d'une séquence : une demande rejetée ne consomme aucun numéro.
+ * L'identifiant est tiré à la soumission ; une source de même libellé est un
+ * doublon probable ({@link RegleCreationSource}).
  * </p>
  */
 @Service
@@ -61,44 +73,57 @@ public class SourceFinancementAdapter {
     private final UtilsService utilsService;
     private final UsageReferentiels usageReferentiels;
     private final Clock horloge;
+    private final ControleCreation controleCreation;
+    private final RegleCreationSource regle;
+    private final GenerateurDeCodes codes;
 
-    /** Identifiant d'une source, déduit de son code normalisé. */
-    public static UUID identifiantPour(String codeNormalise) {
-        return UUID.nameUUIDFromBytes(("sodepa-budget-source-" + codeNormalise).getBytes(StandardCharsets.UTF_8));
-    }
+    /** Préfixe et séquence des codes de source. */
+    static final String PREFIXE_CODE = "SF";
+    static final String SEQUENCE_CODE = "seq_code_source_financement";
 
     // ─── Demandes ───────────────────────────────────────────────────────────
 
-    /** Soumet la création d'une source. */
+    /**
+     * Soumet la création d'une source.
+     *
+     * @throws com.sodepa.erp.share.doublons.CreationContesteeException libellé, type ou bailleur refusés
+     *         (400, sous leur champ), ou source de même libellé sans motif qui maintienne la création (409)
+     */
     @Transactional
     public SubmissionOutput initCreer(CreerSourceInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_SOURCE_FINANCEMENT);
 
-        DemandeSourceEvent demande = controlerCreation(input);
-        String code = demande.code();
-        UUID sourceId = identifiantPour(code);
-        refuserSiDemandeEnAttente(sourceId, code);
-        return soumettre(sourceId, code, demande);
+        SignalementDoublon doublon = controleCreation.exiger(regle, input, input.motifDoublon());
+        DemandeSourceEvent demande = demandeDeCreation(input);
+        return soumettre(UUID.randomUUID(), demande.libelle(), demande, doublon);
+    }
+
+    /** Contrôle une création sans rien écrire : refus champ par champ, source de même libellé. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreation(CreerSourceInput input) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_SOURCE_FINANCEMENT);
+        return controleCreation.verifier(regle, input);
     }
 
     /**
-     * Règles d'une création : code libre, libellé, type, bailleur d'un
-     * partenaire. N'écrit rien.
-     *
-     * @return la création normalisée
+     * Règles d'une création, chacune sous son champ : libellé, type, bailleur
+     * d'un partenaire. Le doublon relève de la clé de {@link RegleCreationSource}.
+     * N'écrit rien.
      */
-    @Transactional(readOnly = true)
-    public DemandeSourceEvent controlerCreation(CreerSourceInput input) {
-        String code = CodeReferentiel.valide(input.code());
-        String libelle = obligatoire(input.libelle(), "LIBELLE_OBLIGATOIRE", "Indiquez le libellé.");
+    public void controlerCreation(CreerSourceInput input, Constats constats) {
+        constats.verifier("libelle", () -> obligatoire(input.libelle(), "LIBELLE_OBLIGATOIRE", "Indiquez le libellé."));
         if (input.type() == null) {
-            throw new RequeteInvalideException("TYPE_OBLIGATOIRE", "Indiquez le type de la source de financement.");
+            constats.refuser("type", "TYPE_OBLIGATOIRE", "Indiquez le type de la source de financement.");
+        } else {
+            constats.verifier("bailleur", () -> bailleurValide(input.type(), input.bailleur()));
         }
-        String bailleur = bailleurValide(input.type(), input.bailleur());
-        if (sourceRepository.existsByCode(code)) {
-            throw codeExistant(code);
-        }
-        return DemandeSourceEvent.creation(code, libelle, input.type(), bailleur);
+    }
+
+    /** La création normalisée ; le code attend la création réelle. */
+    private static DemandeSourceEvent demandeDeCreation(CreerSourceInput input) {
+        return DemandeSourceEvent.creation(null,
+                obligatoire(input.libelle(), "LIBELLE_OBLIGATOIRE", "Indiquez le libellé."), input.type(),
+                bailleurValide(input.type(), input.bailleur()));
     }
 
     /**
@@ -110,8 +135,8 @@ public class SourceFinancementAdapter {
      */
     @Transactional
     public UUID creerDepuisCircuit(CreerSourceInput input, UUID makerId, UUID checkerId) {
-        DemandeSourceEvent demande = controlerCreation(input);
-        UUID sourceId = identifiantPour(demande.code());
+        DemandeSourceEvent demande = demandeDeCreation(input);
+        UUID sourceId = UUID.randomUUID();
         creer(circuit.demandeDeCircuit(MakerCheckerEntityName.BUDGET_SOURCE_FINANCEMENT, sourceId, makerId),
                 demande, sourceId, String.valueOf(checkerId));
         return sourceId;
@@ -258,19 +283,35 @@ public class SourceFinancementAdapter {
     }
 
     private void creer(MakerCheckerRequestEntity demande, DemandeSourceEvent charge, UUID sourceId, String validateur) {
-        if (sourceRepository.existsByCode(charge.code())) {
-            throw codeExistant(charge.code());
-        }
-        bailleurValide(charge.type(), charge.bailleur());
+        controleCreation.exigerALaCreation(regle,
+                new CreerSourceInput(charge.libelle(), charge.type(), charge.bailleur(), null));
+        // Une demande soumise avant l'attribution des codes porte encore le sien.
+        String code = charge.code() != null ? charge.code() : nouveauCode();
         SourceFinancementEntity source = nouvelleSource(demande, charge, sourceId);
+        source.setCode(code);
         source.setValidePar(validateur);
         source.setValideLe(horloge.instant());
         try {
             sourceRepository.saveAndFlush(source);
         } catch (DataIntegrityViolationException e) {
-            throw codeExistant(charge.code());
+            throw codeExistant(code);
         }
-        log.info("Sources de financement : {} créée (demande {}).", charge.code(), demande.getId());
+        log.info("Sources de financement : {} créée (demande {}).", code, demande.getId());
+    }
+
+    /**
+     * Code {@code SF-AAAA-NNNN} de la séquence, l'année étant celle de la
+     * création ; un code déjà pris (saisi avant la génération) est sauté.
+     */
+    private String nouveauCode() {
+        for (int essai = 0; essai < 1000; essai++) {
+            String code = codes.attribuer(PREFIXE_CODE, SEQUENCE_CODE, sourceRepository::count,
+                    LocalDate.now(horloge), 4);
+            if (!sourceRepository.existsByCode(code)) {
+                return code;
+            }
+        }
+        throw new IllegalStateException("Aucun code de source libre : la séquence " + SEQUENCE_CODE + " est à recaler.");
     }
 
     /** La source que crée la demande, avant validation ; sert aussi à l'aperçu du valideur. */
@@ -347,6 +388,14 @@ public class SourceFinancementAdapter {
     private void refuserSiDemandeEnAttente(UUID sourceId, String code) {
         circuit.refuserSiDemandeEnAttente(TYPE, sourceId, "SOURCE_DEMANDE_EN_ATTENTE",
                 "Une demande sur la source " + code + " attend déjà sa validation.");
+    }
+
+    private SubmissionOutput soumettre(UUID sourceId, String libelle, DemandeSourceEvent demande,
+                                       SignalementDoublon doublon) {
+        UUID demandeId = circuit.soumettre(TYPE, sourceId, demande.versCharge(), demande.operation().typeMakerChecker(),
+                doublon);
+        log.info("Sources de financement : {} de « {} » soumise (demande {}).", demande.operation(), libelle, demandeId);
+        return new SubmissionOutput(demandeId, sourceId);
     }
 
     private SubmissionOutput soumettre(UUID sourceId, String code, DemandeSourceEvent demande) {

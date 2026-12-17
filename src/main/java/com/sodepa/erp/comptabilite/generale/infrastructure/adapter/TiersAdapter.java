@@ -247,13 +247,18 @@ public class TiersAdapter {
         return tiersRepository.findAllByActifIsTrueOrderByRaisonSocialeAsc().stream().map(this::map).collect(Collectors.toSet());
     }
 
+    /** Toutes les fiches, page par page. */
+    public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable) {
+        return getTiersByPage(pageable, null);
+    }
+
     /**
      * Récupère la liste de tous les tiers enregistrés par page.
      *
      * @return la liste des tiers.
      */
     @Transactional
-    public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable) {
+    public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable, String recherche) {
         utilsService.hasPermission(Permissions.GET_FULL_TIERS_INFO);
         if(pageable.getPageSize() > MAX_PAGE_SIZE)
             pageable = PageRequest.of(
@@ -261,7 +266,10 @@ public class TiersAdapter {
                     MAX_PAGE_SIZE,
                     pageable.getSort()
             );
-        Page<TiersEntity> entityPage = tiersRepository.findAll(pageable);
+        Page<TiersEntity> entityPage = com.sodepa.erp.share.doublons.CleMetier.estVide(recherche)
+                ? tiersRepository.findAll(pageable)
+                : tiersRepository.rechercher("%" + com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche) + "%",
+                        recherche.strip(), pageable);
         Map<UUID, WorkflowInstanceEntity> activeById = workflowStateService.findActiveInstancesByEntityUuid(TIERS_WORKFLOW_ENTITY_NAMES);
         Set<UUID> materializedIds = new HashSet<>();
         List<TiersSmartOutput> items = new ArrayList<>();

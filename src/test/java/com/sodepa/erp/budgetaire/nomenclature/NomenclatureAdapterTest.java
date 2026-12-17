@@ -9,6 +9,7 @@ import com.sodepa.erp.budgetaire.nomenclature.application.inputs.DeciderDemandeN
 import com.sodepa.erp.budgetaire.nomenclature.application.inputs.ModifierElementInput;
 import com.sodepa.erp.budgetaire.nomenclature.application.outputs.NoeudNomenclatureOutput;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.regles.RegleCreationElement;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.event.DemandeNomenclatureEvent;
@@ -28,7 +29,13 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.share.doublons.Constat;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.workflow.application.WorkflowService;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -60,6 +67,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.lenient;
@@ -92,6 +100,7 @@ class NomenclatureAdapterTest {
     @Mock private UtilsService utilsService;
     @Mock private UserRepository utilisateurRepository;
     @Mock private UsageReferentiels usageReferentiels;
+    @Mock private WorkflowOperationEnAttenteRepository saisies;
 
     private NomenclatureAdapter adapter;
 
@@ -99,7 +108,23 @@ class NomenclatureAdapterTest {
     void preparer() {
         adapter = new NomenclatureAdapter(elementRepository,
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE), utilsService,
-                utilisateurRepository, usageReferentiels, HORLOGE);
+                utilisateurRepository, usageReferentiels, HORLOGE, new ControleCreation(demandeRepository, saisies),
+                new RegleCreationElement(() -> adapter, elementRepository));
+    }
+
+    /** Identifiant d'un élément du jeu d'essai, stable d'un appel à l'autre. */
+    private static UUID id(String code) {
+        return UUID.nameUUIDFromBytes(("nomenclature-" + code).getBytes());
+    }
+
+    /** La création refusée, avec le champ sous lequel le premier refus se place. */
+    private CreationContesteeException refus(CreerElementInput input, String code, String champ) {
+        CreationContesteeException e = assertThrows(CreationContesteeException.class, () -> adapter.initCreer(input));
+        assertEquals(code, e.getCode());
+        assertEquals(champ, e.getVerification().constats().stream().filter(Constat::bloquant)
+                .findFirst().orElse(e.getVerification().constats().getFirst()).champ());
+        verifyNoInteractions(workflowService);
+        return e;
     }
 
     // ─── Outils ─────────────────────────────────────────────────────────────
@@ -124,7 +149,7 @@ class NomenclatureAdapterTest {
     private static ElementProgrammatiqueEntity element(String code, NiveauProgrammatique niveau, UUID parentId,
                                                        boolean actif) {
         return ElementProgrammatiqueEntity.builder()
-                .id(NomenclatureAdapter.identifiantPour(code))
+                .id(id(code))
                 .code(code)
                 .libelle("Libellé " + code)
                 .niveau(niveau)
@@ -169,86 +194,105 @@ class NomenclatureAdapterTest {
     class Creation {
 
         @Test
-        @DisplayName("Création d'un programme : code mis en majuscules, demande soumise au maker-checker")
+        @DisplayName("Création d'un programme : demande soumise au maker-checker, sans code, sous un identifiant neuf")
         void soumetUnProgramme() {
             UUID demandeId = UUID.randomUUID();
-            UUID elementId = NomenclatureAdapter.identifiantPour("P01");
             responsableActif();
-            when(elementRepository.existsByCode("P01")).thenReturn(false);
-            aucuneDemandeEnAttente(elementId);
-            when(workflowService.submitChange(eq(MakerCheckerEntityName.BUDGET_NOMENCLATURE), eq(elementId.toString()),
-                    any(), eq(MakerCheckerOperationType.CREATE))).thenReturn(demandeId);
+            when(workflowService.submitChange(eq(MakerCheckerEntityName.BUDGET_NOMENCLATURE), anyString(),
+                    any(), eq(MakerCheckerOperationType.CREATE), isNull(), any())).thenReturn(demandeId);
 
             SubmissionOutput accuse = adapter.initCreer(new CreerElementInput(
-                    NiveauProgrammatique.PROGRAMME, " p01 ", " Production animale ", null, null, RESPONSABLE));
+                    NiveauProgrammatique.PROGRAMME, " Production animale ", null, null, RESPONSABLE));
 
-            assertEquals(new SubmissionOutput(demandeId, elementId), accuse);
+            assertEquals(demandeId, accuse.requestId());
             verify(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_NOMENCLATURE);
-            verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_NOMENCLATURE, elementId.toString(),
-                    Map.of("operation", "CREER", "niveau", "PROGRAMME", "code", "P01",
+            verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_NOMENCLATURE,
+                    accuse.entityId().toString(),
+                    Map.of("operation", "CREER", "niveau", "PROGRAMME",
                             "libelle", "Production animale", "responsableId", RESPONSABLE.toString()),
-                    MakerCheckerOperationType.CREATE);
+                    MakerCheckerOperationType.CREATE, null,
+                    new SignalementDoublon("racine|production animale", null, List.of()));
         }
 
         @Test
         @DisplayName("Action rattachée : la demande porte le programme parent")
         void soumetUneActionRattachee() {
             ElementProgrammatiqueEntity p01 = programme("P01", true);
-            UUID elementId = NomenclatureAdapter.identifiantPour("P01-A01");
             when(elementRepository.findById(p01.getId())).thenReturn(Optional.of(p01));
-            when(elementRepository.existsByCode("P01-A01")).thenReturn(false);
-            aucuneDemandeEnAttente(elementId);
-            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any()))
+                    .thenReturn(UUID.randomUUID());
 
             adapter.initCreer(new CreerElementInput(
-                    NiveauProgrammatique.ACTION, "P01-A01", "Santé du cheptel", null, p01.getId(), null));
+                    NiveauProgrammatique.ACTION, "Santé du cheptel", null, p01.getId(), null));
 
-            verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_NOMENCLATURE, elementId.toString(),
-                    Map.of("operation", "CREER", "niveau", "ACTION", "code", "P01-A01",
-                            "libelle", "Santé du cheptel", "parentId", p01.getId().toString()),
-                    MakerCheckerOperationType.CREATE);
+            verify(workflowService).submitChange(eq(MakerCheckerEntityName.BUDGET_NOMENCLATURE), anyString(),
+                    eq(Map.of("operation", "CREER", "niveau", "ACTION",
+                            "libelle", "Santé du cheptel", "parentId", p01.getId().toString())),
+                    eq(MakerCheckerOperationType.CREATE), isNull(),
+                    eq(new SignalementDoublon(p01.getId() + "|sante du cheptel", null, List.of())));
         }
 
         @Test
-        @DisplayName("Code en double : refusé, même si l'élément existant est désactivé")
-        void refuseUnCodeEnDouble() {
+        @DisplayName("Même libellé sous le même parent : doublon probable, à maintenir avec un motif")
+        void signaleUnLibelleSousLeMemeParent() {
             ElementProgrammatiqueEntity p01 = programme("P01", true);
             when(elementRepository.findById(p01.getId())).thenReturn(Optional.of(p01));
-            when(elementRepository.existsByCode("P01-A01")).thenReturn(true);
+            String cle = p01.getId() + "|sante du cheptel";
+            when(elementRepository.memeLibelleSousLeMemeParent(cle)).thenReturn(List.<Object[]>of(
+                    new Object[]{id("P01-A01").toString(), "P01-A01 — Santé du cheptel"}));
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.ACTION, "P01-A01", "Doublon", null, p01.getId(), null)));
+            CreationContesteeException e = refus(new CreerElementInput(
+                    NiveauProgrammatique.ACTION, " SANTE  du cheptel ", null, p01.getId(), null),
+                    Constat.DOUBLON_PROBABLE, "libelle");
+            assertEquals(409, e.getStatus().value());
 
-            assertCode("CODE_NOMENCLATURE_EXISTANT", e);
-            verifyNoInteractions(workflowService);
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any()))
+                    .thenReturn(UUID.randomUUID());
+            adapter.initCreer(new CreerElementInput(NiveauProgrammatique.ACTION, "Santé du cheptel", null,
+                    p01.getId(), null, List.of(), "Action distincte, reprise du plan 2027"));
+
+            ArgumentCaptor<SignalementDoublon> signalement = ArgumentCaptor.forClass(SignalementDoublon.class);
+            verify(workflowService).submitChange(any(), anyString(), any(), any(), isNull(), signalement.capture());
+            assertEquals(cle, signalement.getValue().cle());
+            assertEquals("Action distincte, reprise du plan 2027", signalement.getValue().motif());
+            assertEquals(1, signalement.getValue().ressemblances().size());
         }
 
         @Test
-        @DisplayName("Une demande déjà en attente sur le même code est refusée")
-        void refuseUneSecondeDemande() {
-            UUID elementId = NomenclatureAdapter.identifiantPour("P01");
+        @DisplayName("La vérification relève le doublon sans rien écrire")
+        void verifierCreationNEcritRien() {
             responsableActif();
-            when(elementRepository.existsByCode("P01")).thenReturn(false);
-            when(demandeRepository.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(
-                    elementId.toString(), MakerCheckerEntityName.BUDGET_NOMENCLATURE, MakerCheckerStatus.PENDING))
-                    .thenReturn(List.of(demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, elementId,
-                            DemandeNomenclatureEvent.creation(NiveauProgrammatique.PROGRAMME, "P01", "x", null, null, RESPONSABLE))));
+            when(elementRepository.memeLibelleSousLeMemeParent("racine|production animale")).thenReturn(
+                    List.<Object[]>of(new Object[]{id("P01").toString(), "2026-01 — Production animale"}));
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.PROGRAMME, "P01", "Production animale", null, null, RESPONSABLE)));
+            VerificationCreation verification = adapter.verifierCreation(new CreerElementInput(
+                    NiveauProgrammatique.PROGRAMME, "Production animale", null, null, RESPONSABLE));
 
-            assertCode("NOMENCLATURE_DEMANDE_EN_ATTENTE", e);
+            assertEquals(1, verification.constats().size());
+            assertEquals(Constat.DOUBLON_PROBABLE, verification.constats().getFirst().code());
+            verify(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_NOMENCLATURE);
             verifyNoInteractions(workflowService);
+            verify(elementRepository, never()).saveAndFlush(any());
         }
 
         @Test
-        @DisplayName("Une action sans programme parent est refusée")
+        @DisplayName("Une action sans programme parent est refusée, sous le champ du parent")
         void refuseUneActionSansParent() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.ACTION, "A01", "Orpheline", null, null, null)));
+            CreationContesteeException e = refus(new CreerElementInput(
+                    NiveauProgrammatique.ACTION, "Orpheline", null, null, null), "PARENT_INVALIDE", "parentId");
 
-            assertCode("PARENT_INVALIDE", e);
+            assertEquals(400, e.getStatus().value());
             assertEquals("Une action se rattache à un programme : indiquez-le.", e.getMessage());
+        }
+
+        @Test
+        @DisplayName("Un parent inconnu est refusé sous son champ")
+        void refuseUnParentInconnu() {
+            UUID inconnu = UUID.randomUUID();
+            when(elementRepository.findById(inconnu)).thenReturn(Optional.empty());
+
+            refus(new CreerElementInput(NiveauProgrammatique.ACTION, "x", null, inconnu, null),
+                    "PARENT_INVALIDE", "parentId");
         }
 
         @Test
@@ -257,19 +301,16 @@ class NomenclatureAdapterTest {
             ElementProgrammatiqueEntity a01 = element("P01-A01", NiveauProgrammatique.ACTION, UUID.randomUUID(), true);
             when(elementRepository.findById(a01.getId())).thenReturn(Optional.of(a01));
 
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.ACTION, "P01-A02", "x", null, a01.getId(), null)));
-
-            assertCode("PARENT_INVALIDE", e);
+            refus(new CreerElementInput(NiveauProgrammatique.ACTION, "x", null, a01.getId(), null),
+                    "PARENT_INVALIDE", "parentId");
         }
 
         @Test
         @DisplayName("Un programme ne se rattache à aucun parent")
         void refuseUnProgrammeAvecParent() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.PROGRAMME, "P02", "x", null, UUID.randomUUID(), RESPONSABLE)));
-
-            assertCode("PARENT_INVALIDE", e);
+            responsableActif();
+            refus(new CreerElementInput(NiveauProgrammatique.PROGRAMME, "x", null, UUID.randomUUID(), RESPONSABLE),
+                    "PARENT_INVALIDE", "parentId");
         }
 
         @Test
@@ -278,19 +319,15 @@ class NomenclatureAdapterTest {
             ElementProgrammatiqueEntity p01 = programme("P01", false);
             when(elementRepository.findById(p01.getId())).thenReturn(Optional.of(p01));
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.ACTION, "P01-A03", "x", null, p01.getId(), null)));
-
-            assertCode("PARENT_INACTIF", e);
+            refus(new CreerElementInput(NiveauProgrammatique.ACTION, "x", null, p01.getId(), null),
+                    "PARENT_INACTIF", "parentId");
         }
 
         @Test
         @DisplayName("Un programme sans responsable est refusé")
         void refuseUnProgrammeSansResponsable() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.PROGRAMME, "P02", "x", null, null, null)));
-
-            assertCode("RESPONSABLE_INVALIDE", e);
+            refus(new CreerElementInput(NiveauProgrammatique.PROGRAMME, "x", null, null, null),
+                    "RESPONSABLE_INVALIDE", "responsableId");
         }
 
         @Test
@@ -298,22 +335,8 @@ class NomenclatureAdapterTest {
         void refuseUnResponsableInconnu() {
             when(utilisateurRepository.findById(RESPONSABLE)).thenReturn(Optional.empty());
 
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.PROGRAMME, "P02", "x", null, null, RESPONSABLE)));
-
-            assertCode("RESPONSABLE_INVALIDE", e);
-        }
-
-        @Test
-        @DisplayName("Un code avec espace ou accent est refusé")
-        void refuseUnCodeMalForme() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.PROGRAMME, "P 01", "x", null, null, RESPONSABLE)));
-            assertCode("CODE_INVALIDE", e);
-
-            e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.PROGRAMME, "PRÉ01", "x", null, null, RESPONSABLE)));
-            assertCode("CODE_INVALIDE", e);
+            refus(new CreerElementInput(NiveauProgrammatique.PROGRAMME, "x", null, null, RESPONSABLE),
+                    "RESPONSABLE_INVALIDE", "responsableId");
         }
 
         @Test
@@ -323,9 +346,65 @@ class NomenclatureAdapterTest {
                     .when(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_NOMENCLATURE);
 
             assertThrows(AccesRefuseException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.PROGRAMME, "P01", "x", null, null, RESPONSABLE)));
+                    new CreerElementInput(NiveauProgrammatique.PROGRAMME, "x", null, null, RESPONSABLE)));
 
             verifyNoInteractions(elementRepository, workflowService, utilisateurRepository);
+        }
+    }
+
+    // ─── Codes attribués ────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("Code attribué à la création réelle")
+    class Codes {
+
+        @Test
+        @DisplayName("Premier programme de l'année : 2026-01")
+        void premierProgramme() {
+            when(elementRepository.countByParentIdIsNullAndCodeStartingWith("2026-")).thenReturn(0L);
+
+            assertEquals("2026-01", adapter.nouveauCode(null));
+        }
+
+        @Test
+        @DisplayName("Un code déjà pris est sauté")
+        void sauteUnCodePris() {
+            when(elementRepository.countByParentIdIsNullAndCodeStartingWith("2026-")).thenReturn(2L);
+            when(elementRepository.existsByCode("2026-03")).thenReturn(true);
+
+            assertEquals("2026-04", adapter.nouveauCode(null));
+        }
+
+        @Test
+        @DisplayName("Enfant : code du parent suivi de son rang, sur trois chiffres au-delà de 99")
+        void enfant() {
+            ElementProgrammatiqueEntity p = programme("2026-01", true);
+            when(elementRepository.findById(p.getId())).thenReturn(Optional.of(p));
+            when(elementRepository.countByParentId(p.getId())).thenReturn(4L, 99L);
+
+            assertEquals("2026-0105", adapter.nouveauCode(p.getId()));
+            assertEquals("2026-01100", adapter.nouveauCode(p.getId()));
+        }
+
+        @Test
+        @DisplayName("Validation d'une demande sans code : l'élément reçoit le code suivant sous son parent")
+        void valideUneCreationSansCode() {
+            ElementProgrammatiqueEntity p = programme("2026-01", true);
+            UUID elementId = UUID.randomUUID();
+            MakerCheckerRequestEntity demande = demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, elementId,
+                    DemandeNomenclatureEvent.creation(NiveauProgrammatique.ACTION, null, "Santé du cheptel",
+                            null, p.getId(), null));
+            when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
+            connecte(VALIDATEUR);
+            when(elementRepository.findById(p.getId())).thenReturn(Optional.of(p));
+            when(elementRepository.countByParentId(p.getId())).thenReturn(0L);
+
+            adapter.decider(new DeciderDemandeNomenclatureInput(demande.getId(), MakerCheckerStatus.ACCEPTED, null));
+
+            ArgumentCaptor<ElementProgrammatiqueEntity> cree = ArgumentCaptor.forClass(ElementProgrammatiqueEntity.class);
+            verify(elementRepository).saveAndFlush(cree.capture());
+            assertEquals("2026-0101", cree.getValue().getCode());
+            assertEquals(elementId, cree.getValue().getId());
         }
     }
 
@@ -342,38 +421,36 @@ class NomenclatureAdapterTest {
         @DisplayName("Activité sous une action, avec l'indicateur « part du cheptel vacciné », cible 95 %")
         void soumetUneActiviteAvecIndicateur() {
             ElementProgrammatiqueEntity a01 = element("P01-A01", NiveauProgrammatique.ACTION,
-                    NomenclatureAdapter.identifiantPour("P01"), true);
-            UUID elementId = NomenclatureAdapter.identifiantPour("P01-A01-01");
+                    id("P01"), true);
             when(elementRepository.findById(a01.getId())).thenReturn(Optional.of(a01));
-            when(elementRepository.existsByCode("P01-A01-01")).thenReturn(false);
-            aucuneDemandeEnAttente(elementId);
-            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any()))
+                    .thenReturn(UUID.randomUUID());
 
-            adapter.initCreer(new CreerElementInput(NiveauProgrammatique.ACTIVITE, "P01-A01-01",
-                    "Campagne de vaccination", null, a01.getId(), null, List.of(vaccination)));
+            adapter.initCreer(new CreerElementInput(NiveauProgrammatique.ACTIVITE,
+                    "Campagne de vaccination", null, a01.getId(), null, List.of(vaccination), null));
 
-            verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_NOMENCLATURE, elementId.toString(),
-                    Map.of("operation", "CREER", "niveau", "ACTIVITE", "code", "P01-A01-01",
+            verify(workflowService).submitChange(eq(MakerCheckerEntityName.BUDGET_NOMENCLATURE), anyString(),
+                    eq(Map.of("operation", "CREER", "niveau", "ACTIVITE",
                             "libelle", "Campagne de vaccination", "parentId", a01.getId().toString(),
                             "indicateurs", List.of(Map.of("libelle", "Part du cheptel vacciné", "unite", "%",
-                                    "cible", "95"))),
-                    MakerCheckerOperationType.CREATE);
+                                    "cible", "95")))),
+                    eq(MakerCheckerOperationType.CREATE), isNull(), any());
         }
 
         @Test
         @DisplayName("Tâche sous une activité : la demande part")
         void soumetUneTacheSousUneActivite() {
             ElementProgrammatiqueEntity activite = element("P01-A01-01", NiveauProgrammatique.ACTIVITE,
-                    NomenclatureAdapter.identifiantPour("P01-A01"), true);
+                    id("P01-A01"), true);
             when(elementRepository.findById(activite.getId())).thenReturn(Optional.of(activite));
-            when(elementRepository.existsByCode("P01-A01-01-T01")).thenReturn(false);
-            aucuneDemandeEnAttente(NomenclatureAdapter.identifiantPour("P01-A01-01-T01"));
-            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any()))
+                    .thenReturn(UUID.randomUUID());
 
-            adapter.initCreer(new CreerElementInput(NiveauProgrammatique.TACHE, "P01-A01-01-T01",
+            adapter.initCreer(new CreerElementInput(NiveauProgrammatique.TACHE,
                     "Achat des vaccins", null, activite.getId(), null));
 
-            verify(workflowService).submitChange(any(), anyString(), any(), eq(MakerCheckerOperationType.CREATE));
+            verify(workflowService).submitChange(any(), anyString(), any(), eq(MakerCheckerOperationType.CREATE),
+                    isNull(), any());
         }
 
         @Test
@@ -382,13 +459,10 @@ class NomenclatureAdapterTest {
             ElementProgrammatiqueEntity p01 = programme("P01", true);
             when(elementRepository.findById(p01.getId())).thenReturn(Optional.of(p01));
 
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerElementInput(NiveauProgrammatique.TACHE, "P01-T01", "Achat des vaccins", null,
-                            p01.getId(), null)));
+            CreationContesteeException e = refus(new CreerElementInput(NiveauProgrammatique.TACHE,
+                    "Achat des vaccins", null, p01.getId(), null), "PARENT_INVALIDE", "parentId");
 
-            assertCode("PARENT_INVALIDE", e);
             assertEquals("Une tâche se rattache à une activité, pas à un programme (P01).", e.getMessage());
-            verifyNoInteractions(workflowService);
         }
 
         @Test
@@ -402,10 +476,8 @@ class NomenclatureAdapterTest {
                     List.of(vaccination, new IndicateurCible("part du cheptel VACCINÉ", "%", BigDecimal.TEN)),
                     java.util.Collections.nCopies(11, vaccination));
             for (List<IndicateurCible> indicateurs : mauvais) {
-                RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                        new CreerElementInput(NiveauProgrammatique.ACTION, "P01-A09", "x", null, p01.getId(), null,
-                                indicateurs)));
-                assertCode("INDICATEUR_INVALIDE", e);
+                refus(new CreerElementInput(NiveauProgrammatique.ACTION, "x", null, p01.getId(), null,
+                        indicateurs, null), "INDICATEUR_INVALIDE", "indicateurs");
             }
             verifyNoInteractions(workflowService);
         }
@@ -414,15 +486,14 @@ class NomenclatureAdapterTest {
         @DisplayName("Validation : l'activité est créée avec ses indicateurs")
         void valideUneActiviteAvecSesIndicateurs() {
             ElementProgrammatiqueEntity a01 = element("P01-A01", NiveauProgrammatique.ACTION,
-                    NomenclatureAdapter.identifiantPour("P01"), true);
-            UUID elementId = NomenclatureAdapter.identifiantPour("P01-A01-01");
+                    id("P01"), true);
+            UUID elementId = id("P01-A01-01");
             MakerCheckerRequestEntity demande = demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, elementId,
                     DemandeNomenclatureEvent.creation(NiveauProgrammatique.ACTIVITE, "P01-A01-01",
                             "Campagne de vaccination", null, a01.getId(), null,
                             List.of(new IndicateurCible("Part du cheptel vacciné", "%", new BigDecimal("95")))));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
             connecte(VALIDATEUR);
-            when(elementRepository.existsByCode("P01-A01-01")).thenReturn(false);
             when(elementRepository.findById(a01.getId())).thenReturn(Optional.of(a01));
 
             adapter.decider(new DeciderDemandeNomenclatureInput(demande.getId(), MakerCheckerStatus.ACCEPTED, null));
@@ -462,7 +533,7 @@ class NomenclatureAdapterTest {
         @DisplayName("Modifier seulement les indicateurs est une modification ; les renvoyer tels quels n'en est pas une")
         void modifieLesIndicateurs() {
             ElementProgrammatiqueEntity activite = element("P01-A01-01", NiveauProgrammatique.ACTIVITE,
-                    NomenclatureAdapter.identifiantPour("P01-A01"), true);
+                    id("P01-A01"), true);
             activite.setIndicateurs(new java.util.ArrayList<>(List.of(
                     new IndicateurElement("Part du cheptel vacciné", "%", new BigDecimal("95.0000")))));
             when(elementRepository.findById(activite.getId())).thenReturn(Optional.of(activite));
@@ -611,16 +682,15 @@ class NomenclatureAdapterTest {
     class Decision {
 
         @Test
-        @DisplayName("Validation d'une création : l'élément naît actif, avec auteur et validateur")
+        @DisplayName("Validation d'une création : l'élément naît actif, avec auteur et validateur ; une demande ancienne garde son code")
         void valideUneCreation() {
             ElementProgrammatiqueEntity p01 = programme("P01", true);
-            UUID elementId = NomenclatureAdapter.identifiantPour("P01-A01");
+            UUID elementId = id("P01-A01");
             MakerCheckerRequestEntity demande = demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, elementId,
                     DemandeNomenclatureEvent.creation(NiveauProgrammatique.ACTION, "P01-A01", "Santé du cheptel",
                             null, p01.getId(), null));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
             connecte(VALIDATEUR);
-            when(elementRepository.existsByCode("P01-A01")).thenReturn(false);
             when(elementRepository.findById(p01.getId())).thenReturn(Optional.of(p01));
 
             adapter.decider(new DeciderDemandeNomenclatureInput(demande.getId(), MakerCheckerStatus.ACCEPTED, null));
@@ -643,15 +713,14 @@ class NomenclatureAdapterTest {
         @DisplayName("Parent désactivé entre la demande et la validation : validation refusée, demande en attente")
         void refuseSiLeParentAEteDesactive() {
             ElementProgrammatiqueEntity p01 = programme("P01", false);
-            UUID elementId = NomenclatureAdapter.identifiantPour("P01-A01");
+            UUID elementId = id("P01-A01");
             MakerCheckerRequestEntity demande = demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, elementId,
                     DemandeNomenclatureEvent.creation(NiveauProgrammatique.ACTION, "P01-A01", "x", null, p01.getId(), null));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
             connecte(VALIDATEUR);
-            when(elementRepository.existsByCode("P01-A01")).thenReturn(false);
             when(elementRepository.findById(p01.getId())).thenReturn(Optional.of(p01));
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.decider(
+            CreationContesteeException e = assertThrows(CreationContesteeException.class, () -> adapter.decider(
                     new DeciderDemandeNomenclatureInput(demande.getId(), MakerCheckerStatus.ACCEPTED, null)));
 
             assertCode("PARENT_INACTIF", e);
@@ -700,7 +769,7 @@ class NomenclatureAdapterTest {
         @Test
         @DisplayName("L'auteur ne valide pas sa propre demande")
         void refuseLAuteur() {
-            UUID elementId = NomenclatureAdapter.identifiantPour("P01");
+            UUID elementId = id("P01");
             MakerCheckerRequestEntity demande = demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, elementId,
                     DemandeNomenclatureEvent.creation(NiveauProgrammatique.PROGRAMME, "P01", "x", null, null, RESPONSABLE));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
@@ -716,7 +785,7 @@ class NomenclatureAdapterTest {
         @Test
         @DisplayName("Un rejet sans motif est refusé ; un rejet motivé ne touche pas à la nomenclature")
         void rejet() {
-            UUID elementId = NomenclatureAdapter.identifiantPour("P01");
+            UUID elementId = id("P01");
             MakerCheckerRequestEntity demande = demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, elementId,
                     DemandeNomenclatureEvent.creation(NiveauProgrammatique.PROGRAMME, "P01", "x", null, null, RESPONSABLE));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
@@ -736,7 +805,7 @@ class NomenclatureAdapterTest {
         @DisplayName("Une demande déjà tranchée ne se tranche pas deux fois")
         void refuseUneDemandeTranchee() {
             MakerCheckerRequestEntity demande = demande(CHEF_BUDGET, MakerCheckerStatus.ACCEPTED,
-                    NomenclatureAdapter.identifiantPour("P01"),
+                    id("P01"),
                     DemandeNomenclatureEvent.creation(NiveauProgrammatique.PROGRAMME, "P01", "x", null, null, RESPONSABLE));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
 

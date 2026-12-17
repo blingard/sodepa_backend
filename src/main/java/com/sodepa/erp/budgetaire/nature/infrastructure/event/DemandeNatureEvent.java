@@ -15,7 +15,8 @@ import java.util.UUID;
  * modification ne porte que le libellé.
  *
  * @param operation opération demandée
- * @param code      code normalisé (création)
+ * @param code      code de la nature (création) : absent depuis que le code est attribué à la création
+ *                  réelle, il ne figure que dans les demandes soumises auparavant
  * @param libelle   libellé (création, modification)
  * @param section   section (création)
  * @param sens      sens (création)

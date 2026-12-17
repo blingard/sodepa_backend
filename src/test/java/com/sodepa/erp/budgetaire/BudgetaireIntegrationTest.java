@@ -8,6 +8,10 @@ import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.DecisionExecuto
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.BrancheNomenclature;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.regles.RegleCreationLigne;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.regles.RegleCreationExercice;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.UsageReferentielsLignes;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudgetaireAdapter;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
@@ -74,6 +78,9 @@ import static org.mockito.Mockito.when;
         DecisionExecutoireAdapter.class,
         BrancheNomenclature.class,
         LigneBudgetaireAdapter.class,
+        RegleCreationExercice.class,
+        RegleCreationLigne.class,
+        ControleCreation.class,
         UsageReferentielsLignes.class,
         ParametreBudgetaireAdapter.class,
         ExecutionBudgetaireAdapter.class,
@@ -130,6 +137,27 @@ public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest 
                     .createdAt(MAINTENANT)
                     .expiredAt(MAINTENANT.plus(30, ChronoUnit.DAYS))
                     .build();
+            return demandeRepository.save(demande).getId();
+        });
+        // Création avec contrôle des doublons : la demande garde sa clé, comme en vrai.
+        when(workflowService.submitChange(any(MakerCheckerEntityName.class), anyString(), anyMap(),
+                any(MakerCheckerOperationType.class), any(), any())).thenAnswer(i -> {
+            SignalementDoublon doublon = i.getArgument(5);
+            MakerCheckerRequestEntity demande = MakerCheckerRequestEntity.builder()
+                    .id(UUID.randomUUID())
+                    .entityName(i.getArgument(0))
+                    .entityPk(i.getArgument(1))
+                    .payload(i.<Map<String, Object>>getArgument(2))
+                    .checkerOperationType(i.getArgument(3))
+                    .makerId(utilisateurCourant)
+                    .status(MakerCheckerStatus.PENDING)
+                    .createdAt(MAINTENANT)
+                    .expiredAt(MAINTENANT.plus(30, ChronoUnit.DAYS))
+                    .build();
+            if (doublon != null) {
+                demande.setCleDoublon(doublon.cle());
+                demande.setMotifDoublon(doublon.motif());
+            }
             return demandeRepository.save(demande).getId();
         });
 

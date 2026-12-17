@@ -25,4 +25,9 @@ public class GetPageTiersUseCase implements UseCase<Pageable, PageRecord<TiersSm
         log.info("Récupération de la liste paginée des tiers");
         return tiersAdapter.getTiersByPage(input);
     }
+
+    /** La page des fiches dont le code, le libellé ou l'identifiant correspond au terme. */
+    public PageRecord<TiersSmartOutput> execute(Pageable input, String recherche) {
+        return tiersAdapter.getTiersByPage(input, recherche);
+    }
 }

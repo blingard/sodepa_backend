@@ -38,7 +38,14 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.regles.RegleCreationStructure;
+import com.sodepa.erp.share.doublons.Constat;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.workflow.application.WorkflowService;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -103,6 +110,7 @@ class StructureBudgetaireAdapterTest {
     @Mock private UtilsService utilsService;
     @Mock private UserRepository utilisateurRepository;
     @Mock private UsageReferentiels usageReferentiels;
+    @Mock private WorkflowOperationEnAttenteRepository saisies;
 
     private StructureBudgetaireAdapter adapter;
 
@@ -121,7 +129,8 @@ class StructureBudgetaireAdapterTest {
     void preparer() {
         adapter = new StructureBudgetaireAdapter(structureRepository, uniteRepository, posteRepository,
                 affectationRepository, new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE),
-                utilsService, usageReferentiels, HORLOGE);
+                utilsService, usageReferentiels, HORLOGE, new ControleCreation(demandeRepository, saisies),
+                new RegleCreationStructure(() -> adapter, structureRepository));
 
         unite("CA", "Conseil d'Administration", "/CA/");
         dg = unite("DG", "Direction Générale", "/CA/DG/");
@@ -196,6 +205,15 @@ class StructureBudgetaireAdapterTest {
         assertEquals(code, e.getCode());
     }
 
+    /** Création refusée : code et champ du premier refus. */
+    private void refus(CreerStructureInput input, String code, String champ) {
+        CreationContesteeException e = assertThrows(CreationContesteeException.class, () -> adapter.initCreer(input));
+        assertCode(code, e);
+        assertEquals(champ, e.getVerification().constats().stream().filter(Constat::bloquant)
+                .findFirst().orElseThrow().champ());
+        verifyNoInteractions(workflowService);
+    }
+
     // ─── Déclaration ────────────────────────────────────────────────────────
 
     @Nested
@@ -207,7 +225,7 @@ class StructureBudgetaireAdapterTest {
         void declareLaDirectionGenerale() {
             UUID demandeId = UUID.randomUUID();
             UUID structureId = StructureBudgetaireAdapter.identifiantPour(dg.getId());
-            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(demandeId);
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any())).thenReturn(demandeId);
 
             SubmissionOutput accuse = adapter.initCreer(new CreerStructureInput(dg.getId(), posteDg.getId(), serviceBudget.getId()));
 
@@ -217,27 +235,25 @@ class StructureBudgetaireAdapterTest {
                     Map.of("operation", "CREER", "uniteId", dg.getId().toString(),
                             "ordonnateurPosteId", posteDg.getId().toString(),
                             "serviceEngagementUniteId", serviceBudget.getId().toString()),
-                    MakerCheckerOperationType.CREATE);
+                    MakerCheckerOperationType.CREATE, null, new SignalementDoublon(dg.getId().toString(), null, List.of()));
         }
 
         @Test
         @DisplayName("Unité opérationnelle : ordonnateur le directeur du ranch, service son service administratif et financier")
         void declareUnRanch() {
-            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any()))
+                    .thenReturn(UUID.randomUUID());
 
             adapter.initCreer(new CreerStructureInput(ranch.getId(), posteDirRanch.getId(), safcRanch.getId()));
 
-            verify(workflowService).submitChange(any(), anyString(), any(), any());
+            verify(workflowService).submitChange(any(), anyString(), any(), any(), any(), any());
         }
 
         @Test
         @DisplayName("Unité inexistante : la structure se choisit dans l'organigramme")
         void refuseUneUniteInexistante() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerStructureInput(UUID.randomUUID(), posteDg.getId(), serviceBudget.getId())));
-
-            assertCode("UNITE_INVALIDE", e);
-            verifyNoInteractions(workflowService);
+            refus(new CreerStructureInput(UUID.randomUUID(), posteDg.getId(), serviceBudget.getId()),
+                    "UNITE_INVALIDE", "uniteId");
         }
 
         @Test
@@ -245,21 +261,51 @@ class StructureBudgetaireAdapterTest {
         void refuseUneUniteInactive() {
             ranch.setStatut(StatutUnite.INACTIF);
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
-                    new CreerStructureInput(ranch.getId(), posteDirRanch.getId(), safcRanch.getId())));
-
-            assertCode("UNITE_INACTIVE", e);
+            refus(new CreerStructureInput(ranch.getId(), posteDirRanch.getId(), safcRanch.getId()),
+                    "UNITE_INACTIVE", "uniteId");
         }
 
         @Test
-        @DisplayName("Une unité déjà déclarée est refusée")
+        @DisplayName("Une unité déjà déclarée : doublon certain, 409 sous l'unité")
         void refuseUneUniteDejaDeclaree() {
-            when(structureRepository.existsByUniteId(dg.getId())).thenReturn(true);
+            when(structureRepository.memeUnite(dg.getId().toString())).thenReturn(List.<Object[]>of(
+                    new Object[]{StructureBudgetaireAdapter.identifiantPour(dg.getId()).toString(),
+                            "DG — Direction Générale"}));
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
+            CreationContesteeException e = assertThrows(CreationContesteeException.class, () -> adapter.initCreer(
                     new CreerStructureInput(dg.getId(), posteDg.getId(), serviceBudget.getId())));
 
-            assertCode("STRUCTURE_EXISTANTE", e);
+            assertCode(Constat.DOUBLON_CERTAIN, e);
+            assertEquals(409, e.getStatus().value());
+            assertEquals("uniteId", e.getVerification().constats().getFirst().champ());
+            verifyNoInteractions(workflowService);
+        }
+
+        @Test
+        @DisplayName("Unité, poste ou service inconnus : chacun refusé sous son champ")
+        void refuseLesReferencesInconnues() {
+            VerificationCreation verification = adapter.verifierCreation(
+                    new CreerStructureInput(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+
+            assertEquals(List.of("uniteId", "ordonnateurPosteId", "serviceEngagementUniteId"),
+                    verification.constats().stream().map(Constat::champ).toList());
+            assertTrue(verification.constats().stream().allMatch(Constat::bloquant));
+        }
+
+        @Test
+        @DisplayName("La vérification rend le doublon sans rien écrire")
+        void verifierCreationNEcritRien() {
+            when(structureRepository.memeUnite(dg.getId().toString())).thenReturn(List.<Object[]>of(
+                    new Object[]{StructureBudgetaireAdapter.identifiantPour(dg.getId()).toString(), "DG"}));
+
+            VerificationCreation verification = adapter.verifierCreation(
+                    new CreerStructureInput(dg.getId(), posteDg.getId(), serviceBudget.getId()));
+
+            assertEquals(List.of(Constat.DOUBLON_CERTAIN),
+                    verification.constats().stream().map(Constat::code).toList());
+            verify(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_STRUCTURE);
+            verifyNoInteractions(workflowService);
+            verify(structureRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -280,10 +326,8 @@ class StructureBudgetaireAdapterTest {
         @Test
         @DisplayName("L'ordonnateur est un poste de l'unité elle-même")
         void refuseUnOrdonnateurDUneAutreUnite() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerStructureInput(ranch.getId(), posteDg.getId(), safcRanch.getId())));
-
-            assertCode("ORDONNATEUR_INVALIDE", e);
+            refus(new CreerStructureInput(ranch.getId(), posteDg.getId(), safcRanch.getId()),
+                    "ORDONNATEUR_INVALIDE", "ordonnateurPosteId");
         }
 
         @Test
@@ -291,28 +335,22 @@ class StructureBudgetaireAdapterTest {
         void refuseUnPosteSupprime() {
             posteDirRanch.setStatut(StatutPoste.SUPPRIME);
 
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerStructureInput(ranch.getId(), posteDirRanch.getId(), safcRanch.getId())));
-
-            assertCode("ORDONNATEUR_INVALIDE", e);
+            refus(new CreerStructureInput(ranch.getId(), posteDirRanch.getId(), safcRanch.getId()),
+                    "ORDONNATEUR_INVALIDE", "ordonnateurPosteId");
         }
 
         @Test
         @DisplayName("Le service d'engagement dépend de la structure : le Service du Budget n'est pas celui du ranch")
         void refuseUnServiceHorsDuSousArbre() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerStructureInput(ranch.getId(), posteDirRanch.getId(), serviceBudget.getId())));
-
-            assertCode("SERVICE_ENGAGEMENT_INVALIDE", e);
+            refus(new CreerStructureInput(ranch.getId(), posteDirRanch.getId(), serviceBudget.getId()),
+                    "SERVICE_ENGAGEMENT_INVALIDE", "serviceEngagementUniteId");
         }
 
         @Test
         @DisplayName("Pas de repli : l'unité n'est pas son propre service d'engagement")
         void refuseLUniteCommeService() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerStructureInput(ranch.getId(), posteDirRanch.getId(), ranch.getId())));
-
-            assertCode("SERVICE_ENGAGEMENT_INVALIDE", e);
+            refus(new CreerStructureInput(ranch.getId(), posteDirRanch.getId(), ranch.getId()),
+                    "SERVICE_ENGAGEMENT_INVALIDE", "serviceEngagementUniteId");
         }
 
         @Test
@@ -320,10 +358,8 @@ class StructureBudgetaireAdapterTest {
         void refuseLeServiceDUneSousStructure() {
             when(structureRepository.findAllByActifTrue()).thenReturn(List.of(structure(ranch, posteDirRanch, safcRanch, true)));
 
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerStructureInput(dg.getId(), posteDg.getId(), safcRanch.getId())));
-
-            assertCode("SERVICE_ENGAGEMENT_INVALIDE", e);
+            refus(new CreerStructureInput(dg.getId(), posteDg.getId(), safcRanch.getId()),
+                    "SERVICE_ENGAGEMENT_INVALIDE", "serviceEngagementUniteId");
         }
 
         @Test
@@ -331,10 +367,8 @@ class StructureBudgetaireAdapterTest {
         void refuseDEnglober() {
             when(structureRepository.findAllByActifTrue()).thenReturn(List.of(structure(dg, posteDg, serviceBudget, true)));
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
-                    new CreerStructureInput(sdfbm.getId(), posteSdfbm.getId(), serviceBudget.getId())));
-
-            assertCode("STRUCTURE_ENGLOBE_UN_SERVICE", e);
+            refus(new CreerStructureInput(sdfbm.getId(), posteSdfbm.getId(), serviceBudget.getId()),
+                    "STRUCTURE_ENGLOBE_UN_SERVICE", "uniteId");
         }
 
         @Test
@@ -458,7 +492,7 @@ class StructureBudgetaireAdapterTest {
             connecte(VALIDATEUR);
             posteDirRanch.setStatut(StatutPoste.SUPPRIME);
 
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.decider(
+            CreationContesteeException e = assertThrows(CreationContesteeException.class, () -> adapter.decider(
                     new DeciderDemandeStructureInput(demande.getId(), MakerCheckerStatus.ACCEPTED, null)));
 
             assertCode("ORDONNATEUR_INVALIDE", e);

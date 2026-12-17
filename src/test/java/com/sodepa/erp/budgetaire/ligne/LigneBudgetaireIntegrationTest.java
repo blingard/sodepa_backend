@@ -168,14 +168,14 @@ class LigneBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
     }
 
     @Test
-    @DisplayName("Ligne en double : refusée par l'application avec LIGNE_EXISTANTE")
+    @DisplayName("Ligne en double : refusée par l'application, doublon certain")
     void doublonRefuse() {
         vaccinsValides();
         connecte(CHEF_BUDGET);
 
         assertThatThrownBy(() -> adapter.initCreer(new CreerLigneInput(jeu.exercice2027, jeu.structureNdokayo,
                 jeu.achatVaccins, jeu.produitsVeterinaires, jeu.ressourcesPropres, 5_000_000L)))
-                .satisfies(e -> assertCode(e, "LIGNE_EXISTANTE"));
+                .satisfies(e -> assertCode(e, "DOUBLON_CERTAIN"));
     }
 
     @Test

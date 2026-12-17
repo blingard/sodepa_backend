@@ -77,8 +77,9 @@ public class CompteRestController {
 
     @PreAuthorize("hasAuthority('GET_FULL_COMPTE_INFO')")
     @GetMapping
-    public PageRecord<CompteSmartOutput> getComptePage(@Valid @PageableDefault Pageable pageable) {
-        return getPageComptesUseCase.execute(pageable);
+    public PageRecord<CompteSmartOutput> getComptePage(@Valid @PageableDefault Pageable pageable,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String recherche) {
+        return getPageComptesUseCase.execute(pageable, recherche);
     }
 
     @PreAuthorize("hasAuthority('LIST_ALL_COMPTE')")

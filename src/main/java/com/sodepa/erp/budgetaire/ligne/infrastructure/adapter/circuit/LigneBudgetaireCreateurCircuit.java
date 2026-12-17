@@ -4,6 +4,7 @@ import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.circuit.Exercic
 import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.CreerLigneInput;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.regles.RegleCreationLigne;
 import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.circuit.NatureBudgetaireReferencesCircuit;
 import com.sodepa.erp.budgetaire.nature.infrastructure.repo.NatureBudgetaireRepository;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.circuit.ElementNomenclatureReferencesCircuit;
@@ -12,6 +13,7 @@ import com.sodepa.erp.budgetaire.source.infrastructure.adapter.circuit.SourceFin
 import com.sodepa.erp.budgetaire.source.infrastructure.repo.SourceFinancementRepository;
 import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.circuit.StructureBudgetaireReferencesCircuit;
 import com.sodepa.erp.budgetaire.structure.infrastructure.repo.StructureBudgetaireRepository;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import com.sodepa.erp.workflow.application.creation.ReferenceCible;
@@ -43,6 +45,7 @@ public class LigneBudgetaireCreateurCircuit
     }
 
     private final LigneBudgetaireAdapter ligneBudgetaireAdapter;
+    private final RegleCreationLigne regleLigne;
     private final ExerciceBudgetaireRepository exerciceRepository;
     private final StructureBudgetaireRepository structureRepository;
     private final ElementProgrammatiqueRepository elementRepository;
@@ -69,17 +72,19 @@ public class LigneBudgetaireCreateurCircuit
                 "sourceId", ReferenceCible.parId(SourceFinancementReferencesCircuit.TYPE));
     }
 
-    /** Une référence peut naître dans le même circuit : les règles sont alors celles de la création. */
+    /**
+     * Même contrôle que l'API : dimensions, source, crédit, combinaison déjà
+     * budgétée. Une référence peut naître dans le même circuit : ses refus
+     * attendent alors la création.
+     */
     @Override
-    public void verifier(CreationLigneBudgetaireCircuit f) {
-        if (!exerciceRepository.existsById(f.exerciceId())
-                || !structureRepository.existsById(f.structureId())
-                || !elementRepository.existsById(f.elementId())
-                || !natureRepository.existsById(f.natureId())
-                || (f.sourceId() != null && !sourceRepository.existsById(f.sourceId()))) {
-            return;
-        }
-        ligneBudgetaireAdapter.controler(entree(f));
+    public RegleDeCreation<CreationLigneBudgetaireCircuit> regle() {
+        return regleLigne.pour(LigneBudgetaireCreateurCircuit::entree)
+                .sansRefusSi(f -> !exerciceRepository.existsById(f.exerciceId())
+                        || !structureRepository.existsById(f.structureId())
+                        || !elementRepository.existsById(f.elementId())
+                        || !natureRepository.existsById(f.natureId())
+                        || (f.sourceId() != null && !sourceRepository.existsById(f.sourceId())));
     }
 
     @Override

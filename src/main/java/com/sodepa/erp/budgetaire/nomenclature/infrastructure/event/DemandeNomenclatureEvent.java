@@ -30,7 +30,8 @@ import java.util.UUID;
  *
  * @param operation     opération demandée
  * @param niveau        niveau de l'élément (création)
- * @param code          code normalisé en majuscules (création)
+ * @param code          code de l'élément (création) : absent depuis que le code est attribué à la
+ *                      création réelle, il ne figure que dans les demandes soumises auparavant
  * @param libelle       libellé (création, modification)
  * @param description   description facultative (création, modification)
  * @param parentId      parent (création d'un élément qui n'est pas un programme)

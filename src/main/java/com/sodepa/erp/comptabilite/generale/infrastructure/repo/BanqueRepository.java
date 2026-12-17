@@ -45,4 +45,20 @@ public interface BanqueRepository extends JpaRepository<BanqueEntity, UUID> {
     @org.springframework.data.jpa.repository.Query(value = "SELECT CAST(id AS varchar), code || ' — ' || nom FROM banques"
             + " WHERE sodepa_cle(nom) = :cle", nativeQuery = true)
     java.util.List<Object[]> memeNom(@org.springframework.data.repository.query.Param("cle") String cle);
+
+    /**
+     * Fiches dont le code ou le libellé contient le terme (sans casse, accents
+     * ni espaces superflus, voir {@code sodepa_cle}), ou dont l'identifiant est le terme.
+     *
+     * @param motif terme normalisé entouré de {@code %}
+     * @param brut  terme tel que saisi, comparé à l'identifiant
+     */
+    @org.springframework.data.jpa.repository.Query("select e from BanqueEntity e "
+            + "where cast(function('sodepa_cle', e.code) as String) like :motif "
+            + "or cast(function('sodepa_cle', e.nom) as String) like :motif "
+            + "or cast(e.id as String) = :brut")
+    org.springframework.data.domain.Page<BanqueEntity> rechercher(
+            @org.springframework.data.repository.query.Param("motif") String motif,
+            @org.springframework.data.repository.query.Param("brut") String brut,
+            org.springframework.data.domain.Pageable pageable);
 }

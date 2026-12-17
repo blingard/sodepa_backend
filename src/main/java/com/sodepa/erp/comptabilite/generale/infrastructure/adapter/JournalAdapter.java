@@ -205,6 +205,11 @@ public class JournalAdapter {
         return journalRepository.findAll().stream().map(this::map).collect(Collectors.toList());
     }
 
+    /** Toutes les fiches, page par page. */
+    public PageRecord<JournalSmartOutput> getJournauxByPage(Pageable pageable) {
+        return getJournauxByPage(pageable, null);
+    }
+
     /**
      * Récupère la liste des journaux par page.
      *
@@ -212,12 +217,15 @@ public class JournalAdapter {
      * @return page de journaux
      */
     @Transactional
-    public PageRecord<JournalSmartOutput> getJournauxByPage(Pageable pageable) {
+    public PageRecord<JournalSmartOutput> getJournauxByPage(Pageable pageable, String recherche) {
         utilsService.hasPermission(Permissions.GET_FULL_JOURNAL_INFO);
         if (pageable.getPageSize() > MAX_PAGE_SIZE) {
             pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
         }
-        Page<JournalEntity> page = journalRepository.findAll(pageable);
+        Page<JournalEntity> page = com.sodepa.erp.share.doublons.CleMetier.estVide(recherche)
+                ? journalRepository.findAll(pageable)
+                : journalRepository.rechercher("%" + com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche) + "%",
+                        recherche.strip(), pageable);
         Map<UUID, WorkflowInstanceEntity> activeById = workflowStateService.findActiveInstancesByEntityUuid(JOURNAL_WORKFLOW_ENTITY_NAMES);
         Set<UUID> materializedIds = new HashSet<>();
         List<JournalSmartOutput> items = new ArrayList<>();

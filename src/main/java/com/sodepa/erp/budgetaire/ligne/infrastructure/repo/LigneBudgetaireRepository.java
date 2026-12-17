@@ -49,6 +49,18 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
     boolean existsByExerciceIdAndStructureIdAndElementIdAndNatureId(UUID exerciceId, UUID structureId, UUID elementId,
                                                                     UUID natureId);
 
+    /**
+     * Ligne de cette combinaison, écrite comme dans la clé de doublon
+     * ({@code exercice|structure|élément|nature}) : [id, élément × nature].
+     */
+    @Query(value = "SELECT CAST(l.id AS varchar), coalesce(e.code, '?') || ' × ' || coalesce(n.code, '?')"
+            + " FROM budget_ligne l"
+            + " LEFT JOIN budget_element_programmatique e ON e.id = l.element_id"
+            + " LEFT JOIN budget_nature n ON n.id = l.nature_id"
+            + " WHERE CAST(l.exercice_id AS varchar) || '|' || CAST(l.structure_id AS varchar) || '|'"
+            + " || CAST(l.element_id AS varchar) || '|' || CAST(l.nature_id AS varchar) = :cle", nativeQuery = true)
+    List<Object[]> memeCombinaison(@Param("cle") String cle);
+
     /** Vrai si l'un de ces éléments porte déjà une ligne de la structure dans l'exercice. */
     boolean existsByExerciceIdAndStructureIdAndElementIdIn(UUID exerciceId, UUID structureId,
                                                            Collection<UUID> elementIds);

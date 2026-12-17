@@ -2,10 +2,12 @@ package com.sodepa.erp.budgetaire.structure.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.budgetaire.structure.application.inputs.CreerStructureInput;
 import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.StructureBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.regles.RegleCreationStructure;
 import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.PostesReferencesCircuit;
 import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.UnitesReferencesCircuit;
 import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import com.sodepa.erp.workflow.application.creation.ReferenceCible;
@@ -33,6 +35,7 @@ public class StructureBudgetaireCreateurCircuit
     }
 
     private final StructureBudgetaireAdapter structureBudgetaireAdapter;
+    private final RegleCreationStructure regleStructure;
     private final UniteOrganisationnelleRepository uniteRepository;
     private final PosteRepository posteRepository;
 
@@ -54,15 +57,17 @@ public class StructureBudgetaireCreateurCircuit
                 "serviceEngagementUniteId", ReferenceCible.parId(UnitesReferencesCircuit.TYPE));
     }
 
-    /** Une référence peut naître dans le même circuit : les règles sont alors celles de la création. */
+    /**
+     * Même contrôle que l'API : unité, ordonnateur et service, unité déjà
+     * déclarée. Une référence peut naître dans le même circuit : ses refus
+     * attendent alors la création.
+     */
     @Override
-    public void verifier(CreationStructureBudgetaireCircuit f) {
-        if (!uniteRepository.existsById(f.uniteId())
-                || !posteRepository.existsById(f.ordonnateurPosteId())
-                || !uniteRepository.existsById(f.serviceEngagementUniteId())) {
-            return;
-        }
-        structureBudgetaireAdapter.controlerCreation(entree(f));
+    public RegleDeCreation<CreationStructureBudgetaireCircuit> regle() {
+        return regleStructure.pour(StructureBudgetaireCreateurCircuit::entree)
+                .sansRefusSi(f -> !uniteRepository.existsById(f.uniteId())
+                        || !posteRepository.existsById(f.ordonnateurPosteId())
+                        || !uniteRepository.existsById(f.serviceEngagementUniteId()));
     }
 
     @Override

@@ -498,11 +498,15 @@ class CreateursModulesTest {
     @DisplayName("BUDGET_EXERCICE : seul l'exercice suivant se prépare ; l'auteur et le valideur sont retenus par identifiant")
     void exerciceBudgetaire() {
         ExerciceBudgetaireRepository exercices = depot(ExerciceBudgetaireRepository.class);
+        com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.regles.RegleCreationExercice regle =
+                new com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.regles.RegleCreationExercice(exercices, horloge);
+        ControleCreation controle = new ControleCreation(null, null);
         ExerciceBudgetaireCreateurCircuit createur = new ExerciceBudgetaireCreateurCircuit(service(
-                ExerciceBudgetaireAdapter.class, exercices, horloge, json, workflow, utils,
-                service(CircuitReferentielBudgetaire.class, horloge, workflow, utils)));
+                ExerciceBudgetaireAdapter.class, exercices, horloge, json, workflow, utils, controle, regle,
+                service(CircuitReferentielBudgetaire.class, horloge, workflow, utils)), regle);
 
-        refuse("ANNEE_HORS_BORNES", () -> createur.verifier(new CreationExerciceBudgetaireCircuit(AUJOURD_HUI.getYear() + 2)));
+        refuse("ANNEE_HORS_BORNES", () -> controle.exigerSansDoublon(createur.regle(),
+                new CreationExerciceBudgetaireCircuit(AUJOURD_HUI.getYear() + 2)));
 
         createur.creer(new CreationExerciceBudgetaireCircuit(AUJOURD_HUI.getYear() + 1), contexte);
         ArgumentCaptor<ExerciceBudgetaireEntity> cree = ArgumentCaptor.forClass(ExerciceBudgetaireEntity.class);

@@ -82,8 +82,9 @@ public class BanqueRestController {
 
     @PreAuthorize("hasAuthority('GET_FULL_BANK_INFO')")
     @GetMapping
-    public PageRecord<BankSmartOutput> getBankPage(@Valid @PageableDefault Pageable pageable) {
-        return getPageBankInfosUseCase.execute(pageable);
+    public PageRecord<BankSmartOutput> getBankPage(@Valid @PageableDefault Pageable pageable,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String recherche) {
+        return getPageBankInfosUseCase.execute(pageable, recherche);
     }
 
     @PreAuthorize("hasAuthority('LIST_ALL_BANKS')")

@@ -31,4 +31,20 @@ public interface TiersRepository extends JpaRepository<TiersEntity, UUID> {
     @org.springframework.data.jpa.repository.Query(value = "SELECT CAST(id AS varchar), code || ' — ' || intitule FROM tiers"
             + " WHERE sodepa_cle(intitule) = :cle", nativeQuery = true)
     java.util.List<Object[]> memeRaisonSociale(@org.springframework.data.repository.query.Param("cle") String cle);
+
+    /**
+     * Fiches dont le code ou le libellé contient le terme (sans casse, accents
+     * ni espaces superflus, voir {@code sodepa_cle}), ou dont l'identifiant est le terme.
+     *
+     * @param motif terme normalisé entouré de {@code %}
+     * @param brut  terme tel que saisi, comparé à l'identifiant
+     */
+    @org.springframework.data.jpa.repository.Query("select e from TiersEntity e "
+            + "where cast(function('sodepa_cle', e.code) as String) like :motif "
+            + "or cast(function('sodepa_cle', e.raisonSociale) as String) like :motif "
+            + "or cast(e.id as String) = :brut")
+    org.springframework.data.domain.Page<TiersEntity> rechercher(
+            @org.springframework.data.repository.query.Param("motif") String motif,
+            @org.springframework.data.repository.query.Param("brut") String brut,
+            org.springframework.data.domain.Pageable pageable);
 }

@@ -7,18 +7,15 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * Corps de {@code POST /api/budget/sources-financement/init_create}.
+ * Corps de {@code POST /api/budget/sources-financement/init_create}. Le code
+ * ({@code SF-AAAA-NNNN}) est attribué par le système à la création réelle.
  *
- * @param code     code de la source
- * @param libelle  libellé
- * @param type     {@code RESSOURCES_PROPRES}, {@code SUBVENTION} ou {@code PARTENAIRE}
- * @param bailleur partenaire ou bailleur ; obligatoire pour un partenaire
+ * @param libelle      libellé
+ * @param type         {@code RESSOURCES_PROPRES}, {@code SUBVENTION} ou {@code PARTENAIRE}
+ * @param bailleur     partenaire ou bailleur ; obligatoire pour un partenaire
+ * @param motifDoublon pourquoi maintenir la création quand une source de même libellé existe ou attend sa validation
  */
 public record CreerSourceRequest(
-        @Schema(example = "RP")
-        @NotBlank(message = "Indiquez le code de la source.")
-        @Size(max = 30, message = "Le code ne doit pas dépasser 30 caractères.")
-        String code,
         @Schema(example = "Ressources propres")
         @NotBlank(message = "Indiquez le libellé de la source.")
         @Size(max = 255, message = "Le libellé ne doit pas dépasser 255 caractères.")
@@ -27,6 +24,8 @@ public record CreerSourceRequest(
         @NotNull(message = "Indiquez le type de la source.")
         TypeSourceFinancement type,
         @Size(max = 255, message = "Le nom du bailleur ne doit pas dépasser 255 caractères.")
-        String bailleur
+        String bailleur,
+        @Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+        String motifDoublon
 ) {
 }

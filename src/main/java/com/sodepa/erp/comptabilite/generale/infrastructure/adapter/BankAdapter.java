@@ -267,13 +267,18 @@ public class BankAdapter {
         return banqueRepository.findAllByStatusIsTrueOrderByNomAsc().stream().map(this::map).collect(Collectors.toSet());
     }
 
+    /** Toutes les fiches, page par page. */
+    public PageRecord<BankSmartOutput> getBankByPage(Pageable pageable) {
+        return getBankByPage(pageable, null);
+    }
+
     /**
      * Récupère la liste de toutes les banques enregistrées par page.
      *
      * @return la liste des banques.
      */
     @Transactional
-    public PageRecord<BankSmartOutput> getBankByPage(Pageable pageable) {
+    public PageRecord<BankSmartOutput> getBankByPage(Pageable pageable, String recherche) {
 
         utilsService.hasPermission(Permissions.GET_FULL_BANK_INFO);
         if(pageable.getPageSize() > MAX_PAGE_SIZE)
@@ -282,7 +287,10 @@ public class BankAdapter {
                     MAX_PAGE_SIZE,
                     pageable.getSort()
             );
-        Page<BanqueEntity> banqueEntityPage = banqueRepository.findAll(pageable);
+        Page<BanqueEntity> banqueEntityPage = com.sodepa.erp.share.doublons.CleMetier.estVide(recherche)
+                ? banqueRepository.findAll(pageable)
+                : banqueRepository.rechercher("%" + com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche) + "%",
+                        recherche.strip(), pageable);
         Map<UUID, WorkflowInstanceEntity> activeById = workflowStateService.findActiveInstancesByEntityUuid(BANK_WORKFLOW_ENTITY_NAMES);
         Set<UUID> materializedIds = new HashSet<>();
         List<BankSmartOutput> items = new ArrayList<>();

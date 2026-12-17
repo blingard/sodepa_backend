@@ -10,6 +10,7 @@ import com.sodepa.erp.budgetaire.exercice.application.inputs.CreerExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.application.inputs.DeciderDemandeExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.application.inputs.DocumentExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.application.outputs.ExerciceBudgetaireOutput;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.regles.RegleCreationExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.event.ApprobationCaEvent;
@@ -22,6 +23,8 @@ import com.sodepa.erp.ged.infrastructure.repo.DocumentGedRepository;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
@@ -29,6 +32,7 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,7 +45,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.Year;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
@@ -77,7 +80,7 @@ import java.util.UUID;
 public class ExerciceBudgetaireAdapter {
 
     /** Plus ancien exercice accepté : en deçà, c'est une faute de frappe. */
-    static final int PREMIERE_ANNEE = 2000;
+    static final int PREMIERE_ANNEE = RegleCreationExercice.PREMIERE_ANNEE;
 
     /** Type sous lequel les pièces d'un exercice sont rattachées dans la GED. */
     static final String TYPE_GED = "BUDGET_EXERCICE";
@@ -101,6 +104,8 @@ public class ExerciceBudgetaireAdapter {
     private final CircuitReferentielBudgetaire circuit;
     private final UtilsService utilsService;
     private final Clock horloge;
+    private final ControleCreation controleCreation;
+    private final RegleCreationExercice regle;
 
     /**
      * Identifiant d'un exercice, déduit de son année.
@@ -116,41 +121,43 @@ public class ExerciceBudgetaireAdapter {
      * Soumet la création d'un exercice au maker-checker.
      *
      * <p>
-     * Refuse d'emblée ce que la validation refuserait : un exercice existant,
-     * ou une demande déjà en attente pour la même année. Sans ce second
-     * contrôle, deux chefs du budget pouvaient déposer chacun leur demande et
-     * le validateur découvrir le doublon trop tard.
+     * Refuse d'emblée ce que la validation refuserait ({@link RegleCreationExercice}) :
+     * une année hors bornes, un exercice existant, ou une demande ou une saisie
+     * de circuit qui attend déjà pour la même année. Sans ce second contrôle,
+     * deux chefs du budget pouvaient déposer chacun leur demande et le
+     * validateur découvrir le doublon trop tard.
      * </p>
+     *
+     * @throws com.sodepa.erp.share.doublons.CreationContesteeException année refusée (400) ou déjà prise (409)
      */
     @Transactional
     public SubmissionOutput initCreer(CreerExerciceInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_EXERCICE);
 
-        int annee = controlerCreation(input);
+        // L'année est une clé certaine : aucun motif ne force un second exercice.
+        SignalementDoublon doublon = controleCreation.exiger(regle, input, null);
+        int annee = input.annee();
 
         UUID exerciceId = identifiantPour(annee);
+        // Une demande antérieure au contrôle des doublons n'a pas de clé : l'identifiant la retrouve.
         circuit.refuserSiDemandeEnAttente(MakerCheckerEntityName.BUDGET_EXERCICE, exerciceId,
                 "EXERCICE_DEMANDE_EN_ATTENTE",
                 "Une demande de création de l'exercice " + annee + " attend déjà sa validation.");
 
         UUID demandeId = circuit.soumettre(MakerCheckerEntityName.BUDGET_EXERCICE, exerciceId,
-                new CreationExerciceEvent(annee).versCharge(), MakerCheckerOperationType.CREATE);
+                new CreationExerciceEvent(annee).versCharge(), MakerCheckerOperationType.CREATE, doublon);
         log.info("Création de l'exercice budgétaire {} soumise (demande {}).", annee, demandeId);
         return new SubmissionOutput(demandeId, exerciceId);
     }
 
     /**
-     * Année admise, et exercice encore inexistant. N'écrit rien.
-     *
-     * @return l'année de l'exercice
+     * Contrôle une création d'exercice sans rien écrire : année refusée ou
+     * déjà prise (en base, dans une demande ou une saisie de circuit).
      */
     @Transactional(readOnly = true)
-    public int controlerCreation(CreerExerciceInput input) {
-        int annee = anneeValide(input.annee());
-        if (exerciceRepository.existsByAnnee(annee)) {
-            throw exerciceExistant(annee);
-        }
-        return annee;
+    public VerificationCreation verifierCreation(CreerExerciceInput input) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_EXERCICE);
+        return controleCreation.verifier(regle, input);
     }
 
     /**
@@ -162,7 +169,10 @@ public class ExerciceBudgetaireAdapter {
      */
     @Transactional
     public UUID creerDepuisCircuit(CreerExerciceInput input, UUID makerId, UUID checkerId) {
-        int annee = controlerCreation(input);
+        if (input.annee() == null) {
+            controleCreation.exigerALaCreation(regle, input);
+        }
+        int annee = input.annee();
         UUID exerciceId = identifiantPour(annee);
         MakerCheckerRequestEntity demande =
                 circuit.demandeDeCircuit(MakerCheckerEntityName.BUDGET_EXERCICE, exerciceId, makerId);
@@ -320,9 +330,8 @@ public class ExerciceBudgetaireAdapter {
 
     private void creer(MakerCheckerRequestEntity demande, String validateur) {
         int annee = CreationExerciceEvent.depuisCharge(demande.getPayload()).annee();
-        if (exerciceRepository.existsByAnnee(annee)) {
-            throw exerciceExistant(annee);
-        }
+        // Un autre exercice de la même année a pu naître pendant la validation.
+        controleCreation.exigerALaCreation(regle, new CreerExerciceInput(annee));
 
         ExerciceBudgetaireEntity exercice = nouvelExercice(demande, annee);
         exercice.setValidePar(validateur);
@@ -437,29 +446,6 @@ public class ExerciceBudgetaireAdapter {
                 .creePar(demande.getMakerId())
                 .creeLe(demande.getCreatedAt())
                 .build();
-    }
-
-    /**
-     * Contrôle l'année demandée.
-     *
-     * <p>
-     * Au plus l'exercice suivant : la procédure prépare le budget N+1 pendant
-     * l'exercice N, jamais au-delà. Une année plus lointaine est presque
-     * toujours une faute de frappe (2207 pour 2027), et un exercice créé ne se
-     * supprime pas.
-     * </p>
-     */
-    private int anneeValide(Integer annee) {
-        if (annee == null) {
-            throw new RequeteInvalideException("ANNEE_OBLIGATOIRE", "Indiquez l'année de l'exercice.");
-        }
-        int anneeMax = Year.now(horloge).getValue() + 1;
-        if (annee < PREMIERE_ANNEE || annee > anneeMax) {
-            throw new RequeteInvalideException("ANNEE_HORS_BORNES",
-                    "L'année de l'exercice doit être comprise entre " + PREMIERE_ANNEE + " et " + anneeMax
-                            + " : seul l'exercice suivant se prépare à l'avance.");
-        }
-        return annee;
     }
 
     private static ConflitMetierException exerciceExistant(int annee) {

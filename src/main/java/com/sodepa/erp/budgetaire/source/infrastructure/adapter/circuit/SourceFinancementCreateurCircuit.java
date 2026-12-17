@@ -2,7 +2,9 @@ package com.sodepa.erp.budgetaire.source.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.budgetaire.source.application.inputs.CreerSourceInput;
 import com.sodepa.erp.budgetaire.source.infrastructure.adapter.SourceFinancementAdapter;
+import com.sodepa.erp.budgetaire.source.infrastructure.adapter.regles.RegleCreationSource;
 import com.sodepa.erp.budgetaire.source.infrastructure.entities.TypeSourceFinancement;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import jakarta.validation.constraints.NotBlank;
@@ -11,14 +13,18 @@ import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Création d'une source de financement par une étape de circuit ; un partenaire nomme son bailleur. */
+import java.util.Map;
+
+/**
+ * Création d'une source de financement par une étape de circuit ; un
+ * partenaire nomme son bailleur. Le code est attribué à la création réelle.
+ */
 @Component
 @RequiredArgsConstructor
 public class SourceFinancementCreateurCircuit
         implements CreateurEntite<SourceFinancementCreateurCircuit.CreationSourceFinancementCircuit> {
 
     public record CreationSourceFinancementCircuit(
-            @NotBlank @Size(max = 30) String code,
             @NotBlank @Size(max = 255) String libelle,
             @NotNull TypeSourceFinancement typeSource,
             @Size(max = 255) String bailleur
@@ -26,6 +32,7 @@ public class SourceFinancementCreateurCircuit
     }
 
     private final SourceFinancementAdapter sourceFinancementAdapter;
+    private final RegleCreationSource regleSource;
 
     @Override
     public String type() {
@@ -37,9 +44,10 @@ public class SourceFinancementCreateurCircuit
         return CreationSourceFinancementCircuit.class;
     }
 
+    /** Même contrôle que l'API : type, bailleur d'un partenaire, source de même libellé. */
     @Override
-    public void verifier(CreationSourceFinancementCircuit f) {
-        sourceFinancementAdapter.controlerCreation(entree(f));
+    public RegleDeCreation<CreationSourceFinancementCircuit> regle() {
+        return regleSource.pour(SourceFinancementCreateurCircuit::entree, Map.of("type", "typeSource"));
     }
 
     @Override
@@ -48,6 +56,6 @@ public class SourceFinancementCreateurCircuit
     }
 
     private static CreerSourceInput entree(CreationSourceFinancementCircuit f) {
-        return new CreerSourceInput(f.code(), f.libelle(), f.typeSource(), f.bailleur());
+        return new CreerSourceInput(f.libelle(), f.typeSource(), f.bailleur(), null);
     }
 }

@@ -1,5 +1,22 @@
 package com.sodepa.erp.workflow;
 
+import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.NatureBudgetaireEntity;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
+import com.sodepa.erp.budgetaire.nature.infrastructure.repo.NatureBudgetaireRepository;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.repo.ElementProgrammatiqueRepository;
+import com.sodepa.erp.budgetaire.source.infrastructure.entities.SourceFinancementEntity;
+import com.sodepa.erp.budgetaire.source.infrastructure.entities.TypeSourceFinancement;
+import com.sodepa.erp.budgetaire.source.infrastructure.repo.SourceFinancementRepository;
+import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
+import com.sodepa.erp.budgetaire.structure.infrastructure.repo.StructureBudgetaireRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.BanqueEntity;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.BanqueRepository;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
@@ -11,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -35,6 +53,15 @@ class DoublonsEnBaseIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private BanqueRepository banques;
+
+    @Autowired private ExerciceBudgetaireRepository exercices;
+    @Autowired private StructureBudgetaireRepository structures;
+    @Autowired private LigneBudgetaireRepository lignes;
+    @Autowired private NatureBudgetaireRepository natures;
+    @Autowired private SourceFinancementRepository sources;
+    @Autowired private ElementProgrammatiqueRepository elements;
+
+    private static final Instant MAINTENANT = Instant.parse("2026-11-30T09:00:00Z");
 
     @Test
     @DisplayName("sodepa_cle normalise comme CleMetier : casse, accents, espaces, apostrophe typographique")
@@ -93,6 +120,82 @@ class DoublonsEnBaseIntegrationTest extends PostgresIntegrationTest {
         assertThat(saisies.creationsEnAttenteAvecCle("BANQUE", "sgc", new UUID(0, 0))).as("abandonnée").isEmpty();
         assertThat(saisies.creationsEnAttenteAvecCle("BANQUE", "uba", new UUID(0, 0))).as("modification").isEmpty();
         jdbc.execute("SET session_replication_role = origin");
+    }
+
+    @Test
+    @DisplayName("budget : exercice par année, structure par unité, ligne par combinaison, clés calculées comme en Java")
+    void budgetCles() {
+        // Les unités, postes et comptes référencés ne sont pas l'objet du test : clés étrangères suspendues.
+        jdbc.execute("SET session_replication_role = replica");
+        exercices.saveAndFlush(ExerciceBudgetaireEntity.builder().id(UUID.randomUUID()).annee(2027)
+                .etat(EtatExercice.EN_PREPARATION).dateDebut(LocalDate.of(2027, 1, 1))
+                .dateFin(LocalDate.of(2027, 12, 31)).creePar("maker").creeLe(MAINTENANT).validePar("checker")
+                .valideLe(MAINTENANT).build());
+        assertThat(exercices.memeAnnee(CleMetier.de(2027))).hasSize(1);
+        assertThat(exercices.memeAnnee(CleMetier.de(2028))).isEmpty();
+
+        UUID unite = UUID.randomUUID();
+        structures.saveAndFlush(StructureBudgetaireEntity.builder().id(UUID.randomUUID()).uniteId(unite)
+                .ordonnateurPosteId(UUID.randomUUID()).serviceEngagementUniteId(UUID.randomUUID()).actif(true)
+                .creePar("maker").creeLe(MAINTENANT).validePar("checker").valideLe(MAINTENANT).build());
+        List<Object[]> memeUnite = structures.memeUnite(CleMetier.de(unite));
+        assertThat(memeUnite).hasSize(1);
+        assertThat(memeUnite.getFirst()[1]).as("libellé sans unité connue").isEqualTo(unite.toString());
+        assertThat(structures.memeUnite(CleMetier.de(UUID.randomUUID()))).isEmpty();
+
+        UUID exercice = UUID.randomUUID();
+        UUID structure = UUID.randomUUID();
+        UUID element = UUID.randomUUID();
+        UUID nature = UUID.randomUUID();
+        lignes.saveAndFlush(LigneBudgetaireEntity.builder().id(UUID.randomUUID()).exerciceId(exercice)
+                .structureId(structure).elementId(element).natureId(nature).creditInitial(1L)
+                .creePar("maker").creeLe(MAINTENANT).validePar("checker").valideLe(MAINTENANT).build());
+        assertThat(lignes.memeCombinaison(CleMetier.de(exercice, structure, element, nature))).hasSize(1);
+        assertThat(lignes.memeCombinaison(CleMetier.de(exercice, structure, element, UUID.randomUUID()))).isEmpty();
+        jdbc.execute("SET session_replication_role = origin");
+    }
+
+    @Test
+    @DisplayName("budget : nature, source et élément se retrouvent par leur libellé, l'élément sous son parent")
+    void budgetLibelles() {
+        jdbc.execute("SET session_replication_role = replica");
+        natures.saveAndFlush(NatureBudgetaireEntity.builder().id(UUID.randomUUID()).code("NAT-2026-0001")
+                .libelle("Produits vétérinaires").section(SectionBudgetaire.FONCTIONNEMENT).sens(SensBudgetaire.DEPENSE)
+                .compteId(UUID.randomUUID()).actif(true).creePar("maker").creeLe(MAINTENANT).validePar("checker")
+                .valideLe(MAINTENANT).build());
+        assertThat(natures.memeLibelle(CleMetier.de("  PRODUITS veterinaires "))).hasSize(1);
+        assertThat(natures.memeLibelle(CleMetier.de("Produits"))).isEmpty();
+
+        sources.saveAndFlush(SourceFinancementEntity.builder().id(UUID.randomUUID()).code("SF-2026-0001")
+                .libelle("Ressources propres").type(TypeSourceFinancement.RESSOURCES_PROPRES).actif(true)
+                .creePar("maker").creeLe(MAINTENANT).validePar("checker").valideLe(MAINTENANT).build());
+        assertThat(sources.memeLibelle(CleMetier.de("ressources  PROPRES"))).hasSize(1);
+
+        UUID programme = UUID.randomUUID();
+        elements.saveAndFlush(element(programme, "2026-01", "Production animale", NiveauProgrammatique.PROGRAMME, null));
+        elements.saveAndFlush(element(UUID.randomUUID(), "2026-0101", "Santé du cheptel",
+                NiveauProgrammatique.ACTION, programme));
+        assertThat(elements.memeLibelleSousLeMemeParent(CleMetier.de("racine", "production ANIMALE"))).hasSize(1);
+        assertThat(elements.memeLibelleSousLeMemeParent(CleMetier.de(programme, "Sante du cheptel"))).hasSize(1);
+        assertThat(elements.memeLibelleSousLeMemeParent(CleMetier.de("racine", "Santé du cheptel")))
+                .as("autre parent").isEmpty();
+        assertThat(elements.countByParentId(programme)).isEqualTo(1);
+        assertThat(elements.countByParentIdIsNullAndCodeStartingWith("2026-")).isPositive();
+        jdbc.execute("SET session_replication_role = origin");
+    }
+
+    @Test
+    @DisplayName("budget : les séquences des codes de nature et de source existent")
+    void sequencesBudget() {
+        assertThat(jdbc.queryForObject("select nextval('seq_code_nature_budget')", Long.class)).isPositive();
+        assertThat(jdbc.queryForObject("select nextval('seq_code_source_financement')", Long.class)).isPositive();
+    }
+
+    private static ElementProgrammatiqueEntity element(UUID id, String code, String libelle,
+                                                       NiveauProgrammatique niveau, UUID parentId) {
+        return ElementProgrammatiqueEntity.builder().id(id).code(code).libelle(libelle).niveau(niveau)
+                .parentId(parentId).responsableId(parentId == null ? UUID.randomUUID() : null).actif(true)
+                .creePar("maker").creeLe(MAINTENANT).validePar("checker").valideLe(MAINTENANT).build();
     }
 
     private void demande(String type, String statut, String nature, String cle) {

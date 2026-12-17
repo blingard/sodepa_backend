@@ -28,4 +28,9 @@ public class GetPageBankInfosUseCase implements UseCase<Pageable, PageRecord<Ban
         log.info("Pageable bank");
         return bankAdapter.getBankByPage(input);
     }
+
+    /** La page des fiches dont le code, le libellé ou l'identifiant correspond au terme. */
+    public PageRecord<BankSmartOutput> execute(Pageable input, String recherche) {
+        return bankAdapter.getBankByPage(input, recherche);
+    }
 }

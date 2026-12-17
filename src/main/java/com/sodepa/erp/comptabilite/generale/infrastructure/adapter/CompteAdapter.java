@@ -170,6 +170,11 @@ public class CompteAdapter {
         return compteRepository.findAll().stream().map(this::map).collect(Collectors.toList());
     }
 
+    /** Toutes les fiches, page par page. */
+    public PageRecord<CompteSmartOutput> getComptesByPage(Pageable pageable) {
+        return getComptesByPage(pageable, null);
+    }
+
     /**
      * Récupère la liste des comptes par page.
      *
@@ -177,13 +182,16 @@ public class CompteAdapter {
      * @return page de comptes
      */
     @Transactional(readOnly = true)
-    public PageRecord<CompteSmartOutput> getComptesByPage(Pageable pageable) {
+    public PageRecord<CompteSmartOutput> getComptesByPage(Pageable pageable, String recherche) {
         utilsService.hasPermission(Permissions.GET_FULL_COMPTE_INFO);
         if (pageable.getPageSize() > MAX_PAGE_SIZE) {
             pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
         }
         try {
-            Page<CompteEntity> page = compteRepository.findAll(pageable);
+            Page<CompteEntity> page = com.sodepa.erp.share.doublons.CleMetier.estVide(recherche)
+                ? compteRepository.findAll(pageable)
+                : compteRepository.rechercher("%" + com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche) + "%",
+                        recherche.strip(), pageable);
             boolean paged = page.getPageable().isPaged();
             return new PageRecord<>(
                     page.getContent().stream().map(this::map).toList(),

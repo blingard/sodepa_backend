@@ -2,6 +2,8 @@ package com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.budgetaire.exercice.application.inputs.CreerExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.regles.RegleCreationExercice;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import jakarta.validation.constraints.NotNull;
@@ -20,6 +22,7 @@ public class ExerciceBudgetaireCreateurCircuit
     }
 
     private final ExerciceBudgetaireAdapter exerciceBudgetaireAdapter;
+    private final RegleCreationExercice regleExercice;
 
     @Override
     public String type() {
@@ -31,9 +34,10 @@ public class ExerciceBudgetaireCreateurCircuit
         return CreationExerciceBudgetaireCircuit.class;
     }
 
+    /** Même contrôle que l'API : année dans les bornes, et pas encore prise. */
     @Override
-    public void verifier(CreationExerciceBudgetaireCircuit f) {
-        exerciceBudgetaireAdapter.controlerCreation(entree(f));
+    public RegleDeCreation<CreationExerciceBudgetaireCircuit> regle() {
+        return regleExercice.pour(ExerciceBudgetaireCreateurCircuit::entree);
     }
 
     @Override

@@ -1,0 +1,17 @@
+# Changelog 75.0 — codes attribués par le système aux référentiels budgétaires.
+#
+# Le code d'une nature budgétaire (NAT-AAAA-NNNN) et celui d'une source de
+# financement (SF-AAAA-NNNN) ne se saisissent plus : ils sont attribués à la
+# création réelle, en fin de circuit, à partir de ces séquences. Une demande
+# rejetée ne consomme donc aucun numéro. Les éléments de la nomenclature sont
+# numérotés d'après leur rang sous leur parent, sans séquence.
+databaseChangeLog:
+  - changeSet:
+      id: 75.0-01-sequences-codes-budget
+      author: sodepa-erp
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_nature_budget START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_source_financement START WITH 1 INCREMENT BY 1;

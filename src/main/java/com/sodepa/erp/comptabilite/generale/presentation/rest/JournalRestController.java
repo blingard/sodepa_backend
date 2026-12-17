@@ -72,8 +72,9 @@ public class JournalRestController {
 
     @PreAuthorize("hasAuthority('GET_FULL_JOURNAL_INFO')")
     @GetMapping
-    public PageRecord<JournalSmartOutput> getByPage(Pageable pageable) {
-        return getPageJournauxUseCase.execute(pageable);
+    public PageRecord<JournalSmartOutput> getByPage(Pageable pageable,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String recherche) {
+        return getPageJournauxUseCase.execute(pageable, recherche);
     }
 
     @PreAuthorize("hasAuthority('LIST_ALL_JOURNAUX')")
