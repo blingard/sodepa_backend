@@ -232,7 +232,7 @@ public class CatalogueOperations {
                 .orElseThrow(() -> new ConflitMetierException("OPERATION_INCONNUE",
                         "Cette opération n'existe plus : la demande ne peut qu'être rejetée."));
         Method m = op.methode();
-        Object[] arguments = arguments(m, charge.get(CLE_ARGUMENTS));
+        Object[] arguments = arguments(op.regle().operation(), m, charge.get(CLE_ARGUMENTS));
         Object bean = contexte.getBean(op.bean());
         DecisionDuMoteur.pendant(() -> {
             try {
@@ -249,8 +249,27 @@ public class CatalogueOperations {
         });
     }
 
-    private Object[] arguments(Method m, Object brut) {
+    /**
+     * Arguments d'une demande soumise sous une forme antérieure de
+     * l'opération, convertis s'il en est déclaré une de ce nombre
+     * d'arguments ({@link FormeAnterieureOperation}) ; tels quels sinon.
+     */
+    private List<?> formeActuelle(String operation, List<?> valeurs) {
+        return contexte.getBeansOfType(FormeAnterieureOperation.class).values().stream()
+                .filter(f -> f.operation().equals(operation) && f.nombreArguments() == valeurs.size())
+                .findFirst()
+                .<List<?>>map(f -> {
+                    log.info("[WORKFLOW] Demande {} sous sa forme antérieure ({} arguments) : convertie", operation, valeurs.size());
+                    return f.convertir(valeurs);
+                })
+                .orElse(valeurs);
+    }
+
+    private Object[] arguments(String operation, Method m, Object brut) {
         List<?> valeurs = brut instanceof List<?> l ? l : List.of();
+        if (valeurs.size() != m.getParameterCount()) {
+            valeurs = formeActuelle(operation, valeurs);
+        }
         if (valeurs.size() != m.getParameterCount()) {
             throw new ConflitMetierException("OPERATION_MODIFIEE",
                     "L'opération a changé depuis la demande : elle ne peut qu'être rejetée.");

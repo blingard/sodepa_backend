@@ -406,6 +406,7 @@ public class RegiesTresorerieService {
                         .beneficiaire(request.getBeneficiaire())
                         .motif(request.getMotif())
                         .imputationBudgetaire(request.getImputationBudgetaire())
+                        .ligneBudgetaireId(request.getLigneBudgetaireId())
                         .montantDepenseFcfa(request.getMontantDepenseFcfa())
                         .justificatifRef(request.getJustificatifRef() != null ? request.getJustificatifRef() : "Bon de caisse régie")
                         .justifie(true)
@@ -475,6 +476,8 @@ public class RegiesTresorerieService {
                 .beneficiaire(beneficiaire)
                 .motif(motif)
                 .imputationBudgetaire(imputation)
+                .ligneBudgetaireId(payload.get("ligneBudgetaireId") != null
+                        ? UUID.fromString(payload.get("ligneBudgetaireId").toString()) : null)
                 .montantDepenseFcfa(montant)
                 .justificatifRef(justificatifRef != null ? justificatifRef : "Bon de caisse régie")
                 .justifie(true)

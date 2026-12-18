@@ -17,8 +17,22 @@ public interface LignesImputables {
     /** Code de refus d'une référence qui ne désigne aucune ligne imputable. */
     String INTROUVABLE = "LIGNE_BUDGETAIRE_INTROUVABLE";
 
+    /** Code de refus d'une référence texte qui désigne plusieurs lignes imputables. */
+    String AMBIGUE = "LIGNE_BUDGETAIRE_AMBIGUE";
+
     /** Vrai si la référence désigne une ligne d'un exercice non clos ; faux pour une référence vide. */
     boolean existe(String reference);
+
+    /**
+     * Nombre de lignes d'exercices non clos que la référence désigne : plus
+     * d'une quand les mêmes codes « élément × nature » se retrouvent dans
+     * plusieurs structures ou plusieurs exercices ouverts ; 0 pour une
+     * référence vide.
+     */
+    long compter(String reference);
+
+    /** La ligne de cet identifiant, si son exercice n'est pas clos. */
+    java.util.Optional<LigneImputable> imputable(java.util.UUID id);
 
     /** Nombre maximal de lignes que rend une recherche. */
     int LIMITE = 50;

@@ -25,8 +25,9 @@ import java.util.stream.Stream;
  * Une expression de la même unité, de l'année en cours et non rejetée, qui
  * porte déjà l'un des articles demandés (même désignation), est un doublon
  * probable : le même besoin exprimé deux fois. L'imputation budgétaire, facultative,
- * reste un texte mais doit désigner une ligne d'un exercice non clos
- * ({@link LignesImputables}) ; le crédit est contrôlé au visa budgétaire. Le numéro ({@code EB-AAAA-NNNN})
+ * reste un texte mais doit désigner une ligne d'un exercice non clos, et une
+ * seule ({@link LignesImputables}) ; la ligne choisie par son identifiant
+ * ({@code ligneBudgetaireId}) fait foi et donne le texte ; le crédit est contrôlé au visa budgétaire. Le numéro ({@code EB-AAAA-NNNN})
  * est attribué à la création réelle.
  */
 @Component
@@ -53,11 +54,8 @@ public class RegleCreationExpressionBesoin implements RegleDeCreation<CreerExpre
         if (f.getDemandeurId() != null && !employes.existsById(f.getDemandeurId())) {
             constats.refuser("demandeurId", "DEMANDEUR_INTROUVABLE", "Le demandeur désigné n'est pas un employé connu.");
         }
-        String imputation = f.getLigneBudgetaireImputation();
-        if (imputation != null && !imputation.isBlank() && !lignes.existe(imputation)) {
-            constats.refuser("ligneBudgetaireImputation", LignesImputables.INTROUVABLE,
-                    "L'imputation « " + imputation.strip() + " » ne désigne aucune ligne budgétaire d'un exercice ouvert.");
-        }
+        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.controler(lignes, constats, f.getLigneBudgetaireId(),
+                f.getLigneBudgetaireImputation(), "ligneBudgetaireImputation", "L'imputation", f::setLigneBudgetaireImputation);
     }
 
     /** Unité puis désignations des articles, normalisées et triées : l'ordre des lignes ne compte pas. */

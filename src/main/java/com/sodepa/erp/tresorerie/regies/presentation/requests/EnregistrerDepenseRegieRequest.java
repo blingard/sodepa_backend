@@ -49,6 +49,14 @@ public class EnregistrerDepenseRegieRequest {
     private String imputationBudgetaire;
 
     /**
+     * Ligne budgétaire choisie dans {@code GET /api/budget/lignes/imputables},
+     * facultative. Quand elle est donnée, elle fait foi : elle doit être
+     * imputable et le texte d'imputation devient sa référence (le texte
+     * envoyé est ignoré).
+     */
+    private java.util.UUID ligneBudgetaireId;
+
+    /**
      * Valeur financière (montant depense fcfa) exprimée en Francs CFA (XAF).
      */
     @NotNull(message = "Le montant de la dépense est obligatoire")

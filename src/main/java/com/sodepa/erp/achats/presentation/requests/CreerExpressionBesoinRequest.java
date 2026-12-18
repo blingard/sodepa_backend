@@ -54,6 +54,14 @@ public class CreerExpressionBesoinRequest {
     private String ligneBudgetaireImputation;
 
     /**
+     * Ligne budgétaire choisie dans {@code GET /api/budget/lignes/imputables},
+     * facultative. Quand elle est donnée, elle fait foi : elle doit être
+     * imputable et le texte d'imputation devient sa référence (le texte
+     * envoyé est ignoré).
+     */
+    private java.util.UUID ligneBudgetaireId;
+
+    /**
      * Champ lignes : lignes utilisé pour le pilotage et le suivi dans CreerExpressionBesoinRequest.
      */
     @NotEmpty(message = "LINES_REQUIRED")

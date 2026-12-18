@@ -1,5 +1,6 @@
 package com.sodepa.erp.formation.infrastructure.adapter.regles;
 
+import com.sodepa.erp.formation.application.EligibiliteReclassement;
 import com.sodepa.erp.formation.presentation.requests.CreerActionFormationRequest;
 import com.sodepa.erp.formation.presentation.requests.EnregistrerStagiaireRequest;
 import com.sodepa.erp.formation.presentation.requests.InscrireEmployeFormationRequest;
@@ -24,7 +25,8 @@ import static com.sodepa.erp.share.doublons.RequetesDoublon.parCle;
  * inscription d'un agent, stagiaire, proposition de reclassement. Aucune
  * n'est couverte par une contrainte unique en base : leurs doublons sont
  * probables et se maintiennent avec un motif. Les codes (ACT-FORM, STG)
- * restent générés à la création, comme avant.
+ * restent générés à la création, comme avant. Le reclassement refuse, dès la
+ * vérification, l'agent ou la formation non éligibles ({@link EligibiliteReclassement}).
  */
 @Configuration
 public class ReglesCreationActivitesFormation {
@@ -35,9 +37,11 @@ public class ReglesCreationActivitesFormation {
     public static final String RECLASSEMENT = "RECLASSEMENT_FORMATION";
 
     private final JdbcTemplate jdbc;
+    private final EligibiliteReclassement eligibilite;
 
-    public ReglesCreationActivitesFormation(JdbcTemplate jdbc) {
+    public ReglesCreationActivitesFormation(JdbcTemplate jdbc, EligibiliteReclassement eligibilite) {
         this.jdbc = jdbc;
+        this.eligibilite = eligibilite;
     }
 
     @Bean
@@ -120,13 +124,29 @@ public class ReglesCreationActivitesFormation {
                 (f, c) -> {
                     if (f.getEmployeId() == null) {
                         c.refuser("employeId", "CHAMP_OBLIGATOIRE", "L'agent est obligatoire.");
-                    } else if (!existe("rh_employes", f.getEmployeId())) {
-                        c.refuser("employeId", "EMPLOYE_INTROUVABLE", "Cet agent n'existe pas.");
+                    } else {
+                        // Éligibilité (ancienneté >= 5 ans), dès la soumission : sans elle, le circuit échouerait à l'exécution.
+                        java.util.List<java.time.LocalDate> embauches = jdbc.queryForList(
+                                "SELECT date_embauche FROM rh_employes WHERE id = ?", java.time.LocalDate.class, f.getEmployeId());
+                        if (embauches.isEmpty()) {
+                            c.refuser("employeId", "EMPLOYE_INTROUVABLE", "Cet agent n'existe pas.");
+                        } else {
+                            String refus = eligibilite.refusAnciennete(embauches.getFirst());
+                            if (refus != null) {
+                                c.refuser("employeId", EligibiliteReclassement.ANCIENNETE_INSUFFISANTE, refus);
+                            }
+                        }
                     }
                     obligatoire(c, "intituleDiplomeFormation", f.getIntituleDiplomeFormation(),
                             "L'intitulé du diplôme ou de la formation est obligatoire.");
                     if (f.getDureeFormationMois() == null || f.getDureeFormationMois() <= 0) {
                         c.refuser("dureeFormationMois", "CHAMP_OBLIGATOIRE", "La durée de la formation est obligatoire.");
+                    } else {
+                        // Éligibilité (formation >= 18 mois).
+                        String refus = eligibilite.refusDuree(f.getDureeFormationMois());
+                        if (refus != null) {
+                            c.refuser("dureeFormationMois", EligibiliteReclassement.DUREE_INSUFFISANTE, refus);
+                        }
                     }
                     if (f.getNouvelleCategorie() == null) {
                         c.refuser("nouvelleCategorie", "CHAMP_OBLIGATOIRE", "La nouvelle catégorie est obligatoire.");

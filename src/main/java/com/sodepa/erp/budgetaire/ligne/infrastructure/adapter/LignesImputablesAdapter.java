@@ -37,13 +37,34 @@ public class LignesImputablesAdapter implements LignesImputables {
     }
 
     @Override
+    public long compter(String reference) {
+        String compacte = compacter(reference);
+        if (compacte.isEmpty()) {
+            return 0;
+        }
+        return repository.compterReferenceImputable(CleMetier.normaliser(reference), compacte, ETATS_IMPUTABLES);
+    }
+
+    @Override
+    public java.util.Optional<LigneImputable> imputable(java.util.UUID id) {
+        if (id == null) {
+            return java.util.Optional.empty();
+        }
+        return repository.ligneImputable(id.toString(), ETATS_IMPUTABLES).stream().findFirst().map(LignesImputablesAdapter::ligne);
+    }
+
+    private static LigneImputable ligne(Object[] l) {
+        return new LigneImputable(java.util.UUID.fromString((String) l[0]), (String) l[1], (String) l[2],
+                ((Number) l[3]).intValue());
+    }
+
+    @Override
     public java.util.List<LigneImputable> rechercher(String recherche) {
         String normalisee = CleMetier.normaliser(recherche);
         String compacte = compacter(recherche);
         return repository.lignesImputables(compacte, normalisee.isEmpty() ? compacte : normalisee, ETATS_IMPUTABLES, LIMITE)
                 .stream()
-                .map(l -> new LigneImputable(java.util.UUID.fromString((String) l[0]), (String) l[1], (String) l[2],
-                        ((Number) l[3]).intValue()))
+                .map(LignesImputablesAdapter::ligne)
                 .toList();
     }
 

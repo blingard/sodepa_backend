@@ -141,6 +141,41 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
                                @Param("etats") Collection<String> etats);
 
     /**
+     * Nombre de lignes, d'exercices dans l'un de ces états, que désigne une
+     * référence : même critère que {@link #referenceImputable}. Plus d'une
+     * ligne : la référence est ambiguë.
+     */
+    @Query(value = "SELECT count(DISTINCT l.id) FROM budget_ligne l"
+            + " JOIN budget_exercice x ON x.id = l.exercice_id"
+            + " JOIN budget_element_programmatique e ON e.id = l.element_id"
+            + " JOIN budget_nature n ON n.id = l.nature_id"
+            + " LEFT JOIN budget_structure s ON s.id = l.structure_id"
+            + " LEFT JOIN unites_organisationnelles u ON u.id = s.unite_id"
+            + " WHERE x.etat IN (:etats)"
+            + " AND (CAST(l.id AS varchar) = :identifiant"
+            + " OR regexp_replace(sodepa_cle(e.code || n.code), '[^a-z0-9]', '', 'g') = :reference"
+            + " OR regexp_replace(sodepa_cle(coalesce(u.code, '') || e.code || n.code), '[^a-z0-9]', '', 'g') = :reference)",
+            nativeQuery = true)
+    long compterReferenceImputable(@Param("identifiant") String identifiant, @Param("reference") String reference,
+                                   @Param("etats") Collection<String> etats);
+
+    /**
+     * La ligne de cet identifiant si son exercice est dans l'un de ces états,
+     * aux colonnes de {@link #lignesImputables}.
+     */
+    @Query(value = "SELECT CAST(l.id AS varchar), e.code || ' × ' || n.code,"
+            + " coalesce(u.code || ' — ', '') || e.libelle || ' / ' || n.libelle, x.annee"
+            + " FROM budget_ligne l"
+            + " JOIN budget_exercice x ON x.id = l.exercice_id"
+            + " JOIN budget_element_programmatique e ON e.id = l.element_id"
+            + " JOIN budget_nature n ON n.id = l.nature_id"
+            + " LEFT JOIN budget_structure s ON s.id = l.structure_id"
+            + " LEFT JOIN unites_organisationnelles u ON u.id = s.unite_id"
+            + " WHERE x.etat IN (:etats) AND CAST(l.id AS varchar) = :id",
+            nativeQuery = true)
+    java.util.List<Object[]> ligneImputable(@Param("id") String id, @Param("etats") Collection<String> etats);
+
+    /**
      * Lignes des exercices dans l'un de ces états dont les codes compactés
      * (unité, élément, nature) contiennent {@code compacte}, ou dont les
      * libellés normalisés contiennent {@code normalisee} ; toutes si

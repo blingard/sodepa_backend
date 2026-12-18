@@ -101,6 +101,50 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("ligne budgétaire : référence ambiguë comptée (deux structures), ligne choisie par identifiant si son exercice est ouvert")
+    void ligneAmbigueEtLigneChoisie() {
+        jdbc.execute("SET session_replication_role = replica");
+        UUID ouvert = exercice(2093, EtatExercice.EXECUTOIRE);
+        UUID clos = exercice(2092, EtatExercice.CLOS);
+        UUID element = UUID.randomUUID();
+        elements.saveAndFlush(ElementProgrammatiqueEntity.builder().id(element).code("P93-A01-01-T01").libelle("Tâche ambiguë")
+                .niveau(NiveauProgrammatique.values()[0]).responsableId(UUID.randomUUID())
+                .actif(true).creePar("maker").creeLe(MAINTENANT).validePar("checker").valideLe(MAINTENANT).build());
+        UUID nature = nature("NAT-2093-0001");
+        UUID dg = structure("DG-AMB");
+        UUID daf = structure("DAF-AMB");
+        UUID ligneDg = ligne(ouvert, dg, element, nature);
+        ligne(ouvert, daf, element, nature);
+        UUID ligneClose = ligne(clos, dg, element, nature);
+
+        assertThat(imputables.compter("P93-A01-01-T01 × NAT-2093-0001")).as("deux structures, même codes").isEqualTo(2L);
+        assertThat(imputables.compter("DG-AMB P93-A01-01-T01 × NAT-2093-0001")).as("précédée de l'unité").isEqualTo(1L);
+        assertThat(imputables.compter(ligneDg.toString())).as("identifiant").isEqualTo(1L);
+        assertThat(imputables.compter("6011 carburant")).isZero();
+        assertThat(imputables.compter("  ")).isZero();
+
+        var choisie = imputables.imputable(ligneDg).orElseThrow();
+        assertThat(choisie.reference()).isEqualTo("P93-A01-01-T01 × NAT-2093-0001");
+        assertThat(choisie.libelle()).startsWith("DG-AMB — ");
+        assertThat(choisie.exercice()).isEqualTo(2093);
+        assertThat(imputables.imputable(ligneClose)).as("exercice clos").isEmpty();
+        assertThat(imputables.imputable(UUID.randomUUID())).isEmpty();
+        assertThat(imputables.imputable(null)).isEmpty();
+        jdbc.execute("SET session_replication_role = origin");
+    }
+
+    private UUID structure(String codeUnite) {
+        UniteOrganisationnelleEntity unite = em.persistAndFlush(UniteOrganisationnelleEntity.builder().id(UUID.randomUUID())
+                .code(codeUnite).intitule("Unité " + codeUnite).typeUnite(TypeUniteOrganisationnelle.values()[0])
+                .materializedPath("/" + codeUnite + "/").dateCreation(LocalDate.of(2026, 1, 1)).build());
+        UUID structure = UUID.randomUUID();
+        structures.saveAndFlush(StructureBudgetaireEntity.builder().id(structure).uniteId(unite.getId())
+                .ordonnateurPosteId(UUID.randomUUID()).serviceEngagementUniteId(UUID.randomUUID()).actif(true)
+                .creePar("maker").creeLe(MAINTENANT).validePar("checker").valideLe(MAINTENANT).build());
+        return structure;
+    }
+
+    @Test
     @DisplayName("employés saisissables en paie : actifs seulement, filtre normalisé, jokers LIKE échappés, au plus la limite")
     void employesSaisissables() {
         employe("ESS-PAIE-0001", "ZOGBESSOU", "Jéan", StatutActivite.EN_FONCTION);

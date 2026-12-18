@@ -20,7 +20,9 @@ import java.util.Optional;
 /**
  * Dossier de commande : fournisseur existant et actif, expression de besoin
  * existante et non rejetée, ligne budgétaire, facultative, désignant une ligne
- * d'un exercice non clos ({@link LignesImputables}) (refus sous leur champ). Un dossier non annulé du
+ * d'un exercice non clos, et une seule ({@link LignesImputables}) — ou choisie
+ * par son identifiant ({@code ligneBudgetaireId}), qui donne alors le code —
+ * (refus sous leur champ). Un dossier non annulé du
  * même fournisseur pour la même expression de besoin — ou, sans expression,
  * de même objet — est un doublon probable. Le numéro (préfixe de la procédure,
  * {@code BC-AAAA-NNNN}…) est attribué à la création réelle.
@@ -60,11 +62,8 @@ public class RegleCreationMarcheDossier implements RegleDeCreation<CreerMarcheDo
             }, () -> constats.refuser("expressionBesoinId", "EXPRESSION_BESOIN_INTROUVABLE",
                     "L'expression de besoin désignée n'existe pas."));
         }
-        String ligne = f.getLigneBudgetaireCode();
-        if (ligne != null && !ligne.isBlank() && !lignes.existe(ligne)) {
-            constats.refuser("ligneBudgetaireCode", LignesImputables.INTROUVABLE,
-                    "La ligne « " + ligne.strip() + " » ne désigne aucune ligne budgétaire d'un exercice ouvert.");
-        }
+        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.controler(lignes, constats, f.getLigneBudgetaireId(),
+                f.getLigneBudgetaireCode(), "ligneBudgetaireCode", "La ligne", f::setLigneBudgetaireCode);
     }
 
     /** Fournisseur, expression de besoin (vide sans elle), objet (vide quand l'expression départage). */

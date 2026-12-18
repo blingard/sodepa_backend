@@ -112,6 +112,10 @@ public class MarcheDossierEntity {
     @Column(name = "ligne_budgetaire_code", length = 100)
     private String ligneBudgetaireCode;
 
+    /** Ligne budgétaire choisie par son identifiant à la saisie ; vide pour une imputation saisie en texte. */
+    @Column(name = "ligne_budgetaire_id")
+    private UUID ligneBudgetaireId;
+
     /**
      * Champ delaiLivraisonJours : delai livraison jours utilisé pour le pilotage et le suivi dans MarcheDossierEntity.
      */

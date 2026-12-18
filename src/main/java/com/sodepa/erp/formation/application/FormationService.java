@@ -25,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.Period;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +47,7 @@ public class FormationService {
     private final EmployeRepository employeRepository;
     private final GrilleSalarialeRepository grilleSalarialeRepository;
     private final ParametreConfigurationService configService;
+    private final EligibiliteReclassement eligibilite;
 
     private final UtilsService utilsService;
 
@@ -250,6 +250,27 @@ public class FormationService {
     // 2. PARTICIPATION AUX FORMATIONS
     // ==========================================
 
+    /**
+     * Inscriptions aux actions de formation, filtrées par action et/ou par
+     * agent ; toutes sans filtre. Triées par code d'action puis matricule.
+     */
+    @Transactional(readOnly = true)
+    public List<InscriptionFormationResponse> listerInscriptions(UUID actionId, UUID employeId) {
+        utilsService.hasPermission(Permissions.VIEW_FORMATION);
+        List<FormationParticipationEntity> inscriptions = actionId != null
+                ? participationRepository.findByActionId(actionId)
+                : employeId != null ? participationRepository.findByEmployeId(employeId)
+                : participationRepository.findAll();
+        java.util.Comparator<InscriptionFormationResponse> ordre = java.util.Comparator.comparing(
+                        InscriptionFormationResponse::actionCode, java.util.Comparator.nullsLast(String::compareTo))
+                .thenComparing(InscriptionFormationResponse::employeMatricule, java.util.Comparator.nullsLast(String::compareTo));
+        return inscriptions.stream()
+                .filter(p -> employeId == null || (p.getEmploye() != null && employeId.equals(p.getEmploye().getId())))
+                .map(InscriptionFormationResponse::fromEntity)
+                .sorted(ordre)
+                .toList();
+    }
+
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_INSCRIPTION",
             libelle = "Inscription d'un agent à une formation",
@@ -402,21 +423,17 @@ public class FormationService {
         EmployeEntity employe = employeRepository.findById(request.getEmployeId())
                 .orElseThrow(() -> new IllegalArgumentException("Employé introuvable: " + request.getEmployeId()));
 
-        // Calcul de l'ancienneté réelle
-        int ancienneteAnnees = Period.between(employe.getDateEmbauche(), LocalDate.now()).getYears();
+        // Calcul de l'ancienneté réelle, au jour de la création
+        int ancienneteAnnees = EligibiliteReclassement.anciennete(employe.getDateEmbauche(), LocalDate.now());
 
-        // Règle formelle SODEPA : Ancienneté >= 5 ans (configurable)
-        int ancienneteMin = configService.getInt("formation.anciennete_min_reclassement_annees", 5);
-        if (ancienneteAnnees < ancienneteMin) {
-            throw new IllegalArgumentException(String.format(
-                    "Reclassement non éligible : l'employé cumule %d ans d'ancienneté (minimum requis selon les procédures SODEPA : %d ans).", ancienneteAnnees, ancienneteMin));
+        // Règles formelles SODEPA (ancienneté >= 5 ans, formation >= 18 mois, configurables) :
+        // déjà contrôlées à la soumission, contrôlées de nouveau ici, au jour de la création réelle.
+        String refus = eligibilite.refusAnciennete(employe.getDateEmbauche());
+        if (refus == null) {
+            refus = eligibilite.refusDuree(request.getDureeFormationMois());
         }
-
-        // Règle formelle SODEPA : Durée de formation certifiante >= 18 mois (configurable)
-        int dureeMinMois = configService.getInt("formation.duree_min_formation_reclassement_mois", 18);
-        if (request.getDureeFormationMois() < dureeMinMois) {
-            throw new IllegalArgumentException(String.format(
-                    "Reclassement non éligible : la formation a duré %d mois (minimum requis donnant droit à reclassement : %d mois).", request.getDureeFormationMois(), dureeMinMois));
+        if (refus != null) {
+            throw new IllegalArgumentException(refus);
         }
 
         GrilleSalarialeEntity grilleActuelle = employe.getGrilleSalariale();

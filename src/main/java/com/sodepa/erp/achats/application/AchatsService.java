@@ -785,6 +785,7 @@ public class AchatsService {
                 .attestationCarenceEtablie(asBoolean(payload.get("attestationCarenceEtablie"), true))
                 .budgetDisponible(asBoolean(payload.get("budgetDisponible"), true))
                 .ligneBudgetaireImputation(asString(payload.get("ligneBudgetaireImputation")))
+                .ligneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")))
                 .statut(initialStatut)
                 .dateCreation(Instant.now())
                 .lignes(new ArrayList<>())
@@ -811,6 +812,7 @@ public class AchatsService {
         }
         if (payload.containsKey("ligneBudgetaireImputation")) {
             eb.setLigneBudgetaireImputation(asString(payload.get("ligneBudgetaireImputation")));
+            eb.setLigneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")));
         }
         if (payload.containsKey("stockDisponible") && payload.get("stockDisponible") != null) {
             eb.setStockDisponible(asBoolean(payload.get("stockDisponible"), eb.isStockDisponible()));
@@ -1246,8 +1248,15 @@ public class AchatsService {
         if (eb != null) {
             payload.put("expressionBesoinId", eb.getId().toString());
             payload.put("ligneBudgetaireCode", request.getLigneBudgetaireCode() != null ? request.getLigneBudgetaireCode() : eb.getLigneBudgetaireImputation());
+            UUID ligneId = request.getLigneBudgetaireCode() != null ? request.getLigneBudgetaireId() : eb.getLigneBudgetaireId();
+            if (ligneId != null) {
+                payload.put("ligneBudgetaireId", ligneId.toString());
+            }
         } else if (request.getLigneBudgetaireCode() != null) {
             payload.put("ligneBudgetaireCode", request.getLigneBudgetaireCode());
+            if (request.getLigneBudgetaireId() != null) {
+                payload.put("ligneBudgetaireId", request.getLigneBudgetaireId().toString());
+            }
         }
         return payload;
     }
@@ -1353,6 +1362,7 @@ public class AchatsService {
                 .montantTva(montantTva)
                 .montantTtc(montantTtc)
                 .ligneBudgetaireCode((String) payload.get("ligneBudgetaireCode"))
+                .ligneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")))
                 .delaiLivraisonJours(delai)
                 .statut(StatutMarcheDossier.BROUILLON)
                 .proformasObtenuesCount(0)

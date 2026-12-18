@@ -24,7 +24,9 @@ import java.util.Optional;
  * sous leur champ). Une dépense de même montant, au même bénéficiaire, le même
  * jour, sur la même régie est un doublon probable : le même bon payé deux fois.
  * L'imputation budgétaire, facultative, reste un texte mais doit désigner une
- * ligne d'un exercice non clos ({@link LignesImputables}). Le numéro de pièce
+ * ligne d'un exercice non clos, et une seule ({@link LignesImputables}) ; la
+ * ligne choisie par son identifiant ({@code ligneBudgetaireId}) fait foi et
+ * donne le texte. Le numéro de pièce
  * ({@code DEP-<régie>-AAAA-NNNNN}) est attribué à la création réelle.
  */
 @Component
@@ -48,11 +50,8 @@ public class RegleCreationDepenseRegie implements RegleDeCreation<EnregistrerDep
         if (f.getDateDepense() != null && f.getDateDepense().isAfter(LocalDate.now())) {
             constats.refuser("dateDepense", "DATE_DEPENSE_FUTURE", "La date de la dépense ne peut pas être future.");
         }
-        String imputation = f.getImputationBudgetaire();
-        if (imputation != null && !imputation.isBlank() && !lignes.existe(imputation)) {
-            constats.refuser("imputationBudgetaire", LignesImputables.INTROUVABLE,
-                    "L'imputation « " + imputation.strip() + " » ne désigne aucune ligne budgétaire d'un exercice ouvert.");
-        }
+        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.controler(lignes, constats, f.getLigneBudgetaireId(),
+                f.getImputationBudgetaire(), "imputationBudgetaire", "L'imputation", f::setImputationBudgetaire);
         BigDecimal montant = f.getMontantDepenseFcfa();
         if (montant != null) {
             BigDecimal plafond = parametres.getDecimal("tresorerie.regie_plafond_menue_depense", BigDecimal.valueOf(100_000));

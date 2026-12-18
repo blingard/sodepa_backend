@@ -55,6 +55,7 @@ class FormationPermissionsTest {
         cas.put("plan", new Cas(() -> formation.obtenirPlan(id), VIEW_FORMATION));
         cas.put("stages", new Cas(() -> formation.listerStages(null, null), VIEW_FORMATION));
         cas.put("reclassements", new Cas(() -> formation.listerReclassements(), VIEW_FORMATION));
+        cas.put("inscriptions", new Cas(() -> formation.listerInscriptions(id, null), VIEW_FORMATION));
         cas.put("création d'un plan", new Cas(() -> formation.creerPlan(null), MANAGE_FORMATION));
         cas.put("action de formation", new Cas(() -> formation.ajouterAction(null), MANAGE_FORMATION));
         cas.put("inscription", new Cas(() -> formation.inscrireEmploye(null), MANAGE_FORMATION));

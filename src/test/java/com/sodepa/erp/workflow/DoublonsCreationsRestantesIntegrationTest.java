@@ -66,7 +66,9 @@ class DoublonsCreationsRestantesIntegrationTest extends PostgresIntegrationTest 
         jdbc.update("insert into rh_stages (id, code_dossier, nom_prenom_stagiaire, type_stage, structure_accueil, date_debut,"
                 + " date_fin, statut, rallonge_accordee) values (?, 'STG-2031-0001', 'Mballa Éric', 'ACADEMIQUE', 'DAF',"
                 + " date '2031-03-01', date '2031-06-01', 'EN_COURS', false)", UUID.randomUUID());
-        ReglesCreationActivitesFormation regles = new ReglesCreationActivitesFormation(jdbc);
+        ReglesCreationActivitesFormation regles = new ReglesCreationActivitesFormation(jdbc,
+                new com.sodepa.erp.formation.application.EligibiliteReclassement(new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                        .getBeanProvider(com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService.class)));
 
         RegleSimple<CreerActionFormationRequest> action = regles.regleCreationActionFormation();
         CreerActionFormationRequest meme = CreerActionFormationRequest.builder().planId(plan)

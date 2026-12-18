@@ -105,6 +105,15 @@ public class FormationRestController {
         return ResponseEntity.ok(formationService.approuverDg(id));
     }
 
+    @GetMapping("/inscriptions")
+    @PreAuthorize("hasAuthority('VIEW_FORMATION')")
+    @Operation(summary = "Lister les inscriptions des agents aux actions de formation (filtres facultatifs : action, agent)")
+    public ResponseEntity<List<InscriptionFormationResponse>> listerInscriptions(
+            @RequestParam(required = false) UUID actionId,
+            @RequestParam(required = false) UUID employeId) {
+        return ResponseEntity.ok(formationService.listerInscriptions(actionId, employeId));
+    }
+
     @PostMapping("/inscriptions/verifier-creation")
     @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
     @Operation(summary = "Vérifier une inscription avant de la demander")

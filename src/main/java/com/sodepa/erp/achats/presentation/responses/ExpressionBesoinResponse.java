@@ -36,6 +36,9 @@ public class ExpressionBesoinResponse {
     private boolean attestationCarenceEtablie;
     private boolean budgetDisponible;
     private String ligneBudgetaireImputation;
+
+    /** Ligne budgétaire choisie par son identifiant ; vide pour une imputation saisie en texte. */
+    private UUID ligneBudgetaireId;
     private StatutExpressionBesoin statut;
     private boolean enCoursDeModification;
     private boolean workflowEnCours;
@@ -92,6 +95,7 @@ public class ExpressionBesoinResponse {
                 .attestationCarenceEtablie(entity.isAttestationCarenceEtablie())
                 .budgetDisponible(entity.isBudgetDisponible())
                 .ligneBudgetaireImputation(entity.getLigneBudgetaireImputation())
+                .ligneBudgetaireId(entity.getLigneBudgetaireId())
                 .statut(entity.getStatut())
                 .dateCreation(entity.getDateCreation())
                 .lignes(entity.getLignes() != null
