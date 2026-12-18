@@ -76,4 +76,10 @@ public class CreerFournisseurRequest {
      */
     @Size(max = 100, min = 9, message = "MAX_RIB_LENGTH_100")
     private String compteBancaireRib;
+
+    /**
+     * Pourquoi maintenir la création quand un fournisseur de même raison sociale (ou de même numéro de contribuable) existe déjà ou attend sa validation. Le code ({@code FRN-AAAA-NNNN}) n'est jamais saisi : il est attribué à la création réelle.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

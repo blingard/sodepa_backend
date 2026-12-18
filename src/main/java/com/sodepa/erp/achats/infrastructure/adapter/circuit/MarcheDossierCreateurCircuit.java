@@ -1,6 +1,10 @@
 package com.sodepa.erp.achats.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.achats.application.AchatsService;
+import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier;
+import com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository;
+import com.sodepa.erp.achats.infrastructure.repo.FournisseurRepository;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.achats.presentation.requests.CreerMarcheDossierRequest;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
@@ -43,6 +47,9 @@ public class MarcheDossierCreateurCircuit
     }
 
     private final AchatsService achatsService;
+    private final FournisseurRepository fournisseurRepository;
+    private final ExpressionBesoinRepository expressionBesoinRepository;
+    private final RegleCreationMarcheDossier regleDossier;
 
     @Override
     public String type() {
@@ -61,11 +68,29 @@ public class MarcheDossierCreateurCircuit
                 "fournisseurId", ReferenceCible.parId(FournisseurReferencesCircuit.TYPE));
     }
 
+    /**
+     * Même contrôle que l'API : fournisseur actif, expression de besoin non
+     * rejetée, dossier ressemblant. Fournisseur et expression peuvent naître
+     * dans le même circuit : sans eux, le reste est déjà contrôlé. Le numéro
+     * est attribué à la création.
+     */
+    @Override
+    public RegleDeCreation<CreationMarcheDossierCircuit> regle() {
+        return regleDossier.pour(f -> requete(f,
+                fournisseurRepository.existsById(f.fournisseurId()) ? f.fournisseurId() : null,
+                f.expressionBesoinId() != null && expressionBesoinRepository.existsById(f.expressionBesoinId())
+                        ? f.expressionBesoinId() : null));
+    }
+
     @Override
     public String creer(CreationMarcheDossierCircuit f, ContexteCreation contexte) {
-        return achatsService.creerDossierDepuisCircuit(CreerMarcheDossierRequest.builder()
-                .expressionBesoinId(f.expressionBesoinId())
-                .fournisseurId(f.fournisseurId())
+        return achatsService.creerDossierDepuisCircuit(requete(f, f.fournisseurId(), f.expressionBesoinId())).toString();
+    }
+
+    private static CreerMarcheDossierRequest requete(CreationMarcheDossierCircuit f, UUID fournisseurId, UUID besoinId) {
+        return CreerMarcheDossierRequest.builder()
+                .expressionBesoinId(besoinId)
+                .fournisseurId(fournisseurId)
                 .objet(f.objet().trim())
                 .ligneBudgetaireCode(f.ligneBudgetaireCode())
                 .delaiLivraisonJours(f.delaiLivraisonJours())
@@ -76,6 +101,6 @@ public class MarcheDossierCreateurCircuit
                         .prixUnitaireHt(f.prixUnitaireHt())
                         .tauxTva(f.tauxTva())
                         .build()))
-                .build()).toString();
+                .build();
     }
 }

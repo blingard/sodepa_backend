@@ -87,7 +87,8 @@ class CatalogueEntitesCompletudeTest {
             });
         }
 
-        assertChampsExclus(catalogue, "FOURNISSEUR", "code");
+        assertChampsExclus(catalogue, "FOURNISSEUR", "code", "motifDoublon");
+        assertChampsExclus(catalogue, "PAIE_PERIODE", "code");
         assertChampsExclus(catalogue, "EXPRESSION_BESOIN", "numero");
         assertChampsExclus(catalogue, "MARCHE_DOSSIER", "numeroDossier");
         assertChampsExclus(catalogue, "MARCHE_RECEPTION_PV", "numeroPv");

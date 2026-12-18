@@ -86,4 +86,10 @@ public class CreerMarcheDossierRequest {
         @Positive(message = "VAT_RATE_POSITIVE")
         private BigDecimal tauxTva;
     }
+
+    /**
+     * Pourquoi maintenir la création quand un dossier du même fournisseur existe déjà pour cette expression de besoin (ou, sans elle, pour le même objet). Le numéro n'est jamais saisi : il est attribué à la création réelle.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

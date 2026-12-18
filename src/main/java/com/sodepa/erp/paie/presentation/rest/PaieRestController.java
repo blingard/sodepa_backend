@@ -89,6 +89,28 @@ public class PaieRestController {
         return ResponseEntity.ok(paieService.getPeriodeById(id));
     }
 
+    /** Contrôle une ouverture de période sans rien écrire : même mois déjà ouvert ou en attente (doublon certain). */
+    @PostMapping("/periodes/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_PERIODE_PAIE')")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Vérifier une ouverture de période de paie, sans rien écrire")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationPeriode(
+            @RequestBody CreerPeriodePaieRequest request) {
+        return paieService.verifierCreationPeriode(request);
+    }
+
+    /**
+     * Contrôle une variable de paie sans rien écrire : période ouverte, employé
+     * connu, même rubrique déjà saisie pour l'employé (doublon probable, à
+     * maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/periodes/{id}/variables/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_VARIABLE_PAIE')")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Vérifier une variable de paie, sans rien écrire")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationVariable(
+            @PathVariable UUID id, @RequestBody AjouterVariablePaieRequest request) {
+        return paieService.verifierCreationVariable(id, request);
+    }
+
     @PostMapping("/periodes/{id}/variables")
     @PreAuthorize("hasAuthority('CREATE_VARIABLE_PAIE')")
     @Operation(summary = "Saisir une variable de paie mensuelle pour un employé (prime, acompte, heures supplémentaires)")

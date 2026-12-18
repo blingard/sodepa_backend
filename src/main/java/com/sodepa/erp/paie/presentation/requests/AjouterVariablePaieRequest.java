@@ -50,4 +50,10 @@ public class AjouterVariablePaieRequest {
      * Commentaires et observations opérationnelles dans le cadre des opérations SODEPA.
      */
     private String commentaire;
+
+    /**
+     * Pourquoi maintenir la création quand la même rubrique est déjà saisie pour cet employé sur cette période.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

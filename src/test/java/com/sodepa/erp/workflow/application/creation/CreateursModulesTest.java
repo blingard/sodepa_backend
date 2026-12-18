@@ -569,8 +569,21 @@ class CreateursModulesTest {
         ParametresEnVigueur seuils = mock(ParametresEnVigueur.class);
         when(seuils.trancheAchat(argThat(ttc -> ttc.compareTo(new BigDecimal("11925")) == 0), any()))
                 .thenReturn(TrancheAchat.BON_COMMANDE);
+        com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository besoins =
+                depot(com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository.class);
+        com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier regle =
+                new com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier(dossiers, fournisseurs, besoins);
         MarcheDossierCreateurCircuit createur = new MarcheDossierCreateurCircuit(
-                service(AchatsService.class, fournisseurs, dossiers, parametres, seuils, horloge, workflow, json));
+                service(AchatsService.class, fournisseurs, dossiers, besoins, parametres, seuils, horloge, workflow, json,
+                        controle, regle), fournisseurs, besoins, regle);
+
+        // Fournisseur inconnu à la saisie : il peut naître dans le même circuit, la création réelle le refuse.
+        UUID inconnu = UUID.randomUUID();
+        assertDoesNotThrow(() -> controle.exigerSansDoublon(createur.regle(), new CreationMarcheDossierCircuit("Aliment bétail",
+                null, inconnu, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null)));
+        refuse("FOURNISSEUR_INTROUVABLE", () -> createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null,
+                inconnu, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null), contexte));
+        verify(dossiers, never()).save(any());
 
         createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null, fournisseurId, null, null,
                 "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null), contexte);
@@ -591,10 +604,15 @@ class CreateursModulesTest {
         TresorerieRegieEntity regie = TresorerieRegieEntity.builder().id(regieId).code("REGIE_JAKIRI").actif(true)
                 .soldeActuelFcfa(new BigDecimal("80000")).plafondAutoriseFcfa(new BigDecimal("500000")).build();
         connu(regies, regieId, regie);
+        com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationDepenseRegie regle =
+                new com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationDepenseRegie(depenses, regies, parametres);
         RegieDepenseCreateurCircuit createur = new RegieDepenseCreateurCircuit(
-                service(RegiesTresorerieService.class, regies, depenses, parametres, workflow, utils, json), regies);
+                service(RegiesTresorerieService.class, regies, depenses, parametres, workflow, utils, json, controle, regle),
+                regies, regle);
 
-        refuse("PLAFOND_DEPENSE_DEPASSE", () -> createur.verifier(depense(regieId, "100001")));
+        refuse("PLAFOND_DEPENSE_DEPASSE", () -> controle.exigerSansDoublon(createur.regle(), depense(regieId, "100001")));
+        refuse("SOLDE_REGIE_INSUFFISANT", () -> controle.exigerSansDoublon(createur.regle(), depense(regieId, "90000")));
+        // Le solde a pu baisser pendant le circuit : la création réelle le contrôle à nouveau.
         refuse("SOLDE_REGIE_INSUFFISANT", () -> createur.creer(depense(regieId, "90000"), contexte));
         verify(depenses, never()).save(any());
 
@@ -603,6 +621,41 @@ class CreateursModulesTest {
         assertEquals(AUJOURD_HUI.minusDays(2), depense.getDateDepense());
         assertTrue(depense.getNumeroPiece().startsWith("DEP-JAKIRI-"), depense.getNumeroPiece());
         assertEquals(0, new BigDecimal("50000").compareTo(regie.getSoldeActuelFcfa()));
+    }
+
+    @Test
+    @DisplayName("REGIE_APPROVISIONNEMENT : régie active et plafond contrôlés ; numéro attribué à la création")
+    void approvisionnementDeRegie() {
+        TresorerieRegieRepository regies = depot(TresorerieRegieRepository.class);
+        com.sodepa.erp.tresorerie.regies.infrastructure.repo.TresorerieRegieApprovisionnementRepository approvs =
+                depot(com.sodepa.erp.tresorerie.regies.infrastructure.repo.TresorerieRegieApprovisionnementRepository.class);
+        UUID regieId = UUID.randomUUID();
+        TresorerieRegieEntity regie = TresorerieRegieEntity.builder().id(regieId).code("REGIE_JAKIRI").nom("Régie de Jakiri")
+                .actif(true).soldeActuelFcfa(new BigDecimal("80000")).plafondAutoriseFcfa(new BigDecimal("500000")).build();
+        connu(regies, regieId, regie);
+        com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationApprovisionnementRegie regle =
+                new com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationApprovisionnementRegie(approvs, regies);
+        com.sodepa.erp.tresorerie.regies.infrastructure.adapter.circuit.RegieApprovisionnementCreateurCircuit createur =
+                new com.sodepa.erp.tresorerie.regies.infrastructure.adapter.circuit.RegieApprovisionnementCreateurCircuit(
+                        service(RegiesTresorerieService.class, regies, approvs, parametres, workflow, utils, json, controle, regle),
+                        regies, regle);
+
+        refuse("PLAFOND_REGIE_DEPASSE", () -> controle.exigerSansDoublon(createur.regle(), approvisionnement(regieId, "450000")));
+        // Régie née dans le même circuit : rien n'est contrôlé à la saisie.
+        assertDoesNotThrow(() -> controle.exigerSansDoublon(createur.regle(), approvisionnement(UUID.randomUUID(), "450000")));
+
+        createur.creer(approvisionnement(regieId, "200000"), contexte);
+        com.sodepa.erp.tresorerie.regies.infrastructure.entities.TresorerieRegieApprovisionnementEntity demande = enregistre(approvs,
+                com.sodepa.erp.tresorerie.regies.infrastructure.entities.TresorerieRegieApprovisionnementEntity.class);
+        assertTrue(demande.getNumeroDemande().startsWith("APPROV-JAKIRI-" + AUJOURD_HUI.getYear() + "-"), demande.getNumeroDemande());
+        assertEquals(com.sodepa.erp.tresorerie.regies.infrastructure.entities.StatutApprovisionnementRegie.EN_ATTENTE_DAF,
+                demande.getStatut());
+    }
+
+    private static com.sodepa.erp.tresorerie.regies.infrastructure.adapter.circuit.RegieApprovisionnementCreateurCircuit
+            .CreationApprovisionnementRegieCircuit approvisionnement(UUID regieId, String montant) {
+        return new com.sodepa.erp.tresorerie.regies.infrastructure.adapter.circuit.RegieApprovisionnementCreateurCircuit
+                .CreationApprovisionnementRegieCircuit(regieId, new BigDecimal(montant), "Réapprovisionnement mensuel", null, null);
     }
 
     private static CreationDepenseRegieCircuit depense(UUID regieId, String montant) {

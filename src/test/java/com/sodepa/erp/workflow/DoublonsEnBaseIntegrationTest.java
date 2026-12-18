@@ -390,6 +390,52 @@ class DoublonsEnBaseIntegrationTest extends PostgresIntegrationTest {
         }
     }
 
+    @Autowired private com.sodepa.erp.achats.infrastructure.repo.FournisseurRepository fournisseurs;
+    @Autowired private com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository besoins;
+    @Autowired private com.sodepa.erp.achats.infrastructure.repo.MarcheDossierRepository dossiers;
+    @Autowired private com.sodepa.erp.achats.infrastructure.repo.MarcheReceptionPvRepository receptions;
+    @Autowired private com.sodepa.erp.paie.infrastructure.repo.VariablePaieRepository variablesPaie;
+    @Autowired private com.sodepa.erp.pastoral.infrastructure.repo.PastoralBovinRepository bovins;
+    @Autowired private com.sodepa.erp.pastoral.infrastructure.repo.PastoralHerdCompositionRepository inventaires;
+    @Autowired private com.sodepa.erp.tresorerie.regies.infrastructure.repo.TresorerieRegieApprovisionnementRepository approvisionnements;
+    @Autowired private com.sodepa.erp.tresorerie.regies.infrastructure.repo.TresorerieRegieDepenseRepository depensesRegie;
+
+    @Test
+    @DisplayName("lot 4 : fournisseur par raison sociale ou NIU, dépense de régie par bénéficiaire, montant et jour ; requêtes valides en base")
+    void achatsPaieCheptelRegies() {
+        jdbc.execute("SET session_replication_role = replica");
+        em.persistAndFlush(com.sodepa.erp.achats.infrastructure.entities.FournisseurEntity.builder().id(UUID.randomUUID())
+                .code("FRN-ESSAI-0001").raisonSociale("Provende S.A. Essai").numeroContribuable("M0123ESSAI").build());
+        assertThat(fournisseurs.memeFournisseur(CleMetier.normaliser("provende  s.a. ESSAI"), "")).hasSize(1);
+        assertThat(fournisseurs.memeFournisseur("autre", CleMetier.normaliser("m0123essai"))).as("par NIU").hasSize(1);
+        assertThat(fournisseurs.memeFournisseur("autre", "")).as("NIU vide ignoré").isEmpty();
+
+        com.sodepa.erp.tresorerie.regies.infrastructure.entities.TresorerieRegieEntity regie = em.persistAndFlush(
+                com.sodepa.erp.tresorerie.regies.infrastructure.entities.TresorerieRegieEntity.builder().id(UUID.randomUUID())
+                        .code("REGIE_ESSAI").nom("Régie Essai")
+                        .typeUnite(com.sodepa.erp.tresorerie.regies.infrastructure.entities.TypeUniteRegie.RANCH).build());
+        LocalDate jour = LocalDate.of(2026, 12, 1);
+        em.persistAndFlush(com.sodepa.erp.tresorerie.regies.infrastructure.entities.TresorerieRegieDepenseEntity.builder()
+                .id(UUID.randomUUID()).numeroPiece("DEP-ESSAI-2026-00001").regie(regie).dateDepense(jour)
+                .beneficiaire("Garage Central").motif("Carburant").montantDepenseFcfa(new java.math.BigDecimal("30000.00")).build());
+        String regieId = regie.getId().toString();
+        assertThat(depensesRegie.memeDepense(regieId, "garage central", "30000", jour.toString())).hasSize(1);
+        assertThat(depensesRegie.memeDepense(regieId, "garage central", "30000.5", jour.toString())).as("autre montant").isEmpty();
+        assertThat(depensesRegie.memeDepense(regieId, "garage central", "30000", jour.plusDays(1).toString())).as("autre jour").isEmpty();
+
+        // Les autres requêtes s'exécutent en base (colonnes, conversions) : rien à retrouver ici.
+        String inconnu = UUID.randomUUID().toString();
+        assertThat(besoins.memeBesoin(inconnu, List.of("tourteau de coton"))).isEmpty();
+        assertThat(dossiers.memeDossier(inconnu, "", "tourteau")).isEmpty();
+        assertThat(dossiers.memeDossier(inconnu, inconnu, "")).isEmpty();
+        assertThat(receptions.memeDossier(inconnu)).isEmpty();
+        assertThat(variablesPaie.memeRubrique(inconnu, inconnu, "prime_risque")).isEmpty();
+        assertThat(bovins.memeNaissance(inconnu, "sdp-ndk-2024-0007", "2026-12-01")).isEmpty();
+        assertThat(inventaires.memeInventaire(inconnu, "2026")).isEmpty();
+        assertThat(approvisionnements.enAttenteMemeRegie(regieId)).isEmpty();
+        jdbc.execute("SET session_replication_role = origin");
+    }
+
     private static <F> List<?> existants(RegleDeCreation<F> regle, F formulaire) {
         CleDoublon cle = regle.cle(formulaire).orElseThrow();
         return regle.existants(cle);

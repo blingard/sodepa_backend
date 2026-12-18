@@ -686,7 +686,8 @@ public class ProfilsSousControle {
                 d.getMakerId(),
                 auteurNom(d),
                 d.getCreatedAt(),
-                d.getExpiredAt());
+                d.getExpiredAt(),
+                com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse.depuis(d));
     }
 
     /**
@@ -721,7 +722,8 @@ public class ProfilsSousControle {
                 proposition == null ? List.of() : actuelles.stream().filter(p -> !proposees.contains(p)).toList(),
                 porteurs.porteursDirects(),
                 porteurs.titulairesPostes(),
-                porteurs.delegataires());
+                porteurs.delegataires(),
+                com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse.depuis(d));
     }
 
     /**
@@ -765,7 +767,8 @@ public class ProfilsSousControle {
                 d.getCreatedAt(),
                 d.getExpiredAt(),
                 proposition,
-                actuel);
+                actuel,
+                com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse.depuis(d));
     }
 
     /**

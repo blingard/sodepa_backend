@@ -21,6 +21,19 @@ import java.util.UUID;
 @Repository
 public interface PastoralBovinRepository extends JpaRepository<PastoralBovinEntity, UUID> {
     Optional<PastoralBovinEntity> findByMatriculeBoucle(String matriculeBoucle);
+
+    /**
+     * Veaux nés au même ranch, de la même mère (boucle à la casse, aux accents
+     * et aux espaces près), le même jour : [id, matricule — sexe].
+     *
+     * @param ranch identifiant du ranch, en texte
+     * @param mere  boucle de la mère normalisée ({@code CleMetier})
+     * @param date  date de naissance, {@code AAAA-MM-JJ}
+     */
+    @Query(value = "SELECT CAST(id AS varchar), matricule_boucle || ' — ' || sexe FROM pastoral_bovins"
+            + " WHERE CAST(ranch_id AS varchar) = :ranch AND sodepa_cle(mere_boucle) = :mere"
+            + " AND to_char(date_naissance, 'YYYY-MM-DD') = :date", nativeQuery = true)
+    List<Object[]> memeNaissance(@Param("ranch") String ranch, @Param("mere") String mere, @Param("date") String date);
     List<PastoralBovinEntity> findByRanchIdAndStatut(UUID ranchId, StatutBovin statut);
     Page<PastoralBovinEntity> findByRanchId(UUID ranchId, Pageable pageable);
     Page<PastoralBovinEntity> findByStatut(StatutBovin statut, Pageable pageable);

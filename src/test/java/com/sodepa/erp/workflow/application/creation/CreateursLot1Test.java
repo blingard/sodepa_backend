@@ -82,7 +82,7 @@ class CreateursLot1Test {
     @Test
     @DisplayName("fournisseur : champs simples du formulaire, raison sociale seule obligatoire, longueurs reprises")
     void fournisseur() {
-        FournisseurCreateurCircuit createur = new FournisseurCreateurCircuit(null);
+        FournisseurCreateurCircuit createur = new FournisseurCreateurCircuit(null, null);
         assertThat(createur.type()).isEqualTo("FOURNISSEUR");
 
         List<ChampModifiableResponse> champs = champs(createur);
@@ -187,7 +187,7 @@ class CreateursLot1Test {
         CatalogueEntitesCircuit catalogue = new CatalogueEntitesCircuit(null, null);
         List<CreateurEntite<?>> createurs = List.of(
                 new TiersCreateurCircuit(null, null), new CompteCreateurCircuit(null, null),
-                new FournisseurCreateurCircuit(null), new ImmobilisationCreateurCircuit(null, null),
+                new FournisseurCreateurCircuit(null, null), new ImmobilisationCreateurCircuit(null, null),
                 new BanqueCreateurCircuit(null, null), new PosteCreateurCircuit(null, null, null, null));
 
         for (CreateurEntite<?> createur : createurs) {

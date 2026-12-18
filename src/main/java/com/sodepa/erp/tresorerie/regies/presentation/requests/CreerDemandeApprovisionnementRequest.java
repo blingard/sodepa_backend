@@ -45,4 +45,10 @@ public class CreerDemandeApprovisionnementRequest {
      * Valeur financière (montant justificatifs valides) exprimée en Francs CFA (XAF).
      */
     private BigDecimal montantJustificatifsValides;
+
+    /**
+     * Pourquoi maintenir la création quand une demande d'approvisionnement de la même régie attend encore ses signatures. Le numéro n'est jamais saisi : il est attribué à la création réelle.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

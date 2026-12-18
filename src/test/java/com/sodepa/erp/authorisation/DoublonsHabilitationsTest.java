@@ -97,6 +97,43 @@ class DoublonsHabilitationsTest {
         when(workflow.submitChange(any(), anyString(), anyMap(), any(), any(), any())).thenReturn(UUID.randomUUID());
     }
 
+    // ─── Files d'attente du valideur ────────────────────────────────────────
+
+    @Test
+    @DisplayName("Files maker-checker : le doublon maintenu (motif, ressemblances) est montré au valideur, absent sinon")
+    void doublonSignaleDansLesFilesDAttente() {
+        when(utils.getCurrentUserData()).thenReturn(new com.sodepa.erp.share.UserData("checker", "Checker",
+                UUID.randomUUID().toString(), Set.of(), null, Set.of(), "s", "j", UUID.randomUUID().toString(), Set.of()));
+        java.util.Map<String, Object> ressemblance = java.util.Map.of("origine", "EXISTANT", "type", "PROFIL_FONCTIONNEL",
+                "id", UUID.randomUUID().toString(), "libelle", "PF-2026-0001 — Audit externe");
+        com.sodepa.erp.share.MakerCheckerRequestEntity signalee = com.sodepa.erp.share.MakerCheckerRequestEntity.builder()
+                .id(UUID.randomUUID()).entityName(MakerCheckerEntityName.PROFIL_FONCTIONNEL)
+                .status(com.sodepa.erp.utils.MakerCheckerStatus.PENDING).payload(java.util.Map.of("libelle", "Audit externe"))
+                .motifDoublon("Mission distincte, autre périmètre").ressemblances(List.of(ressemblance)).build();
+        com.sodepa.erp.share.MakerCheckerRequestEntity ordinaire = com.sodepa.erp.share.MakerCheckerRequestEntity.builder()
+                .id(UUID.randomUUID()).entityName(MakerCheckerEntityName.PROFIL_FONCTIONNEL)
+                .status(com.sodepa.erp.utils.MakerCheckerStatus.PENDING).payload(java.util.Map.of("libelle", "Paie")).build();
+        when(demandes.findAllByEntityNameAndStatusAndMakerIdNot(any(), any(), anyString(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(signalee, ordinaire),
+                        org.springframework.data.domain.PageRequest.of(0, 20), 2));
+
+        // Habilitations : profils fonctionnels, profils des comptes.
+        var fonctionnels = controle.profilsFonctionnelsAValider(org.springframework.data.domain.PageRequest.of(0, 20)).content();
+        assertEquals("Mission distincte, autre périmètre", fonctionnels.get(0).doublonSignale().motif());
+        assertEquals(List.of(ressemblance), fonctionnels.get(0).doublonSignale().ressemblances());
+        assertNull(fonctionnels.get(1).doublonSignale());
+        var comptesEnAttente = controle.demandesAValider(MakerCheckerEntityName.PROFIL_COMPTE,
+                org.springframework.data.domain.PageRequest.of(0, 20)).content();
+        assertEquals("Mission distincte, autre périmètre", comptesEnAttente.get(0).doublonSignale().motif());
+        assertNull(comptesEnAttente.get(1).doublonSignale());
+
+        // Comptes et autres files génériques : la même forme, par le mapper commun.
+        com.sodepa.erp.share.MakerCheckerMapper mapper = new com.sodepa.erp.share.MakerCheckerMapperImpl();
+        assertEquals("Mission distincte, autre périmètre", mapper.toSmartDTO(signalee).doublonSignale().motif());
+        assertEquals(1, mapper.toDTO(signalee).doublonSignale().ressemblances().size());
+        assertNull(mapper.toSmartDTO(ordinaire).doublonSignale());
+    }
+
     // ─── Profil fonctionnel ─────────────────────────────────────────────────
 
     @Test

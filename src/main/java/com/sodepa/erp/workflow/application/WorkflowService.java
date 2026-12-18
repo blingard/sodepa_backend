@@ -3854,9 +3854,7 @@ public class WorkflowService {
             return java.util.Optional.empty();
         }
         return makerCheckerRequestRepo.findByWorkflowInstanceId(instanceId)
-                .filter(d -> d.getMotifDoublon() != null && !d.getMotifDoublon().isBlank())
-                .map(d -> new com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse(
-                        d.getMotifDoublon(), d.getRessemblances() != null ? d.getRessemblances() : List.of()));
+                .map(com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse::depuis);
     }
 
     @Transactional
@@ -4114,6 +4112,7 @@ public class WorkflowService {
                 .decidedAt(entity.getDecidedAt())
                 .expiredAt(entity.getExpiredAt())
                 .checkerOperationType(entity.getCheckerOperationType())
+                .doublonSignale(com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse.depuis(entity))
                 .build();
     }
 

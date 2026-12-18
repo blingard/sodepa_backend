@@ -52,6 +52,9 @@ public class CheptelService {
     private final UtilsService utilsService;
     private final ObjectMapper objectMapper;
     private final ClickHouseManager clickHouseManager;
+    private final com.sodepa.erp.workflow.application.creation.ControleCreation controleCreation;
+    private final com.sodepa.erp.pastoral.infrastructure.adapter.regles.RegleCreationNaissance regleNaissance;
+    private final com.sodepa.erp.pastoral.infrastructure.adapter.regles.RegleCreationHerdComposition regleInventaire;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CodeSequenceService codeSequenceService;
@@ -141,30 +144,35 @@ public class CheptelService {
     @Transactional
     public PastoralBovinResponse enregistrerNaissance(EnregistrerNaissanceRequest request) {
         utilsService.hasPermission(Permissions.CREATE_BOVIN);
+        // Ranch actif, mère et père connus ; même mère, même ranch, même jour : doublon probable, à motiver.
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon =
+                controleCreation.exiger(regleNaissance, request, request.getMotifDoublon());
         PastoralRanchEntity ranch = ranchRepository.findById(request.getRanchId())
                 .orElseThrow(() -> new IllegalArgumentException("Ranch introuvable: " + request.getRanchId()));
 
         PastoralCategorieCheptelEntity catVeau = categorieRepository.findByCode("VEAUX")
                 .orElseThrow(() -> new IllegalStateException("Catégorie VEAUX introuvable dans le référentiel"));
 
-        String matricule = prochainMatricule(ranch, request.getDateNaissance());
+        // Le matricule de boucle est attribué à la création réelle : un rejet ne consomme aucun numéro.
+        String matricule = null;
         UUID id = UUID.randomUUID();
 
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
-        payload.put("matriculeBoucle", matricule);
 
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.BOVIN_NAISSANCE,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
-        log.info("Naissance bovin soumise au Maker-Checker: {} (Ticket: {})", matricule, uuid);
+        log.info("Naissance bovin {} soumise au Maker-Checker (Ticket: {})", id, uuid);
 
         trackClickHouse(MakerCheckerEntityName.BOVIN_NAISSANCE.name(), id.toString(), Map.of(
                 "action", "SOUMISSION_ENREGISTRER_NAISSANCE",
-                "matricule", matricule,
                 "ranch", ranch.getNom(),
                 "ticket", uuid.toString()
         ));
@@ -190,40 +198,61 @@ public class CheptelService {
                         .build());
     }
 
-    /** Prochain matricule de boucle du ranch, selon le masque paramétré. */
-    private String prochainMatricule(PastoralRanchEntity ranch, LocalDate dateNaissance) {
-        int annee = dateNaissance.getYear();
-        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_bovin", bovinRepository::count);
-        String codeRanch = ranch.getCode().replace("RANCH_", "");
-        String masque = configService.getString("pastoral.matricule_masque", "SDP-%s-%d-%04d");
-        return String.format(masque, codeRanch, annee, count);
+    /** Contrôle une naissance sans rien écrire : ranch, date, parents, naissance ressemblante. */
+    @Transactional(readOnly = true)
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationNaissance(EnregistrerNaissanceRequest request) {
+        utilsService.hasPermission(Permissions.CREATE_BOVIN);
+        return controleCreation.verifier(regleNaissance, request);
     }
 
     /**
-     * Enregistre une naissance au terme d'un circuit de validation : même
-     * matricule qu'à la soumission, même écriture qu'à l'acceptation (valeur
+     * Matricule de boucle d'un veau créé, selon le masque paramétré et la
+     * séquence {@code seq_code_bovin}. Une demande soumise avant l'attribution
+     * à la création porte encore le sien, gardé s'il est libre.
+     */
+    private String matriculeBoucle(PastoralRanchEntity ranch, LocalDate dateNaissance, String demande) {
+        if (demande != null && !demande.isBlank() && bovinRepository.findByMatriculeBoucle(demande).isEmpty()) {
+            return demande;
+        }
+        int annee = dateNaissance.getYear();
+        String codeRanch = ranch.getCode().replace("RANCH_", "");
+        String masque = configService.getString("pastoral.matricule_masque", "SDP-%s-%d-%04d");
+        String matricule;
+        do {
+            long rang = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_bovin", bovinRepository::count);
+            matricule = String.format(masque, codeRanch, annee, rang);
+        } while (bovinRepository.findByMatriculeBoucle(matricule).isPresent());
+        return matricule;
+    }
+
+    /**
+     * Enregistre une naissance au terme d'un circuit de validation : mêmes
+     * règles et même écriture qu'à l'acceptation (matricule attribué, valeur
      * du barème, mouvement de cheptel).
      *
      * @return identifiant du bovin créé
      */
     @Transactional
     public UUID enregistrerNaissanceDepuisCircuit(EnregistrerNaissanceRequest request) {
-        PastoralRanchEntity ranch = ranchRepository.findById(request.getRanchId())
-                .orElseThrow(() -> new RequeteInvalideException("RANCH_INTROUVABLE", "Le ranch désigné n'existe pas."));
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
-        payload.put("matriculeBoucle", prochainMatricule(ranch, request.getDateNaissance()));
         creationNaissance(payload, id);
         return id;
     }
 
     private PastoralBovinEntity creationNaissance(Map<String, Object> payload, UUID bovinId) {
-        EnregistrerNaissanceRequest request = objectMapper.convertValue(payload, EnregistrerNaissanceRequest.class);
-        String matricule = (String) payload.get("matriculeBoucle");
+        Map<String, Object> champs = new HashMap<>(payload);
+        champs.keySet().retainAll(Set.of("ranchId", "sexe", "race", "dateNaissance", "poidsNaissanceKg",
+                "mereBoucle", "pereBoucle", "observations"));
+        EnregistrerNaissanceRequest request = objectMapper.convertValue(champs, EnregistrerNaissanceRequest.class);
+        // Règles rejouées : le ranch a pu être désactivé, un parent sortir du cheptel pendant l'attente.
+        controleCreation.exigerALaCreation(regleNaissance, request);
 
         PastoralRanchEntity ranch = ranchRepository.findById(request.getRanchId())
                 .orElseThrow(() -> new IllegalArgumentException("Ranch introuvable: " + request.getRanchId()));
+        String matricule = matriculeBoucle(ranch, request.getDateNaissance(), (String) payload.get("matriculeBoucle"));
 
         PastoralCategorieCheptelEntity catVeau = categorieRepository.findByCode("VEAUX")
                 .orElseThrow(() -> new IllegalStateException("Catégorie VEAUX introuvable dans le référentiel"));
@@ -533,11 +562,24 @@ public class CheptelService {
 
     @Transactional
     public PastoralHerdCompositionResponse genererHerdComposition(UUID ranchId, Integer annee) {
+        return genererHerdComposition(ranchId, annee, null);
+    }
+
+    /**
+     * @param motifDoublon pourquoi maintenir la demande quand un inventaire existe
+     *                     déjà, ou est demandé, pour ce ranch et cet exercice
+     */
+    @Transactional
+    public PastoralHerdCompositionResponse genererHerdComposition(UUID ranchId, Integer annee, String motifDoublon) {
         utilsService.hasPermission(Permissions.GENERATE_HERD_COMPOSITION);
+        int an = annee != null ? annee : LocalDate.now().getYear();
+        // Ranch actif, exercice ouvert ; inventaire déjà établi ou demandé : doublon probable, à motiver.
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon = controleCreation.exiger(regleInventaire,
+                new com.sodepa.erp.pastoral.infrastructure.adapter.regles.RegleCreationHerdComposition.Inventaire(ranchId, an),
+                motifDoublon);
         PastoralRanchEntity ranch = ranchRepository.findById(ranchId)
                 .orElseThrow(() -> new IllegalArgumentException("Ranch introuvable: " + ranchId));
 
-        int an = annee != null ? annee : LocalDate.now().getYear();
         UUID id = UUID.randomUUID();
 
         Map<String, Object> payload = Map.of(
@@ -550,7 +592,9 @@ public class CheptelService {
                 MakerCheckerEntityName.HERD_COMPOSITION,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
         log.info("Génération Herd Composition soumise au Maker-Checker pour ranch {} année {} (Ticket: {})", ranch.getNom(), an, uuid);
 
@@ -579,6 +623,15 @@ public class CheptelService {
      *
      * @return identifiant de l'inventaire, celui qui existait déjà pour ce ranch et cet exercice le cas échéant
      */
+    /** Contrôle une demande d'inventaire sans rien écrire : ranch, exercice, inventaire déjà établi ou demandé. */
+    @Transactional(readOnly = true)
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationHerdComposition(UUID ranchId, Integer annee) {
+        utilsService.hasPermission(Permissions.GENERATE_HERD_COMPOSITION);
+        return controleCreation.verifier(regleInventaire,
+                new com.sodepa.erp.pastoral.infrastructure.adapter.regles.RegleCreationHerdComposition.Inventaire(
+                        ranchId, annee != null ? annee : LocalDate.now().getYear()));
+    }
+
     @Transactional
     public UUID genererHerdCompositionDepuisCircuit(UUID ranchId, int annee) {
         return applyGenererHerdComposition(
@@ -588,6 +641,9 @@ public class CheptelService {
     private PastoralHerdCompositionEntity applyGenererHerdComposition(Map<String, Object> payload, UUID herdId) {
         UUID ranchId = UUID.fromString(payload.get("ranchId").toString());
         int an = Integer.parseInt(payload.get("annee").toString());
+        // Règles rejouées : le ranch a pu être désactivé pendant que la demande attendait.
+        controleCreation.exigerALaCreation(regleInventaire,
+                new com.sodepa.erp.pastoral.infrastructure.adapter.regles.RegleCreationHerdComposition.Inventaire(ranchId, an));
 
         PastoralRanchEntity ranch = ranchRepository.findById(ranchId)
                 .orElseThrow(() -> new IllegalArgumentException("Ranch introuvable: " + ranchId));

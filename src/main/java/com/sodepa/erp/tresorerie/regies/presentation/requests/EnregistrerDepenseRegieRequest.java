@@ -59,4 +59,10 @@ public class EnregistrerDepenseRegieRequest {
      * Champ justificatifRef : justificatif ref utilisé pour le pilotage et le suivi dans EnregistrerDepenseRegieRequest.
      */
     private String justificatifRef;
+
+    /**
+     * Pourquoi maintenir la création quand une dépense de même montant, au même bénéficiaire et à la même date, est déjà enregistrée sur cette régie. Le numéro de pièce n'est jamais saisi : il est attribué à la création réelle.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

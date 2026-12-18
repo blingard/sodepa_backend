@@ -95,4 +95,10 @@ public class CreerExpressionBesoinRequest {
         @Positive(message = "ESTIMATED_UNIT_PRICE_REQUIRED_POSITIVE")
         private BigDecimal prixUnitaireEstime;
     }
+
+    /**
+     * Pourquoi maintenir la création quand la même unité a déjà demandé l'un de ces articles cette année. Le numéro ({@code EB-AAAA-NNNN}) n'est jamais saisi : il est attribué à la création réelle.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

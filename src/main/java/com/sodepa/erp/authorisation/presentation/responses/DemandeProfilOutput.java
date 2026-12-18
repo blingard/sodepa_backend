@@ -32,6 +32,7 @@ import java.util.UUID;
  * @param auteurNom      prénom et nom de l'auteur, s'il est retrouvé
  * @param createdAt      date de soumission
  * @param expiredAt      au-delà, la demande ne se décide plus
+ * @param doublonSignale doublon maintenu par l'auteur (motif, ressemblances) ; absent sinon
  */
 public record DemandeProfilOutput(
         UUID id,
@@ -49,6 +50,7 @@ public record DemandeProfilOutput(
         String makerId,
         String auteurNom,
         Instant createdAt,
-        Instant expiredAt
+        Instant expiredAt,
+        com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse doublonSignale
 ) {
 }

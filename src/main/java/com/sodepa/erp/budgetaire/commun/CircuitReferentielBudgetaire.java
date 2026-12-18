@@ -224,7 +224,8 @@ public class CircuitReferentielBudgetaire {
                 d.getExpiredAt(),
                 projection.motif(),
                 projection.proposition(),
-                projection.actuel());
+                projection.actuel(),
+                com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse.depuis(d));
     }
 
     /**

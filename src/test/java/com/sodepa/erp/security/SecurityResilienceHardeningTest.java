@@ -350,7 +350,7 @@ class SecurityResilienceHardeningTest {
         UtilsService utilsService = new UtilsService();
         PaieService paieService = new PaieService(
                 periodeRepo, primeRepo, varRepo, bulletinRepo, ligneRepo,
-                employeRepo, mock(com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes.class), mock(PaieCalculateurService.class), null, utilsService, new ObjectMapper(), clickHouseManager);
+                employeRepo, mock(com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes.class), mock(PaieCalculateurService.class), null, utilsService, new ObjectMapper(), clickHouseManager, null, null, null);
 
         UUID aliceUserId = UUID.randomUUID();
         UUID bobUserId = UUID.randomUUID();
@@ -480,7 +480,8 @@ class SecurityResilienceHardeningTest {
                 mock(com.sodepa.erp.workflow.application.WorkflowService.class);
 
         com.sodepa.erp.pastoral.application.CheptelService cheptel = new com.sodepa.erp.pastoral.application.CheptelService(
-                ranchRepo, catRepo, bovinRepo, mvtRepo, herdRepo, cfgSvc, wfSvc, mock(UtilsService.class), new ObjectMapper(), clickHouseManager);
+                ranchRepo, catRepo, bovinRepo, mvtRepo, herdRepo, cfgSvc, wfSvc, mock(UtilsService.class), new ObjectMapper(), clickHouseManager,
+                null, null, null);
 
         when(bovinRepo.countByStatut(com.sodepa.erp.pastoral.infrastructure.entities.StatutBovin.VIVANT_AU_RANCH)).thenReturn(25L);
         when(bovinRepo.sumValeurComptableByStatut(com.sodepa.erp.pastoral.infrastructure.entities.StatutBovin.VIVANT_AU_RANCH))

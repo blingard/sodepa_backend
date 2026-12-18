@@ -410,7 +410,7 @@ class OrganigrammeAdapterTest {
                 .thenReturn(new com.sodepa.erp.share.MakerCheckerOutput(demande,
                         com.sodepa.erp.utils.MakerCheckerEntityName.DELEGATION_SIGNATURE, UUID.randomUUID().toString(),
                         null, null, com.sodepa.erp.utils.MakerCheckerStatus.PENDING, charge, null, Instant.now(), null,
-                        Instant.now().plus(1, ChronoUnit.DAYS), com.sodepa.erp.utils.MakerCheckerOperationType.CREATE));
+                        Instant.now().plus(1, ChronoUnit.DAYS), com.sodepa.erp.utils.MakerCheckerOperationType.CREATE, null));
         when(utilsService.getCurrentUserData()).thenReturn(new com.sodepa.erp.share.UserData("checker", "Checker",
                 valideur.toString(), Set.of(), null, Set.of(), "s", "j", UUID.randomUUID().toString(), Set.of()));
         return new com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput(

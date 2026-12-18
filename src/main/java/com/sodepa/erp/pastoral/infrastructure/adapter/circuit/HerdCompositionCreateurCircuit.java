@@ -2,7 +2,6 @@ package com.sodepa.erp.pastoral.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.pastoral.application.CheptelService;
 import com.sodepa.erp.pastoral.infrastructure.repo.PastoralRanchRepository;
-import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import com.sodepa.erp.workflow.application.creation.ReferenceCible;
@@ -32,6 +31,7 @@ public class HerdCompositionCreateurCircuit
 
     private final CheptelService cheptelService;
     private final PastoralRanchRepository ranchRepository;
+    private final com.sodepa.erp.pastoral.infrastructure.adapter.regles.RegleCreationHerdComposition regleInventaire;
 
     @Override
     public String type() {
@@ -49,14 +49,15 @@ public class HerdCompositionCreateurCircuit
                 "ranchId", ReferenceCible.parId(RanchReferencesCircuit.TYPE));
     }
 
-    /** Le ranch peut naître dans le même circuit ; connu, il doit être actif. */
+    /**
+     * Même contrôle que l'API : ranch actif, exercice ouvert, inventaire déjà
+     * établi ou demandé. Le ranch peut naître dans le même circuit.
+     */
     @Override
-    public void verifier(CreationHerdCompositionCircuit f) {
-        ranchRepository.findById(f.ranchId()).ifPresent(ranch -> {
-            if (!ranch.isActif()) {
-                throw new ConflitMetierException("RANCH_INACTIF", "Le ranch " + ranch.getNom() + " est inactif.");
-            }
-        });
+    public com.sodepa.erp.share.doublons.RegleDeCreation<CreationHerdCompositionCircuit> regle() {
+        return regleInventaire.pour(f -> new com.sodepa.erp.pastoral.infrastructure.adapter.regles
+                .RegleCreationHerdComposition.Inventaire(
+                ranchRepository.existsById(f.ranchId()) ? f.ranchId() : null, f.anneeExercice()));
     }
 
     @Override

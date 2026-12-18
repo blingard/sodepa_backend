@@ -20,4 +20,9 @@ public interface MarcheReceptionPvRepository extends JpaRepository<MarcheRecepti
 
     @Query("SELECT p FROM MarcheReceptionPvEntity p WHERE p.dossier.expressionBesoin IS NULL OR p.dossier.expressionBesoin.uniteOrganisationnelle.materializedPath LIKE CONCAT(:pathPrefix, '%') ORDER BY p.dateReception DESC")
     List<MarcheReceptionPvEntity> findByMaterializedPathStartingWith(@Param("pathPrefix") String pathPrefix);
+
+    /** Procès-verbaux déjà établis pour ce dossier : [id, numéro — date de réception]. */
+    @Query(value = "SELECT CAST(id AS varchar), numero_pv || ' — ' || to_char(date_reception, 'DD/MM/YYYY')"
+            + " FROM marche_receptions_pv WHERE CAST(dossier_id AS varchar) = :dossier", nativeQuery = true)
+    List<Object[]> memeDossier(@Param("dossier") String dossier);
 }

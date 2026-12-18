@@ -130,6 +130,19 @@ public class CheptelRestController {
      * @param request données de pesée (poids mesuré en kg, date, observations vétérinaires)
      * @return la fiche de l'animal mise à jour
      */
+    /**
+     * Contrôle une naissance sans rien écrire : ranch actif, date passée, mère
+     * et père connus, naissance de la même mère au même ranch le même jour
+     * (doublon probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/bovins/naissance/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_BOVIN')")
+    @Operation(summary = "Vérifier une naissance, sans rien écrire")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationNaissance(
+            @RequestBody EnregistrerNaissanceRequest request) {
+        return cheptelService.verifierCreationNaissance(request);
+    }
+
     @PostMapping("/bovins/{id}/pesee")
     @PreAuthorize("hasAuthority('UPDATE_BOVIN')")
     @Operation(summary = "Enregistrer une pesée de croissance et contrôle sanitaire")
@@ -251,8 +264,23 @@ public class CheptelRestController {
     @Operation(summary = "Générer et clôturer le Herd Composition d'un ranch pour un exercice")
     public ResponseEntity<PastoralHerdCompositionResponse> genererHerdComposition(
             @RequestParam UUID ranchId,
+            @RequestParam(required = false) Integer annee,
+            @RequestParam(required = false) String motifDoublon) {
+        return ResponseEntity.ok(cheptelService.genererHerdComposition(ranchId, annee, motifDoublon));
+    }
+
+    /**
+     * Contrôle une demande d'inventaire sans rien écrire : ranch actif,
+     * exercice ouvert, inventaire déjà établi ou demandé pour ce ranch et cet
+     * exercice (doublon probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/herd-compositions/verifier-creation")
+    @PreAuthorize("hasAuthority('GENERATE_HERD_COMPOSITION')")
+    @Operation(summary = "Vérifier une demande d'inventaire Herd Composition, sans rien écrire")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationHerdComposition(
+            @RequestParam UUID ranchId,
             @RequestParam(required = false) Integer annee) {
-        return ResponseEntity.ok(cheptelService.genererHerdComposition(ranchId, annee));
+        return cheptelService.verifierCreationHerdComposition(ranchId, annee);
     }
 
     /**

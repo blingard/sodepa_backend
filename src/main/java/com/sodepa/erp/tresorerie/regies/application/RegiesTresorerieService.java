@@ -54,6 +54,9 @@ public class RegiesTresorerieService {
     private final UtilsService utilsService;
     private final ObjectMapper objectMapper;
     private final ClickHouseManager clickHouseManager;
+    private final com.sodepa.erp.workflow.application.creation.ControleCreation controleCreation;
+    private final com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationApprovisionnementRegie regleApprovisionnement;
+    private final com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationDepenseRegie regleDepense;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CodeSequenceService codeSequenceService;
@@ -112,27 +115,32 @@ public class RegiesTresorerieService {
     @Transactional
     public TresorerieRegieApprovisionnementResponse creerDemandeApprovisionnement(CreerDemandeApprovisionnementRequest request) {
         utilsService.hasPermission(Permissions.CREATE_APPROVISIONNEMENT);
+        // Régie active, plafond respecté ; demande de la même régie en attente : doublon probable, à motiver.
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon =
+                controleCreation.exiger(regleApprovisionnement, request, request.getMotifDoublon());
         TresorerieRegieEntity regie = regieRepository.findById(request.getRegieId())
                 .orElseThrow(() -> new IllegalArgumentException("Régie introuvable: " + request.getRegieId()));
 
-        String numero = prochainNumeroApprovisionnement(regie);
+        // Le numéro est attribué à la création réelle : un rejet ne consomme aucun numéro.
+        String numero = null;
         UUID id = UUID.randomUUID();
 
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
-        payload.put("numeroDemande", numero);
 
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.REGIE_APPROVISIONNEMENT,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
-        log.info("Demande d'approvisionnement régie soumise au Maker-Checker: {} (Ticket: {})", numero, uuid);
+        log.info("Demande d'approvisionnement régie {} soumise au Maker-Checker (Ticket: {})", id, uuid);
 
         trackClickHouse(MakerCheckerEntityName.REGIE_APPROVISIONNEMENT.name(), id.toString(), Map.of(
                 "action", "SOUMISSION_CREER_APPROVISIONNEMENT",
-                "numeroDemande", numero,
                 "regie", regie.getNom(),
                 "montant", request.getMontantDemandeFcfa(),
                 "ticket", uuid.toString()
@@ -157,9 +165,29 @@ public class RegiesTresorerieService {
                         .build());
     }
 
-    private String prochainNumeroApprovisionnement(TresorerieRegieEntity regie) {
-        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_regie_approv", approvRepository::count);
-        return String.format("APPROV-%s-%d-%04d", regie.getCode().replace("REGIE_", ""), LocalDate.now().getYear(), count);
+    /** Contrôle une demande d'approvisionnement sans rien écrire : régie, plafond, demande en attente. */
+    @Transactional(readOnly = true)
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationApprovisionnement(
+            CreerDemandeApprovisionnementRequest request) {
+        utilsService.hasPermission(Permissions.CREATE_APPROVISIONNEMENT);
+        return controleCreation.verifier(regleApprovisionnement, request);
+    }
+
+    /**
+     * Numéro {@code APPROV-<régie>-AAAA-NNNN} d'une demande créée, de la séquence
+     * {@code seq_code_regie_approv} ; une demande soumise avant l'attribution à
+     * la création porte encore le sien, gardé s'il est libre.
+     */
+    private String numeroApprovisionnement(TresorerieRegieEntity regie, String demande) {
+        if (demande != null && !demande.isBlank() && approvRepository.findByNumeroDemande(demande).isEmpty()) {
+            return demande;
+        }
+        String numero;
+        do {
+            long rang = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_regie_approv", approvRepository::count);
+            numero = String.format("APPROV-%s-%d-%04d", regie.getCode().replace("REGIE_", ""), LocalDate.now().getYear(), rang);
+        } while (approvRepository.findByNumeroDemande(numero).isPresent());
+        return numero;
     }
 
     /**
@@ -170,26 +198,23 @@ public class RegiesTresorerieService {
      */
     @Transactional
     public UUID creerApprovisionnementDepuisCircuit(CreerDemandeApprovisionnementRequest request) {
-        TresorerieRegieEntity regie = regieDesignee(request.getRegieId());
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
-        payload.put("numeroDemande", prochainNumeroApprovisionnement(regie));
+        payload.remove("motifDoublon");
         creationApprovisionnement(payload, id);
         return id;
     }
 
-    private TresorerieRegieEntity regieDesignee(UUID regieId) {
-        return regieRepository.findById(regieId)
-                .orElseThrow(() -> new RequeteInvalideException("REGIE_INTROUVABLE", "La régie désignée n'existe pas."));
-    }
-
     private TresorerieRegieApprovisionnementEntity creationApprovisionnement(Map<String, Object> payload, UUID approvId) {
         UUID regieId = UUID.fromString(payload.get("regieId").toString());
+        BigDecimal montantDemande = new BigDecimal(payload.get("montantDemandeFcfa").toString());
+        // Règles rejouées : la régie a pu être désactivée, ou son solde monter, pendant l'attente.
+        controleCreation.exigerALaCreation(regleApprovisionnement, CreerDemandeApprovisionnementRequest.builder()
+                .regieId(regieId).montantDemandeFcfa(montantDemande).build());
         TresorerieRegieEntity regie = regieRepository.findById(regieId)
                 .orElseThrow(() -> new IllegalArgumentException("Régie introuvable: " + regieId));
 
-        String numeroDemande = (String) payload.get("numeroDemande");
-        BigDecimal montantDemande = new BigDecimal(payload.get("montantDemandeFcfa").toString());
+        String numeroDemande = numeroApprovisionnement(regie, (String) payload.get("numeroDemande"));
         String motif = (String) payload.get("motifReapprovisionnement");
         String justificatifs = (String) payload.get("etatJustificatifsDepenses");
         BigDecimal montantJustif = payload.get("montantJustificatifsValides") != null
@@ -339,29 +364,32 @@ public class RegiesTresorerieService {
     @Transactional
     public TresorerieRegieDepenseResponse enregistrerDepense(EnregistrerDepenseRegieRequest request) {
         utilsService.hasPermission(Permissions.CREATE_DEPENSE_REGIE);
+        // Régie active, plafond et solde ; même dépense le même jour : doublon probable, à motiver.
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon =
+                controleCreation.exiger(regleDepense, request, request.getMotifDoublon());
         TresorerieRegieEntity regie = regieRepository.findById(request.getRegieId())
                 .orElseThrow(() -> new IllegalArgumentException("Régie introuvable: " + request.getRegieId()));
 
-        verifierDepense(regie, request.getMontantDepenseFcfa());
-
-        String numeroPiece = prochainNumeroDepense(regie);
+        // Le numéro de pièce est attribué à la création réelle : un rejet ne consomme aucun numéro.
+        String numeroPiece = null;
         UUID id = UUID.randomUUID();
 
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
-        payload.put("numeroPiece", numeroPiece);
 
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.REGIE_DEPENSE,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
-        log.info("Dépense régie soumise au Maker-Checker: {} (Ticket: {})", numeroPiece, uuid);
+        log.info("Dépense régie {} soumise au Maker-Checker (Ticket: {})", id, uuid);
 
         trackClickHouse(MakerCheckerEntityName.REGIE_DEPENSE.name(), id.toString(), Map.of(
                 "action", "SOUMISSION_CREER_DEPENSE_REGIE",
-                "numeroPiece", numeroPiece,
                 "regie", regie.getNom(),
                 "montant", request.getMontantDepenseFcfa(),
                 "ticket", uuid.toString()
@@ -384,29 +412,28 @@ public class RegiesTresorerieService {
                         .build());
     }
 
-    /** Plafond d'une menue dépense et solde de la caisse. */
-    private void verifierDepense(TresorerieRegieEntity regie, BigDecimal montant) {
-        BigDecimal plafondDepense = configService.getDecimal("tresorerie.regie_plafond_menue_depense", BigDecimal.valueOf(100_000));
-        if (montant.compareTo(plafondDepense) > 0) {
-            throw new RequeteInvalideException("PLAFOND_DEPENSE_DEPASSE", String.format("La dépense de %s FCFA excède le plafond légal autorisé pour les menues dépenses de régie (%s FCFA)",
-                    montant, plafondDepense));
+    /**
+     * Numéro de pièce {@code DEP-<régie>-AAAA-NNNNN} d'une dépense créée, de la
+     * séquence {@code seq_code_regie_depense} ; une demande soumise avant
+     * l'attribution à la création porte encore le sien, gardé s'il est libre.
+     */
+    private String numeroPiece(TresorerieRegieEntity regie, String demande) {
+        if (demande != null && !demande.isBlank() && depenseRepository.findByNumeroPiece(demande).isEmpty()) {
+            return demande;
         }
-
-        if (regie.getSoldeActuelFcfa().compareTo(montant) < 0) {
-            throw new ConflitMetierException("SOLDE_REGIE_INSUFFISANT", String.format("Solde insuffisant en caisse de régie (%s FCFA disponibles pour une dépense de %s FCFA)",
-                    regie.getSoldeActuelFcfa(), montant));
-        }
+        String numero;
+        do {
+            long rang = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_regie_depense", depenseRepository::count);
+            numero = String.format("DEP-%s-%d-%05d", regie.getCode().replace("REGIE_", ""), LocalDate.now().getYear(), rang);
+        } while (depenseRepository.findByNumeroPiece(numero).isPresent());
+        return numero;
     }
 
-    private String prochainNumeroDepense(TresorerieRegieEntity regie) {
-        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_regie_depense", depenseRepository::count);
-        return String.format("DEP-%s-%d-%05d", regie.getCode().replace("REGIE_", ""), LocalDate.now().getYear(), count);
-    }
-
-    /** Contrôle une dépense de régie sans rien écrire. */
+    /** Contrôle une dépense de régie sans rien écrire : régie, plafond, solde, dépense ressemblante. */
     @Transactional(readOnly = true)
-    public void controlerDepense(EnregistrerDepenseRegieRequest request) {
-        verifierDepense(regieDesignee(request.getRegieId()), request.getMontantDepenseFcfa());
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationDepense(EnregistrerDepenseRegieRequest request) {
+        utilsService.hasPermission(Permissions.CREATE_DEPENSE_REGIE);
+        return controleCreation.verifier(regleDepense, request);
     }
 
     /**
@@ -418,22 +445,23 @@ public class RegiesTresorerieService {
      */
     @Transactional
     public UUID enregistrerDepenseDepuisCircuit(EnregistrerDepenseRegieRequest request) {
-        TresorerieRegieEntity regie = regieDesignee(request.getRegieId());
-        verifierDepense(regie, request.getMontantDepenseFcfa());
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
-        payload.put("numeroPiece", prochainNumeroDepense(regie));
+        payload.remove("motifDoublon");
         creationDepense(payload, id, request.getDateDepense() != null ? request.getDateDepense() : LocalDate.now());
         return id;
     }
 
     private TresorerieRegieDepenseEntity creationDepense(Map<String, Object> payload, UUID depenseId, LocalDate dateDepense) {
         UUID regieId = UUID.fromString(payload.get("regieId").toString());
+        BigDecimal montant = new BigDecimal(payload.get("montantDepenseFcfa").toString());
+        // Règles rejouées : le solde a pu baisser, la régie être désactivée pendant l'attente.
+        controleCreation.exigerALaCreation(regleDepense, EnregistrerDepenseRegieRequest.builder()
+                .regieId(regieId).montantDepenseFcfa(montant).build());
         TresorerieRegieEntity regie = regieRepository.findById(regieId)
                 .orElseThrow(() -> new IllegalArgumentException("Régie introuvable: " + regieId));
 
-        BigDecimal montant = new BigDecimal(payload.get("montantDepenseFcfa").toString());
-        String numeroPiece = (String) payload.get("numeroPiece");
+        String numeroPiece = numeroPiece(regie, (String) payload.get("numeroPiece"));
         String beneficiaire = (String) payload.get("beneficiaire");
         String motif = (String) payload.get("motif");
         String imputation = (String) payload.get("imputationBudgetaire");
