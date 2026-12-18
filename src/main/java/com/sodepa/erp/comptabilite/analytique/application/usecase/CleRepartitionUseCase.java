@@ -60,6 +60,8 @@ public class CleRepartitionUseCase {
          * Liste des quote-parts (sections et pourcentages) associées.
          */
         private List<DetailRequest> details;
+        /** Pourquoi maintenir la création malgré une clé de même intitulé. */
+        private String motifDoublon;
     }
 
     /**
@@ -85,15 +87,28 @@ public class CleRepartitionUseCase {
      * @return la clé de répartition créée et persistée en base
      * @throws IllegalArgumentException si la clé existe déjà ou si le total des pourcentages est différent de 100%
      */
+    /** Codes attribués à la création réelle, en fin de circuit. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.sodepa.erp.share.doublons.GenerateurDeCodes codes;
+
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
+
+    /** Contrôle une création de clé sans rien écrire : refus et doublons, champ par champ. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationCle(CleRequest request) {
+        utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
+        return creations.verifier(com.sodepa.erp.comptabilite.analytique.infrastructure.adapter.regles.ReglesCreationAnalytique.CLE, request);
+    }
+
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ANA_CREATION_CLE",
             libelle = "Création d'une clé de répartition",
-            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE)
+            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE,
+            creation = com.sodepa.erp.comptabilite.analytique.infrastructure.adapter.regles.ReglesCreationAnalytique.CLE)
     public CleRepartitionEntity creerCle(CleRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
-        if (cleRepartitionRepository.existsByCode(request.getCode())) {
-            throw new IllegalArgumentException("Une clé de répartition avec le code " + request.getCode() + " existe déjà.");
-        }
 
         // Vérification du total des pourcentages (doit faire exactement 100%)
         BigDecimal totalPourcentage = BigDecimal.ZERO;
@@ -105,7 +120,7 @@ public class CleRepartitionUseCase {
         }
 
         CleRepartitionEntity cle = CleRepartitionEntity.builder()
-                .code(request.getCode())
+                .code(codes.attribuer("CR", "seq_code_cle_repartition", cleRepartitionRepository::count))
                 .intitule(request.getIntitule())
                 .actif(true)
                 .build();

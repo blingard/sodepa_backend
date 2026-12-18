@@ -47,7 +47,8 @@ public final class GedDtos {
             Boolean signatureRequise,
             Boolean pdfaObligatoire,
             @Size(max = 500) String modeleS3Key,
-            Boolean actif
+            Boolean actif,
+            @Size(max = 1000) String motifDoublon
     ) {
     }
 
@@ -86,7 +87,8 @@ public final class GedDtos {
             @NotBlank @Size(max = 200) String nom,
             @Size(max = 50) String uniteProprietaireCode,
             ConfidentialityLevel confidentialiteDefaut,
-            Boolean heriteAcl
+            Boolean heriteAcl,
+            @Size(max = 1000) String motifDoublon
     ) {
     }
 

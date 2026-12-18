@@ -40,7 +40,7 @@ public class MarcheDossierCreateurCircuit
             @PositiveOrZero Integer delaiLivraisonJours,
             @NotBlank @Size(max = 255) String designation,
             @NotNull @Positive BigDecimal quantite,
-            @Size(max = 20) String uniteMesure,
+            @Size(max = 30) String uniteMesure,
             @NotNull @Positive BigDecimal prixUnitaireHt,
             @Positive BigDecimal tauxTva
     ) {

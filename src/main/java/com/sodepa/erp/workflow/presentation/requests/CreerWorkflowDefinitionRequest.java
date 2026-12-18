@@ -87,6 +87,10 @@ public class CreerWorkflowDefinitionRequest {
         return !Boolean.FALSE.equals(actif);
     }
 
+    /** Pourquoi maintenir la création malgré un circuit ressemblant (même cible, même intitulé). */
+    @jakarta.validation.constraints.Size(max = 1000)
+    private String motifDoublon;
+
     /**
      * Champ etapes : etapes utilisé pour le pilotage et le suivi dans CreerWorkflowDefinitionRequest.
      */

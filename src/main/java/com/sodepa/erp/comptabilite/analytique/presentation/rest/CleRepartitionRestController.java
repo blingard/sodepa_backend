@@ -31,6 +31,14 @@ public class CleRepartitionRestController {
      * @param request le DTO contenant le code, l'intitulé et les quote-parts de la clé
      * @return la réponse HTTP avec la clé créée ou un message d'erreur
      */
+    /** Contrôle une création de clé sans rien écrire : refus et doublon probable (même intitulé). */
+    @PostMapping("/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_ANALYTIQUE')")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationCle(
+            @RequestBody CleRepartitionUseCase.CleRequest request) {
+        return cleRepartitionUseCase.verifierCreationCle(request);
+    }
+
     @PostMapping
     @PreAuthorize("hasAuthority('MANAGE_ANALYTIQUE')")
     public ResponseEntity<?> creerCle(@Valid @RequestBody CleRepartitionUseCase.CleRequest request) {

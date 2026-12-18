@@ -48,6 +48,34 @@ public class ReferentielTechniqueMetierService {
     private final RegleConversionUniteRepository regleConversionRepository;
     private final UtilsService utilsService;
 
+    /** Codes attribués à la création réelle, en fin de circuit. */
+    private com.sodepa.erp.share.doublons.GenerateurDeCodes codes;
+
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setCodes(com.sodepa.erp.share.doublons.GenerateurDeCodes codes) {
+        this.codes = codes;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    public void setCreations(com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations) {
+        this.creations = creations;
+    }
+
+    /**
+     * Contrôle une création du référentiel sans rien écrire : refus et doublons,
+     * champ par champ.
+     *
+     * @param type type de la fiche (voir {@link com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique})
+     */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreation(String type, Permissions droit, Object fiche) {
+        utilsService.hasPermission(droit);
+        return creations.verifier(type, fiche);
+    }
+
     /**
      * Constructeur avec injection des 9 dépôts du référentiel technique et géographique.
      *
@@ -106,13 +134,14 @@ public class ReferentielTechniqueMetierService {
      * @throws IllegalArgumentException Si le code est vide.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "REF_CREATION_LOCALITE",
+            libelle = "Création d'une localité géographique", permission = Permissions.CREATE_REFERENTIEL_TECHNIQUE,
+            decision = Permissions.CREATE_REFERENTIEL_TECHNIQUE, creation = com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.LOCALITE)
     public LocaliteGeographiqueEntity creerLocalite(LocaliteGeographiqueEntity localite) {
         utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
-        if (localite.getCode() == null || localite.getCode().isBlank()) {
-            throw new IllegalArgumentException("Le code de la localité géographique est obligatoire.");
-        }
-        return localiteRepository.findByCodeIgnoreCase(localite.getCode().trim())
-                .orElseGet(() -> localiteRepository.save(localite));
+        localite.setId(null);
+        localite.setCode(codes.attribuer("LG", "seq_code_localite", localiteRepository::count));
+        return localiteRepository.save(localite);
     }
 
     /**
@@ -149,14 +178,13 @@ public class ReferentielTechniqueMetierService {
      * @throws IllegalArgumentException Si le code ou la localité de rattachement est manquant.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "REF_CREATION_SITE",
+            libelle = "Création d'un site d'exploitation", permission = Permissions.CREATE_SITE_EXPLOITATION,
+            decision = Permissions.VALIDATE_SITE_EXPLOITATION, creation = com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.SITE)
     public SiteExploitationEntity proposerOuCreerSite(SiteExploitationEntity site) {
         utilsService.hasPermission(Permissions.CREATE_SITE_EXPLOITATION);
-        if (site.getCode() == null || site.getCode().isBlank()) {
-            throw new IllegalArgumentException("Le code du site d'exploitation est obligatoire.");
-        }
-        if (site.getCodeLocalite() == null || site.getCodeLocalite().isBlank()) {
-            throw new IllegalArgumentException("Le rattachement géographique (codeLocalite) du site est obligatoire (CA-REF-012-01).");
-        }
+        site.setId(null);
+        site.setCode(codes.attribuer("STE", "seq_code_site_exploitation", siteRepository::count));
         // Un site n'est créé directement validé que par qui peut le valider :
         // sinon, l'indicateur du corps de requête suffisait à sauter la validation centrale.
         if (site.isProposeParUniteLocale() || !utilsService.detientUnePermission(Permissions.VALIDATE_SITE_EXPLOITATION)) {
@@ -207,13 +235,15 @@ public class ReferentielTechniqueMetierService {
      * @return L'espèce {@link EspeceAnimaleEntity} enregistrée.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "REF_CREATION_ESPECE",
+            libelle = "Création d'une espèce animale", permission = Permissions.CREATE_REFERENTIEL_TECHNIQUE,
+            decision = Permissions.CREATE_REFERENTIEL_TECHNIQUE, creation = com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.ESPECE)
     public EspeceAnimaleEntity creerEspece(EspeceAnimaleEntity espece) {
         utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
-        if (espece.getCode() == null || espece.getCode().isBlank()) {
-            throw new IllegalArgumentException("Le code de l'espèce animale est obligatoire.");
-        }
-        return especeRepository.findByCodeIgnoreCase(espece.getCode().trim())
-                .orElseGet(() -> especeRepository.save(espece));
+        // Code zootechnique saisi (BOVINE…), référencé par les autres fiches : unique, contrôlé par la règle.
+        espece.setId(null);
+        espece.setCode(espece.getCode().trim().toUpperCase());
+        return especeRepository.save(espece);
     }
 
     /**
@@ -238,13 +268,14 @@ public class ReferentielTechniqueMetierService {
      * @throws IllegalArgumentException Si l'espèce de rattachement est absente ou inconnue.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "REF_CREATION_RACE",
+            libelle = "Création d'une race animale", permission = Permissions.CREATE_REFERENTIEL_TECHNIQUE,
+            decision = Permissions.CREATE_REFERENTIEL_TECHNIQUE, creation = com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.RACE)
     public RaceAnimaleEntity creerRace(RaceAnimaleEntity race) {
         utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
-        if (race.getCodeEspece() == null || race.getCodeEspece().isBlank()
-                || !especeRepository.existsByCodeIgnoreCase(race.getCodeEspece().trim())) {
-            throw new IllegalArgumentException(
-                    "Création refusée (CA-REF-013-02) : toute race animale doit obligatoirement être rattachée à une espèce validée du référentiel zootechnique.");
-        }
+        // Espèce validée (CA-REF-013-02) : contrôlée par la règle de création.
+        race.setId(null);
+        race.setCode(codes.attribuer("RA", "seq_code_race", raceRepository::count));
         race.setCodeEspece(race.getCodeEspece().trim().toUpperCase());
         return raceRepository.save(race);
     }
@@ -271,25 +302,15 @@ public class ReferentielTechniqueMetierService {
      * @throws IllegalArgumentException Si la désignation ou le code existe déjà ou si l'unité de mesure est absente.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "REF_CREATION_PRODUIT",
+            libelle = "Création d'un produit ou sous-produit animal", permission = Permissions.CREATE_REFERENTIEL_TECHNIQUE,
+            decision = Permissions.CREATE_REFERENTIEL_TECHNIQUE, creation = com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.PRODUIT)
     public CatalogueProduitAnimalEntity creerProduit(CatalogueProduitAnimalEntity produit) {
         utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
-        if (produit.getDesignation() == null || produit.getDesignation().isBlank()) {
-            throw new IllegalArgumentException("La désignation du produit animal est obligatoire.");
-        }
-        String designationNormalisee = produit.getDesignation().trim();
-        if (produitRepository.existsByDesignationIgnoreCase(designationNormalisee)) {
-            throw new IllegalArgumentException(
-                    "Création refusée (CA-REF-014-02 / RG-REF-002) : un produit ou sous-produit portant la désignation '"
-                            + designationNormalisee + "' existe déjà dans le catalogue (contrôle insensible à la casse).");
-        }
-        if (produit.getCode() != null && produitRepository.existsByCodeIgnoreCase(produit.getCode().trim())) {
-            throw new IllegalArgumentException(
-                    "Un produit portant le code '" + produit.getCode().trim() + "' existe déjà dans le catalogue.");
-        }
-        if (produit.getCodeUniteMesure() == null || produit.getCodeUniteMesure().isBlank()) {
-            throw new IllegalArgumentException("L'unité de mesure de base est obligatoire pour tout produit du catalogue (CA-REF-014-01).");
-        }
-        produit.setDesignation(designationNormalisee);
+        // Désignation unique (CA-REF-014-02) et unité de mesure (CA-REF-014-01) : contrôlées par la règle.
+        produit.setId(null);
+        produit.setCode(codes.attribuer("CPA", "seq_code_produit_animal", produitRepository::count));
+        produit.setDesignation(produit.getDesignation().trim());
         return produitRepository.save(produit);
     }
 
@@ -319,11 +340,13 @@ public class ReferentielTechniqueMetierService {
      * @return L'élément {@link ReferentielSanitaireVeterinaireEntity} enregistré.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "REF_CREATION_SANITAIRE",
+            libelle = "Création d'un élément sanitaire ou vétérinaire", permission = Permissions.CREATE_REFERENTIEL_TECHNIQUE,
+            decision = Permissions.CREATE_REFERENTIEL_TECHNIQUE, creation = com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.SANITAIRE)
     public ReferentielSanitaireVeterinaireEntity creerElementSanitaire(ReferentielSanitaireVeterinaireEntity element) {
         utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
-        if (element.getDelaiAttenteAbattageJours() != null && element.getDelaiAttenteAbattageJours() < 0) {
-            throw new IllegalArgumentException("Le délai d'attente avant abattage ne peut pas être négatif.");
-        }
+        element.setId(null);
+        element.setCode(codes.attribuer("RSV", "seq_code_element_sanitaire", sanitaireRepository::count));
         return sanitaireRepository.save(element);
     }
 
@@ -348,8 +371,13 @@ public class ReferentielTechniqueMetierService {
      * @return La norme {@link ReferentielAbattageTransformationEntity} sauvegardée.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "REF_CREATION_ABATTAGE",
+            libelle = "Création d'une norme d'abattage ou de transformation", permission = Permissions.CREATE_REFERENTIEL_TECHNIQUE,
+            decision = Permissions.CREATE_REFERENTIEL_TECHNIQUE, creation = com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.ABATTAGE)
     public ReferentielAbattageTransformationEntity creerNormeAbattage(ReferentielAbattageTransformationEntity norme) {
         utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
+        norme.setId(null);
+        norme.setCode(codes.attribuer("RAT", "seq_code_norme_abattage", abattageRepository::count));
         return abattageRepository.save(norme);
     }
 
@@ -374,13 +402,15 @@ public class ReferentielTechniqueMetierService {
      * @return L'unité {@link UniteMesureEntity} enregistrée.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "REF_CREATION_UNITE_MESURE",
+            libelle = "Création d'une unité de mesure", permission = Permissions.CREATE_REFERENTIEL_TECHNIQUE,
+            decision = Permissions.CREATE_REFERENTIEL_TECHNIQUE, creation = com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.UNITE_MESURE)
     public UniteMesureEntity creerUniteMesure(UniteMesureEntity unite) {
         utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
-        if (unite.getCode() == null || unite.getCode().isBlank()) {
-            throw new IllegalArgumentException("Le code de l'unité de mesure est obligatoire.");
-        }
-        return uniteMesureRepository.findByCodeIgnoreCase(unite.getCode().trim())
-                .orElseGet(() -> uniteMesureRepository.save(unite));
+        // Code saisi (KG, L…), référencé par les produits, les articles et les conversions : unique, contrôlé par la règle.
+        unite.setId(null);
+        unite.setCode(unite.getCode().trim().toUpperCase());
+        return uniteMesureRepository.save(unite);
     }
 
     /**
@@ -403,8 +433,12 @@ public class ReferentielTechniqueMetierService {
      * @throws IllegalArgumentException Si les dimensions physiques sont incompatibles ou si le facteur est négatif/nul.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "REF_CREATION_CONVERSION",
+            libelle = "Création d'une règle de conversion d'unités", permission = Permissions.CREATE_REFERENTIEL_TECHNIQUE,
+            decision = Permissions.CREATE_REFERENTIEL_TECHNIQUE, creation = com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.CONVERSION)
     public RegleConversionUniteEntity creerRegleConversion(RegleConversionUniteEntity regle) {
         utilsService.hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
+        regle.setId(null);
         if (regle.getFacteurMultiplication() == null || regle.getFacteurMultiplication().compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Le facteur multiplicatif de conversion doit être strictement positif.");
         }

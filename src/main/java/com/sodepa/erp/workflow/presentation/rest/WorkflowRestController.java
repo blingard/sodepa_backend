@@ -163,7 +163,17 @@ public class WorkflowRestController {
     public ResponseEntity<WorkflowDefinitionResponse> dupliquerDefinition(
             @PathVariable UUID id, @Valid @RequestBody(required = false) DupliquerCircuitRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(workflowService.dupliquerDefinition(id, request != null ? request.intitule() : null));
+                .body(workflowService.dupliquerDefinition(id, request != null ? request.intitule() : null,
+                        request != null ? request.motifDoublon() : null));
+    }
+
+    /** Contrôle une copie de circuit sans rien écrire : refus et doublon probable (même cible, même intitulé). */
+    @PostMapping("/definitions/{id}/duplication/verifier-creation")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_DUPLIQUER')")
+    @Operation(summary = "Vérifier la copie d'un circuit avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierDuplication(
+            @PathVariable UUID id, @RequestBody(required = false) DupliquerCircuitRequest request) {
+        return workflowService.verifierDuplicationCircuit(id, request != null ? request.intitule() : null);
     }
 
     /**
@@ -494,6 +504,14 @@ public class WorkflowRestController {
      * @param request structure du circuit complet (libellé, étapes ordonnées, délais, politiques de consensus)
      * @return le circuit configuré
      */
+    @PostMapping("/definitions/verifier-creation")
+    @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_CREER')")
+    @Operation(summary = "Vérifier la création d'un circuit avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationDefinition(
+            @RequestBody CreerWorkflowDefinitionRequest request) {
+        return workflowService.verifierCreationCircuit(request);
+    }
+
     @PostMapping("/definitions")
     @PreAuthorize("hasAuthority('WORKFLOW_CIRCUIT_CREER')")
     @Operation(summary = "Créer un nouveau circuit de workflow avec ses étapes et validateurs")

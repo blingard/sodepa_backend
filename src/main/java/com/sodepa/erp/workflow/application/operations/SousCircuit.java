@@ -40,4 +40,18 @@ public @interface SousCircuit {
      * demande sur le même objet ; -1 si l'opération ne vise pas un objet unique.
      */
     int objet() default -1;
+
+    /**
+     * Type de l'entité que l'opération crée, tel que le nomme sa règle de
+     * création ({@link com.sodepa.erp.share.doublons.RegleDeCreation#type()}) ;
+     * vide si l'opération ne crée rien. Quand il est donné, la demande passe
+     * par le contrôle unique de la création : refus, doublon à motiver
+     * ({@code motifDoublon} du formulaire), clé gardée pour les créations
+     * suivantes ; et la création réelle, à l'approbation, est contrôlée de
+     * nouveau.
+     */
+    String creation() default "";
+
+    /** Rang de l'argument qui porte le formulaire de création. */
+    int formulaire() default 0;
 }

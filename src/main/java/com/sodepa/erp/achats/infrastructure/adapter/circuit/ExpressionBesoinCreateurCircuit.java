@@ -34,7 +34,7 @@ public class ExpressionBesoinCreateurCircuit
 
     public record CreationExpressionBesoinCircuit(
             @NotNull UUID uniteOrganisationnelleId,
-            @Size(min = 10, max = 100) String ligneBudgetaireImputation,
+            @Size(max = 100) String ligneBudgetaireImputation,
             @NotBlank @Size(min = 10, max = 100) String motif,
             @NotBlank @Size(min = 10, max = 100) String designation,
             @Size(min = 10, max = 100) String specificationsTechniques,

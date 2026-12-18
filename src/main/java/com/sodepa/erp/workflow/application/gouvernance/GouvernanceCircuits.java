@@ -46,6 +46,9 @@ public class GouvernanceCircuits {
     public static final String ACTIVER = "CIRCUIT_ACTIVER";
     public static final String DESACTIVER = "CIRCUIT_DESACTIVER";
     public static final String MODIFIER = "CIRCUIT_MODIFIER";
+    /** Création d'un circuit : sous circuit, hors l'administrateur système tant qu'aucun circuit dédié n'est en service. */
+    public static final String CREER = "CIRCUIT_CREER";
+    public static final String DUPLIQUER = "CIRCUIT_DUPLIQUER";
 
     /** Les opérations de gouvernance, dans l'ordre où elles se présentent. */
     public static final List<String> OPERATIONS = List.of(ACTIVER, DESACTIVER, MODIFIER);
@@ -77,6 +80,20 @@ public class GouvernanceCircuits {
             permission = Permissions.WORKFLOW_CIRCUIT_MODIFIER, decision = Permissions.WORKFLOW_CIRCUIT_MODIFIER, objet = 0)
     public WorkflowDefinitionResponse modifierEnService(UUID circuitId, Integer version, ModificationCircuit modification) {
         return workflows.appliquerModificationEnService(circuitId, version, modification);
+    }
+
+    @SousCircuit(operation = CREER, libelle = "Créer un circuit de validation",
+            permission = Permissions.WORKFLOW_CIRCUIT_CREER, decision = Permissions.WORKFLOW_CIRCUIT_CREER,
+            creation = ReglesCreationCircuit.TYPE)
+    public WorkflowDefinitionResponse creer(com.sodepa.erp.workflow.presentation.requests.CreerWorkflowDefinitionRequest request) {
+        return workflows.appliquerCreationDefinition(request);
+    }
+
+    @SousCircuit(operation = DUPLIQUER, libelle = "Dupliquer un circuit de validation",
+            permission = Permissions.WORKFLOW_CIRCUIT_DUPLIQUER, decision = Permissions.WORKFLOW_CIRCUIT_DUPLIQUER,
+            creation = ReglesCreationCircuit.TYPE)
+    public WorkflowDefinitionResponse dupliquer(DuplicationCircuit duplication) {
+        return workflows.appliquerDuplication(duplication.circuitId(), duplication.intitule());
     }
 
     /** Clé de la demande d'une action sur un circuit, comme l'opération sous circuit la forme. */

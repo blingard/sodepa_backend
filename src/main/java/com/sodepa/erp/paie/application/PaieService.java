@@ -110,6 +110,26 @@ public class PaieService {
         return periodesSansMontant();
     }
 
+    /** Nombre maximal d'employés rendus par {@link #employesSaisissables(String)}. */
+    public static final int MAX_EMPLOYES_SAISISSABLES = 50;
+
+    /**
+     * Les employés en fonction ou en essai à qui saisir une variable de paie,
+     * sans lire le dossier du personnel ({@code LIST_EMPLOYE}) : identité seule,
+     * au plus {@value #MAX_EMPLOYES_SAISISSABLES}, filtrés par matricule, nom ou
+     * prénom (casse, accents et espaces ignorés).
+     */
+    @Transactional(readOnly = true)
+    public List<com.sodepa.erp.paie.presentation.responses.EmployeSaisissableResponse> employesSaisissables(String recherche) {
+        utilsService.hasPermission(Permissions.CREATE_VARIABLE_PAIE);
+        String cle = com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche)
+                .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return employeRepository.saisissablesEnPaie(cle, MAX_EMPLOYES_SAISISSABLES).stream()
+                .map(r -> new com.sodepa.erp.paie.presentation.responses.EmployeSaisissableResponse(
+                        UUID.fromString(r[0].toString()), (String) r[1], (String) r[2], (String) r[3]))
+                .toList();
+    }
+
     private List<PeriodePaieChoixResponse> periodesSansMontant() {
         return periodeRepository.findAll().stream()
                 .sorted(Comparator.comparing(PeriodePaieEntity::getAnnee)

@@ -1,5 +1,6 @@
 package com.sodepa.erp.ged.adapters.sodepa;
 
+import static com.sodepa.erp.workflow.application.operations.RegleOperation.creation;
 import static com.sodepa.erp.workflow.application.operations.RegleOperation.de;
 import static com.sodepa.erp.workflow.application.operations.RegleOperation.surObjet;
 
@@ -38,7 +39,8 @@ public class SodepaGedOperationsSousCircuit implements OperationsDeclarees {
                 new Declaration(GedDocumentCoreService.class, "retirerPublicationExterne",
                         surObjet("GED_RETRAIT_PUBLICATION", "Retrait d'une publication externe", Permissions.PUBLISH_PUBLIC_GED, 0)),
                 new Declaration(GedDossierService.class, "createDossier",
-                        de("GED_CREATION_DOSSIER", "Création d'un dossier documentaire", Permissions.MANAGE_GED_DOSSIERS)),
+                        creation("GED_CREATION_DOSSIER", "Création d'un dossier documentaire", Permissions.MANAGE_GED_DOSSIERS,
+                                SodepaGedReglesCreation.DOSSIER, 0)),
                 new Declaration(GedDossierService.class, "updateDossier",
                         surObjet("GED_MODIFICATION_DOSSIER", "Modification d'un dossier documentaire", Permissions.MANAGE_GED_DOSSIERS, 0)),
                 new Declaration(GedLifecycleService.class, "archiverProbantWorm",
@@ -48,13 +50,16 @@ public class SodepaGedOperationsSousCircuit implements OperationsDeclarees {
                 new Declaration(GedRetentionService.class, "setLegalHold",
                         surObjet("GED_GEL_JURIDIQUE", "Gel juridique d'un document", Permissions.DELETE_DOCUMENT_GED, 0)),
                 new Declaration(GedRetentionService.class, "proposerElimination",
-                        de("GED_PROPOSITION_ELIMINATION", "Proposition d'élimination de documents", Permissions.DELETE_DOCUMENT_GED)),
+                        creation("GED_PROPOSITION_ELIMINATION", "Proposition d'élimination de documents", Permissions.DELETE_DOCUMENT_GED,
+                                SodepaGedReglesCreation.ELIMINATION, 0)),
                 new Declaration(GedTypeDocumentService.class, "createType",
-                        de("GED_CREATION_TYPE", "Création d'un type de document", Permissions.ADMIN_GED_TYPES)),
+                        creation("GED_CREATION_TYPE", "Création d'un type de document", Permissions.ADMIN_GED_TYPES,
+                                SodepaGedReglesCreation.TYPE_DOCUMENT, 0)),
                 new Declaration(GedTypeDocumentService.class, "updateType",
                         surObjet("GED_MODIFICATION_TYPE", "Modification d'un type de document", Permissions.ADMIN_GED_TYPES, 0)),
                 new Declaration(GecCorrespondantService.class, "create",
-                        de("GEC_CREATION_CORRESPONDANT", "Création d'un correspondant", Permissions.MANAGE_GEC_COURRIER)),
+                        creation("GEC_CREATION_CORRESPONDANT", "Création d'un correspondant", Permissions.MANAGE_GEC_COURRIER,
+                                SodepaGedReglesCreation.CORRESPONDANT, 0)),
                 new Declaration(GecCorrespondantService.class, "update",
                         surObjet("GEC_MODIFICATION_CORRESPONDANT", "Modification d'un correspondant", Permissions.MANAGE_GEC_COURRIER, 0)),
                 new Declaration(GecCorrespondantService.class, "setActif",

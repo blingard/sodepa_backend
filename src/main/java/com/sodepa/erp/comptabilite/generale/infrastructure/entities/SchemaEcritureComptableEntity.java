@@ -32,6 +32,10 @@ public class SchemaEcritureComptableEntity {
     }
 
 
+    /** Pourquoi maintenir la création malgré un schéma ressemblant ; non persisté. */
+    @Transient
+    private String motifDoublon;
+
     /**
      * Identifiant unique.
      */

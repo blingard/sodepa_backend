@@ -79,6 +79,8 @@ public class DoublonsAchatsTest {
     private final WorkflowService workflow = mock(WorkflowService.class);
     private final MinioService minio = mock(MinioService.class);
     private final UtilsService utils = mock(UtilsService.class);
+    private final com.sodepa.erp.budgetaire.ligne.application.LignesImputables lignesImputables =
+            mock(com.sodepa.erp.budgetaire.ligne.application.LignesImputables.class);
 
     private AchatsService service;
 
@@ -89,8 +91,9 @@ public class DoublonsAchatsTest {
         service = construire(AchatsService.class, securite, fournisseurs, besoins, dossiers, pvs, workflow, minio,
                 new ObjectMapper().findAndRegisterModules(), controle,
                 new RegleCreationFournisseur(fournisseurs),
-                new RegleCreationExpressionBesoin(besoins, mock(UniteOrganisationnelleRepository.class), mock(EmployeRepository.class)),
-                new RegleCreationMarcheDossier(dossiers, fournisseurs, besoins),
+                new RegleCreationExpressionBesoin(besoins, mock(UniteOrganisationnelleRepository.class), mock(EmployeRepository.class),
+                        lignesImputables),
+                new RegleCreationMarcheDossier(dossiers, fournisseurs, besoins, lignesImputables),
                 new RegleCreationPvReception(pvs, dossiers));
         when(workflow.submitChange(any(), anyString(), anyMap(), any(), any(), any())).thenReturn(UUID.randomUUID());
         when(securite.getUtilsService()).thenReturn(utils);

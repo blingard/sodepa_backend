@@ -1,5 +1,6 @@
 package com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles;
 
+import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
 import com.sodepa.erp.share.doublons.CleDoublon;
 import com.sodepa.erp.share.doublons.CleMetier;
@@ -22,7 +23,8 @@ import java.util.Optional;
  * le plafond d'une menue dépense et couvert par le solde de la caisse (refus
  * sous leur champ). Une dépense de même montant, au même bénéficiaire, le même
  * jour, sur la même régie est un doublon probable : le même bon payé deux fois.
- * L'imputation budgétaire reste un libellé libre. Le numéro de pièce
+ * L'imputation budgétaire, facultative, reste un texte mais doit désigner une
+ * ligne d'un exercice non clos ({@link LignesImputables}). Le numéro de pièce
  * ({@code DEP-<régie>-AAAA-NNNNN}) est attribué à la création réelle.
  */
 @Component
@@ -34,6 +36,7 @@ public class RegleCreationDepenseRegie implements RegleDeCreation<EnregistrerDep
     private final TresorerieRegieDepenseRepository repository;
     private final TresorerieRegieRepository regies;
     private final ParametreConfigurationService parametres;
+    private final LignesImputables lignes;
 
     @Override
     public String type() {
@@ -44,6 +47,11 @@ public class RegleCreationDepenseRegie implements RegleDeCreation<EnregistrerDep
     public void controler(EnregistrerDepenseRegieRequest f, Constats constats) {
         if (f.getDateDepense() != null && f.getDateDepense().isAfter(LocalDate.now())) {
             constats.refuser("dateDepense", "DATE_DEPENSE_FUTURE", "La date de la dépense ne peut pas être future.");
+        }
+        String imputation = f.getImputationBudgetaire();
+        if (imputation != null && !imputation.isBlank() && !lignes.existe(imputation)) {
+            constats.refuser("imputationBudgetaire", LignesImputables.INTROUVABLE,
+                    "L'imputation « " + imputation.strip() + " » ne désigne aucune ligne budgétaire d'un exercice ouvert.");
         }
         BigDecimal montant = f.getMontantDepenseFcfa();
         if (montant != null) {

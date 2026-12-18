@@ -5,6 +5,7 @@ import com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository;
 import com.sodepa.erp.achats.infrastructure.repo.FournisseurRepository;
 import com.sodepa.erp.achats.infrastructure.repo.MarcheDossierRepository;
 import com.sodepa.erp.achats.presentation.requests.CreerMarcheDossierRequest;
+import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
 import com.sodepa.erp.share.doublons.CleDoublon;
 import com.sodepa.erp.share.doublons.CleMetier;
 import com.sodepa.erp.share.doublons.Constats;
@@ -18,7 +19,8 @@ import java.util.Optional;
 
 /**
  * Dossier de commande : fournisseur existant et actif, expression de besoin
- * existante et non rejetée (refus sous leur champ). Un dossier non annulé du
+ * existante et non rejetée, ligne budgétaire, facultative, désignant une ligne
+ * d'un exercice non clos ({@link LignesImputables}) (refus sous leur champ). Un dossier non annulé du
  * même fournisseur pour la même expression de besoin — ou, sans expression,
  * de même objet — est un doublon probable. Le numéro (préfixe de la procédure,
  * {@code BC-AAAA-NNNN}…) est attribué à la création réelle.
@@ -32,6 +34,7 @@ public class RegleCreationMarcheDossier implements RegleDeCreation<CreerMarcheDo
     private final MarcheDossierRepository repository;
     private final FournisseurRepository fournisseurs;
     private final ExpressionBesoinRepository expressions;
+    private final LignesImputables lignes;
 
     @Override
     public String type() {
@@ -56,6 +59,11 @@ public class RegleCreationMarcheDossier implements RegleDeCreation<CreerMarcheDo
                 }
             }, () -> constats.refuser("expressionBesoinId", "EXPRESSION_BESOIN_INTROUVABLE",
                     "L'expression de besoin désignée n'existe pas."));
+        }
+        String ligne = f.getLigneBudgetaireCode();
+        if (ligne != null && !ligne.isBlank() && !lignes.existe(ligne)) {
+            constats.refuser("ligneBudgetaireCode", LignesImputables.INTROUVABLE,
+                    "La ligne « " + ligne.strip() + " » ne désigne aucune ligne budgétaire d'un exercice ouvert.");
         }
     }
 

@@ -260,13 +260,15 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
                         .description("Gestion des caisses d'unité, menues dépenses et demandées d'approvisionnement")
                         .plafondEngagementFcfa(new BigDecimal("10000000")).mfaRequis(true)
                         .permissions(new HashSet<>(Set.of(Permissions.GET_FULL_BANK_INFO, Permissions.LIST_ALL_BANKS,
-                                Permissions.VIEW_REGIE, Permissions.CREATE_APPROVISIONNEMENT, Permissions.CREATE_DEPENSE_REGIE)))
+                                Permissions.VIEW_REGIE, Permissions.CREATE_APPROVISIONNEMENT, Permissions.CREATE_DEPENSE_REGIE,
+                                Permissions.LISTER_LIGNES_IMPUTABLES)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_GESTIONNAIRE_ACHATS").libelle("Gestionnaire des Achats & Marchés (Saisie)")
                         .description("Saisie des fournisseurs, expressions de besoins et dossiers de commande")
                         .plafondEngagementFcfa(new BigDecimal("15000000")).mfaRequis(false)
                         .permissions(new HashSet<>(Set.of(Permissions.CREATE_PROVIDER, Permissions.LIST_PROVIDERS,
                                 Permissions.CREATE_EXPRESSION, Permissions.CREATE_FOLDER,
+                                Permissions.LISTER_LIGNES_IMPUTABLES,
                                 Permissions.ARCHIVE_DOCUMENT_GED)))
                         .actif(true).build(),
                 ProfilFonctionnelEntity.builder().code("PROFIL_VALIDATEUR_ACHATS").libelle("Validateur des Achats & Fournisseurs")

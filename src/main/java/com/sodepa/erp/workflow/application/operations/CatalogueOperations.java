@@ -50,6 +50,8 @@ public class CatalogueOperations {
     static final String CLE_OPERATION = "operation";
     static final String CLE_LIBELLE = "libelle";
     static final String CLE_ARGUMENTS = "arguments";
+    /** Type de l'entité créée, pour que les créations suivantes reconnaissent la demande. */
+    public static final String CLE_CREATION = "creation";
 
     /** Opération inscrite : sa règle et la méthode, sur le bean qui l'expose. */
     public record Operation(RegleOperation regle, String bean, Method methode) {
@@ -64,6 +66,11 @@ public class CatalogueOperations {
     @org.springframework.beans.factory.annotation.Autowired
     @Lazy
     private WorkflowService workflowService;
+
+    /** Contrôle unique des créations ; ses règles dépendent de beans qui dépendent du catalogue. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
 
     private final Map<String, Operation> operations = new ConcurrentHashMap<>();
 
@@ -159,20 +166,39 @@ public class CatalogueOperations {
         String cle = regle.operation() + ":" + objet;
         refuserSiEnAttente(cle);
 
+        // Une création passe par son contrôle unique : refus, doublon à motiver, clé gardée par la demande.
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon = regle.creeUneEntite()
+                ? creations.exiger(regle.creation(), arguments[regle.formulaire()])
+                : null;
+
         List<Object> valeurs = new ArrayList<>();
-        for (Object a : arguments) {
-            valeurs.add(objectMapper.convertValue(a, Object.class));
+        for (int i = 0; i < arguments.length; i++) {
+            Object valeur = objectMapper.convertValue(arguments[i], Object.class);
+            // Le motif suit la demande, pas les arguments : la création réelle ne le relit pas.
+            if (doublon != null && i == regle.formulaire() && valeur instanceof Map<?, ?> m) {
+                Map<Object, Object> sansMotif = new LinkedHashMap<>(m);
+                sansMotif.remove(com.sodepa.erp.workflow.application.creation.CreationsSousCircuit.MOTIF);
+                valeur = sansMotif;
+            }
+            valeurs.add(valeur);
         }
         Map<String, Object> charge = new LinkedHashMap<>();
         charge.put(CLE_OPERATION, regle.operation());
         charge.put(CLE_LIBELLE, regle.libelle());
         charge.put(CLE_ARGUMENTS, valeurs);
+        if (doublon != null) {
+            charge.put(CLE_CREATION, regle.creation());
+        }
 
         TransactionTemplate t = new TransactionTemplate(transactions);
         t.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         com.sodepa.erp.workflow.application.MetriquesWorkflow.operationSoumise(regle.operation());
+        if (doublon == null) {
+            return t.execute(s -> workflowService.submitChange(MakerCheckerEntityName.OPERATION, cle, charge,
+                    MakerCheckerOperationType.UPDATE, "WF-" + regle.operation()));
+        }
         return t.execute(s -> workflowService.submitChange(MakerCheckerEntityName.OPERATION, cle, charge,
-                MakerCheckerOperationType.UPDATE, "WF-" + regle.operation()));
+                MakerCheckerOperationType.UPDATE, "WF-" + regle.operation(), doublon));
     }
 
     private void refuserSiEnAttente(String cle) {
@@ -183,6 +209,16 @@ public class CatalogueOperations {
         if (enAttente) {
             throw new ConflitMetierException("DEMANDE_DEJA_EN_ATTENTE",
                     "Une demande sur le même objet attend déjà sa validation.");
+        }
+    }
+
+    /**
+     * Création réelle d'une opération qui crée une entité : refus et clé
+     * bloquante, contrôlés de nouveau juste avant d'écrire.
+     */
+    void exigerALaCreation(RegleOperation regle, Object[] arguments) {
+        if (regle.creeUneEntite() && regle.formulaire() < arguments.length) {
+            creations.exigerALaCreation(regle.creation(), arguments[regle.formulaire()]);
         }
     }
 

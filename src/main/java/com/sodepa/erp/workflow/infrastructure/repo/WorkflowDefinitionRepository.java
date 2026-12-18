@@ -127,6 +127,15 @@ public interface WorkflowDefinitionRepository extends JpaRepository<WorkflowDefi
     @Query("SELECT d FROM WorkflowDefinitionEntity d WHERE d.entite = :entite AND d.actif = true AND d.code NOT LIKE '%#%'")
     List<WorkflowDefinitionEntity> actifsSurEntite(@Param("entite") String entite);
 
+    /**
+     * Circuits courants de même cible et de même intitulé, clé normalisée
+     * (voir {@code ReglesCreationCircuit}) : [identifiant, code — intitulé].
+     */
+    @Query(value = "SELECT CAST(id AS varchar), code || ' — ' || intitule FROM workflows_definitions"
+            + " WHERE code NOT LIKE '%#%' AND sodepa_cle(entite) || '|' || sodepa_cle(operation) || '|'"
+            + " || sodepa_cle(intitule) = :cle", nativeQuery = true)
+    List<Object[]> memeCircuit(@Param("cle") String cle);
+
     /** Circuits courants en service qui valident cette opération sous circuit. */
     @Query("SELECT d FROM WorkflowDefinitionEntity d WHERE d.operation = :operation AND d.actif = true AND d.code NOT LIKE '%#%'")
     List<WorkflowDefinitionEntity> actifsSurOperation(@Param("operation") String operation);

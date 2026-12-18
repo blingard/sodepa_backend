@@ -1,5 +1,23 @@
 package com.sodepa.erp.workflow;
 
+import com.sodepa.erp.comptabilite.analytique.application.usecase.AnalytiqueUseCase;
+import com.sodepa.erp.comptabilite.analytique.infrastructure.adapter.regles.ReglesCreationAnalytique;
+import com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm;
+import com.sodepa.erp.fiscalite.infrastructure.adapter.regles.ReglesCreationFiscalite;
+import com.sodepa.erp.fiscalite.infrastructure.entities.RegimeFiscalEntity;
+import com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationFormation;
+import com.sodepa.erp.formation.presentation.requests.CreerPlanFormationRequest;
+import com.sodepa.erp.organigramme.application.inputs.CreerVersionOrganigrammeInput;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.ReglesCreationStructuresOrganigramme;
+import com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique;
+import com.sodepa.erp.pastoral.infrastructure.entities.CatalogueProduitAnimalEntity;
+import com.sodepa.erp.pastoral.infrastructure.entities.LocaliteGeographiqueEntity;
+import com.sodepa.erp.pastoral.infrastructure.entities.RegleConversionUniteEntity;
+import com.sodepa.erp.pastoral.infrastructure.entities.UniteMesureEntity;
+import com.sodepa.erp.share.doublons.CleDoublon;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.RegleSimple;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowDefinitionRepository;
 import com.sodepa.erp.authorisation.application.inputs.RattachementProfilInput;
 import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilFonctionnel;
 import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilPoste;
@@ -462,6 +480,154 @@ class DoublonsEnBaseIntegrationTest extends PostgresIntegrationTest {
         return ElementProgrammatiqueEntity.builder().id(id).code(code).libelle(libelle).niveau(niveau)
                 .parentId(parentId).responsableId(parentId == null ? UUID.randomUUID() : null).actif(true)
                 .creePar("maker").creeLe(MAINTENANT).validePar("checker").valideLe(MAINTENANT).build();
+    }
+
+    // =========================================================================
+    // Lot 5 : créations mises sous circuit
+    // =========================================================================
+
+    @Autowired private WorkflowDefinitionRepository circuits;
+
+    @Test
+    @DisplayName("une opération sous circuit qui crée une entité compte parmi les demandes en attente de son type")
+    void operationsDeCreationEnAttente() {
+        jdbc.update("""
+                insert into maker_checker_requests (id, entity_name, entity_pk, maker_id, status, applied_patch,
+                    created_at, expiration_date, checker_operation_type, cle_doublon)
+                values (?, 'OPERATION', ?, 'maker', 'PENDING', '{"operation":"REF_CREATION_LOCALITE","creation":"LOCALITE"}'::jsonb,
+                    now(), now() + interval '30 days', 'UPDATE', 'ndokayo|arrondissement|')""",
+                UUID.randomUUID(), "REF_CREATION_LOCALITE:" + UUID.randomUUID());
+        assertThat(demandes.creationsEnAttenteAvecCle("LOCALITE", "ndokayo|arrondissement|")).hasSize(1);
+        assertThat(demandes.creationsEnAttenteAvecCle("SITE_EXPLOITATION", "ndokayo|arrondissement|")).as("autre type").isEmpty();
+    }
+
+    @Test
+    @DisplayName("les séquences des codes attribués aux créations sous circuit existent")
+    void sequencesDesCodes() {
+        for (String seq : List.of("seq_code_localite", "seq_code_site_exploitation", "seq_code_race", "seq_code_produit_animal",
+                "seq_code_element_sanitaire", "seq_code_norme_abattage", "seq_code_axe_analytique",
+                "seq_code_section_analytique", "seq_code_cle_repartition", "seq_code_schema_ecriture",
+                "seq_code_famille_referentiel")) {
+            assertThat(jdbc.queryForObject("select nextval(?)", Long.class, seq)).as(seq).isPositive();
+        }
+    }
+
+    @Test
+    @DisplayName("référentiel technique : localité par nom, niveau et parent ; parent inconnu refusé")
+    void localiteEnBase() {
+        jdbc.update("insert into ref_geo_localites (id, code, nom, niveau_administratif, parent_code, actif) values (?, ?, ?, ?, ?, true)",
+                UUID.randomUUID(), "LG-2026-0001", "Ndokayo", "ARRONDISSEMENT", "LG-EST");
+        RegleSimple<LocaliteGeographiqueEntity> regle = new ReglesCreationReferentielTechnique(jdbc).regleCreationLocalite();
+
+        LocaliteGeographiqueEntity meme = LocaliteGeographiqueEntity.builder().nom("  NDOKAYO ")
+                .niveauAdministratif("arrondissement").parentCode("lg-est").build();
+        CleDoublon cle = regle.cle(meme).orElseThrow();
+        assertThat(cle.bloquante()).isFalse();
+        assertThat(regle.existants(cle)).hasSize(1);
+
+        Constats constats = new Constats();
+        regle.controler(meme, constats);
+        assertThat(constats.liste()).extracting(c -> c.champ()).containsExactly("parentCode");
+    }
+
+    @Test
+    @DisplayName("référentiel technique : désignation de produit unique (certain), unité de mesure vérifiée")
+    void produitEnBase() {
+        jdbc.update("insert into ref_unites_mesure (id, code, libelle, symbole, dimension_physique, decimales_autorisees, actif)"
+                + " values (?, 'KG', 'Kilogramme', 'kg', 'MASSE_POIDS', 2, true)", UUID.randomUUID());
+        jdbc.update("insert into ref_catalogue_produits (id, code, designation, categorie_produit, code_unite_mesure,"
+                + " mode_conservation, statut_commercial, actif) values (?, 'CPA-2026-0001', 'Viande bovine désossée',"
+                + " 'VIANDE', 'KG', 'FROID', 'COMMERCIALISABLE', true)", UUID.randomUUID());
+        RegleSimple<CatalogueProduitAnimalEntity> regle = new ReglesCreationReferentielTechnique(jdbc).regleCreationProduit();
+
+        CatalogueProduitAnimalEntity meme = CatalogueProduitAnimalEntity.builder().designation("VIANDE BOVINE DESOSSEE")
+                .categorieProduit("VIANDE").modeConservation("FROID").codeUniteMesure("kg").build();
+        CleDoublon cle = regle.cle(meme).orElseThrow();
+        assertThat(cle.bloquante()).isTrue();
+        assertThat(regle.existants(cle)).hasSize(1);
+        Constats constats = new Constats();
+        regle.controler(meme, constats);
+        assertThat(constats.liste()).as("unité connue, champs remplis").isEmpty();
+
+        meme.setCodeUniteMesure("TONNEAU");
+        regle.controler(meme, constats);
+        assertThat(constats.liste()).extracting(c -> c.code()).containsExactly("UNITE_INTROUVABLE");
+    }
+
+    @Test
+    @DisplayName("référentiel technique : code d'unité saisi, unique (certain) ; conversion entre dimensions incompatibles refusée")
+    void uniteEtConversionEnBase() {
+        jdbc.update("insert into ref_unites_mesure (id, code, libelle, symbole, dimension_physique, decimales_autorisees, actif)"
+                + " values (?, 'KG', 'Kilogramme', 'kg', 'MASSE_POIDS', 2, true), (?, 'L', 'Litre', 'l', 'VOLUME', 2, true)",
+                UUID.randomUUID(), UUID.randomUUID());
+        ReglesCreationReferentielTechnique regles = new ReglesCreationReferentielTechnique(jdbc);
+        RegleSimple<UniteMesureEntity> unite = regles.regleCreationUniteMesure();
+        CleDoublon cle = unite.cle(UniteMesureEntity.builder().code(" kg ").build()).orElseThrow();
+        assertThat(cle.bloquante()).isTrue();
+        assertThat(unite.existants(cle)).hasSize(1);
+
+        Constats constats = new Constats();
+        regles.regleCreationConversion().controler(RegleConversionUniteEntity.builder().codeUniteSource("KG")
+                .codeUniteCible("L").facteurMultiplication(java.math.BigDecimal.ONE).build(), constats);
+        assertThat(constats.liste()).extracting(c -> c.code()).containsExactly("CONVERSION_INCOHERENTE");
+    }
+
+    @Test
+    @DisplayName("analytique : une section se retrouve par son intitulé dans le même axe seulement")
+    void sectionEnBase() {
+        UUID axe = UUID.randomUUID();
+        UUID autre = UUID.randomUUID();
+        jdbc.update("insert into axes_analytiques (id, code, intitule, actif) values (?, 'AA-2026-0001', 'Projets', true),"
+                + " (?, 'AA-2026-0002', 'Centres de coût', true)", axe, autre);
+        jdbc.update("insert into sections_analytiques (id, axe_id, code, intitule, actif) values (?, ?, 'SA-2026-0001', 'Ranch de Ndokayo', true)",
+                UUID.randomUUID(), axe);
+        RegleSimple<AnalytiqueUseCase.SectionRequest> regle = new ReglesCreationAnalytique(jdbc).regleCreationSectionAnalytique();
+
+        AnalytiqueUseCase.SectionRequest meme = new AnalytiqueUseCase.SectionRequest();
+        meme.setAxeId(axe);
+        meme.setIntitule("ranch de NDOKAYO");
+        assertThat(regle.existants(regle.cle(meme).orElseThrow())).hasSize(1);
+        meme.setAxeId(autre);
+        assertThat(regle.existants(regle.cle(meme).orElseThrow())).as("autre axe").isEmpty();
+        meme.setAxeId(UUID.randomUUID());
+        Constats constats = new Constats();
+        regle.controler(meme, constats);
+        assertThat(constats.liste()).extracting(c -> c.code()).containsExactly("AXE_INTROUVABLE");
+    }
+
+    @Test
+    @DisplayName("codes saisis uniques : régime fiscal, version d'organigramme, plan de formation par exercice")
+    void codesSaisisEnBase() {
+        jdbc.update("insert into ref_fiscalite_regimes (id, code, libelle, taux_air_applicable, assujetti_tva, actif)"
+                + " values (?, 'REEL', 'Régime du réel', 2.2, true, true)", UUID.randomUUID());
+        RegleSimple<RegimeFiscalEntity> regime = new ReglesCreationFiscalite(jdbc).regleCreationRegimeFiscal();
+        assertThat(regime.existants(regime.cle(RegimeFiscalEntity.builder().code("reel").build()).orElseThrow())).hasSize(1);
+
+        jdbc.update("insert into organigramme_versions (id, numero_version, libelle, date_effet, statut)"
+                + " values (?, 'V2027', 'Réorganisation 2027', date '2027-01-01', 'BROUILLON')", UUID.randomUUID());
+        RegleSimple<CreerVersionOrganigrammeInput> version = new ReglesCreationStructuresOrganigramme(jdbc).regleCreationVersionOrganigramme();
+        CleDoublon cleVersion = version.cle(new CreerVersionOrganigrammeInput("v2027", "x", null, LocalDate.of(2027, 1, 1))).orElseThrow();
+        assertThat(cleVersion.bloquante()).isTrue();
+        assertThat(version.existants(cleVersion)).hasSize(1);
+
+        RegleSimple<CreerPlanFormationRequest> plan = new ReglesCreationFormation(jdbc).regleCreationPlanFormation();
+        assertThat(plan.existants(plan.cle(CreerPlanFormationRequest.builder().anneeExercice(2031).intitule("x").build())
+                .orElseThrow())).isEmpty();
+        assertThat(new ReglesCreationMdm(jdbc).regleCreationModeleDocument().existants(
+                CleDoublon.certaine("codeModele", "code", "doc_inexistant"))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("circuits : même cible et même intitulé, aux accents près ; une archive ne compte pas")
+    void circuitEnBase() {
+        jdbc.update("""
+                insert into workflows_definitions (id, code, intitule, domaine, entite, operation, entite_figee, version, actif, date_creation)
+                values (?, 'WFD-0001', 'Création d''un tiers', 'GOUVERNANCE', 'TIERS', null, false, 1, true, now()),
+                       (?, 'WFD-0002#1', 'Validation banque', 'GOUVERNANCE', 'BANQUE', null, false, 1, false, now())""",
+                UUID.randomUUID(), UUID.randomUUID());
+        assertThat(circuits.memeCircuit(com.sodepa.erp.share.doublons.CleMetier.de("tiers", null, "CREATION D'UN TIERS"))).hasSize(1);
+        assertThat(circuits.memeCircuit(com.sodepa.erp.share.doublons.CleMetier.de("BANQUE", null, "Création d'un tiers"))).as("autre cible").isEmpty();
+        assertThat(circuits.memeCircuit(com.sodepa.erp.share.doublons.CleMetier.de("BANQUE", null, "Validation banque"))).as("archive").isEmpty();
     }
 
     private void demande(String type, String statut, String nature, String cle) {

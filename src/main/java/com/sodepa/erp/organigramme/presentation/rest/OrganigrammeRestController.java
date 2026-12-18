@@ -39,6 +39,11 @@ import java.util.UUID;
 @Tag(name = "Organigramme SODEPA", description = "Endpoints de gestion de la structure organisationnelle, postes, affectations et hiérarchie")
 public class OrganigrammeRestController {
 
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creationsSousCircuit;
+
     private final CreerUniteOrganisationnelleUseCase creerUniteUseCase;
     private final DeplacerUniteOrganisationnelleUseCase deplacerUniteUseCase;
     private final GetArborescenceCompleteUseCase getArborescenceCompleteUseCase;
@@ -407,6 +412,14 @@ public class OrganigrammeRestController {
      * @param request libelle du projet et date de prise d'effet envisagee
      * @return la version projet creee
      */
+    /** Contrôle une création de version sans rien écrire : numéro déjà pris, doublon certain. */
+    @PostMapping("/versions/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_CREATE_ORGANIGRAMME')")
+    @Operation(summary = "Vérifier la création d'une version d'organigramme avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationVersion(@RequestBody CreerVersionRequest request) {
+        return creationsSousCircuit.verifier(com.sodepa.erp.organigramme.infrastructure.adapter.regles.ReglesCreationStructuresOrganigramme.VERSION, request.toInput());
+    }
+
     @PostMapping("/versions")
     @PreAuthorize("hasAuthority('INIT_CREATE_ORGANIGRAMME')")
     @Operation(summary = "Créer un projet de version d'organigramme (simulation / restructuration)")
@@ -462,6 +475,15 @@ public class OrganigrammeRestController {
      * @param request donnees de definition du type
      * @return le type cree
      */
+    /** Contrôle une création de type de structure sans rien écrire : refus et doublon probable (même libellé). */
+    @PostMapping("/types-structures/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_CREATE_ORGANIGRAMME')")
+    @Operation(summary = "Vérifier la création d'un type de structure avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationTypeStructure(
+            @RequestBody CreerTypeStructureRequest request) {
+        return creationsSousCircuit.verifier(com.sodepa.erp.organigramme.infrastructure.adapter.regles.ReglesCreationStructuresOrganigramme.TYPE_STRUCTURE, request.toInput());
+    }
+
     @PostMapping("/types-structures")
     @PreAuthorize("hasAuthority('INIT_CREATE_ORGANIGRAMME')")
     @Operation(summary = "Créer un nouveau type de structure (avec ou sans type parent)")
@@ -525,6 +547,15 @@ public class OrganigrammeRestController {
      * @param request caracteristiques de l'objectif (intitule, cible chiffree, echeance)
      * @return l'objectif cree
      */
+    /** Contrôle un ajout d'objectif sans rien écrire : unité inconnue, doublon probable. */
+    @PostMapping("/unites/{uniteId}/objectifs/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_OBJECTIF_UNITE')")
+    @Operation(summary = "Vérifier l'ajout d'un objectif d'unité, sans rien écrire")
+    public VerificationCreation verifierCreationObjectif(@PathVariable UUID uniteId, @RequestBody CreerObjectifRequest request) {
+        return creationsSousCircuit.verifier(com.sodepa.erp.organigramme.infrastructure.adapter.regles.ReglesCreationStructuresOrganigramme.OBJECTIF,
+                request.toInput(uniteId));
+    }
+
     @PostMapping("/unites/{uniteId}/objectifs")
     @PreAuthorize("hasAuthority('MANAGE_OBJECTIF_UNITE')")
     @Operation(summary = "Ajouter un objectif opérationnel à une unité organisationnelle")

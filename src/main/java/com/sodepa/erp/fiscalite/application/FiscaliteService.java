@@ -38,6 +38,11 @@ public class FiscaliteService {
 
     private final TaxeImpotsRepository taxeRepository;
     private final RegimeFiscalRepository regimeRepository;
+
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
     private final SeuilGestionRepository seuilRepository;
     private final UtilsService utilsService;
 
@@ -182,14 +187,21 @@ public class FiscaliteService {
      * @return Le régime {@link RegimeFiscalEntity} persisté.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FISC_CREATION_REGIME",
+            libelle = "Création d'un régime fiscal", permission = Permissions.MANAGE_FISCALITE,
+            decision = Permissions.MANAGE_FISCALITE, creation = com.sodepa.erp.fiscalite.infrastructure.adapter.regles.ReglesCreationFiscalite.REGIME_FISCAL)
     public RegimeFiscalEntity creerRegimeFiscal(RegimeFiscalEntity regime) {
         utilsService.hasPermission(Permissions.MANAGE_FISCALITE);
-        if (regime.getTauxAirApplicable() != null && (regime.getTauxAirApplicable().compareTo(BigDecimal.ZERO) < 0
-                || regime.getTauxAirApplicable().compareTo(BigDecimal.valueOf(100)) > 0)) {
-            throw new IllegalArgumentException("Le taux AIR applicable doit être compris entre 0 et 100 %.");
-        }
+        // Taux AIR borné et code unique : contrôlés par la règle de création.
         regime.setId(null);
+        regime.setCode(regime.getCode().strip().toUpperCase());
         return regimeRepository.save(regime);
+    }
+
+    /** Contrôle une création de régime sans rien écrire : refus et doublon certain (même code). */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationRegime(RegimeFiscalEntity regime) {
+        utilsService.hasPermission(Permissions.MANAGE_FISCALITE);
+        return creations.verifier(com.sodepa.erp.fiscalite.infrastructure.adapter.regles.ReglesCreationFiscalite.REGIME_FISCAL, regime);
     }
 
     // ==========================================

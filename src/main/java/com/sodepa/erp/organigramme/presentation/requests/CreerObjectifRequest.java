@@ -24,7 +24,8 @@ public record CreerObjectifRequest(
         Integer anneeExercice,
         LocalDate dateEcheance,
         StatutObjectif statut,
-        String responsableNom
+        String responsableNom,
+        @Size(max = 1000) String motifDoublon
 ) {
     public CreerObjectifInput toInput(UUID uniteId) {
         return CreerObjectifInput.builder()
@@ -39,6 +40,7 @@ public record CreerObjectifRequest(
                 .dateEcheance(dateEcheance)
                 .statut(statut != null ? statut : StatutObjectif.NON_DEMARRE)
                 .responsableNom(responsableNom)
+                .motifDoublon(motifDoublon)
                 .build();
     }
 }

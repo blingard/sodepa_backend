@@ -122,6 +122,18 @@ public class LigneBudgetaireAdapter {
     private final Clock horloge;
     private final ControleCreation controleCreation;
     private final RegleCreationLigne regle;
+    /** Facultatif : les tranches de test qui n'importent pas l'adaptateur des lignes imputables s'en passent. */
+    private final org.springframework.beans.factory.ObjectProvider<com.sodepa.erp.budgetaire.ligne.application.LignesImputables> imputables;
+
+    /**
+     * Lignes imputables pour le sélecteur des saisies (expression de besoin,
+     * dossier d'achat, dépense de régie) : codes et libellés, sans montant,
+     * exercices non clos, au plus 50.
+     */
+    public List<com.sodepa.erp.budgetaire.ligne.application.LignesImputables.LigneImputable> lignesImputables(String recherche) {
+        utilsService.hasPermission(Permissions.LISTER_LIGNES_IMPUTABLES);
+        return imputables.getObject().rechercher(recherche);
+    }
 
     /**
      * Identifiant d'une ligne, déduit de sa combinaison : deux demandes de

@@ -1,6 +1,7 @@
 package com.sodepa.erp.achats.infrastructure.adapter.regles;
 
 import com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository;
+import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
 import com.sodepa.erp.achats.presentation.requests.CreerExpressionBesoinRequest;
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
@@ -23,8 +24,9 @@ import java.util.stream.Stream;
  * Expression de besoin : unité et demandeur existants (refus sous leur champ).
  * Une expression de la même unité, de l'année en cours et non rejetée, qui
  * porte déjà l'un des articles demandés (même désignation), est un doublon
- * probable : le même besoin exprimé deux fois. L'imputation budgétaire reste
- * un libellé libre, contrôlé au visa budgétaire. Le numéro ({@code EB-AAAA-NNNN})
+ * probable : le même besoin exprimé deux fois. L'imputation budgétaire, facultative,
+ * reste un texte mais doit désigner une ligne d'un exercice non clos
+ * ({@link LignesImputables}) ; le crédit est contrôlé au visa budgétaire. Le numéro ({@code EB-AAAA-NNNN})
  * est attribué à la création réelle.
  */
 @Component
@@ -36,6 +38,7 @@ public class RegleCreationExpressionBesoin implements RegleDeCreation<CreerExpre
     private final ExpressionBesoinRepository repository;
     private final UniteOrganisationnelleRepository unites;
     private final EmployeRepository employes;
+    private final LignesImputables lignes;
 
     @Override
     public String type() {
@@ -49,6 +52,11 @@ public class RegleCreationExpressionBesoin implements RegleDeCreation<CreerExpre
         }
         if (f.getDemandeurId() != null && !employes.existsById(f.getDemandeurId())) {
             constats.refuser("demandeurId", "DEMANDEUR_INTROUVABLE", "Le demandeur désigné n'est pas un employé connu.");
+        }
+        String imputation = f.getLigneBudgetaireImputation();
+        if (imputation != null && !imputation.isBlank() && !lignes.existe(imputation)) {
+            constats.refuser("ligneBudgetaireImputation", LignesImputables.INTROUVABLE,
+                    "L'imputation « " + imputation.strip() + " » ne désigne aucune ligne budgétaire d'un exercice ouvert.");
         }
     }
 

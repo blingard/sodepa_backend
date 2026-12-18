@@ -57,7 +57,8 @@ public class GedDossierController {
         var created = dossierService.createDossier(
                 new GedDossierService.CreateDossierCommand(
                         req.parentId(), req.code(), req.nom(),
-                        req.uniteProprietaireCode(), req.confidentialiteDefaut(), req.heriteAcl()
+                        req.uniteProprietaireCode(), req.confidentialiteDefaut(), req.heriteAcl(),
+                        req.motifDoublon()
                 ),
                 httpRequest.getRemoteAddr()
         );

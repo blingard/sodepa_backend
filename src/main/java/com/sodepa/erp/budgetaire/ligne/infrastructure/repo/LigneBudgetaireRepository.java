@@ -119,6 +119,51 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
                                     @Param("sourceId") UUID sourceId,
                                     @Param("section") SectionBudgetaire section);
 
+    /**
+     * Vrai si une ligne d'un exercice dans l'un de ces états porte cette
+     * référence : son identifiant, ou ses codes « élément × nature »,
+     * éventuellement précédés du code de l'unité de la structure. La
+     * référence arrive compactée ({@code [a-z0-9]} seulement, voir
+     * {@code LignesImputablesAdapter}) ; les codes le sont de même en base.
+     */
+    @Query(value = "SELECT count(*) > 0 FROM budget_ligne l"
+            + " JOIN budget_exercice x ON x.id = l.exercice_id"
+            + " JOIN budget_element_programmatique e ON e.id = l.element_id"
+            + " JOIN budget_nature n ON n.id = l.nature_id"
+            + " LEFT JOIN budget_structure s ON s.id = l.structure_id"
+            + " LEFT JOIN unites_organisationnelles u ON u.id = s.unite_id"
+            + " WHERE x.etat IN (:etats)"
+            + " AND (CAST(l.id AS varchar) = :identifiant"
+            + " OR regexp_replace(sodepa_cle(e.code || n.code), '[^a-z0-9]', '', 'g') = :reference"
+            + " OR regexp_replace(sodepa_cle(coalesce(u.code, '') || e.code || n.code), '[^a-z0-9]', '', 'g') = :reference)",
+            nativeQuery = true)
+    boolean referenceImputable(@Param("identifiant") String identifiant, @Param("reference") String reference,
+                               @Param("etats") Collection<String> etats);
+
+    /**
+     * Lignes des exercices dans l'un de ces états dont les codes compactés
+     * (unité, élément, nature) contiennent {@code compacte}, ou dont les
+     * libellés normalisés contiennent {@code normalisee} ; toutes si
+     * {@code compacte} est vide. Colonnes : identifiant, référence
+     * « élément × nature », libellé, année de l'exercice.
+     */
+    @Query(value = "SELECT CAST(l.id AS varchar), e.code || ' × ' || n.code,"
+            + " coalesce(u.code || ' — ', '') || e.libelle || ' / ' || n.libelle, x.annee"
+            + " FROM budget_ligne l"
+            + " JOIN budget_exercice x ON x.id = l.exercice_id"
+            + " JOIN budget_element_programmatique e ON e.id = l.element_id"
+            + " JOIN budget_nature n ON n.id = l.nature_id"
+            + " LEFT JOIN budget_structure s ON s.id = l.structure_id"
+            + " LEFT JOIN unites_organisationnelles u ON u.id = s.unite_id"
+            + " WHERE x.etat IN (:etats)"
+            + " AND (:compacte = ''"
+            + " OR strpos(regexp_replace(sodepa_cle(coalesce(u.code, '') || e.code || n.code), '[^a-z0-9]', '', 'g'), :compacte) > 0"
+            + " OR strpos(sodepa_cle(e.libelle || ' ' || n.libelle || ' ' || coalesce(u.intitule, '')), :normalisee) > 0)"
+            + " ORDER BY x.annee DESC, e.code, n.code LIMIT :limite",
+            nativeQuery = true)
+    java.util.List<Object[]> lignesImputables(@Param("compacte") String compacte, @Param("normalisee") String normalisee,
+                                              @Param("etats") Collection<String> etats, @Param("limite") int limite);
+
     // ─── Usage des référentiels ─────────────────────────────────────────────
 
     @Query("select count(l) > 0 from LigneBudgetaireEntity l, ExerciceBudgetaireEntity x"

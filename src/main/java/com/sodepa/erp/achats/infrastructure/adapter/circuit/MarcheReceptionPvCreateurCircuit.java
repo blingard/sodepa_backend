@@ -68,8 +68,9 @@ public class MarcheReceptionPvCreateurCircuit
     /**
      * Même contrôle que l'API : dossier existant et non annulé, procès-verbal
      * déjà établi pour ce dossier. Le dossier peut naître dans le même circuit.
-     * Le fichier reste dans la saisie jusqu'à la création : rien à retirer de
-     * MinIO si le circuit est rejeté.
+     * Le fichier reste dans la zone d'attente du circuit jusqu'à la création ;
+     * le workflow l'en retire si le circuit n'aboutit pas ou si la saisie est
+     * annulée ({@code OperationsEnAttente#abandonner}).
      */
     @Override
     public RegleDeCreation<CreationPvReceptionCircuit> regle() {

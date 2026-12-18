@@ -70,6 +70,8 @@ class DoublonsRegiesTest {
     private final TresorerieRegieDepenseRepository depenses = mock(TresorerieRegieDepenseRepository.class);
     private final WorkflowService workflow = mock(WorkflowService.class);
     private final UtilsService utils = mock(UtilsService.class);
+    private final com.sodepa.erp.budgetaire.ligne.application.LignesImputables lignesImputables =
+            mock(com.sodepa.erp.budgetaire.ligne.application.LignesImputables.class);
     private final ParametreConfigurationService parametres = mock(ParametreConfigurationService.class,
             inv -> inv.getArguments().length == 2 && inv.getMethod().getReturnType().isInstance(inv.getArgument(1))
                     ? inv.getArgument(1) : RETURNS_DEFAULTS.answer(inv));
@@ -84,7 +86,8 @@ class DoublonsRegiesTest {
                 mock(WorkflowOperationEnAttenteRepository.class));
         service = DoublonsAchatsTest.construire(RegiesTresorerieService.class, regies, approvs, depenses, parametres, workflow,
                 utils, new ObjectMapper().findAndRegisterModules(), controle,
-                new RegleCreationApprovisionnementRegie(approvs, regies), new RegleCreationDepenseRegie(depenses, regies, parametres));
+                new RegleCreationApprovisionnementRegie(approvs, regies), new RegleCreationDepenseRegie(depenses, regies, parametres,
+                        lignesImputables));
         when(workflow.submitChange(any(), anyString(), anyMap(), any(), any(), any())).thenReturn(UUID.randomUUID());
         regie = TresorerieRegieEntity.builder().id(regieId).code("REGIE_JAKIRI").nom("Régie de Jakiri").actif(true)
                 .soldeActuelFcfa(new BigDecimal("80000")).plafondAutoriseFcfa(new BigDecimal("500000")).build();

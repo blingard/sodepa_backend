@@ -66,6 +66,19 @@ public class PaieRestController {
         return ResponseEntity.ok(paieService.periodesPourVariable());
     }
 
+    /**
+     * Employés à choisir pour une variable de paie : en fonction ou en essai,
+     * identité seule ({@code id, matricule, nom, prenom}), au plus 50, filtrés
+     * par matricule, nom ou prénom. Évite d'exiger {@code LIST_EMPLOYE}.
+     */
+    @GetMapping("/employes-saisissables")
+    @PreAuthorize("hasAuthority('CREATE_VARIABLE_PAIE')")
+    @Operation(summary = "Employés actifs à choisir pour saisir une variable de paie (au plus 50)")
+    public List<com.sodepa.erp.paie.presentation.responses.EmployeSaisissableResponse> employesSaisissables(
+            @RequestParam(required = false) String recherche) {
+        return paieService.employesSaisissables(recherche);
+    }
+
     @PutMapping("/periodes/validate_or_reject/{id}")
     @PreAuthorize("hasAuthority('VALIDATE_PERIODE_PAIE')")
     @Operation(summary = "Valider ou rejeter l'ouverture d'une période de paie (Maker-Checker)")

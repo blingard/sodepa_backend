@@ -64,6 +64,23 @@ public class NotificationAdministrationService {
 
     // --- Paramétrage : règles et modèles ---
 
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
+
+    /** Contrôle l'enregistrement d'une règle sans rien écrire ; la clé ne vaut que pour une création. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierRegle(UpsertNotificationRuleRequest request) {
+        utilsService.hasPermission(Permissions.CONFIGURE_NOTIFICATIONS);
+        return creations.verifier(com.sodepa.erp.notification.infrastructure.regles.ReglesCreationNotification.REGLE, request);
+    }
+
+    /** Contrôle l'enregistrement d'un modèle sans rien écrire ; la clé ne vaut que pour une création. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierModele(UpsertNotificationTemplateRequest request) {
+        utilsService.hasPermission(Permissions.CONFIGURE_NOTIFICATIONS);
+        return creations.verifier(com.sodepa.erp.notification.infrastructure.regles.ReglesCreationNotification.MODELE, request);
+    }
+
     public List<NotificationRuleEntity> listerRegles() {
         utilsService.hasPermission(Permissions.CONFIGURE_NOTIFICATIONS);
         return ruleService.listAllRules();
@@ -77,7 +94,8 @@ public class NotificationAdministrationService {
     /** Les règles critiques restent non désactivables : {@link NotificationRuleService} le refuse. */
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "NOTIF_REGLE",
             libelle = "Règle d'envoi des notifications",
-            permission = Permissions.CONFIGURE_NOTIFICATIONS, decision = Permissions.CONFIGURE_NOTIFICATIONS)
+            permission = Permissions.CONFIGURE_NOTIFICATIONS, decision = Permissions.CONFIGURE_NOTIFICATIONS,
+            creation = com.sodepa.erp.notification.infrastructure.regles.ReglesCreationNotification.REGLE)
     public NotificationRuleEntity enregistrerRegle(UpsertNotificationRuleRequest request) {
         utilsService.hasPermission(Permissions.CONFIGURE_NOTIFICATIONS);
         return ruleService.upsertRule(request, acteur());
@@ -91,7 +109,8 @@ public class NotificationAdministrationService {
     /** Le contenu est contrôlé (anti-SSTI, anti-XSS) par {@link NotificationTemplateService}. */
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "NOTIF_MODELE",
             libelle = "Modèle de notification",
-            permission = Permissions.CONFIGURE_NOTIFICATIONS, decision = Permissions.CONFIGURE_NOTIFICATIONS)
+            permission = Permissions.CONFIGURE_NOTIFICATIONS, decision = Permissions.CONFIGURE_NOTIFICATIONS,
+            creation = com.sodepa.erp.notification.infrastructure.regles.ReglesCreationNotification.MODELE)
     public NotificationTemplateEntity enregistrerModele(UpsertNotificationTemplateRequest request) {
         utilsService.hasPermission(Permissions.CONFIGURE_NOTIFICATIONS);
         return templateService.upsertTemplate(request, acteur());

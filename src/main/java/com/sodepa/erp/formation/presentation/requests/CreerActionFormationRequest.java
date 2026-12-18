@@ -81,4 +81,8 @@ public class CreerActionFormationRequest {
      * Champ donneDroitReclassement : donne droit reclassement utilisé pour le pilotage et le suivi dans CreerActionFormationRequest.
      */
     private boolean donneDroitReclassement;
+
+    /** Motif d'un doublon probable maintenu malgré l'avertissement. */
+    @jakarta.validation.constraints.Size(max = 1000)
+    private String motifDoublon;
 }

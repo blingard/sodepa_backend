@@ -1101,6 +1101,10 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
 
     @Override
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ORG_CREATION_VERSION",
+            libelle = "Création d'une version d'organigramme",
+            permission = Permissions.INIT_CREATE_ORGANIGRAMME, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME,
+            creation = com.sodepa.erp.organigramme.infrastructure.adapter.regles.ReglesCreationStructuresOrganigramme.VERSION)
     public OrganigrammeVersionOutput creerVersion(CreerVersionOrganigrammeInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_ORGANIGRAMME);
         if (versionRepository.existsByNumeroVersion(input.numeroVersion())) {
@@ -1347,7 +1351,8 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ORG_CREATION_TYPE",
             libelle = "Création d'un type de structure",
-            permission = Permissions.INIT_CREATE_ORGANIGRAMME, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME)
+            permission = Permissions.INIT_CREATE_ORGANIGRAMME, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME,
+            creation = com.sodepa.erp.organigramme.infrastructure.adapter.regles.ReglesCreationStructuresOrganigramme.TYPE_STRUCTURE)
     public TypeStructureOutput creerTypeStructure(CreerTypeStructureInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_ORGANIGRAMME);
         String code = input.code();
@@ -1490,7 +1495,8 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     @CacheEvict(value = "organigramme-tree", allEntries = true)
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ORG_AJOUT_OBJECTIF",
             libelle = "Ajout d'un objectif d'unité",
-            permission = Permissions.MANAGE_OBJECTIF_UNITE, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME)
+            permission = Permissions.MANAGE_OBJECTIF_UNITE, decision = Permissions.VALIDATE_OR_REJECT_ORGANIGRAMME,
+            creation = com.sodepa.erp.organigramme.infrastructure.adapter.regles.ReglesCreationStructuresOrganigramme.OBJECTIF)
     public ObjectifUniteOutput ajouterObjectif(CreerObjectifInput input) {
         utilsService.hasPermission(Permissions.MANAGE_OBJECTIF_UNITE);
         UniteOrganisationnelleEntity unite = uniteRepository.findById(input.uniteId())

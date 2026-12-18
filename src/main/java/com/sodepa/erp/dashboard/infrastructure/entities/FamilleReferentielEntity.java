@@ -34,6 +34,10 @@ public class FamilleReferentielEntity {
     }
 
 
+    /** Pourquoi maintenir la création malgré une famille ressemblante ; non persisté. */
+    @Transient
+    private String motifDoublon;
+
     /**
      * Identifiant unique.
      */

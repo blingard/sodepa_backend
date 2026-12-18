@@ -37,4 +37,21 @@ public interface EmployeRepository extends JpaRepository<EmployeEntity, UUID>, J
             + " = :identite AND (:cnps = '' OR sodepa_cle(numero_cnps) = '' OR sodepa_cle(numero_cnps) = :cnps)",
             nativeQuery = true)
     List<Object[]> memeIdentite(@Param("identite") String identite, @Param("cnps") String cnps);
+
+    /**
+     * Employés en fonction ou en essai à qui saisir une variable de paie :
+     * {@code [id, matricule, nom, prénom]}, triés par nom, prénom puis
+     * matricule, au plus {@code limite}. La recherche, normalisée comme
+     * {@code CleMetier} et dont les jokers LIKE sont échappés, porte sur le
+     * matricule, le nom, le prénom et « nom prénom » / « prénom nom » ; vide,
+     * elle ne restreint rien.
+     */
+    @Query(value = "SELECT CAST(id AS varchar), matricule, nom, prenom FROM rh_employes"
+            + " WHERE statut_activite IN ('EN_FONCTION', 'EN_ESSAI')"
+            + " AND (:recherche = ''"
+            + " OR sodepa_cle(matricule) LIKE '%' || :recherche || '%'"
+            + " OR sodepa_cle(nom || ' ' || prenom) LIKE '%' || :recherche || '%'"
+            + " OR sodepa_cle(prenom || ' ' || nom) LIKE '%' || :recherche || '%')"
+            + " ORDER BY nom, prenom, matricule LIMIT :limite", nativeQuery = true)
+    List<Object[]> saisissablesEnPaie(@Param("recherche") String recherche, @Param("limite") int limite);
 }

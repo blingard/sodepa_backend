@@ -1,0 +1,30 @@
+# Changelog 78.0 — sélecteur des lignes budgétaires imputables.
+#
+# Les saisies qui imputent une dépense (expression de besoin, dossier d'achat,
+# dépense de régie) choisissent leur ligne dans GET /api/budget/lignes/imputables,
+# qui exige la permission LISTER_LIGNES_IMPUTABLES : codes et libellés des
+# lignes des exercices non clos, sans montant. Chaque poste et chaque profil
+# qui peut créer l'une de ces saisies la reçoit.
+databaseChangeLog:
+  - changeSet:
+      id: 78.0-01-lister-lignes-imputables-postes
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              INSERT INTO poste_permissions (poste_id, permission)
+              SELECT DISTINCT pp.poste_id, 'LISTER_LIGNES_IMPUTABLES'
+              FROM poste_permissions pp
+              WHERE pp.permission IN ('CREATE_EXPRESSION', 'CREATE_FOLDER', 'CREATE_DEPENSE_REGIE')
+              ON CONFLICT DO NOTHING
+  - changeSet:
+      id: 78.0-02-lister-lignes-imputables-profils
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              INSERT INTO iam_profil_permissions (profil_id, permission)
+              SELECT DISTINCT pp.profil_id, 'LISTER_LIGNES_IMPUTABLES'
+              FROM iam_profil_permissions pp
+              WHERE pp.permission IN ('CREATE_EXPRESSION', 'CREATE_FOLDER', 'CREATE_DEPENSE_REGIE')
+              ON CONFLICT DO NOTHING

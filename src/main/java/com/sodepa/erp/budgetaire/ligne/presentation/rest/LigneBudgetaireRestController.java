@@ -150,6 +150,21 @@ public class LigneBudgetaireRestController {
                 sourceId, section));
     }
 
+    /**
+     * Sélecteur des imputations : lignes des exercices non clos dont les
+     * codes ou libellés contiennent la recherche (normalisée), au plus 50.
+     * {@code reference} est la forme « élément × nature » acceptée par le
+     * contrôle des saisies.
+     */
+    @Operation(summary = "Rechercher les lignes budgétaires imputables pour une saisie (achats, régies)")
+    @PreAuthorize("hasAuthority('LISTER_LIGNES_IMPUTABLES')")
+    @GetMapping("/imputables")
+    @ResponseStatus(HttpStatus.OK)
+    public List<com.sodepa.erp.budgetaire.ligne.application.LignesImputables.LigneImputable> lignesImputables(
+            @RequestParam(required = false) String recherche) {
+        return ligneAdapter.lignesImputables(recherche);
+    }
+
     /** Nombre de lignes et crédit initial cumulé par section et par sens, avec les filtres de la liste. */
     @Operation(summary = "Totaliser les lignes budgétaires d'un exercice par section et par sens")
     @PreAuthorize("hasAuthority('GET_BUDGET_LIGNE_INFO')")

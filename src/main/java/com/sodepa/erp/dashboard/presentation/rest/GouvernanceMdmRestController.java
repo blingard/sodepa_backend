@@ -69,6 +69,14 @@ public class GouvernanceMdmRestController {
      * @param famille Données de la famille à créer.
      * @return Réponse HTTP 201 contenant la famille crée.
      */
+    @PostMapping("/familles/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_REFERENTIEL_MDM')")
+    @Operation(summary = "Vérifier la création d'une famille avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationFamille(
+            @RequestBody FamilleReferentielEntity famille) {
+        return service.verifierCreationFamille(famille);
+    }
+
     @PostMapping("/familles")
     @PreAuthorize("hasAuthority('MANAGE_REFERENTIEL_MDM')")
     @Operation(summary = "Créer une famille de référentiel avec masque et propriétaire métier obligatoire (CA-REF-001-02 & 04)")
@@ -138,6 +146,14 @@ public class GouvernanceMdmRestController {
      * @param fiche Données de la fiche à versionner.
      * @return Réponse HTTP 201 contenant la version crée.
      */
+    /** Contrôle une soumission de fiche sans rien écrire : famille, masque du code, fiche ressemblante. */
+    @PostMapping("/fiches/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_FICHE_MDM')")
+    @Operation(summary = "Vérifier la soumission d'une fiche de référentiel avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierSoumissionFiche(@RequestBody FicheReferentielVersionEntity fiche) {
+        return service.verifierSoumissionFiche(fiche);
+    }
+
     @PostMapping("/fiches")
     @PreAuthorize("hasAuthority('INIT_FICHE_MDM')")
     @Operation(summary = "Soumettre ou créer une nouvelle version datée d'une fiche de référentiel (F-REF-002 & F-REF-006)")
@@ -257,8 +273,21 @@ public class GouvernanceMdmRestController {
     public ResponseEntity<Map<String, Object>> importerEnMasse(
             @PathVariable String codeFamille,
             @RequestParam(required = false, defaultValue = "import.operator") String auteurUsername,
+            @RequestParam(required = false) String motifDoublon,
             @Valid @RequestBody List<Map<String, String>> lignes) {
-        return ResponseEntity.ok(service.importerFichesEnMasse(codeFamille, lignes, auteurUsername));
+        return ResponseEntity.ok(service.importerFichesEnMasse(
+                new com.sodepa.erp.dashboard.application.ImportFichesMdm(codeFamille, lignes, auteurUsername, motifDoublon)));
+    }
+
+    /** Contrôle un import sans rien écrire : refus du lot, puis ce qui ferait rejeter chaque ligne ({@code lignes[n].…}). */
+    @PostMapping("/import-masse/{codeFamille}/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_FICHE_MDM')")
+    @Operation(summary = "Vérifier un import en masse avant de le demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierImport(
+            @PathVariable String codeFamille,
+            @RequestParam(required = false, defaultValue = "import.operator") String auteurUsername,
+            @RequestBody List<Map<String, String>> lignes) {
+        return service.verifierImport(new com.sodepa.erp.dashboard.application.ImportFichesMdm(codeFamille, lignes, auteurUsername, null));
     }
 
     /**
@@ -333,6 +362,14 @@ public class GouvernanceMdmRestController {
      * @param modele Données du modèle.
      * @return Réponse HTTP 201 contenant le modèle cré.
      */
+    @PostMapping("/modeles-documents/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_REFERENTIEL_MDM')")
+    @Operation(summary = "Vérifier la création d'un modèle de document avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationModele(
+            @RequestBody ModeleDocumentNumMasqueEntity modele) {
+        return service.verifierCreationModele(modele);
+    }
+
     @PostMapping("/modeles-documents")
     @PreAuthorize("hasAuthority('MANAGE_REFERENTIEL_MDM')")
     @Operation(summary = "Créer un modèle de document officiel SODEPA avec son masque de numérotation (F-REF-029)")

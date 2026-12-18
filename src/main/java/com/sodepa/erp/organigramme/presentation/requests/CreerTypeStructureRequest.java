@@ -19,7 +19,8 @@ public record CreerTypeStructureRequest(
         Boolean actif,
         String couleur,
         String icone,
-        String missionsTypes
+        String missionsTypes,
+        @Size(max = 1000) String motifDoublon
 ) {
     public CreerTypeStructureInput toInput() {
         return CreerTypeStructureInput.builder()
@@ -32,6 +33,7 @@ public record CreerTypeStructureRequest(
                 .couleur(couleur != null ? couleur : "#4f46e5")
                 .icone(icone != null ? icone : "solar:buildings-2-line-duotone")
                 .missionsTypes(missionsTypes)
+                .motifDoublon(motifDoublon)
                 .build();
     }
 }

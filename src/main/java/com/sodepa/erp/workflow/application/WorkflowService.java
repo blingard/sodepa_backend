@@ -133,6 +133,10 @@ public class WorkflowService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.beans.factory.ObjectProvider<com.sodepa.erp.workflow.application.gouvernance.ComparaisonCircuits> comparaisonCircuits;
 
+    /** Contrôle unique des créations : ses règles relisent ce service, résolu tard. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.beans.factory.ObjectProvider<com.sodepa.erp.workflow.application.creation.CreationsSousCircuit> creationsSousCircuit;
+
     @Value("${app.duration:30}")
     private Long makerCheckerDurationDays;
 
@@ -1124,6 +1128,34 @@ public class WorkflowService {
      */
     @Transactional
     public WorkflowDefinitionResponse dupliquerDefinition(UUID id, String intitule) {
+        return dupliquerDefinition(id, intitule, null);
+    }
+
+    /**
+     * Duplique un circuit : une création de circuit, qui part en validation
+     * comme les autres, hors l'administrateur système tant qu'aucun circuit
+     * dédié n'est en service.
+     *
+     * @param motifDoublon pourquoi maintenir la copie malgré un circuit ressemblant
+     */
+    @Transactional
+    public WorkflowDefinitionResponse dupliquerDefinition(UUID id, String intitule, String motifDoublon) {
+        utilsService.hasPermission(Permissions.WORKFLOW_CIRCUIT_DUPLIQUER);
+        var duplication = new com.sodepa.erp.workflow.application.gouvernance.DuplicationCircuit(id, intitule, motifDoublon);
+        com.sodepa.erp.workflow.application.gouvernance.GouvernanceCircuits ecran = gouvernanceSiDemandeEcran();
+        if (ecran != null && !creationHorsValidation()) {
+            return ecran.dupliquer(duplication);
+        }
+        if (ecran != null) {
+            creationsSousCircuit.getObject().exiger(
+                    com.sodepa.erp.workflow.application.gouvernance.ReglesCreationCircuit.TYPE, duplication);
+        }
+        return appliquerDuplication(id, intitule);
+    }
+
+    /** Duplication appliquée : par l'administrateur système, ou à l'approbation de sa demande. */
+    @Transactional
+    public WorkflowDefinitionResponse appliquerDuplication(UUID id, String intitule) {
         utilsService.hasPermission(Permissions.WORKFLOW_CIRCUIT_DUPLIQUER);
         WorkflowDefinitionEntity modele = workflowDefinitionRepository.findById(id)
                 .orElseThrow(() -> new RessourceIntrouvableException("Circuit introuvable : " + id));
@@ -3071,7 +3103,17 @@ public class WorkflowService {
         if (request.isActif()) {
             utilsService.hasPermission(Permissions.WORKFLOW_CIRCUIT_ACTIVER);
         }
-        com.sodepa.erp.workflow.application.gouvernance.GouvernanceCircuits gouvernance = request.isActif() ? gouvernanceSiDemandeEcran() : null;
+        com.sodepa.erp.workflow.application.gouvernance.GouvernanceCircuits ecran = gouvernanceSiDemandeEcran();
+        if (ecran != null && !creationHorsValidation()) {
+            // La création elle-même part en validation : contrôlée dès la demande, appliquée à l'approbation.
+            return ecran.creer(request);
+        }
+        if (ecran != null) {
+            // Administrateur système, sans circuit dédié en service : le même contrôle, doublon à motiver.
+            creationsSousCircuit.getObject().exiger(
+                    com.sodepa.erp.workflow.application.gouvernance.ReglesCreationCircuit.TYPE, request);
+        }
+        com.sodepa.erp.workflow.application.gouvernance.GouvernanceCircuits gouvernance = request.isActif() ? ecran : null;
         if (gouvernance == null) {
             return creer(request, request.isActif(), request.isActif());
         }
@@ -3086,7 +3128,69 @@ public class WorkflowService {
      * @param reglesDuService  vérifier les règles de mise en service
      */
     private WorkflowDefinitionResponse creer(CreerWorkflowDefinitionRequest request, boolean actif, boolean reglesDuService) {
-        String code = nouveauCodeCircuit();
+        WorkflowDefinitionEntity def = construire(request, actif, reglesDuService, nouveauCodeCircuit());
+        def = workflowDefinitionRepository.save(def);
+
+        auditClickHouseAsync(WorkflowEventMessageInput.builder()
+                .id(UUID.randomUUID())
+                .definitionId(def.getId())
+                .metierCode(def.getMetier() != null ? def.getMetier().getCode() : null)
+                .uniteId(def.getUniteOrganisationnelle() != null ? def.getUniteOrganisationnelle().getId() : null)
+                .actionType("CREATION_DEFINITION")
+                .commentaire("Création du circuit de workflow: " + def.getCode())
+                .timestamp(java.time.LocalDateTime.now())
+                .build());
+
+        return mapToDefinitionResponse(def);
+    }
+
+    /**
+     * Seul un administrateur système (droit {@code SYSTEM_CONFIG}) crée ou
+     * duplique un circuit sans validation, et seulement tant qu'aucun circuit
+     * dédié à cette création n'est en service : il faut bien créer les
+     * premiers circuits. Ensuite, sa création part en validation comme celle
+     * de tout autre.
+     */
+    public boolean creationHorsValidation() {
+        return utilsService.detientUnePermission(Permissions.SYSTEM_CONFIG)
+                && workflowDefinitionRepository.actifsSurOperation(
+                        com.sodepa.erp.workflow.application.gouvernance.GouvernanceCircuits.CREER).isEmpty();
+    }
+
+    /**
+     * Contrôle une création de circuit sans rien écrire : le circuit est
+     * construit et vérifié comme à sa création, puis abandonné. Un refus ne
+     * condamne pas la transaction du contrôle qui l'appelle : il y est relevé.
+     */
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
+    public void verifierCreationDefinition(CreerWorkflowDefinitionRequest request) {
+        construire(request, request.isActif(), request.isActif(), "VERIFICATION");
+    }
+
+    /** Contrôle une création de circuit sans rien écrire : refus et doublons, champ par champ. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationCircuit(CreerWorkflowDefinitionRequest request) {
+        utilsService.hasPermission(Permissions.WORKFLOW_CIRCUIT_CREER);
+        return creationsSousCircuit.getObject().verifier(
+                com.sodepa.erp.workflow.application.gouvernance.ReglesCreationCircuit.TYPE, request);
+    }
+
+    /** Contrôle une copie de circuit sans rien écrire. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierDuplicationCircuit(UUID id, String intitule) {
+        utilsService.hasPermission(Permissions.WORKFLOW_CIRCUIT_DUPLIQUER);
+        return creationsSousCircuit.getObject().verifier(
+                com.sodepa.erp.workflow.application.gouvernance.ReglesCreationCircuit.TYPE,
+                new com.sodepa.erp.workflow.application.gouvernance.DuplicationCircuit(id, intitule, null));
+    }
+
+    /** Création appliquée : à l'approbation de sa demande. */
+    @Transactional
+    public WorkflowDefinitionResponse appliquerCreationDefinition(CreerWorkflowDefinitionRequest request) {
+        return creer(request, request.isActif(), request.isActif());
+    }
+
+    /** Circuit construit et vérifié, pas encore enregistré. */
+    private WorkflowDefinitionEntity construire(CreerWorkflowDefinitionRequest request, boolean actif, boolean reglesDuService,
+                                                String code) {
 
         WorkflowMetierEntity metier = null;
         if (request.getMetierId() != null) {
@@ -3131,20 +3235,7 @@ public class WorkflowService {
             exigerEtapesDecidables(def);
             exigerSeulActif(def);
         }
-
-        def = workflowDefinitionRepository.save(def);
-
-        auditClickHouseAsync(WorkflowEventMessageInput.builder()
-                .id(UUID.randomUUID())
-                .definitionId(def.getId())
-                .metierCode(metier != null ? metier.getCode() : null)
-                .uniteId(unite != null ? unite.getId() : null)
-                .actionType("CREATION_DEFINITION")
-                .commentaire("Création du circuit de workflow: " + def.getCode())
-                .timestamp(java.time.LocalDateTime.now())
-                .build());
-
-        return mapToDefinitionResponse(def);
+        return def;
     }
 
     /**

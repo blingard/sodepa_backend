@@ -418,6 +418,7 @@ public enum Permissions {
     VALIDATE_OR_REJECT_BUDGET_PARAMETRE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les seuils et paramètres."),
     /** Lire les lignes budgétaires d'un exercice et leurs montants. */
     GET_BUDGET_LIGNE_INFO(DomainePermission.BUDGET, "Consulter les lignes budgétaires et leurs montants."),
+    LISTER_LIGNES_IMPUTABLES(DomainePermission.BUDGET, "Rechercher les lignes budgétaires imputables pour une saisie (achats, régies), sans leurs montants."),
     /** Demander la création d'une ligne budgétaire (chef du Service du Budget). */
     INIT_CREATE_BUDGET_LIGNE(DomainePermission.BUDGET, "Demander la création d'une ligne budgétaire."),
     /** Demander la modification ou la suppression d'une ligne d'un exercice en préparation. */

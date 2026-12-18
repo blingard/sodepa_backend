@@ -90,6 +90,7 @@ class ReferentielsBudgetairesPermissionsTest {
                     "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_LIGNE,
                     "lister", GET_BUDGET_LIGNE_INFO,
                     "totaliser", GET_BUDGET_LIGNE_INFO,
+                    "lignesImputables", Permissions.LISTER_LIGNES_IMPUTABLES,
                     "consulter", GET_BUDGET_LIGNE_INFO)),
             new Referentiel(HistoriqueLigneRestController.class, HistoriqueLigneAdapter.class, Map.of(
                     "historique", GET_BUDGET_LIGNE_INFO,

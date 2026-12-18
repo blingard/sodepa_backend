@@ -39,14 +39,20 @@ public final class GecDtos {
 
     // --- Correspondants ---
 
+    /** {@code motifDoublon} : motif d'une création maintenue malgré une ressemblance signalée par l'hôte. */
     public record CreateCorrespondantRequest(
             @NotBlank @Size(max = 30) String typeCorrespondant,
             @NotBlank @Size(max = 250) String raisonSociale,
             @Size(max = 200) String contactNom,
             @Email @Size(max = 150) String email,
             @Size(max = 50) String telephone,
-            @Size(max = 500) String adresse
+            @Size(max = 500) String adresse,
+            @Size(max = 1000) String motifDoublon
     ) {
+        public CreateCorrespondantRequest(String typeCorrespondant, String raisonSociale, String contactNom,
+                                          String email, String telephone, String adresse) {
+            this(typeCorrespondant, raisonSociale, contactNom, email, telephone, adresse, null);
+        }
     }
 
     public record UpdateCorrespondantRequest(

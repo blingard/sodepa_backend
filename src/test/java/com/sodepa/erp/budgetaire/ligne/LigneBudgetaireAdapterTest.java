@@ -138,7 +138,7 @@ class LigneBudgetaireAdapterTest {
                 elementRepository, natureRepository, compteRepository, sourceRepository, situationRepository, branche,
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE),
                 utilsService, HORLOGE, new ControleCreation(demandeRepository, saisies),
-                new RegleCreationLigne(() -> adapter, ligneRepository));
+                new RegleCreationLigne(() -> adapter, ligneRepository), null);
 
         exercice = ExerciceBudgetaireEntity.builder().id(EXERCICE).annee(2027).etat(EtatExercice.EN_PREPARATION)
                 .dateDebut(LocalDate.of(2027, 1, 1)).dateFin(LocalDate.of(2027, 12, 31)).version(0L).build();

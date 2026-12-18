@@ -1,0 +1,54 @@
+package com.sodepa.erp.budgetaire.ligne.infrastructure.adapter;
+
+import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
+import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
+import com.sodepa.erp.share.doublons.CleMetier;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+/**
+ * Lignes imputables : celles des exercices non clos. Un exercice clos ne
+ * reçoit plus d'imputation ; un exercice en préparation ou approuvé est
+ * accepté, car un besoin s'exprime souvent avant que le budget ne soit rendu
+ * exécutoire, et le visa budgétaire vérifie ensuite le crédit disponible.
+ */
+@Component
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class LignesImputablesAdapter implements LignesImputables {
+
+    static final List<String> ETATS_IMPUTABLES = List.of(EtatExercice.EN_PREPARATION.name(),
+            EtatExercice.APPROUVE_CA.name(), EtatExercice.EXECUTOIRE.name());
+
+    private final LigneBudgetaireRepository repository;
+
+    @Override
+    public boolean existe(String reference) {
+        String normalisee = CleMetier.normaliser(reference);
+        String compacte = compacter(reference);
+        if (compacte.isEmpty()) {
+            return false;
+        }
+        return repository.referenceImputable(normalisee, compacte, ETATS_IMPUTABLES);
+    }
+
+    @Override
+    public java.util.List<LigneImputable> rechercher(String recherche) {
+        String normalisee = CleMetier.normaliser(recherche);
+        String compacte = compacter(recherche);
+        return repository.lignesImputables(compacte, normalisee.isEmpty() ? compacte : normalisee, ETATS_IMPUTABLES, LIMITE)
+                .stream()
+                .map(l -> new LigneImputable(java.util.UUID.fromString((String) l[0]), (String) l[1], (String) l[2],
+                        ((Number) l[3]).intValue()))
+                .toList();
+    }
+
+    /** Référence normalisée comme {@link CleMetier}, réduite à ses lettres et chiffres (comme en SQL). */
+    public static String compacter(String reference) {
+        return CleMetier.normaliser(reference).replaceAll("[^a-z0-9]", "");
+    }
+}

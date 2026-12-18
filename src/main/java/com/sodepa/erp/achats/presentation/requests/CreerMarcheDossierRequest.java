@@ -73,7 +73,7 @@ public class CreerMarcheDossierRequest {
     /**
      * Unité de mesure réglementaire dans le cadre des opérations SODEPA.
      */
-        @Size(max = 20, message = "MAX_LENGTH_20")
+        @Size(min = 1, max = 30, message = "UNIT_OF_MEASURE_LENGTH_1_TO_30")
         private String uniteMesure;
     /**
      * Valeur financière (prix unitaire ht) exprimée en Francs CFA (XAF).

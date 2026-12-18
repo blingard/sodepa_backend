@@ -50,7 +50,7 @@ public class CreerExpressionBesoinRequest {
     /**
      * Champ ligneBudgetaireImputation : ligne budgetaire imputation utilisé pour le pilotage et le suivi dans CreerExpressionBesoinRequest.
      */
-    @Size(max = 100, min = 10, message = "JUSTIFICATION_REQUIRED_MIN_LENGTH_10_MAX_LENGTH_100")
+    @Size(max = 100, message = "MAX_LENGTH_100")
     private String ligneBudgetaireImputation;
 
     /**
@@ -86,7 +86,7 @@ public class CreerExpressionBesoinRequest {
     /**
      * Unité de mesure réglementaire dans le cadre des opérations SODEPA.
      */
-        @Size(max = 100, min = 10, message = "UNIT_OF_MEASURE_REQUIRED_MIN_LENGTH_10_MAX_LENGTH_100")
+        @Size(min = 1, max = 30, message = "UNIT_OF_MEASURE_LENGTH_1_TO_30")
         private String uniteMesure;
 
     /**

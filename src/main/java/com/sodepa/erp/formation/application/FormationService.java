@@ -51,6 +51,23 @@ public class FormationService {
 
     private final UtilsService utilsService;
 
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
+
+    /** Contrôle une création de plan sans rien écrire : exercice déjà couvert, doublon certain. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationPlan(CreerPlanFormationRequest request) {
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
+        return creations.verifier(com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationFormation.PLAN, request);
+    }
+
+    /** Contrôle d'une action, d'une inscription, d'un stagiaire ou d'un reclassement, sans rien écrire. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationActivite(String type, Object request) {
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
+        return creations.verifier(type, request);
+    }
+
     @Autowired(required = false)
     private CodeSequenceService codeSequenceService;
 
@@ -76,6 +93,9 @@ public class FormationService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_CREATION_PLAN",
+            libelle = "Création d'un plan annuel de formation", permission = Permissions.MANAGE_FORMATION,
+            decision = Permissions.MANAGE_FORMATION, creation = com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationFormation.PLAN)
     public FormationPlanResponse creerPlan(CreerPlanFormationRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         if (planRepository.findByAnneeExercice(request.getAnneeExercice()).isPresent()) {
@@ -101,7 +121,8 @@ public class FormationService {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_AJOUT_ACTION",
             libelle = "Ajout d'une action au plan de formation",
-            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION,
+            creation = com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.ACTION)
     public FormationActionResponse ajouterAction(CreerActionFormationRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         FormationPlanEntity plan = planRepository.findById(request.getPlanId())
@@ -232,7 +253,8 @@ public class FormationService {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_INSCRIPTION",
             libelle = "Inscription d'un agent à une formation",
-            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION,
+            creation = com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.INSCRIPTION)
     public void inscrireEmploye(InscrireEmployeFormationRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         FormationActionEntity action = actionRepository.findById(request.getActionId())
@@ -269,7 +291,8 @@ public class FormationService {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_STAGIAIRE",
             libelle = "Enregistrement d'un stagiaire",
-            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION,
+            creation = com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.STAGIAIRE)
     public StageResponse enregistrerStagiaire(EnregistrerStagiaireRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_stage", stageRepository::count);
@@ -372,7 +395,8 @@ public class FormationService {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_RECLASSEMENT",
             libelle = "Proposition de reclassement",
-            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION,
+            creation = com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.RECLASSEMENT)
     public FormationReclassementResponse proposerReclassement(ProposerReclassementRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         EmployeEntity employe = employeRepository.findById(request.getEmployeId())

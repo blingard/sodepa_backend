@@ -572,7 +572,8 @@ class CreateursModulesTest {
         com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository besoins =
                 depot(com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository.class);
         com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier regle =
-                new com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier(dossiers, fournisseurs, besoins);
+                new com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier(dossiers, fournisseurs, besoins,
+                        mock(com.sodepa.erp.budgetaire.ligne.application.LignesImputables.class));
         MarcheDossierCreateurCircuit createur = new MarcheDossierCreateurCircuit(
                 service(AchatsService.class, fournisseurs, dossiers, besoins, parametres, seuils, horloge, workflow, json,
                         controle, regle), fournisseurs, besoins, regle);
@@ -605,7 +606,8 @@ class CreateursModulesTest {
                 .soldeActuelFcfa(new BigDecimal("80000")).plafondAutoriseFcfa(new BigDecimal("500000")).build();
         connu(regies, regieId, regie);
         com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationDepenseRegie regle =
-                new com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationDepenseRegie(depenses, regies, parametres);
+                new com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationDepenseRegie(depenses, regies, parametres,
+                        mock(com.sodepa.erp.budgetaire.ligne.application.LignesImputables.class));
         RegieDepenseCreateurCircuit createur = new RegieDepenseCreateurCircuit(
                 service(RegiesTresorerieService.class, regies, depenses, parametres, workflow, utils, json, controle, regle),
                 regies, regle);

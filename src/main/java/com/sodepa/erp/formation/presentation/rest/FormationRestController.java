@@ -43,6 +43,15 @@ public class FormationRestController {
         return ResponseEntity.ok(formationService.listerPlans());
     }
 
+    /** Contrôle une création de plan sans rien écrire : exercice déjà couvert, doublon certain. */
+    @PostMapping("/plans/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
+    @Operation(summary = "Vérifier la création d'un plan de formation avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationPlan(
+            @RequestBody CreerPlanFormationRequest request) {
+        return formationService.verifierCreationPlan(request);
+    }
+
     @PostMapping("/plans")
     @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
     @Operation(summary = "Créer un nouveau plan de formation pour l'exercice N+1")
@@ -55,6 +64,14 @@ public class FormationRestController {
     @Operation(summary = "Consulter le détail d'un plan de formation et ses actions")
     public ResponseEntity<FormationPlanResponse> obtenirPlan(@PathVariable UUID id) {
         return ResponseEntity.ok(formationService.obtenirPlan(id));
+    }
+
+    @PostMapping("/plans/{id}/actions/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
+    @Operation(summary = "Vérifier l'ajout d'une action au plan avant de le demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationAction(@PathVariable UUID id, @RequestBody CreerActionFormationRequest request) {
+        request.setPlanId(id);
+        return formationService.verifierCreationActivite(com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.ACTION, request);
     }
 
     @PostMapping("/plans/{id}/actions")
@@ -88,6 +105,13 @@ public class FormationRestController {
         return ResponseEntity.ok(formationService.approuverDg(id));
     }
 
+    @PostMapping("/inscriptions/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
+    @Operation(summary = "Vérifier une inscription avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationInscription(@RequestBody InscrireEmployeFormationRequest request) {
+        return formationService.verifierCreationActivite(com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.INSCRIPTION, request);
+    }
+
     @PostMapping("/inscriptions")
     @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
     @Operation(summary = "Inscrire un employé à une action de formation")
@@ -107,6 +131,13 @@ public class FormationRestController {
             @RequestParam(required = false) StatutStage statut,
             @PageableDefault(size = 50) Pageable pageable) {
         return ResponseEntity.ok(formationService.listerStages(statut, pageable));
+    }
+
+    @PostMapping("/stages/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
+    @Operation(summary = "Vérifier l'enregistrement d'un stagiaire avant de le demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationStagiaire(@RequestBody EnregistrerStagiaireRequest request) {
+        return formationService.verifierCreationActivite(com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.STAGIAIRE, request);
     }
 
     @PostMapping("/stages")
@@ -152,6 +183,13 @@ public class FormationRestController {
     @Operation(summary = "Lister les dossiers de reclassement indiciaire post-formation")
     public ResponseEntity<List<FormationReclassementResponse>> listerReclassements() {
         return ResponseEntity.ok(formationService.listerReclassements());
+    }
+
+    @PostMapping("/reclassements/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
+    @Operation(summary = "Vérifier une proposition de reclassement avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationReclassement(@RequestBody ProposerReclassementRequest request) {
+        return formationService.verifierCreationActivite(com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.RECLASSEMENT, request);
     }
 
     @PostMapping("/reclassements")

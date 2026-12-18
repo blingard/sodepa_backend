@@ -34,6 +34,15 @@ public class ExerciceComptableService {
     private final ExerciceComptableRepository exerciceRepository;
     private final PeriodeComptableRepository periodeRepository;
     private final SchemaEcritureComptableRepository schemaRepository;
+
+    /** Codes attribués à la création réelle, en fin de circuit. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.sodepa.erp.share.doublons.GenerateurDeCodes codes;
+
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
     private final UtilsService utilsService;
 
     /**
@@ -64,7 +73,8 @@ public class ExerciceComptableService {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CPT_OUVERTURE_EXERCICE",
             libelle = "Ouverture d'un exercice comptable",
-            permission = Permissions.MANAGE_EXERCICE_COMPTABLE, decision = Permissions.MANAGE_EXERCICE_COMPTABLE, objet = 0)
+            permission = Permissions.MANAGE_EXERCICE_COMPTABLE, decision = Permissions.MANAGE_EXERCICE_COMPTABLE, objet = 0,
+            creation = com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.ReglesCreationParametrageComptable.EXERCICE)
     public ExerciceComptableEntity ouvrirExercice(int annee, String libelle, String journauxAutorises) {
         utilsService.hasPermission(Permissions.MANAGE_EXERCICE_COMPTABLE);
         return creerExerciceEtPeriodes(annee, libelle, journauxAutorises);
@@ -188,8 +198,26 @@ public class ExerciceComptableService {
      * @return Résultat du traitement (SchemaEcritureComptableEntity).
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CPT_CREATION_SCHEMA",
+            libelle = "Création d'un schéma d'écriture comptable",
+            permission = Permissions.MANAGE_SCHEMA_ECRITURE, decision = Permissions.MANAGE_SCHEMA_ECRITURE,
+            creation = com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.ReglesCreationParametrageComptable.SCHEMA)
     public SchemaEcritureComptableEntity creerSchemaEcriture(SchemaEcritureComptableEntity schema) {
         utilsService.hasPermission(Permissions.MANAGE_SCHEMA_ECRITURE);
+        schema.setId(null);
+        schema.setCode(codes.attribuer("SEC", "seq_code_schema_ecriture", schemaRepository::count));
         return schemaRepository.save(schema);
+    }
+
+    /** Contrôle une ouverture d'exercice sans rien écrire : année déjà ouverte, doublon certain. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierOuvertureExercice(int annee) {
+        utilsService.hasPermission(Permissions.MANAGE_EXERCICE_COMPTABLE);
+        return creations.verifier(com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.ReglesCreationParametrageComptable.EXERCICE, annee);
+    }
+
+    /** Contrôle une création de schéma sans rien écrire : refus et doublon probable, champ par champ. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationSchema(SchemaEcritureComptableEntity schema) {
+        utilsService.hasPermission(Permissions.MANAGE_SCHEMA_ECRITURE);
+        return creations.verifier(com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.ReglesCreationParametrageComptable.SCHEMA, schema);
     }
 }

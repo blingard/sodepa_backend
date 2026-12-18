@@ -43,4 +43,8 @@ public class InscrireEmployeFormationRequest {
      * Champ avisHierarchique : avis hierarchique utilisé pour le pilotage et le suivi dans InscrireEmployeFormationRequest.
      */
     private String avisHierarchique;
+
+    /** Motif d'un doublon probable maintenu malgré l'avertissement. */
+    @jakarta.validation.constraints.Size(max = 1000)
+    private String motifDoublon;
 }

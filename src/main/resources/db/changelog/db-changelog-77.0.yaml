@@ -1,0 +1,29 @@
+# Changelog 77.0 — créations mises sous circuit : codes attribués par le système.
+#
+# Les fiches que crée désormais une opération sous circuit reçoivent leur code
+# à la création réelle, en fin de circuit, à partir de ces séquences
+# (PRÉFIXE-AAAA-NNNN) : localité (LG), site d'exploitation (STE), race (RA),
+# produit animal (CPA), élément sanitaire (RSV), norme d'abattage (RAT), axe
+# (AA) et section (SA) analytiques, clé de répartition (CR), schéma d'écriture
+# (SEC), famille de référentiel (FR). Les codes métier saisis (espèce, unité
+# de mesure, régime fiscal, modèle de document, version d'organigramme,
+# années d'exercice et de plan) restent saisis, uniques en base.
+databaseChangeLog:
+  - changeSet:
+      id: 77.0-01-sequences-codes-creations-sous-circuit
+      author: sodepa-erp
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_localite START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_site_exploitation START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_race START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_produit_animal START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_element_sanitaire START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_norme_abattage START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_axe_analytique START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_section_analytique START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_cle_repartition START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_schema_ecriture START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_famille_referentiel START WITH 1 INCREMENT BY 1;

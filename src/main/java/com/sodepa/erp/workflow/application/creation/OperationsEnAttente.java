@@ -381,7 +381,13 @@ public class OperationsEnAttente {
         entityManager.flush();
     }
 
-    /** Circuit rejeté : rien de ce qui attend ne sera écrit. */
+    /**
+     * Circuit qui n'aboutit pas (rejet, quorum devenu impossible) : rien de ce
+     * qui attend ne sera écrit, et les fichiers déposés aux saisies (pièce d'un
+     * PV de réception…) quittent MinIO une fois la décision validée. Toute
+     * autre fin sans succès (annulation, expiration, si elles apparaissent)
+     * doit passer par ici.
+     */
     public void abandonner(WorkflowInstanceEntity instance) {
         List<String> fichiersAJeter = new ArrayList<>();
         for (WorkflowOperationEnAttenteEntity op : enAttente(instance.getId())) {
@@ -709,16 +715,23 @@ public class OperationsEnAttente {
         return resultat;
     }
 
-    /** Dépose les fichiers en zone d'attente ; un fichier remplacé sera jeté après la décision. */
+    /**
+     * Dépose les fichiers en zone d'attente ; un fichier remplacé sera jeté
+     * après la décision. Si la transaction de la saisie est annulée (refus
+     * d'une étape suivante, erreur d'écriture), les fichiers déposés ici sont
+     * retirés : aucune saisie ne les porte plus.
+     */
     private Map<String, Map<String, Object>> deposer(UUID instanceId, UUID operationId, Map<String, MultipartFile> deposes,
                                                      Map<String, Map<String, Object>> existants) {
         Map<String, Map<String, Object>> resultat = new LinkedHashMap<>(existants != null ? existants : Map.of());
         List<String> remplaces = new ArrayList<>();
+        List<String> deposesIci = new ArrayList<>();
         deposes.forEach((champ, fichier) -> {
             String nom = nomSur(fichier.getOriginalFilename());
             String objet = "workflows/" + instanceId + "/en-attente/" + operationId + "/" + champ + "_"
                     + System.currentTimeMillis() + "_" + nom;
             minioService.uploadFile(fichier, objet);
+            deposesIci.add(objet);
             Map<String, Object> ancien = resultat.get(champ);
             if (ancien != null && ancien.get("objet") != null) {
                 remplaces.add(ancien.get("objet").toString());
@@ -731,6 +744,7 @@ public class OperationsEnAttente {
             resultat.put(champ, description);
         });
         apresValidation(() -> jeter(remplaces));
+        siAnnulation(() -> jeter(deposesIci));
         return resultat;
     }
 
@@ -826,6 +840,20 @@ public class OperationsEnAttente {
             });
         } else {
             action.run();
+        }
+    }
+
+    /** Si la transaction en cours est annulée ; sans transaction, rien à rattraper. */
+    private static void siAnnulation(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) {
+                        action.run();
+                    }
+                }
+            });
         }
     }
 
