@@ -581,12 +581,12 @@ class CreateursModulesTest {
         // Fournisseur inconnu à la saisie : il peut naître dans le même circuit, la création réelle le refuse.
         UUID inconnu = UUID.randomUUID();
         assertDoesNotThrow(() -> controle.exigerSansDoublon(createur.regle(), new CreationMarcheDossierCircuit("Aliment bétail",
-                null, inconnu, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null)));
+                null, inconnu, null, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null)));
         refuse("FOURNISSEUR_INTROUVABLE", () -> createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null,
-                inconnu, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null), contexte));
+                inconnu, null, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null), contexte));
         verify(dossiers, never()).save(any());
 
-        createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null, fournisseurId, null, null,
+        createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null, fournisseurId, null, null, null,
                 "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null), contexte);
 
         MarcheDossierEntity dossier = enregistre(dossiers, MarcheDossierEntity.class);
@@ -661,7 +661,7 @@ class CreateursModulesTest {
     }
 
     private static CreationDepenseRegieCircuit depense(UUID regieId, String montant) {
-        return new CreationDepenseRegieCircuit(regieId, AUJOURD_HUI.minusDays(2), "Garage central", "Carburant", null,
+        return new CreationDepenseRegieCircuit(regieId, AUJOURD_HUI.minusDays(2), "Garage central", "Carburant", null, null,
                 new BigDecimal(montant), null);
     }
 

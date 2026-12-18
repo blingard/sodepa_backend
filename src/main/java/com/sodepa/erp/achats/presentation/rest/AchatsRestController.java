@@ -274,7 +274,9 @@ public class AchatsRestController {
      * Enclenche la réservation budgétaire officielle du bon de commande sur la ligne de crédit associée.
      *
      * @param id identifiant du dossier d'achat
-     * @param ligneBudgetaire référence de la rubrique budgétaire d'imputation
+     * @param ligneBudgetaire référence de la rubrique budgétaire d'imputation, en texte
+     * @param ligneBudgetaireId ligne choisie dans {@code GET /api/budget/lignes/imputables} : elle fait foi
+     *                          et donne la référence (le texte est alors ignoré)
      * @return le dossier mis à jour avec visa budgétaire
      */
     @PostMapping("/dossiers/{id}/engager-budget")
@@ -282,8 +284,9 @@ public class AchatsRestController {
     @Operation(summary = "Confirmer l'engagement budgétaire officiel")
     public ResponseEntity<MarcheDossierResponse> engagerBudget(
             @PathVariable UUID id,
-            @RequestParam(required = false) String ligneBudgetaire) {
-        return ResponseEntity.ok(achatsService.engagerBudget(id, ligneBudgetaire));
+            @RequestParam(required = false) String ligneBudgetaire,
+            @RequestParam(required = false) UUID ligneBudgetaireId) {
+        return ResponseEntity.ok(achatsService.engagerBudget(id, ligneBudgetaire, ligneBudgetaireId));
     }
 
     /**

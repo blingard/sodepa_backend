@@ -251,6 +251,40 @@ public class RhService {
         return employesEnFonction();
     }
 
+    /** Nombre maximal d'employés que rend une recherche dans les listes à choisir. */
+    public static final int LIMITE_CHOIX = 50;
+
+    /**
+     * Les employés en fonction à choisir pour un reclassement ou une
+     * inscription en formation, filtrés : matricule, nom ou prénom contenant
+     * la recherche, sans tenir compte de la casse ni des accents ; toutes si
+     * elle est vide. Au plus {@code limite} (de 1 à {@value #LIMITE_CHOIX},
+     * {@value #LIMITE_CHOIX} à défaut).
+     */
+    @Transactional(readOnly = true)
+    public List<EmployeChoixResponse> employesAReclasser(String recherche, Integer limite) {
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
+        String filtre = com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche);
+        int max = limite == null ? LIMITE_CHOIX : Math.clamp(limite, 1, LIMITE_CHOIX);
+        List<EmployeEntity> employes = employeRepository.findByStatutActivite(StatutActivite.EN_FONCTION).stream()
+                .filter(e -> filtre.isEmpty() || correspond(e, filtre))
+                .sorted(java.util.Comparator.comparing((EmployeEntity e) -> e.getPrenom() + " " + e.getNom(),
+                        String.CASE_INSENSITIVE_ORDER))
+                .limit(max)
+                .toList();
+        Map<UUID, PosteEntity> postes = postesOccupes.postesActuels(employes.stream().map(EmployeEntity::getId).toList());
+        return employes.stream().map(e -> mapToChoix(e, postes.get(e.getId()))).toList();
+    }
+
+    /** Matricule, nom, prénom, « prénom nom » ou « nom prénom » contenant la recherche normalisée. */
+    private static boolean correspond(EmployeEntity e, String filtre) {
+        String prenom = com.sodepa.erp.share.doublons.CleMetier.normaliser(e.getPrenom());
+        String nom = com.sodepa.erp.share.doublons.CleMetier.normaliser(e.getNom());
+        return com.sodepa.erp.share.doublons.CleMetier.normaliser(e.getMatricule()).contains(filtre)
+                || (prenom + " " + nom).contains(filtre)
+                || (nom + " " + prenom).contains(filtre);
+    }
+
     private List<EmployeChoixResponse> employesEnFonction() {
         List<EmployeEntity> employes = employeRepository.findByStatutActivite(StatutActivite.EN_FONCTION);
         Map<UUID, PosteEntity> postes = postesOccupes.postesActuels(

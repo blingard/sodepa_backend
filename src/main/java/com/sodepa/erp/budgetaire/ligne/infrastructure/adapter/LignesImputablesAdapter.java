@@ -24,6 +24,8 @@ public class LignesImputablesAdapter implements LignesImputables {
     static final List<String> ETATS_IMPUTABLES = List.of(EtatExercice.EN_PREPARATION.name(),
             EtatExercice.APPROUVE_CA.name(), EtatExercice.EXECUTOIRE.name());
 
+    static final List<String> TOUS_ETATS = java.util.Arrays.stream(EtatExercice.values()).map(Enum::name).toList();
+
     private final LigneBudgetaireRepository repository;
 
     @Override
@@ -51,6 +53,14 @@ public class LignesImputablesAdapter implements LignesImputables {
             return java.util.Optional.empty();
         }
         return repository.ligneImputable(id.toString(), ETATS_IMPUTABLES).stream().findFirst().map(LignesImputablesAdapter::ligne);
+    }
+
+    @Override
+    public java.util.Optional<LigneImputable> ligne(java.util.UUID id) {
+        if (id == null) {
+            return java.util.Optional.empty();
+        }
+        return repository.ligneImputable(id.toString(), TOUS_ETATS).stream().findFirst().map(LignesImputablesAdapter::ligne);
     }
 
     private static LigneImputable ligne(Object[] l) {

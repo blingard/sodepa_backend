@@ -35,6 +35,8 @@ public class ExpressionBesoinCreateurCircuit
     public record CreationExpressionBesoinCircuit(
             @NotNull UUID uniteOrganisationnelleId,
             @Size(max = 100) String ligneBudgetaireImputation,
+            /** Ligne choisie dans la liste des lignes imputables : elle fait foi et donne le texte. */
+            UUID ligneBudgetaireId,
             @NotBlank @Size(min = 10, max = 100) String motif,
             @NotBlank @Size(min = 10, max = 100) String designation,
             @Size(min = 10, max = 100) String specificationsTechniques,
@@ -63,7 +65,8 @@ public class ExpressionBesoinCreateurCircuit
     @Override
     public Map<String, ReferenceCible> references() {
         return Map.of(
-                "uniteOrganisationnelleId", ReferenceCible.parId(UnitesReferencesCircuit.TYPE));
+                "uniteOrganisationnelleId", ReferenceCible.parId(UnitesReferencesCircuit.TYPE),
+                "ligneBudgetaireId", ReferenceCible.parId(com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.circuit.LignesImputablesReferencesCircuit.TYPE));
     }
 
     /**
@@ -76,6 +79,12 @@ public class ExpressionBesoinCreateurCircuit
         return regleExpressionBesoin.pour(f -> requete(f,
                         uniteRepository.existsById(f.uniteOrganisationnelleId()) ? f.uniteOrganisationnelleId() : null),
                 Map.of("lignes", "designation"));
+    }
+
+    /** Modification par une étape : la ligne choisie et le texte d'imputation, contrôlés comme à la création. */
+    @Override
+    public void controlerModification(Map<String, Object> champs) {
+        regleExpressionBesoin.exigerImputationModifiee(champs);
     }
 
     @Override
@@ -94,6 +103,7 @@ public class ExpressionBesoinCreateurCircuit
                 .uniteOrganisationnelleId(uniteId)
                 .motif(f.motif().trim())
                 .ligneBudgetaireImputation(f.ligneBudgetaireImputation())
+                .ligneBudgetaireId(f.ligneBudgetaireId())
                 .lignes(List.of(CreerExpressionBesoinRequest.LigneExpressionBesoinRequest.builder()
                         .designation(f.designation().trim())
                         .specificationsTechniques(f.specificationsTechniques())

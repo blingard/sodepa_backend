@@ -1,7 +1,10 @@
 package com.sodepa.erp.budgetaire.ligne.application;
 
 import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -65,6 +68,60 @@ public final class ImputationSaisie {
             constats.refuser(champTexte, LignesImputables.AMBIGUE,
                     sujet + " « " + texte.strip() + " » désigne " + nombre
                             + " lignes budgétaires d'exercices ouverts : choisissez la ligne dans la liste.");
+        }
+    }
+
+    /**
+     * Même contrôle, pour une saisie qui n'est pas une création (modification,
+     * engagement, création au terme d'un circuit) : un refus est levé.
+     *
+     * @throws CreationContesteeException si l'imputation est refusée
+     */
+    public static void exiger(LignesImputables lignes, UUID ligneId, String texte, String champTexte, String sujet,
+                              Consumer<String> fixerTexte) {
+        Constats constats = new Constats();
+        controler(lignes, constats, ligneId, texte, champTexte, sujet, fixerTexte);
+        if (!constats.liste().isEmpty()) {
+            throw new CreationContesteeException(new VerificationCreation(constats.liste()));
+        }
+    }
+
+    /**
+     * Champs modifiés par une étape de circuit sur l'entité : quand la ligne
+     * ou le texte en font partie, même contrôle ; la ligne choisie réécrit le
+     * texte, un texte saisi seul efface la ligne choisie auparavant. Rien
+     * n'est contrôlé si aucun des deux champs n'est modifié.
+     *
+     * @param champs valeurs saisies, réécrites sur place
+     * @throws CreationContesteeException si l'imputation est refusée
+     */
+    public static void exigerDansChamps(LignesImputables lignes, Map<String, Object> champs, String champTexte,
+                                        String sujet) {
+        if (champs == null || (!champs.containsKey(CHAMP_IDENTIFIANT) && !champs.containsKey(champTexte))) {
+            return;
+        }
+        UUID ligneId = uuid(champs.get(CHAMP_IDENTIFIANT));
+        Object brut = champs.get(champTexte);
+        String texte = brut == null ? null : brut.toString();
+        exiger(lignes, ligneId, texte, champTexte, sujet, reference -> champs.put(champTexte, reference));
+        if (ligneId == null && champs.containsKey(champTexte)) {
+            champs.put(CHAMP_IDENTIFIANT, null);
+        }
+    }
+
+    private static UUID uuid(Object valeur) {
+        if (valeur == null || valeur.toString().isBlank()) {
+            return null;
+        }
+        if (valeur instanceof UUID u) {
+            return u;
+        }
+        try {
+            return UUID.fromString(valeur.toString().strip());
+        } catch (IllegalArgumentException e) {
+            Constats constats = new Constats().refuser(CHAMP_IDENTIFIANT, LignesImputables.INTROUVABLE,
+                    "La ligne budgétaire choisie n'existe pas ou appartient à un exercice clos.");
+            throw new CreationContesteeException(new VerificationCreation(constats.liste()));
         }
     }
 }

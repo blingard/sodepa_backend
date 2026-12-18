@@ -446,6 +446,9 @@ public class RegiesTresorerieService {
      */
     @Transactional
     public UUID enregistrerDepenseDepuisCircuit(EnregistrerDepenseRegieRequest request) {
+        // La ligne choisie à l'étape fait foi : contrôlée de nouveau, elle donne le texte d'imputation.
+        regleDepense.exigerImputation(request.getLigneBudgetaireId(), request.getImputationBudgetaire(),
+                "imputationBudgetaire", request::setImputationBudgetaire);
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(request, Map.class));
         payload.remove("motifDoublon");

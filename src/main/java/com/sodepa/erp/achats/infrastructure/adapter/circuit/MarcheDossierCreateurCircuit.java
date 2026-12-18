@@ -37,6 +37,8 @@ public class MarcheDossierCreateurCircuit
             UUID expressionBesoinId,
             @NotNull UUID fournisseurId,
             @Size(max = 50) String ligneBudgetaireCode,
+            /** Ligne choisie dans la liste des lignes imputables : elle fait foi et donne le code. */
+            UUID ligneBudgetaireId,
             @PositiveOrZero Integer delaiLivraisonJours,
             @NotBlank @Size(max = 255) String designation,
             @NotNull @Positive BigDecimal quantite,
@@ -65,7 +67,8 @@ public class MarcheDossierCreateurCircuit
     public Map<String, ReferenceCible> references() {
         return Map.of(
                 "expressionBesoinId", ReferenceCible.parId(ExpressionBesoinReferencesCircuit.TYPE),
-                "fournisseurId", ReferenceCible.parId(FournisseurReferencesCircuit.TYPE));
+                "fournisseurId", ReferenceCible.parId(FournisseurReferencesCircuit.TYPE),
+                "ligneBudgetaireId", ReferenceCible.parId(com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.circuit.LignesImputablesReferencesCircuit.TYPE));
     }
 
     /**
@@ -82,6 +85,12 @@ public class MarcheDossierCreateurCircuit
                         ? f.expressionBesoinId() : null));
     }
 
+    /** Modification par une étape : la ligne choisie et le texte d'imputation, contrôlés comme à la création. */
+    @Override
+    public void controlerModification(Map<String, Object> champs) {
+        regleDossier.exigerImputationModifiee(champs);
+    }
+
     @Override
     public String creer(CreationMarcheDossierCircuit f, ContexteCreation contexte) {
         return achatsService.creerDossierDepuisCircuit(requete(f, f.fournisseurId(), f.expressionBesoinId())).toString();
@@ -93,6 +102,7 @@ public class MarcheDossierCreateurCircuit
                 .fournisseurId(fournisseurId)
                 .objet(f.objet().trim())
                 .ligneBudgetaireCode(f.ligneBudgetaireCode())
+                .ligneBudgetaireId(f.ligneBudgetaireId())
                 .delaiLivraisonJours(f.delaiLivraisonJours())
                 .lignes(List.of(CreerMarcheDossierRequest.LigneMarcheDossierRequest.builder()
                         .designation(f.designation().trim())

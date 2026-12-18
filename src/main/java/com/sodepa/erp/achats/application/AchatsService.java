@@ -634,6 +634,9 @@ public class AchatsService {
      */
     @Transactional
     public UUID creerExpressionBesoinDepuisCircuit(CreerExpressionBesoinRequest request) {
+        // La ligne choisie à l'étape fait foi : contrôlée de nouveau, elle donne le texte d'imputation.
+        regleExpressionBesoin.exigerImputation(request.getLigneBudgetaireId(), request.getLigneBudgetaireImputation(),
+                "ligneBudgetaireImputation", request::setLigneBudgetaireImputation);
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
         payload.remove("motifDoublon");
@@ -664,6 +667,10 @@ public class AchatsService {
                 securityService.validateAccessToUnite(targetUnite, Permissions.UPDATE_EXPRESSION.name());
             }
         }
+
+        // Imputation contrôlée comme à la création : ligne choisie imputable (elle donne le texte), ou texte non ambigu.
+        regleExpressionBesoin.exigerImputation(request.getLigneBudgetaireId(), request.getLigneBudgetaireImputation(),
+                "ligneBudgetaireImputation", request::setLigneBudgetaireImputation);
 
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
         payload.remove("motifDoublon");
@@ -1497,6 +1504,15 @@ public class AchatsService {
 
     @Transactional
     public MarcheDossierResponse engagerBudget(UUID dossierId, String ligneBudgetaire) {
+        return engagerBudget(dossierId, ligneBudgetaire, null);
+    }
+
+    /**
+     * @param ligneBudgetaire   ligne saisie en texte, facultative
+     * @param ligneBudgetaireId ligne choisie dans la liste des lignes imputables, facultative : elle fait foi
+     */
+    @Transactional
+    public MarcheDossierResponse engagerBudget(UUID dossierId, String ligneBudgetaire, UUID ligneBudgetaireId) {
         securityService.checkPermission(Permissions.ENGAGE_BUDGET);
         MarcheDossierEntity dossier = getDossierOrThrow(dossierId);
         if (dossier.getExpressionBesoin() != null) {
@@ -1504,11 +1520,17 @@ public class AchatsService {
                     "Accès refusé pour engagement budgétaire : hors de votre périmètre hiérarchique.");
         }
 
-        Map<String, Object> payload = Map.of(
-                "action", "ENGAGER_BUDGET",
-                "dossierId", dossierId.toString(),
-                "ligneBudgetaireCode", ligneBudgetaire != null ? ligneBudgetaire : ""
-        );
+        // Même contrôle qu'à la création du dossier : ligne choisie imputable, ou texte qui en désigne une seule.
+        String[] ligne = {ligneBudgetaire};
+        regleDossier.exigerImputation(ligneBudgetaireId, ligneBudgetaire, "ligneBudgetaire", r -> ligne[0] = r);
+
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("action", "ENGAGER_BUDGET");
+        payload.put("dossierId", dossierId.toString());
+        payload.put("ligneBudgetaireCode", ligne[0] != null ? ligne[0] : "");
+        if (ligneBudgetaireId != null) {
+            payload.put("ligneBudgetaireId", ligneBudgetaireId.toString());
+        }
 
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.MARCHE_DOSSIER,
@@ -1572,6 +1594,8 @@ public class AchatsService {
             Object lb = payload.get("ligneBudgetaireCode");
             if (lb != null && !lb.toString().isBlank()) {
                 dossier.setLigneBudgetaireCode(lb.toString());
+                // Texte seul : la ligne choisie auparavant ne correspond plus.
+                dossier.setLigneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")));
             }
             dossier.setStatut(StatutMarcheDossier.ENGAGE_BUDGET);
         } else if ("NOTIFIER_FOURNISSEUR".equals(action)) {

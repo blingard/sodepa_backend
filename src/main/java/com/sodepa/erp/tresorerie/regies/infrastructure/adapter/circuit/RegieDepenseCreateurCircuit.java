@@ -34,6 +34,8 @@ public class RegieDepenseCreateurCircuit
             @NotBlank @Size(max = 150) String beneficiaire,
             @NotBlank @Size(max = 255) String motif,
             @Size(max = 100) String imputationBudgetaire,
+            /** Ligne choisie dans la liste des lignes imputables : elle fait foi et donne le texte. */
+            UUID ligneBudgetaireId,
             @NotNull @DecimalMin("1") BigDecimal montantDepenseFcfa,
             @Size(max = 100) String justificatifRef
     ) {
@@ -56,7 +58,8 @@ public class RegieDepenseCreateurCircuit
     @Override
     public Map<String, ReferenceCible> references() {
         return Map.of(
-                "regieId", ReferenceCible.parId(RegieReferencesCircuit.TYPE));
+                "regieId", ReferenceCible.parId(RegieReferencesCircuit.TYPE),
+                "ligneBudgetaireId", ReferenceCible.parId(com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.circuit.LignesImputablesReferencesCircuit.TYPE));
     }
 
     /**
@@ -68,6 +71,12 @@ public class RegieDepenseCreateurCircuit
     @Override
     public com.sodepa.erp.share.doublons.RegleDeCreation<CreationDepenseRegieCircuit> regle() {
         return regleDepense.pour(f -> requete(f, regieRepository.existsById(f.regieId()) ? f.regieId() : null));
+    }
+
+    /** Modification par une étape : la ligne choisie et le texte d'imputation, contrôlés comme à la création. */
+    @Override
+    public void controlerModification(Map<String, Object> champs) {
+        regleDepense.exigerImputationModifiee(champs);
     }
 
     @Override
@@ -82,6 +91,7 @@ public class RegieDepenseCreateurCircuit
                 .beneficiaire(f.beneficiaire().trim())
                 .motif(f.motif().trim())
                 .imputationBudgetaire(f.imputationBudgetaire())
+                .ligneBudgetaireId(f.ligneBudgetaireId())
                 .montantDepenseFcfa(f.montantDepenseFcfa())
                 .justificatifRef(f.justificatifRef() != null && !f.justificatifRef().isBlank() ? f.justificatifRef().trim() : null)
                 .build();

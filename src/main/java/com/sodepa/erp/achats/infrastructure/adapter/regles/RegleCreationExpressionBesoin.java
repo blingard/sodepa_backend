@@ -58,6 +58,25 @@ public class RegleCreationExpressionBesoin implements RegleDeCreation<CreerExpre
                 f.getLigneBudgetaireImputation(), "ligneBudgetaireImputation", "L'imputation", f::setLigneBudgetaireImputation);
     }
 
+    /**
+     * Imputation seule, hors création : modification, engagement, création au
+     * terme d'un circuit. Même contrôle qu'à la création ; la ligne choisie
+     * réécrit le texte ({@code fixerTexte}).
+     *
+     * @param champTexte nom du champ texte dans les refus
+     */
+    public void exigerImputation(java.util.UUID ligneId, String texte, String champTexte,
+                                 java.util.function.Consumer<String> fixerTexte) {
+        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.exiger(lignes, ligneId, texte, champTexte,
+                "L'imputation", fixerTexte);
+    }
+
+    /** Champs modifiés par une étape de circuit sur l'entité : ligne choisie et texte ({@code ligneBudgetaireImputation}). */
+    public void exigerImputationModifiee(java.util.Map<String, Object> champs) {
+        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.exigerDansChamps(lignes, champs,
+                "ligneBudgetaireImputation", "L'imputation");
+    }
+
     /** Unité puis désignations des articles, normalisées et triées : l'ordre des lignes ne compte pas. */
     @Override
     public Optional<CleDoublon> cle(CreerExpressionBesoinRequest f) {

@@ -191,7 +191,9 @@ public final class ChampsModifiables {
                 .replaceAll("([a-z0-9])([A-Z])", "$1 $2")
                 .replaceAll("\\s+", " ")
                 .trim()
-                .toLowerCase(Locale.FRENCH);
+                .toLowerCase(Locale.FRENCH)
+                // Accents que le nom Java ne porte pas : « ligneBudgetaireId » → « Ligne budgétaire ».
+                .replaceAll("\\bbudgetaire", "budgétaire");
         return mots.isEmpty() ? cle : Character.toUpperCase(mots.charAt(0)) + mots.substring(1);
     }
 

@@ -34,6 +34,12 @@ public interface LignesImputables {
     /** La ligne de cet identifiant, si son exercice n'est pas clos. */
     java.util.Optional<LigneImputable> imputable(java.util.UUID id);
 
+    /**
+     * La ligne de cet identifiant, quel que soit l'état de son exercice : pour
+     * afficher une imputation déjà faite, même sur un exercice clos depuis.
+     */
+    java.util.Optional<LigneImputable> ligne(java.util.UUID id);
+
     /** Nombre maximal de lignes que rend une recherche. */
     int LIMITE = 50;
 

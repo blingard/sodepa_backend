@@ -286,6 +286,7 @@ public class OperationsEnAttente {
             return champs;
         }
         surEntite.forEach((cle, valeur) -> convertirPourChamp(classe.get(), cle, valeur));
+        controlerModification(instance.getEntityName(), surEntite);
 
         WorkflowEtapeDefinitionEntity etape = tache.getEtapeDefinition();
         WorkflowOperationEnAttenteEntity op = repository
@@ -337,7 +338,9 @@ public class OperationsEnAttente {
                         creees.add(op);
                     }
                 } else if (!essai) {
-                    ecrireSurEntite(instance, op.getDonnees());
+                    Map<String, Object> donnees = new LinkedHashMap<>(op.getDonnees() != null ? op.getDonnees() : Map.of());
+                    controlerModification(instance.getEntityName(), donnees);
+                    ecrireSurEntite(instance, donnees);
                     op.setEntiteId(instance.getEntityId());
                 }
             } catch (ApiException e) {
@@ -625,6 +628,11 @@ public class OperationsEnAttente {
     private static Set<String> verrouilles(List<ChampModifiableResponse> champs) {
         return champs.stream().filter(ChampModifiableResponse::verrouille).map(ChampModifiableResponse::cle)
                 .collect(Collectors.toSet());
+    }
+
+    /** Règles du module sur les champs modifiés d'une entité existante (imputation…), valeurs réécrites sur place. */
+    private void controlerModification(String type, Map<String, Object> champs) {
+        catalogue.createur(type).ifPresent(c -> c.controlerModification(champs));
     }
 
     // ─── Écriture sur l'entité du circuit ────────────────────────────────────

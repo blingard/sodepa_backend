@@ -128,6 +128,9 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
         assertThat(choisie.libelle()).startsWith("DG-AMB — ");
         assertThat(choisie.exercice()).isEqualTo(2093);
         assertThat(imputables.imputable(ligneClose)).as("exercice clos").isEmpty();
+        assertThat(imputables.ligne(ligneClose)).as("exercice clos, pour l'affichage").get()
+                .extracting(l -> l.exercice()).isEqualTo(2092);
+        assertThat(imputables.ligne(UUID.randomUUID())).isEmpty();
         assertThat(imputables.imputable(UUID.randomUUID())).isEmpty();
         assertThat(imputables.imputable(null)).isEmpty();
         jdbc.execute("SET session_replication_role = origin");

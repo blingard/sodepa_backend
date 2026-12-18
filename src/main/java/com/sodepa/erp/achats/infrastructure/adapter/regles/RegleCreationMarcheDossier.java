@@ -66,6 +66,25 @@ public class RegleCreationMarcheDossier implements RegleDeCreation<CreerMarcheDo
                 f.getLigneBudgetaireCode(), "ligneBudgetaireCode", "La ligne", f::setLigneBudgetaireCode);
     }
 
+    /**
+     * Imputation seule, hors création : modification, engagement, création au
+     * terme d'un circuit. Même contrôle qu'à la création ; la ligne choisie
+     * réécrit le texte ({@code fixerTexte}).
+     *
+     * @param champTexte nom du champ texte dans les refus
+     */
+    public void exigerImputation(java.util.UUID ligneId, String texte, String champTexte,
+                                 java.util.function.Consumer<String> fixerTexte) {
+        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.exiger(lignes, ligneId, texte, champTexte,
+                "La ligne", fixerTexte);
+    }
+
+    /** Champs modifiés par une étape de circuit sur l'entité : ligne choisie et texte ({@code ligneBudgetaireCode}). */
+    public void exigerImputationModifiee(java.util.Map<String, Object> champs) {
+        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.exigerDansChamps(lignes, champs,
+                "ligneBudgetaireCode", "La ligne");
+    }
+
     /** Fournisseur, expression de besoin (vide sans elle), objet (vide quand l'expression départage). */
     @Override
     public Optional<CleDoublon> cle(CreerMarcheDossierRequest f) {
