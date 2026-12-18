@@ -3,6 +3,7 @@ package com.sodepa.erp.comptabilite.generale.presentation.requests;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Requête de création d'un compte comptable.
@@ -15,6 +16,6 @@ public record CreateCompteRequest(
     @NotNull Integer niveau,
     String typeAnalytique,
     String nature,
-    Boolean isAuxiliaire
+    @LibelleChamp("Compte auxiliaire") Boolean isAuxiliaire
 ) {
 }

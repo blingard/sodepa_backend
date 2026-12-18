@@ -95,7 +95,7 @@ public final class DescripteurChamps {
             }
             ReferenceCible reference = references.get(f.getName());
             Optional<ChampModifiableResponse> champ = reference != null
-                    ? Optional.of(new ChampModifiableResponse(f.getName(), libelleReference(f.getName()),
+                    ? Optional.of(new ChampModifiableResponse(f.getName(), libelleReference(f),
                             TypeChamp.REFERENCE, null, obligatoire(f), List.of(), reference.type(), false, null))
                     : decrire(f, obligatoire(f), longueurMax(f));
             champ.ifPresent(champs::add);
@@ -157,13 +157,13 @@ public final class DescripteurChamps {
             }
             if (f.isAnnotationPresent(ManyToOne.class) || f.isAnnotationPresent(OneToOne.class)) {
                 typeDeClasse.apply(f.getType()).ifPresent(type -> champs.add(new ChampModifiableResponse(
-                        f.getName(), libelleReference(f.getName()), TypeChamp.REFERENCE, null, false,
+                        f.getName(), libelleReference(f), TypeChamp.REFERENCE, null, false,
                         List.of(), type, false, null)));
                 continue;
             }
             ReferenceCible reference = referencesConnues.get(f.getName());
             if (reference != null) {
-                champs.add(new ChampModifiableResponse(f.getName(), libelleReference(f.getName()),
+                champs.add(new ChampModifiableResponse(f.getName(), libelleReference(f),
                         TypeChamp.REFERENCE, null, false, List.of(), reference.type(), false, null));
                 continue;
             }
@@ -204,6 +204,18 @@ public final class DescripteurChamps {
 
     // ─── Commun ──────────────────────────────────────────────────────────────
 
+    /** Libellé d'un champ qui désigne une entité : celui de {@link LibelleChamp}, sinon tiré de son nom. */
+    private static String libelleReference(Field f) {
+        LibelleChamp explicite = f.getAnnotation(LibelleChamp.class);
+        return explicite != null ? explicite.value() : libelleReference(f.getName());
+    }
+
+    /** Libellé d'un champ simple : celui de {@link LibelleChamp}, sinon tiré de son nom. */
+    static String libelle(Field f) {
+        LibelleChamp explicite = f.getAnnotation(LibelleChamp.class);
+        return explicite != null ? explicite.value() : ChampsModifiables.libelle(f.getName());
+    }
+
     /** Libellé d'un champ qui désigne une entité, sans son suffixe technique : « compteComptableCode » → « Compte comptable ». */
     static String libelleReference(String nom) {
         String racine = nom.replaceFirst("(Id|Code|Uuid)$", "");
@@ -214,7 +226,7 @@ public final class DescripteurChamps {
     /** Nature d'un champ simple ; vide pour une liste ou un objet imbriqué. */
     private static Optional<ChampModifiableResponse> decrire(Field f, boolean obligatoire, Integer longueurMax) {
         Class<?> t = f.getType();
-        String libelle = ChampsModifiables.libelle(f.getName());
+        String libelle = libelle(f);
         if (t.isEnum()) {
             List<String> valeurs = Arrays.stream(t.getEnumConstants()).map(c -> ((Enum<?>) c).name()).toList();
             return Optional.of(new ChampModifiableResponse(f.getName(), libelle, TypeChamp.LISTE, null, obligatoire,

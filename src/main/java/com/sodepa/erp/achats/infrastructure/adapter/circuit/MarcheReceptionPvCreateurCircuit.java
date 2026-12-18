@@ -23,6 +23,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Enregistrement d'un procès-verbal de réception par une étape de circuit. Le
@@ -40,7 +41,7 @@ public class MarcheReceptionPvCreateurCircuit
             @NotNull ResultatConformitePv resultatConformite,
             @Size(max = 255) String observations,
             @Size(max = 100) String numeroFactureDefinitive,
-            @Positive BigDecimal montantFactureLiquide,
+            @LibelleChamp("Montant facture liquidé") @Positive BigDecimal montantFactureLiquide,
             @NotNull MultipartFile fichierPv
     ) {
     }

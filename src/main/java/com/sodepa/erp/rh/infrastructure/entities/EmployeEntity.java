@@ -10,6 +10,7 @@ import org.springframework.data.domain.Persistable;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Entité Employé représentant le dossier administratif d'un agent SODEPA.
@@ -130,6 +131,7 @@ public class EmployeEntity implements Persistable<UUID> {
      */
     @Column(name = "nombre_enfants_a_charge", nullable = false)
     @Builder.Default
+    @LibelleChamp("Nombre d'enfants à charge")
     private Integer nombreEnfantsACharge = 0;
 
     /**

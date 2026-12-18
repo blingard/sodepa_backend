@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Demande d'approvisionnement de régie par une étape de circuit : elle naît en
@@ -33,7 +34,7 @@ public class RegieApprovisionnementCreateurCircuit
             @NotNull @DecimalMin("1") BigDecimal montantDemandeFcfa,
             @NotBlank @Size(max = 255) String motifReapprovisionnement,
             String etatJustificatifsDepenses,
-            BigDecimal montantJustificatifsValides
+            @LibelleChamp("Montant des justificatifs validés") BigDecimal montantJustificatifsValides
     ) {
     }
 

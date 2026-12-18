@@ -185,15 +185,20 @@ public final class ChampsModifiables {
         return TypeChamp.TEXTE;
     }
 
-    /** {@code compteImmoCode} ou {@code compte_immo_code} → « Compte immo code ». */
+    /**
+     * {@code compteImmoCode} ou {@code compte_immo_code} → « Compte immo code » ; les accents que le nom
+     * Java ne porte pas sont rétablis ({@link MotsAccentues}) : {@code dateEcheance} → « Date échéance ».
+     */
     public static String libelle(String cle) {
-        String mots = cle.replace('_', ' ')
+        String mots = MotsAccentues.accentuer(cle.replace('_', ' ')
                 .replaceAll("([a-z0-9])([A-Z])", "$1 $2")
+                // « enfantsACharge » → « enfants A Charge »
+                .replaceAll("([A-Z])([A-Z][a-z])", "$1 $2")
                 .replaceAll("\\s+", " ")
                 .trim()
                 .toLowerCase(Locale.FRENCH)
-                // Accents que le nom Java ne porte pas : « ligneBudgetaireId » → « Ligne budgétaire ».
-                .replaceAll("\\bbudgetaire", "budgétaire");
+                // Préfixe des booléens Java : « isAuxiliaire » → « Auxiliaire ».
+                .replaceFirst("^is (?=\\S)", ""));
         return mots.isEmpty() ? cle : Character.toUpperCase(mots.charAt(0)) + mots.substring(1);
     }
 

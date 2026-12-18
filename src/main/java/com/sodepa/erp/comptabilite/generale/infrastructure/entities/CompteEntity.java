@@ -7,6 +7,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Représente un compte du plan comptable général ou analytique (SYSCOHADA).
@@ -85,6 +86,7 @@ public class CompteEntity {
      */
     @Column(name = "is_auxiliaire", nullable = false)
     @Builder.Default
+    @LibelleChamp("Compte auxiliaire")
     private Boolean isAuxiliaire = false;
 
     /**

@@ -227,7 +227,7 @@ class CreateursLot1Test {
         Map<String, ChampModifiableResponse> parCle = parCle(champs);
         assertThat(parCle.get("objet").libelle()).isEqualTo("Objet du document");
         assertThat(parCle.get("objet").longueurMax()).isEqualTo(200);
-        assertThat(parCle.get("dateCloture").libelle()).isEqualTo("Date cloture");
+        assertThat(parCle.get("dateCloture").libelle()).isEqualTo("Date clôture");
         assertThat(parCle.get("urgent").libelle()).isEqualTo("Traitement urgent");
         assertThat(parCle.get("priorite").valeursPossibles()).containsExactly("BASSE", "HAUTE");
     }

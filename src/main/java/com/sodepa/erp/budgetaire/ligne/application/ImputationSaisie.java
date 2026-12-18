@@ -33,6 +33,10 @@ public final class ImputationSaisie {
     /** Champ de la saisie qui porte la ligne choisie. */
     public static final String CHAMP_IDENTIFIANT = "ligneBudgetaireId";
 
+    /** Refus d'une ligne choisie inconnue ou d'un exercice clos. */
+    public static final String MESSAGE_LIGNE_INTROUVABLE =
+            "La ligne budgétaire choisie n'existe pas ou appartient à un exercice clos.";
+
     private ImputationSaisie() {
     }
 
@@ -49,7 +53,7 @@ public final class ImputationSaisie {
             Optional<LignesImputables.LigneImputable> ligne = lignes.imputable(ligneId);
             if (ligne.isEmpty()) {
                 constats.refuser(CHAMP_IDENTIFIANT, LignesImputables.INTROUVABLE,
-                        "La ligne budgétaire choisie n'existe pas ou appartient à un exercice clos.");
+                        MESSAGE_LIGNE_INTROUVABLE);
             } else {
                 fixerTexte.accept(ligne.get().reference());
             }
@@ -120,7 +124,7 @@ public final class ImputationSaisie {
             return UUID.fromString(valeur.toString().strip());
         } catch (IllegalArgumentException e) {
             Constats constats = new Constats().refuser(CHAMP_IDENTIFIANT, LignesImputables.INTROUVABLE,
-                    "La ligne budgétaire choisie n'existe pas ou appartient à un exercice clos.");
+                    MESSAGE_LIGNE_INTROUVABLE);
             throw new CreationContesteeException(new VerificationCreation(constats.liste()));
         }
     }

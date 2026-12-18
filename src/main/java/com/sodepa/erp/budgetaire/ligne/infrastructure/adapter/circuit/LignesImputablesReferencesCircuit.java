@@ -1,6 +1,8 @@
 package com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie;
 import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
+import com.sodepa.erp.share.doublons.Constat;
 import com.sodepa.erp.workflow.application.creation.FournisseurReferences;
 import com.sodepa.erp.workflow.application.creation.OptionReference;
 import com.sodepa.erp.workflow.application.creation.ReferenceCible;
@@ -18,7 +20,9 @@ import java.util.UUID;
  * {@code GET /api/budget/lignes/imputables}. Une ligne déjà choisie se
  * retrouve quel que soit son exercice, pour l'afficher ; son imputabilité
  * est contrôlée par la règle de création du module
- * ({@code LIGNE_BUDGETAIRE_INTROUVABLE}).
+ * ({@code LIGNE_BUDGETAIRE_INTROUVABLE}). Une ligne inconnue saisie à une
+ * étape est refusée sous le même code que la création directe, plutôt que
+ * par le refus générique des circuits.
  */
 @Component
 @RequiredArgsConstructor
@@ -51,6 +55,12 @@ public class LignesImputablesReferencesCircuit implements FournisseurReferences 
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public Optional<Constat> refusIntrouvable(String champ, String valeur) {
+        return Optional.of(Constat.refus(champ, LignesImputables.INTROUVABLE,
+                ImputationSaisie.MESSAGE_LIGNE_INTROUVABLE));
     }
 
     private static OptionReference option(LignesImputables.LigneImputable l) {

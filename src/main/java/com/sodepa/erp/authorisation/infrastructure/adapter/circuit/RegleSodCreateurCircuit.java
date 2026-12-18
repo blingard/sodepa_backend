@@ -12,6 +12,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /** Création d'une règle de séparation des tâches par une étape de circuit ; un code existant est refusé. */
 @Component
@@ -27,8 +28,8 @@ public class RegleSodCreateurCircuit
     public record CreationRegleSodCircuit(
             @NotBlank @Size(max = 200) String libelle,
             @NotNull TypeIncompatibiliteSod typeIncompatibilite,
-            @NotBlank @Size(max = 100) String elementA,
-            @NotBlank @Size(max = 100) String elementB,
+            @LibelleChamp("Élément A") @NotBlank @Size(max = 100) String elementA,
+            @LibelleChamp("Élément B") @NotBlank @Size(max = 100) String elementB,
             @NotBlank @Size(max = 30) String regleGestionRef,
             @Size(max = 300) String risqueMetier,
             Boolean bloquant

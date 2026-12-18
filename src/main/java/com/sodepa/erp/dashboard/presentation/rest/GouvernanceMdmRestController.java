@@ -64,6 +64,18 @@ public class GouvernanceMdmRestController {
     }
 
     /**
+     * Sous-domaines du référentiel (REF-01 à REF-07) proposés à la création d'une famille, avec leur libellé.
+     *
+     * @return Réponse HTTP 200 contenant les sous-domaines triés par code.
+     */
+    @GetMapping("/sous-domaines")
+    @PreAuthorize("hasAuthority('VIEW_REFERENTIEL_MDM')")
+    @Operation(summary = "Lister les sous-domaines du référentiel (REF-01 à REF-07) et leur libellé")
+    public ResponseEntity<List<com.sodepa.erp.dashboard.presentation.responses.SousDomaineReferentielResponse>> listerSousDomaines() {
+        return ResponseEntity.ok(service.listerSousDomaines());
+    }
+
+    /**
      * Crée une nouvelle famille de référentiel avec contrôle du propriétaire métier.
      *
      * @param famille Données de la famille à créer.

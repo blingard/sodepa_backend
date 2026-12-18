@@ -53,6 +53,7 @@ class GouvernanceMdmPermissionsTest {
         LocalDate date = LocalDate.of(2026, 12, 5);
         Map<String, Cas> cas = new LinkedHashMap<>();
         cas.put("familles", new Cas(() -> mdm.listerFamilles(null), VIEW_REFERENTIEL_MDM));
+        cas.put("sous-domaines", new Cas(() -> mdm.listerSousDomaines(), VIEW_REFERENTIEL_MDM));
         cas.put("fiches", new Cas(() -> mdm.rechercherFiches("SITE", null, null, null), VIEW_REFERENTIEL_MDM));
         cas.put("fiche à date", new Cas(() -> mdm.consulterFicheADate("SITE", "S1", date), VIEW_REFERENTIEL_MDM));
         cas.put("doublons potentiels", new Cas(() -> mdm.detecterDoublonsPotentiels("SITE", "Ranch"), VIEW_REFERENTIEL_MDM));

@@ -134,6 +134,19 @@ public class GouvernanceMdmService {
     // =========================================================================
 
     /**
+     * Sous-domaines du référentiel (REF-01 à REF-07) avec leur libellé, triés par code : même source que le
+     * libellé rendu avec chaque famille ({@link FamilleReferentielEntity#LIBELLES_SOUS_DOMAINES}).
+     */
+    public List<com.sodepa.erp.dashboard.presentation.responses.SousDomaineReferentielResponse> listerSousDomaines() {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_MDM);
+        return FamilleReferentielEntity.LIBELLES_SOUS_DOMAINES.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(e -> new com.sodepa.erp.dashboard.presentation.responses.SousDomaineReferentielResponse(
+                        e.getKey(), e.getValue()))
+                .toList();
+    }
+
+    /**
      * Liste les familles de référentiels gouvernées, optionnellement filtrées par propriétaire métier ({@code F-REF-001}).
      *
      * @param proprietaireMetier Code optionnel de la direction propriétaire métier (ex: {@code DAF}, {@code DRH}, {@code DPE}).

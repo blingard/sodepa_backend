@@ -157,7 +157,7 @@ class CatalogueEntitesCompletudeTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> List<T> instancierBeans(Class<T> type) throws Exception {
+    static <T> List<T> instancierBeans(Class<T> type) throws Exception {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AssignableTypeFilter(type));
         List<T> instances = new ArrayList<>();
@@ -181,7 +181,7 @@ class CatalogueEntitesCompletudeTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static CatalogueEntitesCircuit construireCatalogue(
+    static CatalogueEntitesCircuit construireCatalogue(
             List<CreateurEntite<?>> createurs,
             List<FournisseurReferences> references) {
         ObjectProvider<CreateurEntite<?>> createursProvider = mock(ObjectProvider.class);

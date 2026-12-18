@@ -547,10 +547,16 @@ public class OperationsEnAttente {
                 continue;
             }
             ReferenceCible.Cle cle = cleDeReference(type, champ.cle());
-            boolean existe = catalogue.references(champ.reference())
-                    .flatMap(f -> f.trouver(valeur.toString(), cle))
-                    .isPresent();
+            Optional<FournisseurReferences> fournisseur = catalogue.references(champ.reference());
+            boolean existe = fournisseur.flatMap(f -> f.trouver(valeur.toString(), cle)).isPresent();
             if (!existe) {
+                // Un type peut refuser comme sa création directe (code et champ du module).
+                Optional<com.sodepa.erp.share.doublons.Constat> propre =
+                        fournisseur.flatMap(f -> f.refusIntrouvable(champ.cle(), valeur.toString()));
+                if (propre.isPresent()) {
+                    throw new com.sodepa.erp.share.doublons.CreationContesteeException(
+                            new com.sodepa.erp.share.doublons.VerificationCreation(List.of(propre.get())));
+                }
                 throw new RequeteInvalideException("REFERENCE_INTROUVABLE",
                         champ.libelle() + " : « " + valeur + " » n'existe pas (ou plus).");
             }
