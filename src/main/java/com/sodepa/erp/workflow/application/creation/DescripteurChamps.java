@@ -93,7 +93,8 @@ public final class DescripteurChamps {
             if (ignores.contains(f.getName()) || !formulaireModifiable(f, entiteJpa)) {
                 continue;
             }
-            ReferenceCible reference = references.get(f.getName());
+            ReferenceCible reference = references.containsKey(f.getName())
+                    ? references.get(f.getName()) : referenceAnnotee(f);
             Optional<ChampModifiableResponse> champ = reference != null
                     ? Optional.of(new ChampModifiableResponse(f.getName(), libelleReference(f),
                             TypeChamp.REFERENCE, null, obligatoire(f), List.of(), reference.type(), false, null))
@@ -161,7 +162,8 @@ public final class DescripteurChamps {
                         List.of(), type, false, null)));
                 continue;
             }
-            ReferenceCible reference = referencesConnues.get(f.getName());
+            ReferenceCible reference = referencesConnues.containsKey(f.getName())
+                    ? referencesConnues.get(f.getName()) : referenceAnnotee(f);
             if (reference != null) {
                 champs.add(new ChampModifiableResponse(f.getName(), libelleReference(f),
                         TypeChamp.REFERENCE, null, false, List.of(), reference.type(), false, null));
@@ -173,6 +175,27 @@ public final class DescripteurChamps {
             decrire(f, false, longueur).filter(c -> c.type() != TypeChamp.FICHIER).ifPresent(champs::add);
         }
         return List.copyOf(champs);
+    }
+
+    /**
+     * Champs simples d'une entité ou d'un formulaire marqués {@link ReferenceCircuit} :
+     * ceux qui désignent une entité sans qu'un créateur les déclare.
+     */
+    public static Map<String, ReferenceCible> referencesAnnotees(Class<?> classe) {
+        Map<String, ReferenceCible> references = new java.util.LinkedHashMap<>();
+        List<Field> champs = classe.isRecord() ? champsDeclares(classe) : champsAvecHeritage(classe);
+        for (Field f : champs) {
+            ReferenceCible reference = referenceAnnotee(f);
+            if (reference != null) {
+                references.put(f.getName(), reference);
+            }
+        }
+        return references;
+    }
+
+    private static ReferenceCible referenceAnnotee(Field f) {
+        ReferenceCircuit annotation = f.getAnnotation(ReferenceCircuit.class);
+        return annotation != null ? new ReferenceCible(annotation.value(), annotation.cle()) : null;
     }
 
     /** Le champ JPA de ce nom, s'il est modifiable par un circuit. */

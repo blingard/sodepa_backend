@@ -41,7 +41,7 @@ public class MarcheReceptionPvCreateurCircuit
             @NotNull ResultatConformitePv resultatConformite,
             @Size(max = 255) String observations,
             @Size(max = 100) String numeroFactureDefinitive,
-            @LibelleChamp("Montant facture liquidé") @Positive BigDecimal montantFactureLiquide,
+            @LibelleChamp("Montant à liquider (FCFA)") @Positive BigDecimal montantFactureLiquide,
             @NotNull MultipartFile fichierPv
     ) {
     }

@@ -18,7 +18,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 /**
@@ -105,13 +107,31 @@ public class GestionnaireErreursApi {
                 "Certains champs sont invalides.", champs, requete);
     }
 
-    /** Corps JSON illisible ou mal formé (message neutralisé sans fuite Jackson). */
+    /**
+     * Corps JSON illisible ou mal formé (message neutralisé sans fuite Jackson).
+     *
+     * <p>Quand Jackson désigne le champ fautif (valeur absente ou nulle pour un
+     * oui/non ou un nombre, valeur d'un mauvais type), la réponse le place sous
+     * {@code details.constats}, comme un refus de création : le formulaire
+     * l'affiche sous le bon champ. Son code de premier niveau est celui du
+     * constat ({@code CHAMP_OBLIGATOIRE} ou {@code CHAMP_TYPE_INVALIDE}) ;
+     * un JSON illisible garde {@code REQUETE_INVALIDE}.</p>
+     */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> traiterJsonIllisible(
             HttpMessageNotReadableException ex, HttpServletRequest requete) {
         log.warn("Corps JSON invalide sur {} : {}", requete.getRequestURI(), ex.getMessage());
-        return reponse(HttpStatus.BAD_REQUEST, "REQUETE_INVALIDE",
-                "Le format du corps JSON ou des paramètres fournis est invalide.", null, requete);
+        Optional<Map<String, Object>> constat = ConstatsCorpsJson.constat(ex);
+        if (constat.isEmpty()) {
+            return reponse(HttpStatus.BAD_REQUEST, "REQUETE_INVALIDE",
+                    "Le format du corps JSON ou des paramètres fournis est invalide.", null, requete);
+        }
+        ResponseEntity<Map<String, Object>> reponse = reponse(HttpStatus.BAD_REQUEST,
+                (String) constat.get().get("code"), (String) constat.get().get("message"), null, requete);
+        if (reponse.getBody() != null) {
+            reponse.getBody().put("details", Map.of("constats", List.of(constat.get())));
+        }
+        return reponse;
     }
 
     /** Paramètre d'URL ou de requête dont le type ne correspond pas (message neutralisé sans nom de classe Java). */

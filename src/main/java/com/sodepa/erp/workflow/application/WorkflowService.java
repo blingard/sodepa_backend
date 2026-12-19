@@ -1864,7 +1864,8 @@ public class WorkflowService {
                         .filter(WorkflowService::estChampMetier)
                         .collect(Collectors.toSet());
         List<String> refuses = champs.keySet().stream()
-                .filter(k -> !autorises.contains(k) || !estChampMetier(k))
+                .filter(k -> !autorises.contains(k) || !(listeEtape != null && !listeEtape.isEmpty()
+                        ? ChampsModifiables.proposable(k, listeEtape.get(k)) : estChampMetier(k)))
                 .sorted().toList();
         if (!refuses.isEmpty()) {
             throw new RequeteInvalideException("CHAMP_NON_MODIFIABLE",

@@ -124,6 +124,7 @@ public class TresorerieRegieApprovisionnementEntity {
      * personne appose aussi la signature DG : sans lui, la double signature se
      * réduit à deux clics d'un seul détenteur des deux habilitations.
      */
+    @NonModifiableParCircuit
     @Column(name = "signataire_daf_id")
     private UUID signataireDafId;
 
@@ -143,6 +144,7 @@ public class TresorerieRegieApprovisionnementEntity {
     /**
      * Utilisateur qui a apposé la signature DG et débloqué les fonds.
      */
+    @NonModifiableParCircuit
     @Column(name = "signataire_dg_id")
     private UUID signataireDgId;
 

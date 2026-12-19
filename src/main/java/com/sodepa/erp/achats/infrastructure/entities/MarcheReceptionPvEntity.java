@@ -91,10 +91,13 @@ public class MarcheReceptionPvEntity {
     private String numeroFactureDefinitive;
 
     /**
-     * Valeur financière (montant facture liquide) exprimée en Francs CFA (XAF).
+     * Montant de la facture définitive arrêté pour la liquidation, en francs CFA :
+     * saisi avec le procès-verbal (« montant à liquider »), puis remplacé par le
+     * montant effectivement liquidé quand la liquidation est validée
+     * ({@code AchatsService#applyLiquidationFacture}).
      */
     @Column(name = "montant_facture_liquide", precision = 18, scale = 2)
-    @LibelleChamp("Montant facture liquidé")
+    @LibelleChamp("Montant à liquider (FCFA)")
     private BigDecimal montantFactureLiquide;
 
     /**

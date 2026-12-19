@@ -95,6 +95,7 @@ public class ExerciceBudgetaireEntity {
     private LocalDate resolutionCaDate;
 
     /** Résolution signée, archivée dans la GED et liée à l'exercice. */
+    @NonModifiableParCircuit
     @Column(name = "resolution_ca_document_id")
     private UUID resolutionCaDocumentId;
 
@@ -131,6 +132,7 @@ public class ExerciceBudgetaireEntity {
     private LocalDate decisionExecutoireDate;
 
     /** Décision signée, archivée dans la GED et liée à l'exercice. */
+    @NonModifiableParCircuit
     @Column(name = "decision_executoire_document_id")
     private UUID decisionExecutoireDocumentId;
 
@@ -149,6 +151,7 @@ public class ExerciceBudgetaireEntity {
     private Instant renduExecutoireLe;
 
     /** Opération du journal (US-BUD-113) qui a ouvert les crédits des lignes. */
+    @NonModifiableParCircuit
     @Column(name = "operation_ouverture_id")
     private UUID operationOuvertureId;
 

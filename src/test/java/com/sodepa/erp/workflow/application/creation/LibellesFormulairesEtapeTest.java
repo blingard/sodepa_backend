@@ -87,6 +87,90 @@ class LibellesFormulairesEtapeTest {
     }
 
     @Test
+    @DisplayName("aucun champ « …Id » saisi en identifiant brut : chacun se choisit dans une liste (REFERENCE servie "
+            + "par un fournisseur), son libellé sans « ID »")
+    @SuppressWarnings("unchecked")
+    void aucunIdentifiantBrut() throws Exception {
+        List<CreateurEntite<?>> createurs = (List<CreateurEntite<?>>) (List<?>)
+                CatalogueEntitesCompletudeTest.instancierBeans(CreateurEntite.class);
+        List<FournisseurReferences> fournisseurs =
+                CatalogueEntitesCompletudeTest.instancierBeans(FournisseurReferences.class);
+        CatalogueEntitesCircuit catalogue = CatalogueEntitesCompletudeTest.construireCatalogue(createurs, fournisseurs);
+        Set<String> servis = new TreeSet<>();
+        fournisseurs.forEach(f -> servis.add(f.type()));
+
+        List<String> bruts = new ArrayList<>();
+        List<String> sansListe = new ArrayList<>();
+        for (CreateurEntite<?> c : createurs) {
+            DescripteurChamps.pourFormulaire(c.formulaire(), c.references(), c.champsIgnores(),
+                            catalogue.classeJpa(c.type()).orElse(null))
+                    .forEach(champ -> verifier(c.type() + " · création", champ, servis, bruts, sansListe));
+        }
+        for (CatalogueEntitesCircuit.EntiteCircuit e : catalogue.lister()) {
+            catalogue.classeJpa(e.code()).ifPresent(classe -> {
+                DescripteurChamps.pourEntite(classe, catalogue::typePourClasse,
+                                catalogue.createur(e.code()).map(CreateurEntite::references).orElse(Map.of()))
+                        .forEach(champ -> verifier(e.code() + " · modification", champ, servis, bruts, sansListe));
+                DescripteurChamps.referencesAnnotees(classe).forEach((champ, cible) -> {
+                    if (!servis.contains(cible.type())) {
+                        sansListe.add(e.code() + " · @ReferenceCircuit " + champ + " → " + cible.type());
+                    }
+                });
+            });
+        }
+
+        assertThat(bruts).as("champs « …Id » proposés en saisie libre (poser @ReferenceCircuit, déclarer la "
+                + "référence dans le créateur, ou @NonModifiableParCircuit pour un identifiant technique)").isEmpty();
+        assertThat(sansListe).as("références sans fournisseur de liste").isEmpty();
+    }
+
+    private static void verifier(String formulaire, ChampModifiableResponse champ, Set<String> servis,
+                                 List<String> bruts, List<String> sansListe) {
+        if ((champ.cle().endsWith("Id") || champ.libelle().endsWith(" ID"))
+                && champ.type() != ChampModifiableResponse.TypeChamp.REFERENCE) {
+            bruts.add(formulaire + " · " + champ.cle() + " (" + champ.type() + ", « " + champ.libelle() + " »)");
+        }
+        if (champ.type() == ChampModifiableResponse.TypeChamp.REFERENCE && champ.cle().endsWith("Id")
+                && !servis.contains(champ.reference())) {
+            sansListe.add(formulaire + " · " + champ.cle() + " → " + champ.reference());
+        }
+    }
+
+    @Test
+    @DisplayName("libellés métier posés : montant du procès-verbal de réception, unité de rattachement d'un compte")
+    @SuppressWarnings("unchecked")
+    void libellesMetier() throws Exception {
+        List<CreateurEntite<?>> createurs = (List<CreateurEntite<?>>) (List<?>)
+                CatalogueEntitesCompletudeTest.instancierBeans(CreateurEntite.class);
+        CatalogueEntitesCircuit catalogue = CatalogueEntitesCompletudeTest.construireCatalogue(createurs,
+                CatalogueEntitesCompletudeTest.instancierBeans(FournisseurReferences.class));
+        CreateurEntite<?> pv = catalogue.createur("MARCHE_RECEPTION_PV").orElseThrow();
+
+        assertThat(DescripteurChamps.pourFormulaire(pv.formulaire(), pv.references(), pv.champsIgnores()))
+                .filteredOn(c -> c.cle().equals("montantFactureLiquide"))
+                .extracting(ChampModifiableResponse::libelle).containsExactly("Montant à liquider (FCFA)");
+        assertThat(DescripteurChamps.pourEntite(catalogue.classeJpa("MARCHE_RECEPTION_PV").orElseThrow(),
+                        catalogue::typePourClasse, pv.references()))
+                .filteredOn(c -> c.cle().equals("montantFactureLiquide"))
+                .extracting(ChampModifiableResponse::libelle).containsExactly("Montant à liquider (FCFA)");
+        assertThat(DescripteurChamps.pourEntite(catalogue.classeJpa("USER").orElseThrow(),
+                        catalogue::typePourClasse, Map.of()))
+                .filteredOn(c -> c.cle().equals("uniteOrganisationnelleId"))
+                .extracting(ChampModifiableResponse::libelle, ChampModifiableResponse::type,
+                        ChampModifiableResponse::reference)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Unité organisationnelle",
+                        ChampModifiableResponse.TypeChamp.REFERENCE, "UNITE_ORGANISATIONNELLE"));
+        assertThat(DescripteurChamps.pourEntite(catalogue.classeJpa("REGIE_APPROVISIONNEMENT").orElseThrow(),
+                        catalogue::typePourClasse, Map.of()))
+                .extracting(ChampModifiableResponse::cle)
+                .doesNotContain("signataireDafId", "signataireDgId");
+        assertThat(DescripteurChamps.pourEntite(catalogue.classeJpa("BUDGET_EXERCICE").orElseThrow(),
+                        catalogue::typePourClasse, Map.of()))
+                .extracting(ChampModifiableResponse::cle)
+                .doesNotContain("resolutionCaDocumentId", "decisionExecutoireDocumentId", "operationOuvertureId");
+    }
+
+    @Test
     @DisplayName("libellé tiré du nom : accents rétablis, pluriels compris ; mots inconnus inchangés")
     void libelleDuNom() {
         assertThat(ChampsModifiables.libelle("dateEcheance")).isEqualTo("Date échéance");

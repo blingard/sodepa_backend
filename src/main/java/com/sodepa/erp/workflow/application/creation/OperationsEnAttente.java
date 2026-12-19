@@ -126,8 +126,15 @@ public class OperationsEnAttente {
                 .orElse(List.of());
     }
 
+    /**
+     * Champs qui désignent une entité sur ce type : ceux que déclare son
+     * créateur, puis ceux marqués {@link ReferenceCircuit} sur son entité JPA.
+     */
     private Map<String, ReferenceCible> referencesDu(String type) {
-        return catalogue.createur(type).map(CreateurEntite::references).orElse(Map.of());
+        Map<String, ReferenceCible> references = new LinkedHashMap<>();
+        catalogue.classeJpa(type).map(DescripteurChamps::referencesAnnotees).ifPresent(references::putAll);
+        catalogue.createur(type).map(CreateurEntite::references).ifPresent(references::putAll);
+        return references;
     }
 
     /** Formulaire qu'un valideur remplit à une étape de création, avec ce qu'il a déjà saisi. */
@@ -287,6 +294,13 @@ public class OperationsEnAttente {
         }
         surEntite.forEach((cle, valeur) -> convertirPourChamp(classe.get(), cle, valeur));
         controlerModification(instance.getEntityName(), surEntite);
+        // Champ simple qui désigne une entité (identifiant, code) : elle doit exister,
+        // comme à la création. Une relation JPA l'est déjà par sa conversion.
+        exigerReferencesExistantes(instance.getEntityName(),
+                champsModification(instance.getEntityName(), null).stream()
+                        .filter(c -> c.type() == TypeChamp.REFERENCE && !estRelation(classe.get(), c.cle()))
+                        .toList(),
+                surEntite, Set.of());
 
         WorkflowEtapeDefinitionEntity etape = tache.getEtapeDefinition();
         WorkflowOperationEnAttenteEntity op = repository
@@ -540,6 +554,25 @@ public class OperationsEnAttente {
             throw new RequeteInvalideException("FORMULAIRE_INVALIDE",
                     "Saisie incomplète ou invalide — " + String.join(" ; ", violations) + ".");
         }
+        exigerReferencesExistantes(type, champs, donnees, sansControleDExistence);
+        RegleDeCreation<Object> regle = createur.regle();
+        if (regle != null) {
+            controleCreation.exigerSansDoublon(regle, formulaire);
+        } else {
+            createur.verifier(formulaire);
+        }
+        return formulaire;
+    }
+
+    /**
+     * Chaque champ {@code REFERENCE} renseigné désigne une entité existante de
+     * son type. Un type peut refuser comme sa création directe (code et champ
+     * du module) ; sinon, refus générique {@code REFERENCE_INTROUVABLE}.
+     *
+     * @param type type saisi ou modifié, dont le créateur dit ce que retient chaque champ (identifiant ou code)
+     */
+    private void exigerReferencesExistantes(String type, List<ChampModifiableResponse> champs,
+                                            Map<String, Object> donnees, Set<String> sansControleDExistence) {
         for (ChampModifiableResponse champ : champs) {
             Object valeur = donnees.get(champ.cle());
             if (champ.type() != TypeChamp.REFERENCE || ChampsModifiables.estVide(valeur)
@@ -550,7 +583,6 @@ public class OperationsEnAttente {
             Optional<FournisseurReferences> fournisseur = catalogue.references(champ.reference());
             boolean existe = fournisseur.flatMap(f -> f.trouver(valeur.toString(), cle)).isPresent();
             if (!existe) {
-                // Un type peut refuser comme sa création directe (code et champ du module).
                 Optional<com.sodepa.erp.share.doublons.Constat> propre =
                         fournisseur.flatMap(f -> f.refusIntrouvable(champ.cle(), valeur.toString()));
                 if (propre.isPresent()) {
@@ -561,13 +593,6 @@ public class OperationsEnAttente {
                         champ.libelle() + " : « " + valeur + " » n'existe pas (ou plus).");
             }
         }
-        RegleDeCreation<Object> regle = createur.regle();
-        if (regle != null) {
-            controleCreation.exigerSansDoublon(regle, formulaire);
-        } else {
-            createur.verifier(formulaire);
-        }
-        return formulaire;
     }
 
     /**
@@ -701,6 +726,12 @@ public class OperationsEnAttente {
             throw new RequeteInvalideException("CHAMP_TYPE_INVALIDE",
                     ChampsModifiables.libelle(nom) + " : valeur non conforme (« " + valeur + " »).");
         }
+    }
+
+    private static boolean estRelation(Class<?> classe, String nom) {
+        return DescripteurChamps.champModifiable(classe, nom)
+                .map(f -> f.isAnnotationPresent(ManyToOne.class) || f.isAnnotationPresent(OneToOne.class))
+                .orElse(false);
     }
 
     private Object identifiant(Class<?> classe, String valeur) {

@@ -1,5 +1,7 @@
 package com.sodepa.erp.user.infrastructure.entities;
 
+import org.hibernate.annotations.ColumnDefault;
+import com.sodepa.erp.workflow.application.creation.ReferenceCircuit;
 import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
 import lombok.*;
@@ -87,20 +89,23 @@ public class UtilisateurEntity {
      * Indicateur d'activation du compte (true si actif, false si désactivé ou révoqué).
      */
     @Builder.Default
-    @Column(nullable = false, columnDefinition = "boolean default true")
+    @Column(nullable = false)
+    @ColumnDefault("true")
     private boolean actif = true;
 
     /**
      * Identifiant de l'unité organisationnelle de rattachement principal (Direction, Service, Unité).
      */
     @Column(name = "unite_organisationnelle_id")
+    @ReferenceCircuit("UNITE_ORGANISATIONNELLE")
     private UUID uniteOrganisationnelleId;
 
     /**
      * Indicateur d'activation de l'authentification multifacteur (MFA / OTP).
      */
     @Builder.Default
-    @Column(name = "mfa_active", nullable = false, columnDefinition = "boolean default false")
+    @Column(name = "mfa_active", nullable = false)
+    @ColumnDefault("false")
     private boolean mfaActive = false;
 
     /**
@@ -128,7 +133,8 @@ public class UtilisateurEntity {
      * Statut de cycle de vie du compte utilisateur (ACTIF, SUSPENDU, EXPIRE, DESACTIVE_SORTIE_RH).
      */
     @Builder.Default
-    @Column(name = "statut_compte", length = 50, columnDefinition = "varchar(50) default 'ACTIF'")
+    @Column(name = "statut_compte", length = 30)
+    @ColumnDefault("'ACTIF'")
     private String statutCompte = "ACTIF";
 
     /**

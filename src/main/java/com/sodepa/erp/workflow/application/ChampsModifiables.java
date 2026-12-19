@@ -76,7 +76,7 @@ public final class ChampsModifiables {
             // Le circuit a désigné ces champs : s'il impose une modification, chacun est à renseigner.
             boolean obligatoireParDefaut = modificationObligatoire(mode);
             listeValideur.forEach((cle, precision) -> {
-                if (WorkflowService.estChampMetier(cle)) {
+                if (proposable(cle, precision)) {
                     champs.add(decrireChamp(cle, precision, donnees.get(cle), obligatoireParDefaut));
                 }
             });
@@ -88,6 +88,24 @@ public final class ChampsModifiables {
             });
         }
         return List.copyOf(champs);
+    }
+
+    /**
+     * Champ que la liste du valideur peut proposer : un champ métier, ou un champ qui désigne une
+     * entité ({@code ligneBudgetaireId}, {@code uniteOrganisationnelleId}…) que le circuit déclare
+     * comme {@code REFERENCE} avec son type : il se choisit alors dans une liste et son existence est
+     * contrôlée, ce n'est plus un identifiant brut.
+     *
+     * @param precision précision du champ dans la liste du valideur ({@code {"type": "REFERENCE", "reference": …}})
+     */
+    public static boolean proposable(String cle, Object precision) {
+        if (WorkflowService.estChampMetier(cle)) {
+            return true;
+        }
+        return cle != null && !cle.isBlank() && !cle.startsWith("_")
+                && precision instanceof Map<?, ?> p
+                && typeNomme(p.get("type")) == TypeChamp.REFERENCE
+                && p.get("reference") instanceof String r && !r.isBlank();
     }
 
     /**
