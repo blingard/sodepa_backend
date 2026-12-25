@@ -1,5 +1,7 @@
 package com.sodepa.erp.organigramme.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationDerogation;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.organigramme.presentation.requests.AccorderDerogationRequest;
 import com.sodepa.erp.rh.application.RhService;
 import com.sodepa.erp.user.infrastructure.adapter.circuit.UtilisateurReferencesCircuit;
@@ -41,6 +43,7 @@ public class DerogationPermissionCreateurCircuit
 
     private final RhService rhService;
     private final UserRepository userRepository;
+    private final RegleCreationDerogation regleDerogation;
 
     @Override
     public String type() {
@@ -58,12 +61,15 @@ public class DerogationPermissionCreateurCircuit
                 "utilisateurId", ReferenceCible.parId(UtilisateurReferencesCircuit.TYPE));
     }
 
-    /** Le compte peut naître dans le même circuit : les règles sont alors celles de la création. */
+    /**
+     * Même contrôle que l'API : période, bénéficiaire, dérogation en cours de
+     * la même permission. Le compte peut naître dans le même circuit : ses
+     * refus attendent alors la création.
+     */
     @Override
-    public void verifier(CreationDerogationPermissionCircuit f) {
-        if (userRepository.existsById(f.utilisateurId())) {
-            rhService.controlerDerogation(requete(f));
-        }
+    public RegleDeCreation<CreationDerogationPermissionCircuit> regle() {
+        return regleDerogation.pour(DerogationPermissionCreateurCircuit::requete)
+                .sansRefusSi(f -> !userRepository.existsById(f.utilisateurId()));
     }
 
     @Override

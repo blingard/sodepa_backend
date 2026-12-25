@@ -37,14 +37,23 @@ public class GedDossierService {
     private final GedAuditChainService auditChainService;
     private final GedProperties properties;
 
+    /**
+     * @param motifDoublon motif d'une création maintenue malgré un dossier
+     *                     ressemblant, signalé par l'hôte ; le socle ne s'en sert pas
+     */
     public record CreateDossierCommand(
             UUID parentId,
             String code,
             String nom,
             String uniteProprietaireCode,
             ConfidentialityLevel confidentialiteDefaut,
-            Boolean heriteAcl
+            Boolean heriteAcl,
+            String motifDoublon
     ) {
+        public CreateDossierCommand(UUID parentId, String code, String nom, String uniteProprietaireCode,
+                                    ConfidentialityLevel confidentialiteDefaut, Boolean heriteAcl) {
+            this(parentId, code, nom, uniteProprietaireCode, confidentialiteDefaut, heriteAcl, null);
+        }
     }
 
     @Transactional(readOnly = true)

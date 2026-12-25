@@ -323,4 +323,78 @@ public class ReferentielTechniqueMetierRestController {
                 "uniteCible", uniteCible.toUpperCase()
         ));
     }
+
+    // --- Vérification des créations, sans rien écrire : refus et doublons, champ par champ ---
+
+    @PostMapping("/localites/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_REFERENTIEL_TECHNIQUE')")
+    @Operation(summary = "Vérifier la création d'une localité avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationLocalites(@RequestBody LocaliteGeographiqueEntity fiche) {
+        return service.verifierCreation(com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.LOCALITE,
+                com.sodepa.erp.utils.Permissions.CREATE_REFERENTIEL_TECHNIQUE, fiche);
+    }
+
+    @PostMapping("/sites/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_SITE_EXPLOITATION')")
+    @Operation(summary = "Vérifier la création d'un site d'exploitation avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationSites(@RequestBody SiteExploitationEntity fiche) {
+        return service.verifierCreation(com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.SITE,
+                com.sodepa.erp.utils.Permissions.CREATE_SITE_EXPLOITATION, fiche);
+    }
+
+    @PostMapping("/especes/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_REFERENTIEL_TECHNIQUE')")
+    @Operation(summary = "Vérifier la création d'une espèce animale avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationEspeces(@RequestBody EspeceAnimaleEntity fiche) {
+        return service.verifierCreation(com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.ESPECE,
+                com.sodepa.erp.utils.Permissions.CREATE_REFERENTIEL_TECHNIQUE, fiche);
+    }
+
+    @PostMapping("/races/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_REFERENTIEL_TECHNIQUE')")
+    @Operation(summary = "Vérifier la création d'une race animale avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationRaces(@RequestBody RaceAnimaleEntity fiche) {
+        return service.verifierCreation(com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.RACE,
+                com.sodepa.erp.utils.Permissions.CREATE_REFERENTIEL_TECHNIQUE, fiche);
+    }
+
+    @PostMapping("/produits/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_REFERENTIEL_TECHNIQUE')")
+    @Operation(summary = "Vérifier la création d'un produit animal avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationProduits(@RequestBody CatalogueProduitAnimalEntity fiche) {
+        return service.verifierCreation(com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.PRODUIT,
+                com.sodepa.erp.utils.Permissions.CREATE_REFERENTIEL_TECHNIQUE, fiche);
+    }
+
+    @PostMapping("/sanitaire/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_REFERENTIEL_TECHNIQUE')")
+    @Operation(summary = "Vérifier la création d'un élément sanitaire avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationSanitaire(@RequestBody ReferentielSanitaireVeterinaireEntity fiche) {
+        return service.verifierCreation(com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.SANITAIRE,
+                com.sodepa.erp.utils.Permissions.CREATE_REFERENTIEL_TECHNIQUE, fiche);
+    }
+
+    @PostMapping("/abattage/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_REFERENTIEL_TECHNIQUE')")
+    @Operation(summary = "Vérifier la création d'une norme d'abattage avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationAbattage(@RequestBody ReferentielAbattageTransformationEntity fiche) {
+        return service.verifierCreation(com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.ABATTAGE,
+                com.sodepa.erp.utils.Permissions.CREATE_REFERENTIEL_TECHNIQUE, fiche);
+    }
+
+    @PostMapping("/unites-mesure/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_REFERENTIEL_TECHNIQUE')")
+    @Operation(summary = "Vérifier la création d'une unité de mesure avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationUnitesMesure(@RequestBody UniteMesureEntity fiche) {
+        return service.verifierCreation(com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.UNITE_MESURE,
+                com.sodepa.erp.utils.Permissions.CREATE_REFERENTIEL_TECHNIQUE, fiche);
+    }
+
+    @PostMapping("/conversions/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_REFERENTIEL_TECHNIQUE')")
+    @Operation(summary = "Vérifier la création d'une règle de conversion avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationConversions(@RequestBody RegleConversionUniteEntity fiche) {
+        return service.verifierCreation(com.sodepa.erp.pastoral.infrastructure.adapter.regles.ReglesCreationReferentielTechnique.CONVERSION,
+                com.sodepa.erp.utils.Permissions.CREATE_REFERENTIEL_TECHNIQUE, fiche);
+    }
 }

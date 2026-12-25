@@ -10,6 +10,7 @@ import com.sodepa.erp.budgetaire.exercice.application.inputs.DeciderDemandeExerc
 import com.sodepa.erp.budgetaire.exercice.application.inputs.DocumentExerciceInput;
 import com.sodepa.erp.budgetaire.exercice.application.outputs.ExerciceBudgetaireOutput;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.regles.RegleCreationExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.event.ApprobationCaEvent;
@@ -34,7 +35,13 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.share.doublons.Constat;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.workflow.application.WorkflowService;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -102,13 +109,15 @@ class ExerciceBudgetaireAdapterTest {
     @Mock private LigneBudgetaireRepository ligneRepository;
     @Mock private DocumentGedRepository documentRepository;
     @Mock private GedService ged;
+    @Mock private WorkflowOperationEnAttenteRepository saisies;
 
     private ExerciceBudgetaireAdapter adapter;
 
     @BeforeEach
     void preparer() {
         adapter = new ExerciceBudgetaireAdapter(exerciceRepository, ligneRepository, documentRepository, ged,
-                new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE), utilsService, HORLOGE);
+                new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE), utilsService, HORLOGE,
+                new ControleCreation(demandeRepository, saisies), new RegleCreationExercice(exerciceRepository, HORLOGE));
     }
 
     private void connecte(String userId) {
@@ -130,12 +139,12 @@ class ExerciceBudgetaireAdapterTest {
         void soumetLaCreation() {
             UUID demandeId = UUID.randomUUID();
             UUID exerciceId = ExerciceBudgetaireAdapter.identifiantPour(2027);
-            when(exerciceRepository.existsByAnnee(2027)).thenReturn(false);
             when(demandeRepository.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(
                     exerciceId.toString(), MakerCheckerEntityName.BUDGET_EXERCICE, MakerCheckerStatus.PENDING))
                     .thenReturn(List.of());
             when(workflowService.submitChange(MakerCheckerEntityName.BUDGET_EXERCICE, exerciceId.toString(),
-                    Map.of("annee", 2027), MakerCheckerOperationType.CREATE)).thenReturn(demandeId);
+                    Map.of("annee", 2027), MakerCheckerOperationType.CREATE, null, new SignalementDoublon("2027", null, List.of())))
+                    .thenReturn(demandeId);
 
             SubmissionOutput accuse = adapter.initCreer(new CreerExerciceInput(2027));
 
@@ -145,22 +154,54 @@ class ExerciceBudgetaireAdapterTest {
         }
 
         @Test
-        @DisplayName("Exercice en double : « L'exercice 2027 existe déjà »")
+        @DisplayName("Exercice en double : doublon certain, 409 sous l'année")
         void refuseUnExerciceExistant() {
-            when(exerciceRepository.existsByAnnee(2027)).thenReturn(true);
+            when(exerciceRepository.memeAnnee("2027")).thenReturn(List.<Object[]>of(
+                    new Object[]{ExerciceBudgetaireAdapter.identifiantPour(2027).toString(), "Exercice 2027"}));
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class,
+            CreationContesteeException e = assertThrows(CreationContesteeException.class,
                     () -> adapter.initCreer(new CreerExerciceInput(2027)));
 
-            assertCode("EXERCICE_EXISTANT", e);
-            assertEquals("L'exercice 2027 existe déjà", e.getMessage());
+            assertCode(Constat.DOUBLON_CERTAIN, e);
+            assertEquals(409, e.getStatus().value());
+            assertEquals("annee", e.getVerification().constats().getFirst().champ());
+            assertEquals("Année de l'exercice identique à une fiche existante : la création est impossible.",
+                    e.getMessage());
             verifyNoInteractions(workflowService);
+        }
+
+        @Test
+        @DisplayName("Une demande en attente portant la même année : doublon certain, même avec un motif")
+        void refuseUneDemandeEnAttenteDeMemeCle() {
+            when(demandeRepository.creationsEnAttenteAvecCle(RegleCreationExercice.TYPE, "2027"))
+                    .thenReturn(List.<Object[]>of(new Object[]{UUID.randomUUID().toString(), UUID.randomUUID()}));
+
+            CreationContesteeException e = assertThrows(CreationContesteeException.class,
+                    () -> adapter.initCreer(new CreerExerciceInput(2027)));
+
+            assertCode(Constat.DOUBLON_CERTAIN, e);
+            verifyNoInteractions(workflowService);
+        }
+
+        @Test
+        @DisplayName("La vérification rend les constats sans rien écrire")
+        void verifierCreationNEcritRien() {
+            when(exerciceRepository.memeAnnee("2027")).thenReturn(List.<Object[]>of(
+                    new Object[]{ExerciceBudgetaireAdapter.identifiantPour(2027).toString(), "Exercice 2027"}));
+
+            VerificationCreation verification = adapter.verifierCreation(new CreerExerciceInput(2027));
+
+            assertEquals(List.of(Constat.DOUBLON_CERTAIN),
+                    verification.constats().stream().map(Constat::code).toList());
+            verify(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_EXERCICE);
+            verifyNoInteractions(workflowService);
+            verify(exerciceRepository, never()).save(any());
+            verify(exerciceRepository, never()).saveAndFlush(any());
         }
 
         @Test
         @DisplayName("Une demande en attente pour la même année bloque la seconde")
         void refuseUneSecondeDemandeEnAttente() {
-            when(exerciceRepository.existsByAnnee(2027)).thenReturn(false);
             when(demandeRepository.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(
                     anyString(), eq(MakerCheckerEntityName.BUDGET_EXERCICE), eq(MakerCheckerStatus.PENDING)))
                     .thenReturn(List.of(demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, HORLOGE.instant().plus(10, ChronoUnit.DAYS))));
@@ -175,27 +216,31 @@ class ExerciceBudgetaireAdapterTest {
         @Test
         @DisplayName("Une demande expirée mais restée en attente ne bloque pas")
         void ignoreUneDemandeExpiree() {
-            when(exerciceRepository.existsByAnnee(2027)).thenReturn(false);
             when(demandeRepository.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(
                     anyString(), eq(MakerCheckerEntityName.BUDGET_EXERCICE), eq(MakerCheckerStatus.PENDING)))
                     .thenReturn(List.of(demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, HORLOGE.instant().minus(1, ChronoUnit.DAYS))));
-            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any()))
+                    .thenReturn(UUID.randomUUID());
 
             adapter.initCreer(new CreerExerciceInput(2027));
 
-            verify(workflowService).submitChange(any(), anyString(), any(), eq(MakerCheckerOperationType.CREATE));
+            verify(workflowService).submitChange(any(), anyString(), any(), eq(MakerCheckerOperationType.CREATE),
+                    any(), any());
         }
 
         @Test
         @DisplayName("Année absente, ancienne ou au-delà de N+1 : 400")
         void refuseUneAnneeHorsBornes() {
-            assertCode("ANNEE_OBLIGATOIRE", assertThrows(RequeteInvalideException.class,
+            assertCode("ANNEE_OBLIGATOIRE", assertThrows(CreationContesteeException.class,
                     () -> adapter.initCreer(new CreerExerciceInput(null))));
-            assertCode("ANNEE_HORS_BORNES", assertThrows(RequeteInvalideException.class,
-                    () -> adapter.initCreer(new CreerExerciceInput(2028))));
-            assertCode("ANNEE_HORS_BORNES", assertThrows(RequeteInvalideException.class,
+            CreationContesteeException e = assertThrows(CreationContesteeException.class,
+                    () -> adapter.initCreer(new CreerExerciceInput(2028)));
+            assertCode("ANNEE_HORS_BORNES", e);
+            assertEquals(400, e.getStatus().value());
+            assertEquals("annee", e.getVerification().constats().getFirst().champ());
+            assertCode("ANNEE_HORS_BORNES", assertThrows(CreationContesteeException.class,
                     () -> adapter.initCreer(new CreerExerciceInput(1999))));
-            verifyNoInteractions(workflowService, exerciceRepository);
+            verifyNoInteractions(workflowService);
         }
 
         @Test
@@ -220,7 +265,6 @@ class ExerciceBudgetaireAdapterTest {
             MakerCheckerRequestEntity demande = demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, HORLOGE.instant().plus(10, ChronoUnit.DAYS));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
             connecte(VALIDATEUR);
-            when(exerciceRepository.existsByAnnee(2027)).thenReturn(false);
 
             adapter.decider(new DeciderDemandeExerciceInput(demande.getId(), MakerCheckerStatus.ACCEPTED, null));
 
@@ -300,7 +344,6 @@ class ExerciceBudgetaireAdapterTest {
             MakerCheckerRequestEntity demande = demande(CHEF_BUDGET, MakerCheckerStatus.PENDING, HORLOGE.instant().plus(10, ChronoUnit.DAYS));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
             connecte(VALIDATEUR);
-            when(exerciceRepository.existsByAnnee(2027)).thenReturn(false);
             when(exerciceRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk_budget_exercice_annee"));
 
             assertCode("EXERCICE_EXISTANT", assertThrows(ConflitMetierException.class, () -> adapter.decider(

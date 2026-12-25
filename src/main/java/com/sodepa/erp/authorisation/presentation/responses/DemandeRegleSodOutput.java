@@ -27,6 +27,7 @@ import java.util.UUID;
  * @param expiredAt            au-delà, la demande ne se décide plus
  * @param proposition          règle telle qu'elle sera après validation
  * @param actuel               règle en vigueur aujourd'hui, absente si elle n'existe pas
+ * @param doublonSignale       doublon maintenu par l'auteur (motif, ressemblances) ; absent sinon
  */
 public record DemandeRegleSodOutput(
         UUID id,
@@ -39,6 +40,7 @@ public record DemandeRegleSodOutput(
         Instant createdAt,
         Instant expiredAt,
         FicheRegleSod proposition,
-        FicheRegleSod actuel
+        FicheRegleSod actuel,
+        com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse doublonSignale
 ) {
 }

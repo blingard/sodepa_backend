@@ -25,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.Period;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,8 +47,26 @@ public class FormationService {
     private final EmployeRepository employeRepository;
     private final GrilleSalarialeRepository grilleSalarialeRepository;
     private final ParametreConfigurationService configService;
+    private final EligibiliteReclassement eligibilite;
 
     private final UtilsService utilsService;
+
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
+
+    /** Contrôle une création de plan sans rien écrire : exercice déjà couvert, doublon certain. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationPlan(CreerPlanFormationRequest request) {
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
+        return creations.verifier(com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationFormation.PLAN, request);
+    }
+
+    /** Contrôle d'une action, d'une inscription, d'un stagiaire ou d'un reclassement, sans rien écrire. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationActivite(String type, Object request) {
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
+        return creations.verifier(type, request);
+    }
 
     @Autowired(required = false)
     private CodeSequenceService codeSequenceService;
@@ -76,6 +93,9 @@ public class FormationService {
     }
 
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_CREATION_PLAN",
+            libelle = "Création d'un plan annuel de formation", permission = Permissions.MANAGE_FORMATION,
+            decision = Permissions.MANAGE_FORMATION, creation = com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationFormation.PLAN)
     public FormationPlanResponse creerPlan(CreerPlanFormationRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         if (planRepository.findByAnneeExercice(request.getAnneeExercice()).isPresent()) {
@@ -101,7 +121,8 @@ public class FormationService {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_AJOUT_ACTION",
             libelle = "Ajout d'une action au plan de formation",
-            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION,
+            creation = com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.ACTION)
     public FormationActionResponse ajouterAction(CreerActionFormationRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         FormationPlanEntity plan = planRepository.findById(request.getPlanId())
@@ -229,10 +250,32 @@ public class FormationService {
     // 2. PARTICIPATION AUX FORMATIONS
     // ==========================================
 
+    /**
+     * Inscriptions aux actions de formation, filtrées par action et/ou par
+     * agent ; toutes sans filtre. Triées par code d'action puis matricule.
+     */
+    @Transactional(readOnly = true)
+    public List<InscriptionFormationResponse> listerInscriptions(UUID actionId, UUID employeId) {
+        utilsService.hasPermission(Permissions.VIEW_FORMATION);
+        List<FormationParticipationEntity> inscriptions = actionId != null
+                ? participationRepository.findByActionId(actionId)
+                : employeId != null ? participationRepository.findByEmployeId(employeId)
+                : participationRepository.findAll();
+        java.util.Comparator<InscriptionFormationResponse> ordre = java.util.Comparator.comparing(
+                        InscriptionFormationResponse::actionCode, java.util.Comparator.nullsLast(String::compareTo))
+                .thenComparing(InscriptionFormationResponse::employeMatricule, java.util.Comparator.nullsLast(String::compareTo));
+        return inscriptions.stream()
+                .filter(p -> employeId == null || (p.getEmploye() != null && employeId.equals(p.getEmploye().getId())))
+                .map(InscriptionFormationResponse::fromEntity)
+                .sorted(ordre)
+                .toList();
+    }
+
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_INSCRIPTION",
             libelle = "Inscription d'un agent à une formation",
-            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION,
+            creation = com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.INSCRIPTION)
     public void inscrireEmploye(InscrireEmployeFormationRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         FormationActionEntity action = actionRepository.findById(request.getActionId())
@@ -269,7 +312,8 @@ public class FormationService {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_STAGIAIRE",
             libelle = "Enregistrement d'un stagiaire",
-            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION,
+            creation = com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.STAGIAIRE)
     public StageResponse enregistrerStagiaire(EnregistrerStagiaireRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_stage", stageRepository::count);
@@ -372,27 +416,24 @@ public class FormationService {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "FORM_RECLASSEMENT",
             libelle = "Proposition de reclassement",
-            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION)
+            permission = Permissions.MANAGE_FORMATION, decision = Permissions.MANAGE_FORMATION,
+            creation = com.sodepa.erp.formation.infrastructure.adapter.regles.ReglesCreationActivitesFormation.RECLASSEMENT)
     public FormationReclassementResponse proposerReclassement(ProposerReclassementRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_FORMATION);
         EmployeEntity employe = employeRepository.findById(request.getEmployeId())
                 .orElseThrow(() -> new IllegalArgumentException("Employé introuvable: " + request.getEmployeId()));
 
-        // Calcul de l'ancienneté réelle
-        int ancienneteAnnees = Period.between(employe.getDateEmbauche(), LocalDate.now()).getYears();
+        // Calcul de l'ancienneté réelle, au jour de la création
+        int ancienneteAnnees = EligibiliteReclassement.anciennete(employe.getDateEmbauche(), LocalDate.now());
 
-        // Règle formelle SODEPA : Ancienneté >= 5 ans (configurable)
-        int ancienneteMin = configService.getInt("formation.anciennete_min_reclassement_annees", 5);
-        if (ancienneteAnnees < ancienneteMin) {
-            throw new IllegalArgumentException(String.format(
-                    "Reclassement non éligible : l'employé cumule %d ans d'ancienneté (minimum requis selon les procédures SODEPA : %d ans).", ancienneteAnnees, ancienneteMin));
+        // Règles formelles SODEPA (ancienneté >= 5 ans, formation >= 18 mois, configurables) :
+        // déjà contrôlées à la soumission, contrôlées de nouveau ici, au jour de la création réelle.
+        String refus = eligibilite.refusAnciennete(employe.getDateEmbauche());
+        if (refus == null) {
+            refus = eligibilite.refusDuree(request.getDureeFormationMois());
         }
-
-        // Règle formelle SODEPA : Durée de formation certifiante >= 18 mois (configurable)
-        int dureeMinMois = configService.getInt("formation.duree_min_formation_reclassement_mois", 18);
-        if (request.getDureeFormationMois() < dureeMinMois) {
-            throw new IllegalArgumentException(String.format(
-                    "Reclassement non éligible : la formation a duré %d mois (minimum requis donnant droit à reclassement : %d mois).", request.getDureeFormationMois(), dureeMinMois));
+        if (refus != null) {
+            throw new IllegalArgumentException(refus);
         }
 
         GrilleSalarialeEntity grilleActuelle = employe.getGrilleSalariale();

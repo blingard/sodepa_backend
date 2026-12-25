@@ -36,4 +36,13 @@ public interface UniteOrganisationnelleRepository extends JpaRepository<UniteOrg
             + "OR LOWER(u.intitule) LIKE LOWER(CONCAT('%', :recherche, '%'))) ORDER BY u.code ASC")
     List<UniteOrganisationnelleEntity> rechercherParCodeOuIntitule(@Param("recherche") String recherche,
                                                                    @Param("exclu") StatutUnite exclu, Pageable pageable);
+
+    /**
+     * Unités en activité de même intitulé sous le même parent (racine : parent
+     * vide), à la casse et aux accents près : [id, code — intitulé].
+     */
+    @Query(value = "SELECT CAST(id AS varchar), code || ' — ' || intitule FROM unites_organisationnelles"
+            + " WHERE statut <> 'INACTIF' AND coalesce(CAST(parent_id AS varchar), '') || '|' || sodepa_cle(intitule) = :cle",
+            nativeQuery = true)
+    List<Object[]> memeIntituleSousLeMemeParent(@Param("cle") String cle);
 }

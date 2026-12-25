@@ -34,6 +34,7 @@ public class EnregistrerPvReceptionRequest {
      */
     @NotNull(message = "RECEPTION_DATE_REQUIRED")
     @PastOrPresent(message = "RECEPTION_DATE_PAST_OR_PRESENT")
+    @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
     private LocalDate dateReception;
 
     /**
@@ -72,4 +73,10 @@ public class EnregistrerPvReceptionRequest {
      */
     @NotNull(message = "FICHIER_PV_REQUIRED")
     private MultipartFile fichierPv;
+
+    /**
+     * Pourquoi maintenir la création quand un procès-verbal de réception existe déjà pour ce dossier (réception partielle). Le numéro ({@code PV-REC-AAAA-NNNN}) n'est jamais saisi : il est attribué à la création réelle.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

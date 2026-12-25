@@ -1,5 +1,8 @@
 package com.sodepa.erp.organigramme.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationUnite;
+import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.organigramme.application.inputs.CreerUniteInput;
 import com.sodepa.erp.organigramme.infrastructure.adapter.OrganigrammeAdapter;
 import com.sodepa.erp.organigramme.infrastructure.entities.TypeUniteOrganisationnelle;
@@ -16,14 +19,16 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 
-/** Création d'une unité par une étape de circuit ; sa place dans l'arbre est calculée par le module. */
+/**
+ * Création d'une unité par une étape de circuit ; son code ({@code UO-AAAA-NNNN})
+ * et sa place dans l'arbre sont calculés par le module à la création.
+ */
 @Component
 @RequiredArgsConstructor
 public class UniteOrganisationnelleCreateurCircuit
         implements CreateurEntite<UniteOrganisationnelleCreateurCircuit.CreationUniteCircuit> {
 
     public record CreationUniteCircuit(
-            @NotBlank @Size(max = 30) String code,
             @NotBlank @Size(max = 150) String intitule,
             @NotNull TypeUniteOrganisationnelle typeUnite,
             UUID parentId,
@@ -32,6 +37,8 @@ public class UniteOrganisationnelleCreateurCircuit
     }
 
     private final OrganigrammeAdapter organigrammeAdapter;
+    private final RegleCreationUnite regleUnite;
+    private final UniteOrganisationnelleRepository uniteRepository;
 
     @Override
     public String type() {
@@ -49,9 +56,15 @@ public class UniteOrganisationnelleCreateurCircuit
                 "parentId", ReferenceCible.parId(UnitesReferencesCircuit.TYPE));
     }
 
+    /**
+     * Même contrôle que l'API : unité parente existante, unité de même intitulé
+     * sous le même parent. L'unité parente peut naître dans le même circuit :
+     * ses refus attendent alors la création.
+     */
     @Override
-    public void verifier(CreationUniteCircuit f) {
-        organigrammeAdapter.controlerUnite(entree(f));
+    public RegleDeCreation<CreationUniteCircuit> regle() {
+        return regleUnite.pour(UniteOrganisationnelleCreateurCircuit::entree)
+                .sansRefusSi(f -> f.parentId() != null && !uniteRepository.existsById(f.parentId()));
     }
 
     @Override
@@ -60,7 +73,7 @@ public class UniteOrganisationnelleCreateurCircuit
     }
 
     private static CreerUniteInput entree(CreationUniteCircuit f) {
-        return new CreerUniteInput(f.code().trim().toUpperCase(), f.intitule().trim(), f.typeUnite(), null,
-                f.parentId(), f.localisation(), LocalDate.now());
+        return new CreerUniteInput(f.intitule().trim(), f.typeUnite(), null,
+                f.parentId(), f.localisation(), LocalDate.now(), null);
     }
 }

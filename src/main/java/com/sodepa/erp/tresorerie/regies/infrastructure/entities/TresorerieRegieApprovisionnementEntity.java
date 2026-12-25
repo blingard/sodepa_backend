@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Entité de persistance représentant `TresorerieRegieApprovisionnementEntity` au sein du système ERP SODEPA.
@@ -68,6 +69,7 @@ public class TresorerieRegieApprovisionnementEntity {
      */
     @Column(name = "solde_avant_approv", precision = 15, scale = 2)
     @Builder.Default
+    @LibelleChamp("Solde avant approvisionnement")
     private BigDecimal soldeAvantApprov = BigDecimal.ZERO;
 
     /**
@@ -87,6 +89,7 @@ public class TresorerieRegieApprovisionnementEntity {
      */
     @Column(name = "montant_justificatifs_valides", precision = 15, scale = 2)
     @Builder.Default
+    @LibelleChamp("Montant des justificatifs validés")
     private BigDecimal montantJustificatifsValides = BigDecimal.ZERO;
 
     /**
@@ -121,6 +124,7 @@ public class TresorerieRegieApprovisionnementEntity {
      * personne appose aussi la signature DG : sans lui, la double signature se
      * réduit à deux clics d'un seul détenteur des deux habilitations.
      */
+    @NonModifiableParCircuit
     @Column(name = "signataire_daf_id")
     private UUID signataireDafId;
 
@@ -140,6 +144,7 @@ public class TresorerieRegieApprovisionnementEntity {
     /**
      * Utilisateur qui a apposé la signature DG et débloqué les fonds.
      */
+    @NonModifiableParCircuit
     @Column(name = "signataire_dg_id")
     private UUID signataireDgId;
 

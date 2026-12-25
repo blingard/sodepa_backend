@@ -21,4 +21,9 @@ public class GetPageJournauxUseCase implements UseCase<Pageable, PageRecord<Jour
     public PageRecord<JournalSmartOutput> execute(Pageable input) {
         return journalAdapter.getJournauxByPage(input);
     }
+
+    /** La page des fiches dont le code, le libellé ou l'identifiant correspond au terme. */
+    public PageRecord<JournalSmartOutput> execute(Pageable input, String recherche) {
+        return journalAdapter.getJournauxByPage(input, recherche);
+    }
 }

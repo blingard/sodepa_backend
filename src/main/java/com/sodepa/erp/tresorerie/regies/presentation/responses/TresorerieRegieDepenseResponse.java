@@ -25,6 +25,9 @@ public class TresorerieRegieDepenseResponse {
     private String beneficiaire;
     private String motif;
     private String imputationBudgetaire;
+
+    /** Ligne budgétaire choisie par son identifiant ; vide pour une imputation saisie en texte. */
+    private UUID ligneBudgetaireId;
     private BigDecimal montantDepenseFcfa;
     private String justificatifRef;
     private boolean justifie;
@@ -40,6 +43,7 @@ public class TresorerieRegieDepenseResponse {
                 .beneficiaire(entity.getBeneficiaire())
                 .motif(entity.getMotif())
                 .imputationBudgetaire(entity.getImputationBudgetaire())
+                .ligneBudgetaireId(entity.getLigneBudgetaireId())
                 .montantDepenseFcfa(entity.getMontantDepenseFcfa())
                 .justificatifRef(entity.getJustificatifRef())
                 .justifie(entity.isJustifie())

@@ -54,6 +54,7 @@ class RhPermissionsTest {
         cas.put("employés", new Cas(() -> rh.listerEmployes(null, null, null), LIST_EMPLOYE));
         cas.put("employés à affecter", new Cas(() -> rh.employesAAffecter(), CREATE_AFFECTATION));
         cas.put("employés à reclasser", new Cas(() -> rh.employesAReclasser(), MANAGE_FORMATION));
+        cas.put("employés à reclasser, avec recherche", new Cas(() -> rh.employesAReclasser("bello", 10), MANAGE_FORMATION));
         cas.put("employé", new Cas(() -> rh.getEmployeById(id), VIEW_EMPLOYE));
         cas.put("employé par matricule", new Cas(() -> rh.getEmployeByMatricule("MAT-0001"), VIEW_EMPLOYE));
         cas.put("recrutement", new Cas(() -> rh.creerEmploye(null), CREATE_EMPLOYE));

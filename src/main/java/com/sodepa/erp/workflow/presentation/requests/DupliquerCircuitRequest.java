@@ -7,5 +7,9 @@ import jakarta.validation.constraints.Size;
  *
  * @param intitule intitulé de la copie ; absent, celui du modèle suivi de « (copie) »
  */
-public record DupliquerCircuitRequest(@Size(max = 150) String intitule) {
+public record DupliquerCircuitRequest(@Size(max = 150) String intitule, @Size(max = 1000) String motifDoublon) {
+
+    public DupliquerCircuitRequest(String intitule) {
+        this(intitule, null);
+    }
 }

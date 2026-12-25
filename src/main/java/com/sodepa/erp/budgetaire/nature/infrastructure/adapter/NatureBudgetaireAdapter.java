@@ -2,7 +2,6 @@ package com.sodepa.erp.budgetaire.nature.infrastructure.adapter;
 
 import com.sodepa.erp.budgetaire.commun.ChangerEtatInput;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
-import com.sodepa.erp.budgetaire.commun.CodeReferentiel;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
@@ -12,6 +11,7 @@ import com.sodepa.erp.budgetaire.nature.application.inputs.CreerNatureInput;
 import com.sodepa.erp.budgetaire.nature.application.inputs.ListerNaturesInput;
 import com.sodepa.erp.budgetaire.nature.application.inputs.ModifierNatureInput;
 import com.sodepa.erp.budgetaire.nature.application.outputs.NatureBudgetaireOutput;
+import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.regles.RegleCreationNature;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.NatureBudgetaireEntity;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.RegleCompteNature;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
@@ -23,12 +23,17 @@ import com.sodepa.erp.comptabilite.generale.infrastructure.repo.CompteRepository
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,8 +44,8 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -60,6 +65,13 @@ import java.util.UUID;
  * Le circuit maker-checker, commun aux référentiels du module, est porté par
  * {@link CircuitReferentielBudgetaire}. Chaque règle est refaite à la validation.
  * </p>
+ *
+ * <p>
+ * Le code d'une nature ({@code NAT-AAAA-NNNN}) est attribué à sa création
+ * réelle, d'une séquence : une demande rejetée ne consomme aucun numéro.
+ * L'identifiant est tiré à la soumission ; une nature de même libellé est un
+ * doublon probable ({@link RegleCreationNature}).
+ * </p>
  */
 @Service
 @RequiredArgsConstructor
@@ -74,45 +86,62 @@ public class NatureBudgetaireAdapter {
     private final UtilsService utilsService;
     private final UsageReferentiels usageReferentiels;
     private final Clock horloge;
+    private final ControleCreation controleCreation;
+    private final RegleCreationNature regle;
+    private final GenerateurDeCodes codes;
 
-    /** Identifiant d'une nature, déduit de son code normalisé. */
-    public static UUID identifiantPour(String codeNormalise) {
-        return UUID.nameUUIDFromBytes(("sodepa-budget-nature-" + codeNormalise).getBytes(StandardCharsets.UTF_8));
-    }
+    /** Préfixe et séquence des codes de nature. */
+    static final String PREFIXE_CODE = "NAT";
+    static final String SEQUENCE_CODE = "seq_code_nature_budget";
 
     // ─── Demandes ───────────────────────────────────────────────────────────
 
-    /** Soumet la création d'une nature. */
+    /**
+     * Soumet la création d'une nature.
+     *
+     * @throws com.sodepa.erp.share.doublons.CreationContesteeException libellé, section, sens ou compte refusés
+     *         (400, sous leur champ), ou nature de même libellé sans motif qui maintienne la création (409)
+     */
     @Transactional
     public SubmissionOutput initCreer(CreerNatureInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_NATURE);
 
-        DemandeNatureEvent demande = controlerCreation(input);
-        String code = demande.code();
-        UUID natureId = identifiantPour(code);
-        refuserSiDemandeEnAttente(natureId, code);
-        return soumettre(natureId, code, demande);
+        SignalementDoublon doublon = controleCreation.exiger(regle, input, input.motifDoublon());
+        DemandeNatureEvent demande = demandeDeCreation(input);
+        return soumettre(UUID.randomUUID(), demande.libelle(), demande, doublon);
+    }
+
+    /** Contrôle une création sans rien écrire : refus champ par champ, nature de même libellé. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreation(CreerNatureInput input) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_NATURE);
+        return controleCreation.verifier(regle, input);
     }
 
     /**
-     * Règles d'une création : code libre, section et sens, compte du plan
-     * cohérent avec eux. N'écrit rien.
-     *
-     * @return la création normalisée
+     * Règles d'une création, chacune sous son champ : libellé, section, sens,
+     * compte du plan cohérent avec eux. Le doublon relève de la clé de
+     * {@link RegleCreationNature}. N'écrit rien.
      */
     @Transactional(readOnly = true)
-    public DemandeNatureEvent controlerCreation(CreerNatureInput input) {
-        String code = CodeReferentiel.valide(input.code());
-        String libelle = libelleValide(input.libelle());
-        if (input.section() == null || input.sens() == null) {
-            throw new RequeteInvalideException("NATURE_INCOMPLETE", "Indiquez la section et le sens de la nature.");
+    public void controlerCreation(CreerNatureInput input, Constats constats) {
+        constats.verifier("libelle", () -> libelleValide(input.libelle()));
+        if (input.section() == null) {
+            constats.refuser("section", "NATURE_INCOMPLETE", "Indiquez la section de la nature.");
         }
-        CompteEntity compte = compteParCode(input.compteCode());
-        controlerCompte(input.section(), input.sens(), compte);
-        if (natureRepository.existsByCode(code)) {
-            throw codeExistant(code);
+        if (input.sens() == null) {
+            constats.refuser("sens", "NATURE_INCOMPLETE", "Indiquez le sens de la nature.");
         }
-        return DemandeNatureEvent.creation(code, libelle, input.section(), input.sens(), compte.getId());
+        CompteEntity compte = constats.obtenir("compteCode", () -> compteParCode(input.compteCode()));
+        if (compte != null && input.section() != null && input.sens() != null) {
+            constats.verifier("compteCode", () -> controlerCompte(input.section(), input.sens(), compte));
+        }
+    }
+
+    /** La création normalisée, compte résolu en identifiant ; le code attend la création réelle. */
+    private DemandeNatureEvent demandeDeCreation(CreerNatureInput input) {
+        return DemandeNatureEvent.creation(null, libelleValide(input.libelle()), input.section(), input.sens(),
+                compteParCode(input.compteCode()).getId());
     }
 
     /**
@@ -124,8 +153,8 @@ public class NatureBudgetaireAdapter {
      */
     @Transactional
     public UUID creerDepuisCircuit(CreerNatureInput input, UUID makerId, UUID checkerId) {
-        DemandeNatureEvent demande = controlerCreation(input);
-        UUID natureId = identifiantPour(demande.code());
+        DemandeNatureEvent demande = demandeDeCreation(input);
+        UUID natureId = UUID.randomUUID();
         creer(circuit.demandeDeCircuit(TYPE, natureId, makerId), demande, natureId, String.valueOf(checkerId));
         return natureId;
     }
@@ -272,23 +301,39 @@ public class NatureBudgetaireAdapter {
     }
 
     private void creer(MakerCheckerRequestEntity demande, DemandeNatureEvent charge, UUID natureId, String validateur) {
-        if (natureRepository.existsByCode(charge.code())) {
-            throw codeExistant(charge.code());
-        }
         CompteEntity compte = compteRepository.findById(charge.compteId())
                 .orElseThrow(() -> new RequeteInvalideException("COMPTE_INCONNU",
                         "Le compte de cette nature a été retiré du plan comptable depuis la demande."));
-        controlerCompte(charge.section(), charge.sens(), compte);
+        controleCreation.exigerALaCreation(regle,
+                new CreerNatureInput(charge.libelle(), charge.section(), charge.sens(), compte.getCode(), null));
+        // Une demande soumise avant l'attribution des codes porte encore le sien.
+        String code = charge.code() != null ? charge.code() : nouveauCode();
 
         NatureBudgetaireEntity nature = nouvelleNature(demande, charge, natureId);
+        nature.setCode(code);
         nature.setValidePar(validateur);
         nature.setValideLe(horloge.instant());
         try {
             natureRepository.saveAndFlush(nature);
         } catch (DataIntegrityViolationException e) {
-            throw codeExistant(charge.code());
+            throw codeExistant(code);
         }
-        log.info("Natures : {} créée sur le compte {} (demande {}).", charge.code(), compte.getCode(), demande.getId());
+        log.info("Natures : {} créée sur le compte {} (demande {}).", code, compte.getCode(), demande.getId());
+    }
+
+    /**
+     * Code {@code NAT-AAAA-NNNN} de la séquence, l'année étant celle de la
+     * création ; un code déjà pris (saisi avant la génération) est sauté.
+     */
+    private String nouveauCode() {
+        for (int essai = 0; essai < 1000; essai++) {
+            String code = codes.attribuer(PREFIXE_CODE, SEQUENCE_CODE, natureRepository::count,
+                    LocalDate.now(horloge), 4);
+            if (!natureRepository.existsByCode(code)) {
+                return code;
+            }
+        }
+        throw new IllegalStateException("Aucun code de nature libre : la séquence " + SEQUENCE_CODE + " est à recaler.");
     }
 
     /** La nature que crée la demande, avant validation ; sert aussi à l'aperçu du valideur. */
@@ -386,6 +431,14 @@ public class NatureBudgetaireAdapter {
     private SubmissionOutput soumettre(UUID natureId, String code, DemandeNatureEvent demande) {
         UUID demandeId = circuit.soumettre(TYPE, natureId, demande.versCharge(), demande.operation().typeMakerChecker());
         log.info("Natures : {} de {} soumise (demande {}).", demande.operation(), code, demandeId);
+        return new SubmissionOutput(demandeId, natureId);
+    }
+
+    private SubmissionOutput soumettre(UUID natureId, String libelle, DemandeNatureEvent demande,
+                                       SignalementDoublon doublon) {
+        UUID demandeId = circuit.soumettre(TYPE, natureId, demande.versCharge(), demande.operation().typeMakerChecker(),
+                doublon);
+        log.info("Natures : {} de « {} » soumise (demande {}).", demande.operation(), libelle, demandeId);
         return new SubmissionOutput(demandeId, natureId);
     }
 

@@ -1,5 +1,11 @@
 package com.sodepa.erp.rh.application;
 
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationDerogation;
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationEmploye;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
@@ -78,6 +84,9 @@ public class RhService {
         private final ContratTravailRepository contratTravailRepository;
     private final WorkflowService workflowService;
     private final WorkflowStateService workflowStateService;
+    private final ControleCreation controleCreation;
+    private final RegleCreationEmploye regleEmploye;
+    private final RegleCreationDerogation regleDerogation;
 
     private static final List<String> EMPLOYE_WORKFLOW_ENTITY_NAMES = List.of(
             "EMPLOYE",
@@ -242,6 +251,40 @@ public class RhService {
         return employesEnFonction();
     }
 
+    /** Nombre maximal d'employés que rend une recherche dans les listes à choisir. */
+    public static final int LIMITE_CHOIX = 50;
+
+    /**
+     * Les employés en fonction à choisir pour un reclassement ou une
+     * inscription en formation, filtrés : matricule, nom ou prénom contenant
+     * la recherche, sans tenir compte de la casse ni des accents ; toutes si
+     * elle est vide. Au plus {@code limite} (de 1 à {@value #LIMITE_CHOIX},
+     * {@value #LIMITE_CHOIX} à défaut).
+     */
+    @Transactional(readOnly = true)
+    public List<EmployeChoixResponse> employesAReclasser(String recherche, Integer limite) {
+        utilsService.hasPermission(Permissions.MANAGE_FORMATION);
+        String filtre = com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche);
+        int max = limite == null ? LIMITE_CHOIX : Math.clamp(limite, 1, LIMITE_CHOIX);
+        List<EmployeEntity> employes = employeRepository.findByStatutActivite(StatutActivite.EN_FONCTION).stream()
+                .filter(e -> filtre.isEmpty() || correspond(e, filtre))
+                .sorted(java.util.Comparator.comparing((EmployeEntity e) -> e.getPrenom() + " " + e.getNom(),
+                        String.CASE_INSENSITIVE_ORDER))
+                .limit(max)
+                .toList();
+        Map<UUID, PosteEntity> postes = postesOccupes.postesActuels(employes.stream().map(EmployeEntity::getId).toList());
+        return employes.stream().map(e -> mapToChoix(e, postes.get(e.getId()))).toList();
+    }
+
+    /** Matricule, nom, prénom, « prénom nom » ou « nom prénom » contenant la recherche normalisée. */
+    private static boolean correspond(EmployeEntity e, String filtre) {
+        String prenom = com.sodepa.erp.share.doublons.CleMetier.normaliser(e.getPrenom());
+        String nom = com.sodepa.erp.share.doublons.CleMetier.normaliser(e.getNom());
+        return com.sodepa.erp.share.doublons.CleMetier.normaliser(e.getMatricule()).contains(filtre)
+                || (prenom + " " + nom).contains(filtre)
+                || (nom + " " + prenom).contains(filtre);
+    }
+
     private List<EmployeChoixResponse> employesEnFonction() {
         List<EmployeEntity> employes = employeRepository.findByStatutActivite(StatutActivite.EN_FONCTION);
         Map<UUID, PosteEntity> postes = postesOccupes.postesActuels(
@@ -404,36 +447,22 @@ public class RhService {
     public EmployeResponse creerEmploye(CreerEmployeRequest req) {
         utilsService.hasPermission(Permissions.CREATE_EMPLOYE);
 
-        // =========================================================================
-        // ÉTAPE 0 : Contrôle d'éligibilité du Maker et existence du Workflow
-        // =========================================================================
-        if (utilsService.getCurrentUserData() != null && utilsService.getCurrentUserData().userId() != null) {
-            try {
-                UUID.fromString(utilsService.getCurrentUserData().userId());
-                workflowService.verifierEligibiliteMaker("WF-RH-RECRUTEMENT");
-            } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
-                log.warn("Contrôle Maker workflow pour le recrutement : {}", e.getMessage());
-                throw e;
-            }
-        }
+        // Contrôles : refus sous leur champ, employé de même identité (doublon probable, à motiver).
+        SignalementDoublon doublon = controleCreation.exiger(regleEmploye, req, req.getMotifDoublon());
 
-        // =========================================================================
-        // ÉTAPES 1 et 2 : contrôles, puis identifiants et état initial (zéro INSERT métier Postgres)
-        // =========================================================================
+        // Identifiants et état initial, sans écriture métier : le matricule et le
+        // numéro de contrat sont attribués à la création réelle.
         UUID employeId = UUID.randomUUID();
         Map<String, Object> payload = chargeRecrutement(req, employeId);
-        String matricule = asString(payload.get("matricule"));
-        String numeroContrat = asString(payload.get("numeroContrat"));
 
-        // =========================================================================
-        // ÉTAPE 3 : Soumission unifiée vers le Moteur Workflow (instance unique WF-RH-RECRUTEMENT)
-        // =========================================================================
+        // Le circuit est celui que la configuration attache au type EMPLOYE, comme pour toute entité.
         UUID ticketUuid = workflowService.submitChange(
                 MakerCheckerEntityName.EMPLOYE,
                 employeId.toString(),
                 payload,
                 MakerCheckerOperationType.CREATE,
-                "WF-RH-RECRUTEMENT"
+                null,
+                doublon
         );
 
         WorkflowInstanceEntity activeWf = workflowStateService
@@ -443,80 +472,68 @@ public class RhService {
 
         trackClickHouse(MakerCheckerEntityName.EMPLOYE.name(), employeId.toString(), Map.of(
                 "action", "SOUMISSION_CREATION_EMPLOYE_WORKFLOW",
-                "matricule", matricule,
-                "nom", req.getNom(),
-                "prenom", req.getPrenom(),
-                "numeroContrat", numeroContrat,
-                "ticketMakerChecker", ticketUuid.toString(),
+                "nom", String.valueOf(req.getNom()),
+                "prenom", String.valueOf(req.getPrenom()),
+                "ticketMakerChecker", String.valueOf(ticketUuid),
                 "workflowInstanceId", wfInstanceId != null ? wfInstanceId.toString() : "N/A"
         ));
 
         EmployeResponse draftResp = buildDraftEmployeFromWorkflow(employeId, activeWf, payload, null);
         draftResp.setMakerCheckerTicketId(ticketUuid);
-        log.info("Dossier recrutement {} ({}) initié dans ClickHouse sans écriture anticipée PostgreSQL (Instance: {})",
-                matricule, employeId, wfInstanceId);
+        log.info("Dossier recrutement {} initié sans écriture anticipée PostgreSQL (Instance: {})",
+                employeId, wfInstanceId);
         return draftResp;
     }
 
-    /** Grille et unité d'un recrutement qui a passé tous les contrôles ; l'unité peut manquer. */
-    private record RecrutementControle(GrilleSalarialeEntity grille, UniteOrganisationnelleEntity unite) {
-    }
-
-    /** Règles d'un recrutement, sans rien écrire : e-mail libre, échelon de la grille, unité existante. */
+    /** Contrôle un recrutement sans rien écrire : refus champ par champ, employé de même identité. */
     @Transactional(readOnly = true)
-    public void controlerRecrutement(CreerEmployeRequest req) {
-        verifierRecrutement(req);
+    public VerificationCreation verifierCreationEmploye(CreerEmployeRequest req) {
+        utilsService.hasPermission(Permissions.CREATE_EMPLOYE);
+        return controleCreation.verifier(regleEmploye, req);
     }
 
-    private RecrutementControle verifierRecrutement(CreerEmployeRequest req) {
-        // Le compte de l'employé sera neuf (RG-HAB-002) : un e-mail déjà pris est
-        // refusé dès la soumission, puis de nouveau à la validation.
-        exigerEmailLibre(adresseDuCompte(req));
+    /**
+     * Règles d'un recrutement, chacune sous son champ, sans rien écrire : e-mail
+     * du compte valable et libre (le compte de l'employé sera neuf, RG-HAB-002),
+     * échelon de la grille, unité existante. Le doublon relève de la clé de
+     * {@link RegleCreationEmploye}.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreationEmploye(CreerEmployeRequest req, Constats constats) {
+        constats.verifier("email", () -> exigerEmailLibre(adresseDuCompte(req)));
+        if (req.getCategorie() == null || req.getEchelon() == null || req.getEchelon().isBlank()
+                || grilleSalarialeRepository.findByCategorieAndEchelon(req.getCategorie(),
+                        req.getEchelon().toUpperCase().trim()).isEmpty()) {
+            constats.refuser("echelon", "ECHELON_INVALIDE",
+                    "Échelon " + req.getEchelon() + " invalide pour la catégorie " + req.getCategorie());
+        }
+        if (req.getUniteOrganisationnelleId() != null
+                && uniteRepository.findById(req.getUniteOrganisationnelleId()).isEmpty()) {
+            constats.refuser("uniteOrganisationnelleId", "UNITE_INTROUVABLE", "Unité organisationnelle introuvable");
+        }
+    }
 
-        // Résolution de la grille indiciaire et de l'unité en lecture seule. Pas de
-        // poste : l'affectation est une étape distincte, dans l'organigramme (RG-HAB-004).
+    /**
+     * Contenu d'un recrutement contrôlé : éléments de la grille. Le matricule et
+     * le numéro de contrat sont attribués à la création réelle.
+     */
+    private Map<String, Object> chargeRecrutement(CreerEmployeRequest req, UUID employeId) {
+        // Pas de poste : l'affectation est une étape distincte, dans l'organigramme (RG-HAB-004).
         GrilleSalarialeEntity grille = grilleSalarialeRepository
                 .findByCategorieAndEchelon(req.getCategorie(), req.getEchelon().toUpperCase().trim())
                 .orElseThrow(() -> new RequeteInvalideException("ECHELON_INVALIDE",
                         "Échelon " + req.getEchelon() + " invalide pour la catégorie " + req.getCategorie()));
+        UniteOrganisationnelleEntity unite = req.getUniteOrganisationnelleId() != null
+                ? uniteRepository.findById(req.getUniteOrganisationnelleId()).orElse(null)
+                : null;
 
-        UniteOrganisationnelleEntity unite = null;
-        if (req.getUniteOrganisationnelleId() != null) {
-            unite = uniteRepository.findById(req.getUniteOrganisationnelleId())
-                    .orElseThrow(() -> new RequeteInvalideException("UNITE_INTROUVABLE",
-                            "Unité organisationnelle introuvable"));
-        }
-        return new RecrutementControle(grille, unite);
-    }
-
-    /** Contenu d'un recrutement contrôlé : matricule et numéro de contrat attribués, éléments de la grille. */
-    private Map<String, Object> chargeRecrutement(CreerEmployeRequest req, UUID employeId) {
-        RecrutementControle controle = verifierRecrutement(req);
-        GrilleSalarialeEntity grille = controle.grille();
-        UniteOrganisationnelleEntity unite = controle.unite();
-
-        long activeCount = workflowStateService.findActiveInstancesByEntityUuid(EMPLOYE_WORKFLOW_ENTITY_NAMES).size();
-        long count = employeRepository.count() + activeCount + 1;
-        String matricule = String.format("SDP-%d-%04d", LocalDate.now().getYear(), count);
-        while (employeRepository.findByMatricule(matricule).isPresent()) {
-            count++;
-            matricule = String.format("SDP-%d-%04d", LocalDate.now().getYear(), count);
-        }
-
-        long contratCount = contratTravailRepository.count() + activeCount + 1;
-        String numeroContrat = String.format("CT-%d-%04d", LocalDate.now().getYear(), contratCount);
-        while (contratTravailRepository.findByNumeroContrat(numeroContrat).isPresent()) {
-            contratCount++;
-            numeroContrat = String.format("CT-%d-%04d", LocalDate.now().getYear(), contratCount);
-        }
         UUID contratId = UUID.randomUUID();
         TypeContrat typeContrat = req.getTypeContrat() != null ? req.getTypeContrat() : TypeContrat.CDI;
 
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(req, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", employeId.toString());
-        payload.put("matricule", matricule);
         payload.put("contratId", contratId.toString());
-        payload.put("numeroContrat", numeroContrat);
         payload.put("typeContrat", typeContrat.name());
         payload.put("statutActivite", StatutActivite.EN_FONCTION.name());
         payload.put("statutContrat", StatutContrat.EN_ATTENTE_VALIDATION.name());
@@ -668,8 +685,14 @@ public class RhService {
                 .convertValue(payload, targetClass);
     }
 
+    /**
+     * Crée l'employé d'un recrutement approuvé. Le matricule {@code SDP-AAAA-NNNN}
+     * vient de la séquence {@code seq_code_employe} ; une demande soumise avant
+     * l'attribution à la création porte encore le sien, gardé s'il est libre.
+     */
     private EmployeEntity creationEmploye(Map<String, Object> payload, UUID employeId) {
         CreerEmployeRequest req = convertPayloadSafe(payload, CreerEmployeRequest.class);
+        controleCreation.exigerALaCreation(regleEmploye, req);
         String matricule = asString(payload.get("matricule"));
         if (matricule == null || matricule.isBlank() || employeRepository.findByMatricule(matricule).isPresent()) {
             long seq = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_employe", employeRepository::count);
@@ -818,6 +841,7 @@ public class RhService {
     @Transactional
     public DerogationPermissionResponse accorderDerogation(AccorderDerogationRequest req) {
         utilsService.hasPermission(Permissions.CREATE_DEROGATION);
+        SignalementDoublon doublon = controleCreation.exiger(regleDerogation, req, req.getMotifDoublon());
         UtilisateurEntity beneficiaire = verifierDerogation(req);
 
         String accordeParId = null;
@@ -828,6 +852,7 @@ public class RhService {
 
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new java.util.HashMap<>(objectMapper.convertValue(req, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
         payload.put("accordeParId", accordeParId);
 
@@ -835,7 +860,9 @@ public class RhService {
                 MakerCheckerEntityName.DEROGATION_PERMISSION,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
         log.info("Octroi de dérogation soumis au Maker-Checker pour {} (Ticket: {})", beneficiaire.getUsername(), uuid);
 
@@ -843,7 +870,7 @@ public class RhService {
                 "action", "SOUMISSION_ACCORDER_DEROGATION",
                 "beneficiaire", beneficiaire.getUsername(),
                 "permission", req.getPermission().name(),
-                "ticket", uuid.toString()
+                "ticket", String.valueOf(uuid)
         ));
 
         return derogationPermissionRepository.findById(id)
@@ -864,17 +891,34 @@ public class RhService {
                         .build());
     }
 
-    /** Règles d'un octroi de dérogation, sans rien écrire. */
+    /** Contrôle un octroi de dérogation sans rien écrire : refus champ par champ, dérogation en cours identique. */
     @Transactional(readOnly = true)
-    public void controlerDerogation(AccorderDerogationRequest req) {
-        verifierDerogation(req);
+    public VerificationCreation verifierCreationDerogation(AccorderDerogationRequest req) {
+        utilsService.hasPermission(Permissions.CREATE_DEROGATION);
+        return controleCreation.verifier(regleDerogation, req);
     }
 
-    /** Période cohérente, bénéficiaire existant et hors comptes racines. */
+    /**
+     * Règles d'un octroi de dérogation, chacune sous son champ, sans rien
+     * écrire : période cohérente, bénéficiaire existant et hors comptes racines.
+     * Le doublon relève de la clé de {@link RegleCreationDerogation}.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreationDerogation(AccorderDerogationRequest req, Constats constats) {
+        if (req.getDateDebut() != null && req.getDateFin() != null && req.getDateFin().isBefore(req.getDateDebut())) {
+            constats.refuser("dateFin", "PERIODE_INVALIDE", "La date de fin doit être postérieure à la date de début.");
+        }
+        constats.verifier("utilisateurId", () -> beneficiaireDeDerogation(req));
+    }
+
+    /** Bénéficiaire existant et hors comptes racines ; l'octroi a passé ses règles. */
     private UtilisateurEntity verifierDerogation(AccorderDerogationRequest req) {
-        if (req.getDateFin().isBefore(req.getDateDebut())) {
-            throw new RequeteInvalideException("PERIODE_INVALIDE",
-                    "La date de fin doit être postérieure à la date de début.");
+        return beneficiaireDeDerogation(req);
+    }
+
+    private UtilisateurEntity beneficiaireDeDerogation(AccorderDerogationRequest req) {
+        if (req.getUtilisateurId() == null) {
+            throw new RequeteInvalideException("BENEFICIAIRE_INTROUVABLE", "Choisissez le bénéficiaire de la dérogation.");
         }
         UtilisateurEntity beneficiaire = userRepository.findById(req.getUtilisateurId())
                 .orElseThrow(() -> new RequeteInvalideException("BENEFICIAIRE_INTROUVABLE",
@@ -895,9 +939,9 @@ public class RhService {
      */
     @Transactional
     public UUID accorderDerogationDepuisCircuit(AccorderDerogationRequest req, UUID makerId) {
-        verifierDerogation(req);
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new java.util.HashMap<>(objectMapper.convertValue(req, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
         payload.put("accordeParId", makerId != null ? makerId.toString() : null);
         creationDerogation(payload, id);
@@ -974,7 +1018,8 @@ public class RhService {
     }
 
     private DerogationPermissionEntity creationDerogation(Map<String, Object> payload, UUID derogationId) {
-        AccorderDerogationRequest req = objectMapper.convertValue(payload, AccorderDerogationRequest.class);
+        AccorderDerogationRequest req = convertPayloadSafe(payload, AccorderDerogationRequest.class);
+        controleCreation.exigerALaCreation(regleDerogation, req);
         UtilisateurEntity beneficiaire = userRepository.findById(req.getUtilisateurId())
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur bénéficiaire introuvable: " + req.getUtilisateurId()));
 

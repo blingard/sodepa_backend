@@ -8,6 +8,7 @@ import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
 import com.sodepa.erp.budgetaire.source.application.inputs.CreerSourceInput;
 import com.sodepa.erp.budgetaire.source.application.inputs.ModifierSourceInput;
 import com.sodepa.erp.budgetaire.source.infrastructure.adapter.SourceFinancementAdapter;
+import com.sodepa.erp.budgetaire.source.infrastructure.adapter.regles.RegleCreationSource;
 import com.sodepa.erp.budgetaire.source.infrastructure.entities.SourceFinancementEntity;
 import com.sodepa.erp.budgetaire.source.infrastructure.entities.TypeSourceFinancement;
 import com.sodepa.erp.budgetaire.source.infrastructure.event.DemandeSourceEvent;
@@ -25,7 +26,11 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
 import com.sodepa.erp.workflow.application.WorkflowService;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,6 +55,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -69,6 +76,8 @@ class SourceFinancementAdapterTest {
     @Mock private UtilsService utilsService;
     @Mock private UserRepository utilisateurRepository;
     @Mock private UsageReferentiels usageReferentiels;
+    @Mock private WorkflowOperationEnAttenteRepository saisies;
+    @Mock private GenerateurDeCodes codes;
 
     private SourceFinancementAdapter adapter;
 
@@ -76,13 +85,19 @@ class SourceFinancementAdapterTest {
     void preparer() {
         adapter = new SourceFinancementAdapter(sourceRepository,
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE),
-                utilsService, usageReferentiels, HORLOGE);
+                utilsService, usageReferentiels, HORLOGE, new ControleCreation(demandeRepository, saisies),
+                new RegleCreationSource(() -> adapter, sourceRepository), codes);
         lenient().when(demandeRepository.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(anyString(), any(), any()))
                 .thenReturn(List.of());
     }
 
+    /** Identifiant d'une source du jeu d'essai, stable d'un appel à l'autre. */
+    private static UUID id(String code) {
+        return UUID.nameUUIDFromBytes(("source-" + code).getBytes());
+    }
+
     private static SourceFinancementEntity source(String code, TypeSourceFinancement type, String bailleur, boolean actif) {
-        return SourceFinancementEntity.builder().id(SourceFinancementAdapter.identifiantPour(code)).code(code)
+        return SourceFinancementEntity.builder().id(id(code)).code(code)
                 .libelle("Source " + code).type(type).bailleur(bailleur).actif(actif)
                 .creePar(CHEF_BUDGET).creeLe(HORLOGE.instant()).validePar(VALIDATEUR).valideLe(HORLOGE.instant())
                 .version(0L).build();
@@ -108,41 +123,31 @@ class SourceFinancementAdapterTest {
     }
 
     @Test
-    @DisplayName("Ressources propres : la demande part au maker-checker, sans bailleur")
+    @DisplayName("Ressources propres : la demande part au maker-checker, sans bailleur ni code")
     void soumetLesRessourcesPropres() {
         UUID demandeId = UUID.randomUUID();
-        UUID sourceId = SourceFinancementAdapter.identifiantPour("RP");
-        when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(demandeId);
+        when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any())).thenReturn(demandeId);
 
         SubmissionOutput accuse = adapter.initCreer(
-                new CreerSourceInput("rp", "Ressources propres", TypeSourceFinancement.RESSOURCES_PROPRES, " "));
+                new CreerSourceInput("Ressources propres", TypeSourceFinancement.RESSOURCES_PROPRES, " ", null));
 
-        assertEquals(new SubmissionOutput(demandeId, sourceId), accuse);
+        assertEquals(demandeId, accuse.requestId());
         verify(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_SOURCE_FINANCEMENT);
-        verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_SOURCE_FINANCEMENT, sourceId.toString(),
-                Map.of("operation", "CREER", "code", "RP", "libelle", "Ressources propres", "type", "RESSOURCES_PROPRES"),
-                MakerCheckerOperationType.CREATE);
+        verify(workflowService).submitChange(eq(MakerCheckerEntityName.BUDGET_SOURCE_FINANCEMENT),
+                eq(accuse.entityId().toString()),
+                eq(Map.of("operation", "CREER", "libelle", "Ressources propres", "type", "RESSOURCES_PROPRES")),
+                eq(MakerCheckerOperationType.CREATE), isNull(), any());
     }
 
     @Test
-    @DisplayName("Un partenaire sans bailleur nommé est refusé")
+    @DisplayName("Un partenaire sans bailleur nommé est refusé, sous le champ du bailleur")
     void refuseUnPartenaireSansBailleur() {
-        RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                new CreerSourceInput("BAD", "Financement BAD", TypeSourceFinancement.PARTENAIRE, null)));
+        CreationContesteeException e = assertThrows(CreationContesteeException.class, () -> adapter.initCreer(
+                new CreerSourceInput("Financement BAD", TypeSourceFinancement.PARTENAIRE, null, null)));
 
         assertCode("BAILLEUR_OBLIGATOIRE", e);
+        assertEquals("bailleur", e.getVerification().constats().getFirst().champ());
         verifyNoInteractions(workflowService);
-    }
-
-    @Test
-    @DisplayName("Un code déjà pris est refusé")
-    void refuseUnCodeExistant() {
-        when(sourceRepository.existsByCode("RP")).thenReturn(true);
-
-        ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
-                new CreerSourceInput("RP", "Ressources propres", TypeSourceFinancement.RESSOURCES_PROPRES, null)));
-
-        assertCode("CODE_SOURCE_EXISTANT", e);
     }
 
     @Test
@@ -185,7 +190,7 @@ class SourceFinancementAdapterTest {
     @Test
     @DisplayName("Validation d'une création : la source naît active, avec auteur et validateur")
     void valideUneCreation() {
-        UUID sourceId = SourceFinancementAdapter.identifiantPour("BAD");
+        UUID sourceId = id("BAD");
         MakerCheckerRequestEntity demande = demande(sourceId, DemandeSourceEvent.creation(
                 "BAD", "Financement BAD", TypeSourceFinancement.PARTENAIRE, "Banque africaine de développement"));
         when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
@@ -201,6 +206,61 @@ class SourceFinancementAdapterTest {
         assertTrue(s.isActif());
         assertEquals(VALIDATEUR, s.getValidePar());
         verify(workflowService).update(demande.getId(), MakerCheckerStatus.ACCEPTED, null, VALIDATEUR);
+    }
+
+    @Test
+    @DisplayName("Libellé déjà porté : doublon probable, 409 sans motif ; avec un motif, la demande part signalée")
+    void signaleUnLibelleExistant() {
+        when(sourceRepository.memeLibelle("ressources propres"))
+                .thenReturn(List.<Object[]>of(new Object[]{UUID.randomUUID().toString(), "SF-2026-0001 — Ressources propres"}));
+
+        CreationContesteeException e = assertThrows(CreationContesteeException.class, () -> adapter.initCreer(
+                new CreerSourceInput("RESSOURCES  propres", TypeSourceFinancement.RESSOURCES_PROPRES, null, null)));
+        assertCode(com.sodepa.erp.share.doublons.Constat.DOUBLON_PROBABLE, e);
+        assertEquals(409, e.getStatus().value());
+        assertEquals("libelle", e.getVerification().constats().getFirst().champ());
+        verifyNoInteractions(workflowService);
+
+        when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
+        adapter.initCreer(new CreerSourceInput("Ressources propres", TypeSourceFinancement.RESSOURCES_PROPRES, null,
+                "Fonds propres du ranch, à distinguer"));
+        ArgumentCaptor<com.sodepa.erp.share.doublons.SignalementDoublon> doublon =
+                ArgumentCaptor.forClass(com.sodepa.erp.share.doublons.SignalementDoublon.class);
+        verify(workflowService).submitChange(any(), anyString(), any(), any(), isNull(), doublon.capture());
+        assertEquals("ressources propres", doublon.getValue().cle());
+        assertEquals("Fonds propres du ranch, à distinguer", doublon.getValue().motif());
+    }
+
+    @Test
+    @DisplayName("La vérification rend les constats sans rien écrire")
+    void verifierCreationNEcritRien() {
+        com.sodepa.erp.share.doublons.VerificationCreation verification = adapter.verifierCreation(
+                new CreerSourceInput(" ", null, null, null));
+
+        assertEquals(List.of("libelle", "type"), verification.constats().stream()
+                .map(com.sodepa.erp.share.doublons.Constat::champ).toList());
+        verify(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_SOURCE_FINANCEMENT);
+        verifyNoInteractions(workflowService);
+        verify(sourceRepository, org.mockito.Mockito.never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("Validation d'une demande sans code : la source reçoit SF-AAAA-NNNN")
+    void attribueLeCodeALaCreation() {
+        UUID sourceId = UUID.randomUUID();
+        MakerCheckerRequestEntity demande = demande(sourceId, DemandeSourceEvent.creation(
+                null, "Financement BAD", TypeSourceFinancement.PARTENAIRE, "Banque africaine de développement"));
+        when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
+        connecte(VALIDATEUR);
+        when(codes.attribuer(eq("SF"), eq("seq_code_source_financement"), any(), any(), eq(4)))
+                .thenReturn("SF-2026-0003");
+
+        adapter.decider(new DeciderDemandeInput(demande.getId(), MakerCheckerStatus.ACCEPTED, null));
+
+        ArgumentCaptor<SourceFinancementEntity> creee = ArgumentCaptor.forClass(SourceFinancementEntity.class);
+        verify(sourceRepository).saveAndFlush(creee.capture());
+        assertEquals("SF-2026-0003", creee.getValue().getCode());
+        assertEquals(sourceId, creee.getValue().getId());
     }
 
     @Test
@@ -223,7 +283,7 @@ class SourceFinancementAdapterTest {
     @Test
     @DisplayName("Un rejet motivé ne crée rien")
     void rejet() {
-        UUID sourceId = SourceFinancementAdapter.identifiantPour("RP");
+        UUID sourceId = id("RP");
         MakerCheckerRequestEntity demande = demande(sourceId, DemandeSourceEvent.creation(
                 "RP", "Ressources propres", TypeSourceFinancement.RESSOURCES_PROPRES, null));
         when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));

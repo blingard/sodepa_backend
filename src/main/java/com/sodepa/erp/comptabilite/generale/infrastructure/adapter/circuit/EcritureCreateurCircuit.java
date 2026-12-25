@@ -6,7 +6,12 @@ import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.EcritureAdapt
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.CompteRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.JournalRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.TiersRepository;
-import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationEcriture;
+import com.sodepa.erp.share.doublons.CleDoublon;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
+import com.sodepa.erp.share.doublons.Ressemblance;
+import java.util.Optional;
 import com.sodepa.erp.utils.Devise;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
@@ -46,6 +51,7 @@ public class EcritureCreateurCircuit
     }
 
     private final EcritureAdapter ecritureAdapter;
+    private final RegleCreationEcriture regleEcriture;
     private final JournalRepository journalRepository;
     private final CompteRepository compteRepository;
     private final TiersRepository tiersRepository;
@@ -70,19 +76,45 @@ public class EcritureCreateurCircuit
     }
 
     /** Journal, comptes ou tiers peuvent naître dans le même circuit : les règles sont alors celles de la création. */
+    /**
+     * Même contrôle que l'API, après celui du formulaire à deux lignes : comptes
+     * distincts, et références déjà contrôlées par le moteur avant d'aller plus loin.
+     */
     @Override
-    public void verifier(CreationEcritureCircuit f) {
-        if (f.compteDebitCode().trim().equalsIgnoreCase(f.compteCreditCode().trim())) {
-            throw new RequeteInvalideException("COMPTES_IDENTIQUES",
-                    "Les comptes au débit et au crédit doivent être distincts.");
-        }
-        if (!journalRepository.existsById(f.journalId())
-                || !compteRepository.existsByCode(f.compteDebitCode().trim())
-                || !compteRepository.existsByCode(f.compteCreditCode().trim())
-                || (f.tiersId() != null && !tiersRepository.existsById(f.tiersId()))) {
-            return;
-        }
-        ecritureAdapter.controlerSaisie(saisie(f));
+    public RegleDeCreation<CreationEcritureCircuit> regle() {
+        RegleDeCreation<CreationEcritureCircuit> commune = regleEcriture.pour(EcritureCreateurCircuit::saisie);
+        return new RegleDeCreation<>() {
+            @Override
+            public String type() {
+                return commune.type();
+            }
+
+            @Override
+            public void controler(CreationEcritureCircuit f, Constats constats) {
+                if (f.compteDebitCode().trim().equalsIgnoreCase(f.compteCreditCode().trim())) {
+                    constats.refuser("compteCreditCode", "COMPTES_IDENTIQUES",
+                            "Les comptes au débit et au crédit doivent être distincts.");
+                    return;
+                }
+                if (!journalRepository.existsById(f.journalId())
+                        || !compteRepository.existsByCode(f.compteDebitCode().trim())
+                        || !compteRepository.existsByCode(f.compteCreditCode().trim())
+                        || (f.tiersId() != null && !tiersRepository.existsById(f.tiersId()))) {
+                    return;
+                }
+                commune.controler(f, constats);
+            }
+
+            @Override
+            public Optional<CleDoublon> cle(CreationEcritureCircuit f) {
+                return commune.cle(f);
+            }
+
+            @Override
+            public List<Ressemblance> existants(CleDoublon cle) {
+                return commune.existants(cle);
+            }
+        };
     }
 
     @Override

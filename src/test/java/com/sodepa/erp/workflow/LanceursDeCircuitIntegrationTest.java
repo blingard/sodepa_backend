@@ -107,6 +107,7 @@ import static org.mockito.Mockito.when;
         CatalogueEntitesCircuit.class,
         ReglesEntiteCircuit.class,
         OperationsEnAttente.class,
+        com.sodepa.erp.workflow.application.creation.ControleCreation.class,
         CatalogueOperations.class,
         GouvernanceCircuits.class,
         ComparaisonCircuits.class,

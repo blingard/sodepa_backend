@@ -1,5 +1,10 @@
 package com.sodepa.erp.user;
 
+import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.user.infrastructure.adapter.regles.RegleCreationUser;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
 import com.sodepa.erp.authentication.application.ports.MotDePasseInitial;
@@ -65,7 +70,9 @@ class ComptesHorsEmployeTest {
     void preparer() {
         Clock horloge = Clock.fixed(AUJOURD_HUI.atStartOfDay(DOUALA).toInstant(), DOUALA);
         adaptateur = new UserAdapter(userRepo, workflow, mock(WorkflowStateService.class), mock(FileStorageService.class),
-                json, utils, keycloak, moteur, horloge, motsDePasse);
+                json, utils, keycloak, moteur, horloge, motsDePasse,
+                new ControleCreation(mock(MakerCheckerRequestJpaRepo.class), mock(WorkflowOperationEnAttenteRepository.class)),
+                new RegleCreationUser(() -> adaptateur, userRepo));
         connecte(makerId);
         when(userRepo.findByUsername(anyString())).thenReturn(Optional.empty());
         when(userRepo.findByEmail(anyString())).thenReturn(Optional.empty());
@@ -77,14 +84,16 @@ class ComptesHorsEmployeTest {
     }
 
     private CreateUserInput demande(LocalDate finAcces) {
-        return new CreateUserInput("m.ewane", "Ewane", "Marie", "m.ewane@cabinet-x.cm", Set.of("+237690000000"), finAcces, null);
+        return new CreateUserInput("Ewane", "Marie", "m.ewane@cabinet-x.cm", Set.of("+237690000000"), finAcces, null);
     }
 
     @Test
     @DisplayName("création sans fin d'accès, ou avec une fin d'accès passée ou du jour : 400, rien n'est soumis")
     void finAccesObligatoireEtFuture() {
         for (LocalDate fin : new LocalDate[]{null, AUJOURD_HUI, AUJOURD_HUI.minusDays(1)}) {
-            assertThrows(RequeteInvalideException.class, () -> adaptateur.initCreateUser(demande(fin)), String.valueOf(fin));
+            CreationContesteeException refus = assertThrows(CreationContesteeException.class,
+                    () -> adaptateur.initCreateUser(demande(fin)), String.valueOf(fin));
+            assertEquals("finAcces", refus.getVerification().constats().get(0).champ());
         }
         verifyNoInteractions(workflow);
     }

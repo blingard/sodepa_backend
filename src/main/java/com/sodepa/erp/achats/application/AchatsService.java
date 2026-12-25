@@ -2,6 +2,15 @@ package com.sodepa.erp.achats.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.achats.infrastructure.PvEventInput;
+import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationExpressionBesoin;
+import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationFournisseur;
+import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier;
+import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationPvReception;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.sodepa.erp.achats.infrastructure.entities.*;
 import com.sodepa.erp.achats.infrastructure.repo.*;
 import com.sodepa.erp.achats.presentation.requests.*;
@@ -82,6 +91,14 @@ public class AchatsService {
     private final WorkflowStateService workflowStateService;
     private final WorkflowSnapshotMerger workflowSnapshotMerger;
     private final ObjectMapper objectMapper;
+    private final ControleCreation controleCreation;
+    private final RegleCreationFournisseur regleFournisseur;
+    private final RegleCreationExpressionBesoin regleExpressionBesoin;
+    private final RegleCreationMarcheDossier regleDossier;
+    private final RegleCreationPvReception reglePv;
+
+    /** Début de la clé MinIO d'un procès-verbal de réception, dans son URL. */
+    private static final String CLE_PV = "achats/receptions/";
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CodeSequenceService codeSequenceService;
@@ -179,12 +196,14 @@ public class AchatsService {
     @Transactional
     public UUID creerFournisseur(CreerFournisseurRequest request) {
         securityService.checkPermission(Permissions.CREATE_PROVIDER);
-        String code = prochainCodeFournisseur();
+        // Fournisseur de même raison sociale ou de même numéro de contribuable : doublon probable, à motiver.
+        SignalementDoublon doublon = controleCreation.exiger(regleFournisseur, request, request.getMotifDoublon());
         UUID id = UUID.randomUUID();
 
+        // Le code est attribué à la création réelle : une demande rejetée ne consomme aucun numéro.
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
-        payload.put("code", code);
 
         // Zéro auto-validation ni persistance anticipée en base PostgreSQL :
         // l'état v1 est écrit de manière synchrone dans ClickHouse (ou Outbox).
@@ -192,17 +211,25 @@ public class AchatsService {
                 MakerCheckerEntityName.FOURNISSEUR,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
-        log.info("Création de fournisseur soumise au workflow (ClickHouse State Store). ID: {}, Code: {}, Raison Sociale: {} (Ticket: {})",
-                id, code, request.getRaisonSociale(), uuid);
+        log.info("Création de fournisseur soumise au workflow. ID: {}, Raison Sociale: {} (Ticket: {})",
+                id, request.getRaisonSociale(), uuid);
         return id;
+    }
+
+    /** Contrôle une création de fournisseur sans rien écrire : fournisseur de même raison sociale ou NIU. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreationFournisseur(CreerFournisseurRequest request) {
+        securityService.checkPermission(Permissions.CREATE_PROVIDER);
+        return controleCreation.verifier(regleFournisseur, request);
     }
 
     /**
      * Crée un fournisseur au terme d'un circuit de validation, qui tient lieu
-     * de demande : code attribué comme à la soumission, matérialisation comme
-     * à l'acceptation.
+     * de demande : matérialisation comme à l'acceptation, code attribué à la création.
      *
      * @return identifiant du fournisseur créé
      */
@@ -210,22 +237,28 @@ public class AchatsService {
     public UUID creerFournisseurDepuisCircuit(CreerFournisseurRequest request) {
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
-        payload.put("code", prochainCodeFournisseur());
         materialiserFournisseurFinale(id, payload);
-        log.info("Fournisseur créé au terme d'un circuit. ID: {}, Code: {}", id, payload.get("code"));
+        log.info("Fournisseur créé au terme d'un circuit. ID: {}", id);
         return id;
     }
 
-    /** Prochain code fournisseur libre : fournisseurs existants et en cours de validation, plus un. */
-    private String prochainCodeFournisseur() {
-        long activeCount = workflowStateService.findActiveInstancesByEntityUuid(FRN_WORKFLOW_ENTITY_NAMES).size();
-        long count = fournisseurRepository.count() + activeCount + 1;
-        String code = String.format("FRN-%04d", count);
-        while (fournisseurRepository.findByCode(code).isPresent()) {
-            count++;
-            code = String.format("FRN-%04d", count);
+    /**
+     * Code {@code FRN-AAAA-NNNN} d'un fournisseur créé, de la séquence
+     * {@code seq_code_fournisseur} ; une demande soumise avant l'attribution à
+     * la création porte encore le sien, gardé s'il est libre.
+     */
+    private String codeFournisseur(String demande) {
+        if (demande != null && !demande.isBlank() && fournisseurRepository.findByCode(demande).isEmpty()) {
+            return demande;
         }
+        int annee = LocalDate.now().getYear();
+        String code;
+        do {
+            long seq = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_fournisseur", fournisseurRepository::count);
+            code = String.format("FRN-%d-%04d", annee, seq);
+        } while (fournisseurRepository.findByCode(code).isPresent());
         return code;
     }
 
@@ -240,6 +273,7 @@ public class AchatsService {
         }
 
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", existing.getId().toString());
         payload.put("code", existing.getCode());
 
@@ -313,15 +347,11 @@ public class AchatsService {
     }
 
     private FournisseurEntity creationFournisseur(Map<String, Object> payload, UUID frnId) {
-        String code = asString(payload.get("code"));
-        if (code == null || code.isBlank() || fournisseurRepository.findByCode(code).isPresent()) {
-            long seq = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_fournisseur", fournisseurRepository::count);
-            code = String.format("FRN-%04d", seq);
-            while (fournisseurRepository.findByCode(code).isPresent()) {
-                seq++;
-                code = String.format("FRN-%04d", seq);
-            }
-        }
+        controleCreation.exigerALaCreation(regleFournisseur, CreerFournisseurRequest.builder()
+                .raisonSociale(asString(payload.get("raisonSociale")))
+                .numeroContribuable(asString(payload.get("numeroContribuable")))
+                .build());
+        String code = codeFournisseur(asString(payload.get("code")));
         FournisseurEntity entity = FournisseurEntity.builder()
                 .id(frnId)
                 .code(code)
@@ -530,14 +560,9 @@ public class AchatsService {
     @Transactional
     public ExpressionBesoinResponse creerExpressionBesoin(CreerExpressionBesoinRequest request) {
         securityService.checkPermission(Permissions.CREATE_EXPRESSION);
-        long activeCount = findActiveEbWorkflowsById().size();
-        long count = expressionBesoinRepository.count() + activeCount + 1;
-        int annee = LocalDate.now().getYear();
-        String numero = String.format("EB-%d-%04d", annee, count);
-        while (expressionBesoinRepository.findByNumero(numero).isPresent()) {
-            count++;
-            numero = String.format("EB-%d-%04d", annee, count);
-        }
+        // Unité et demandeur existants ; article déjà demandé par l'unité cette année : doublon probable, à motiver.
+        SignalementDoublon doublon = controleCreation.exiger(regleExpressionBesoin, request, request.getMotifDoublon());
+        // Le numéro (EB-AAAA-NNNN) est attribué à la création réelle.
         UUID id = UUID.randomUUID();
 
         // Résolution de l'unité de rattachement depuis l'affectation active si omise
@@ -564,8 +589,8 @@ public class AchatsService {
         }
 
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
-        payload.put("numero", numero);
         payload.put("structureNom", structureNom);
         payload.put("demandeurNom", demandeurNom);
         if (ud.userId() != null && payload.get("demandeurId") == null) {
@@ -582,13 +607,22 @@ public class AchatsService {
                 MakerCheckerEntityName.EXPRESSION_BESOIN,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
-        log.info("Expression de besoin soumise au workflow (ClickHouse State Store): {} (Ticket: {})", numero, requestId);
+        log.info("Expression de besoin {} soumise au workflow (Ticket: {})", id, requestId);
 
         WorkflowInstanceEntity activeWf = findActiveEbWorkflow(id).orElse(null);
         WorkflowCurrentDataResponse current = activeWf != null ? workflowStateService.getCurrentData(activeWf) : null;
         return buildDraftResponseFromWorkflow(id, activeWf, payload, current);
+    }
+
+    /** Contrôle une expression de besoin sans rien écrire : unité, demandeur, article déjà demandé. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreationExpressionBesoin(CreerExpressionBesoinRequest request) {
+        securityService.checkPermission(Permissions.CREATE_EXPRESSION);
+        return controleCreation.verifier(regleExpressionBesoin, request);
     }
 
     /**
@@ -600,8 +634,12 @@ public class AchatsService {
      */
     @Transactional
     public UUID creerExpressionBesoinDepuisCircuit(CreerExpressionBesoinRequest request) {
+        // La ligne choisie à l'étape fait foi : contrôlée de nouveau, elle donne le texte d'imputation.
+        regleExpressionBesoin.exigerImputation(request.getLigneBudgetaireId(), request.getLigneBudgetaireImputation(),
+                "ligneBudgetaireImputation", request::setLigneBudgetaireImputation);
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
         if (request.getStructureNom() == null && request.getUniteOrganisationnelleId() != null) {
             uniteOrganisationnelleRepository.findById(request.getUniteOrganisationnelleId())
@@ -630,7 +668,12 @@ public class AchatsService {
             }
         }
 
+        // Imputation contrôlée comme à la création : ligne choisie imputable (elle donne le texte), ou texte non ambigu.
+        regleExpressionBesoin.exigerImputation(request.getLigneBudgetaireId(), request.getLigneBudgetaireImputation(),
+                "ligneBudgetaireImputation", request::setLigneBudgetaireImputation);
+
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", existing.getId().toString());
         payload.put("numero", existing.getNumero());
         if (payload.get("demandeurNom") == null) {
@@ -719,8 +762,14 @@ public class AchatsService {
 
     private ExpressionBesoinEntity creationExpressionBesoin(
             Map<String, Object> payload, UUID ebId, StatutExpressionBesoin initialStatut) {
+        // Règles rejouées : l'unité ou le demandeur ont pu disparaître pendant que la demande attendait.
+        controleCreation.exigerALaCreation(regleExpressionBesoin, CreerExpressionBesoinRequest.builder()
+                .uniteOrganisationnelleId(uuidOuRien(payload.get("uniteOrganisationnelleId")))
+                .demandeurId(uuidOuRien(payload.get("demandeurId")))
+                .build());
         UniteOrganisationnelleEntity unite = resolveUniteFromPayload(payload);
 
+        // Numéro EB-AAAA-NNNN attribué ici ; une demande antérieure porte le sien, gardé s'il est libre.
         String numero = asString(payload.get("numero"));
         if (numero == null || numero.isBlank() || expressionBesoinRepository.findByNumero(numero).isPresent()) {
             int annee = LocalDate.now().getYear();
@@ -743,6 +792,7 @@ public class AchatsService {
                 .attestationCarenceEtablie(asBoolean(payload.get("attestationCarenceEtablie"), true))
                 .budgetDisponible(asBoolean(payload.get("budgetDisponible"), true))
                 .ligneBudgetaireImputation(asString(payload.get("ligneBudgetaireImputation")))
+                .ligneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")))
                 .statut(initialStatut)
                 .dateCreation(Instant.now())
                 .lignes(new ArrayList<>())
@@ -769,6 +819,7 @@ public class AchatsService {
         }
         if (payload.containsKey("ligneBudgetaireImputation")) {
             eb.setLigneBudgetaireImputation(asString(payload.get("ligneBudgetaireImputation")));
+            eb.setLigneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")));
         }
         if (payload.containsKey("stockDisponible") && payload.get("stockDisponible") != null) {
             eb.setStockDisponible(asBoolean(payload.get("stockDisponible"), eb.isStockDisponible()));
@@ -1014,6 +1065,18 @@ public class AchatsService {
         return val != null ? val.toString() : null;
     }
 
+    /** Identifiant lu dans une charge ; {@code null} s'il manque ou ne se relit pas. */
+    private static UUID uuidOuRien(Object val) {
+        if (val == null || val.toString().isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(val.toString());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     private String nonBlankOrDefault(String val, String fallback) {
         return (val != null && !val.isBlank()) ? val : fallback;
     }
@@ -1087,6 +1150,9 @@ public class AchatsService {
     @Transactional
     public MarcheDossierResponse creerDossier(CreerMarcheDossierRequest request) {
         securityService.checkPermission(Permissions.CREATE_FOLDER);
+        // Fournisseur actif, expression de besoin connue ; dossier du même fournisseur pour
+        // le même besoin (ou le même objet) : doublon probable, à motiver.
+        SignalementDoublon doublon = controleCreation.exiger(regleDossier, request, request.getMotifDoublon());
         FournisseurEntity frn = fournisseurRepository.findById(request.getFournisseurId())
                 .orElseThrow(() -> new IllegalArgumentException(GlobalConstants.SUPPLIER_NOT_FOUND));
 
@@ -1099,22 +1165,22 @@ public class AchatsService {
 
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = chargeDossier(request, frn, eb, id);
-        String numeroDossier = (String) payload.get("numeroDossier");
         TypeProcedureAchat procedure = TypeProcedureAchat.valueOf((String) payload.get("typeProcedure"));
 
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.MARCHE_DOSSIER,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
-        log.info("Dossier de commande soumis au Maker-Checker: {} (Ticket: {})", numeroDossier, uuid);
+        log.info("Dossier de commande {} soumis au Maker-Checker (Ticket: {})", id, uuid);
 
         return marcheDossierRepository.findById(id)
                 .map(MarcheDossierResponse::fromEntity)
                 .orElseGet(() -> MarcheDossierResponse.builder()
                         .id(id)
-                        .numeroDossier(numeroDossier)
                         .typeProcedure(procedure)
                         .objet(request.getObjet())
                         .fournisseurNom(frn.getRaisonSociale())
@@ -1125,9 +1191,17 @@ public class AchatsService {
                         .build());
     }
 
+    /** Contrôle un dossier de commande sans rien écrire : fournisseur, expression de besoin, dossier ressemblant. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreationDossier(CreerMarcheDossierRequest request) {
+        securityService.checkPermission(Permissions.CREATE_FOLDER);
+        return controleCreation.verifier(regleDossier, request);
+    }
+
     /**
      * Contenu d'un dossier à créer : montants calculés au taux de TVA en
-     * vigueur, procédure déduite du montant, examen CIPM, numéro attribué.
+     * vigueur, procédure déduite du montant, examen CIPM. Le numéro est
+     * attribué à la création réelle.
      */
     private Map<String, Object> chargeDossier(CreerMarcheDossierRequest request, FournisseurEntity frn,
                                               ExpressionBesoinEntity eb, UUID id) {
@@ -1166,13 +1240,8 @@ public class AchatsService {
         TypeProcedureAchat procedure = determinerProcedure(totalTtc);
         boolean cipmRequis = (procedure == TypeProcedureAchat.MARCHE_PUBLIC_CIPM || procedure == TypeProcedureAchat.LETTRE_COMMANDE);
 
-        int annee = LocalDate.now().getYear();
-        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_marche_dossier", marcheDossierRepository::count);
-        String numeroDossier = String.format("%s-%d-%04d", procedure.getPrefix(), annee, count);
-
         Map<String, Object> payload = new java.util.HashMap<>();
         payload.put("id", id.toString());
-        payload.put("numeroDossier", numeroDossier);
         payload.put("typeProcedure", procedure.name());
         payload.put("objet", request.getObjet());
         payload.put("fournisseurId", frn.getId().toString());
@@ -1186,8 +1255,15 @@ public class AchatsService {
         if (eb != null) {
             payload.put("expressionBesoinId", eb.getId().toString());
             payload.put("ligneBudgetaireCode", request.getLigneBudgetaireCode() != null ? request.getLigneBudgetaireCode() : eb.getLigneBudgetaireImputation());
+            UUID ligneId = request.getLigneBudgetaireCode() != null ? request.getLigneBudgetaireId() : eb.getLigneBudgetaireId();
+            if (ligneId != null) {
+                payload.put("ligneBudgetaireId", ligneId.toString());
+            }
         } else if (request.getLigneBudgetaireCode() != null) {
             payload.put("ligneBudgetaireCode", request.getLigneBudgetaireCode());
+            if (request.getLigneBudgetaireId() != null) {
+                payload.put("ligneBudgetaireId", request.getLigneBudgetaireId().toString());
+            }
         }
         return payload;
     }
@@ -1200,6 +1276,7 @@ public class AchatsService {
      */
     @Transactional
     public UUID creerDossierDepuisCircuit(CreerMarcheDossierRequest request) {
+        controleCreation.exigerALaCreation(regleDossier, request);
         FournisseurEntity frn = fournisseurRepository.findById(request.getFournisseurId())
                 .orElseThrow(() -> new RequeteInvalideException("FOURNISSEUR_INTROUVABLE",
                         "Le fournisseur désigné n'existe pas."));
@@ -1255,6 +1332,12 @@ public class AchatsService {
     }
 
     private MarcheDossierEntity creationMarcheDossier(Map<String, Object> payload, UUID dossierId) {
+        // Règles rejouées : le fournisseur a pu être désactivé, l'expression rejetée, pendant l'attente.
+        controleCreation.exigerALaCreation(regleDossier, CreerMarcheDossierRequest.builder()
+                .fournisseurId(uuidOuRien(payload.get("fournisseurId")))
+                .expressionBesoinId(uuidOuRien(payload.get("expressionBesoinId")))
+                .objet(asString(payload.get("objet")))
+                .build());
         FournisseurEntity frn = null;
         Object frnIdObj = payload.get("fournisseurId");
         if (frnIdObj != null) {
@@ -1276,7 +1359,7 @@ public class AchatsService {
 
         MarcheDossierEntity dossier = MarcheDossierEntity.builder()
                 .id(dossierId)
-                .numeroDossier((String) payload.get("numeroDossier"))
+                .numeroDossier(numeroDossier(procedure, asString(payload.get("numeroDossier"))))
                 .typeProcedure(procedure)
                 .objet((String) payload.get("objet"))
                 .expressionBesoin(eb)
@@ -1286,6 +1369,7 @@ public class AchatsService {
                 .montantTva(montantTva)
                 .montantTtc(montantTtc)
                 .ligneBudgetaireCode((String) payload.get("ligneBudgetaireCode"))
+                .ligneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")))
                 .delaiLivraisonJours(delai)
                 .statut(StatutMarcheDossier.BROUILLON)
                 .proformasObtenuesCount(0)
@@ -1318,6 +1402,24 @@ public class AchatsService {
         MarcheDossierEntity saved = marcheDossierRepository.save(dossier);
         log.info("Dossier de marché matérialisé en base: {} ({})", saved.getNumeroDossier(), saved.getTypeProcedure());
         return saved;
+    }
+
+    /**
+     * Numéro d'un dossier créé : préfixe de sa procédure, année, rang de la
+     * séquence {@code seq_code_marche_dossier}. Une demande soumise avant
+     * l'attribution à la création porte encore le sien, gardé s'il est libre.
+     */
+    private String numeroDossier(TypeProcedureAchat procedure, String demande) {
+        if (demande != null && !demande.isBlank() && marcheDossierRepository.findByNumeroDossier(demande).isEmpty()) {
+            return demande;
+        }
+        int annee = LocalDate.now().getYear();
+        String numero;
+        do {
+            long rang = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_marche_dossier", marcheDossierRepository::count);
+            numero = String.format("%s-%d-%04d", procedure.getPrefix(), annee, rang);
+        } while (marcheDossierRepository.findByNumeroDossier(numero).isPresent());
+        return numero;
     }
 
     @Transactional
@@ -1402,6 +1504,15 @@ public class AchatsService {
 
     @Transactional
     public MarcheDossierResponse engagerBudget(UUID dossierId, String ligneBudgetaire) {
+        return engagerBudget(dossierId, ligneBudgetaire, null);
+    }
+
+    /**
+     * @param ligneBudgetaire   ligne saisie en texte, facultative
+     * @param ligneBudgetaireId ligne choisie dans la liste des lignes imputables, facultative : elle fait foi
+     */
+    @Transactional
+    public MarcheDossierResponse engagerBudget(UUID dossierId, String ligneBudgetaire, UUID ligneBudgetaireId) {
         securityService.checkPermission(Permissions.ENGAGE_BUDGET);
         MarcheDossierEntity dossier = getDossierOrThrow(dossierId);
         if (dossier.getExpressionBesoin() != null) {
@@ -1409,11 +1520,17 @@ public class AchatsService {
                     "Accès refusé pour engagement budgétaire : hors de votre périmètre hiérarchique.");
         }
 
-        Map<String, Object> payload = Map.of(
-                "action", "ENGAGER_BUDGET",
-                "dossierId", dossierId.toString(),
-                "ligneBudgetaireCode", ligneBudgetaire != null ? ligneBudgetaire : ""
-        );
+        // Même contrôle qu'à la création du dossier : ligne choisie imputable, ou texte qui en désigne une seule.
+        String[] ligne = {ligneBudgetaire};
+        regleDossier.exigerImputation(ligneBudgetaireId, ligneBudgetaire, "ligneBudgetaire", r -> ligne[0] = r);
+
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("action", "ENGAGER_BUDGET");
+        payload.put("dossierId", dossierId.toString());
+        payload.put("ligneBudgetaireCode", ligne[0] != null ? ligne[0] : "");
+        if (ligneBudgetaireId != null) {
+            payload.put("ligneBudgetaireId", ligneBudgetaireId.toString());
+        }
 
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.MARCHE_DOSSIER,
@@ -1477,6 +1594,8 @@ public class AchatsService {
             Object lb = payload.get("ligneBudgetaireCode");
             if (lb != null && !lb.toString().isBlank()) {
                 dossier.setLigneBudgetaireCode(lb.toString());
+                // Texte seul : la ligne choisie auparavant ne correspond plus.
+                dossier.setLigneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")));
             }
             dossier.setStatut(StatutMarcheDossier.ENGAGE_BUDGET);
         } else if ("NOTIFIER_FOURNISSEUR".equals(action)) {
@@ -1528,36 +1647,58 @@ public class AchatsService {
     @Transactional
     public UUID enregistrerPvReception(EnregistrerPvReceptionRequest request) {
         securityService.checkPermission(Permissions.CREATE_RECEPTION);
+        // Dossier existant et non annulé ; PV déjà établi pour ce dossier : doublon probable, à motiver.
+        SignalementDoublon doublon = controleCreation.exiger(reglePv, request, request.getMotifDoublon());
         MarcheDossierEntity dossier = getDossierOrThrow(request.getDossierId());
         if (dossier.getExpressionBesoin() != null) {
             securityService.validateAccessToUnite(dossier.getExpressionBesoin().getUniteOrganisationnelle(),
                     Permissions.CREATE_RECEPTION.name());
         }
 
+        // Contrôles passés : le fichier n'est déposé que pour une demande recevable.
         PvEventInput pvEventInput = preparerPv(request);
         UUID id = pvEventInput.id();
-        String numeroPv = pvEventInput.numeroPv();
         Map<String, Object> payload = objectMapper.convertValue(pvEventInput, Map.class);
         UUID uuid = workflowService.submitChange(
                 MakerCheckerEntityName.MARCHE_RECEPTION_PV,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
-        log.info("Procès-verbal de réception soumis au pattern Maker-Checker. PV {} pour le dossier {}", numeroPv, dossier.getNumeroDossier());
+        log.info("Procès-verbal de réception {} soumis au pattern Maker-Checker pour le dossier {}", id, dossier.getNumeroDossier());
         return uuid;
     }
 
-    /** Numérote le procès-verbal et dépose son fichier. */
+    /** Contrôle un procès-verbal de réception sans rien écrire : dossier, PV déjà établi pour ce dossier. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreationPvReception(EnregistrerPvReceptionRequest request) {
+        securityService.checkPermission(Permissions.CREATE_RECEPTION);
+        return controleCreation.verifier(reglePv, request);
+    }
+
+    /**
+     * Dépose le fichier du procès-verbal, et l'en retire si la transaction est
+     * annulée : sinon il restait dans MinIO sans aucune demande pour le porter.
+     * Le numéro est attribué à la création réelle.
+     */
     private PvEventInput preparerPv(EnregistrerPvReceptionRequest request) {
-        long count = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_reception_pv", marcheReceptionPvRepository::count);
-        int annee = LocalDate.now().getYear();
-        String numeroPv = String.format(GlobalConstants.PV_REC, annee, count);
         UUID id = UUID.randomUUID();
-        String fichierUrl = minioService.uploadFile(request.getFichierPv(), "achats/receptions/" + id + "/pv_reception_" + System.currentTimeMillis() + "_" +numeroPv );
+        String fichierUrl = minioService.uploadFile(request.getFichierPv(), CLE_PV + id + "/pv_reception_"
+                + System.currentTimeMillis() + extension(request.getFichierPv()));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) {
+                        supprimerFichierPv(fichierUrl);
+                    }
+                }
+            });
+        }
         return PvEventInput.builder()
                 .id(id)
-                .numeroPv(numeroPv)
                 .dossierId(request.getDossierId())
                 .dateReception(request.getDateReception())
                 .lieuReception(request.getLieuReception())
@@ -1578,7 +1719,7 @@ public class AchatsService {
      */
     @Transactional
     public UUID enregistrerPvDepuisCircuit(EnregistrerPvReceptionRequest request) {
-        getDossierOrThrow(request.getDossierId());
+        controleCreation.exigerALaCreation(reglePv, request);
         PvEventInput pv = preparerPv(request);
         creationPvReception(pv, pv.id());
         return pv.id();
@@ -1611,10 +1752,19 @@ public class AchatsService {
             throw new RuntimeException("Invalid decision: " + input.decision());
         }
 
-        workflowService.validate(checkerOutput.id(), checkerOutput.createdAt(), checkerOutput.expiredAt());
+        try {
+            workflowService.validate(checkerOutput.id(), checkerOutput.createdAt(), checkerOutput.expiredAt());
+        } catch (ConflitMetierException e) {
+            // Expirée : son statut est déjà enregistré à part, le fichier déposé ne servira plus.
+            if ("DEMANDE_EXPIREE".equals(e.getCode())) {
+                supprimerFichierPv(fichierPropose(checkerOutput));
+            }
+            throw e;
+        }
 
         if (MakerCheckerStatus.REJECTED.equals(newStatus)) {
             workflowService.update(checkerOutput.id(), newStatus, input.notes(), checkerId.toString());
+            supprimerFichierPvApresValidation(fichierPropose(checkerOutput));
             log.info("Procès-verbal de réception rejeté par le Checker {}. Ticket: {}", checkerId, checkerOutput.id());
         } else if (MakerCheckerStatus.ACCEPTED.equals(newStatus)) {
             UUID pvId = UUID.fromString(checkerOutput.entityPk());
@@ -1627,11 +1777,66 @@ public class AchatsService {
         }
     }
 
+    /** Fichier déposé par une demande de création de procès-verbal ; {@code null} pour une autre demande. */
+    private static String fichierPropose(MakerCheckerOutput demande) {
+        Object url = demande.checkerOperationType() == MakerCheckerOperationType.CREATE && demande.payload() != null
+                ? demande.payload().get("fichierUrl") : null;
+        return url != null ? url.toString() : null;
+    }
+
+    /** Supprime le fichier une fois la décision validée : annulée, la décision le laisse en place. */
+    private void supprimerFichierPvApresValidation(String url) {
+        if (url == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    supprimerFichierPv(url);
+                }
+            });
+        } else {
+            supprimerFichierPv(url);
+        }
+    }
+
+    /**
+     * Retire un procès-verbal de MinIO. Un échec se journalise sans remonter :
+     * la décision est déjà jouée, un fichier en trop ne doit pas l'annuler.
+     */
+    void supprimerFichierPv(String url) {
+        if (url == null) {
+            return;
+        }
+        int debut = url.indexOf(CLE_PV);
+        if (debut < 0) {
+            return;
+        }
+        String cle = url.substring(debut);
+        try {
+            minioService.deleteFile(cle);
+        } catch (Exception e) {
+            log.warn("Procès-verbal {} non supprimé de MinIO : {}", cle, e.getMessage());
+        }
+    }
+
+    /** Extension du fichier déposé ({@code .pdf}…), vide s'il n'en a pas. */
+    private static String extension(MultipartFile fichier) {
+        String nom = fichier != null ? fichier.getOriginalFilename() : null;
+        int point = nom != null ? nom.lastIndexOf('.') : -1;
+        return point >= 0 ? nom.substring(point).toLowerCase(java.util.Locale.ROOT) : "";
+    }
+
     private MarcheReceptionPvEntity creationPvReception(PvEventInput input, UUID pvId) {
+        // Règles rejouées : le dossier a pu être annulé pendant que la demande attendait.
+        controleCreation.exigerALaCreation(reglePv, EnregistrerPvReceptionRequest.builder()
+                .dossierId(input.dossierId()).build());
         MarcheDossierEntity dossier = getDossierOrThrow(input.dossierId());
+        String numeroPv = numeroPv(input.numeroPv());
         MarcheReceptionPvEntity entity = MarcheReceptionPvEntity.builder()
                 .id(pvId)
-                .numeroPv(input.numeroPv())
+                .numeroPv(numeroPv)
                 .dossier(dossier)
                 .dateReception(input.dateReception())
                 .lieuReception(input.lieuReception())
@@ -1647,8 +1852,26 @@ public class AchatsService {
         dossier.setStatut(StatutMarcheDossier.RECEPTIONNE);
         marcheDossierRepository.save(dossier);
 
-        log.info("Procès-verbal de réception matérialisé en base. PK: {}, N°: {}", pvId, input.numeroPv());
+        log.info("Procès-verbal de réception matérialisé en base. PK: {}, N°: {}", pvId, numeroPv);
         return saved;
+    }
+
+    /**
+     * Numéro {@code PV-REC-AAAA-NNNN} d'un procès-verbal créé, de la séquence
+     * {@code seq_code_reception_pv} ; une demande soumise avant l'attribution à
+     * la création porte encore le sien, gardé s'il est libre.
+     */
+    private String numeroPv(String demande) {
+        if (demande != null && !demande.isBlank() && marcheReceptionPvRepository.findByNumeroPv(demande).isEmpty()) {
+            return demande;
+        }
+        int annee = LocalDate.now().getYear();
+        String numero;
+        do {
+            long rang = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_reception_pv", marcheReceptionPvRepository::count);
+            numero = String.format(GlobalConstants.PV_REC, annee, rang);
+        } while (marcheReceptionPvRepository.findByNumeroPv(numero).isPresent());
+        return numero;
     }
 
     @Transactional

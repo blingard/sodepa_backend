@@ -1,0 +1,87 @@
+# Changelog 74.0 — doublons à la création et codes attribués par le système.
+#
+# Une création est comparée à ce qui existe et à ce qui attend une validation,
+# par une clé métier normalisée : sans casse, sans accents, sans espaces en
+# trop. La fonction sodepa_cle fait en base la même normalisation que
+# CleMetier côté Java ; les demandes et les saisies de circuit gardent leur clé,
+# et le motif de qui a confirmé qu'il ne s'agissait pas d'un doublon.
+databaseChangeLog:
+  - changeSet:
+      id: 74.0-01-fonction-cle-metier
+      author: sodepa-erp
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE OR REPLACE FUNCTION public.sodepa_cle(texte text) RETURNS text
+              LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+                SELECT btrim(regexp_replace(lower(translate(coalesce(texte, ''),
+                  'ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝŸŒÆàáâãäåçèéêëìíîïñòóôõöùúûüýÿœæ' || chr(160) || '’',
+                  'aaaaaaceeeeiiiinooooouuuuyyoaaaaaaaceeeeiiiinooooouuuuyyoa' || ' ' || '''')),
+                  '\s+', ' ', 'g'))
+              $$;
+  - changeSet:
+      id: 74.0-02-doublon-demandes
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: maker_checker_requests
+            columns:
+              - column:
+                  name: cle_doublon
+                  type: varchar(500)
+                  remarks: Clé métier normalisée de l'entité à créer
+              - column:
+                  name: motif_doublon
+                  type: varchar(1000)
+                  remarks: Pourquoi l'auteur maintient sa demande malgré une ressemblance
+              - column:
+                  name: ressemblances_json
+                  type: jsonb
+                  remarks: Fiches et demandes ressemblantes au moment de la soumission
+        - createIndex:
+            tableName: maker_checker_requests
+            indexName: idx_mcr_cle_doublon
+            columns:
+              - column:
+                  name: entity_name
+              - column:
+                  name: cle_doublon
+  - changeSet:
+      id: 74.0-03-doublon-operations-circuit
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: workflows_operations_en_attente
+            columns:
+              - column:
+                  name: cle_doublon
+                  type: varchar(500)
+                  remarks: Clé métier normalisée de l'entité à créer
+              - column:
+                  name: motif_doublon
+                  type: varchar(1000)
+                  remarks: Pourquoi le valideur maintient sa saisie malgré une ressemblance
+              - column:
+                  name: ressemblances_json
+                  type: jsonb
+                  remarks: Fiches et demandes ressemblantes au moment de la saisie
+        - createIndex:
+            tableName: workflows_operations_en_attente
+            indexName: idx_wf_op_cle_doublon
+            columns:
+              - column:
+                  name: type_entite
+              - column:
+                  name: cle_doublon
+  - changeSet:
+      id: 74.0-04-sequences-codes-comptabilite
+      author: sodepa-erp
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_banque START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_tiers START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_immobilisation START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_ecriture START WITH 1 INCREMENT BY 1;

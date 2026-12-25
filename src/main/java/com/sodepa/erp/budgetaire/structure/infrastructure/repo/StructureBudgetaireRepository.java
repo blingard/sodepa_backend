@@ -4,6 +4,8 @@ import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudg
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.UUID;
@@ -18,4 +20,10 @@ public interface StructureBudgetaireRepository extends JpaRepository<StructureBu
 
     /** Structures actives : il y en a quelques dizaines au plus, lues d'un bloc pour les règles d'englobement. */
     List<StructureBudgetaireEntity> findAllByActifTrue();
+
+    /** Structure déjà déclarée pour cette unité, l'unité écrite comme dans la clé de doublon : [id, libellé]. */
+    @Query(value = "SELECT CAST(s.id AS varchar), coalesce(u.code || ' — ' || u.intitule, CAST(s.unite_id AS varchar))"
+            + " FROM budget_structure s LEFT JOIN unites_organisationnelles u ON u.id = s.unite_id"
+            + " WHERE CAST(s.unite_id AS varchar) = :cle", nativeQuery = true)
+    List<Object[]> memeUnite(@Param("cle") String cle);
 }

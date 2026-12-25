@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Entité de persistance représentant `MarcheDossierEntity` au sein du système ERP SODEPA.
@@ -112,6 +113,10 @@ public class MarcheDossierEntity {
     @Column(name = "ligne_budgetaire_code", length = 100)
     private String ligneBudgetaireCode;
 
+    /** Ligne budgétaire choisie par son identifiant à la saisie ; vide pour une imputation saisie en texte. */
+    @Column(name = "ligne_budgetaire_id")
+    private UUID ligneBudgetaireId;
+
     /**
      * Champ delaiLivraisonJours : delai livraison jours utilisé pour le pilotage et le suivi dans MarcheDossierEntity.
      */
@@ -144,6 +149,7 @@ public class MarcheDossierEntity {
      */
     @Column(name = "proformas_obtenues_count")
     @Builder.Default
+    @LibelleChamp("Nombre de proformas obtenues")
     private Integer proformasObtenuesCount = 0;
 
     /**

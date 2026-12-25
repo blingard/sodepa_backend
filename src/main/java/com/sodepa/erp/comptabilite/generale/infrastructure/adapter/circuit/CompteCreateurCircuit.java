@@ -2,9 +2,9 @@ package com.sodepa.erp.comptabilite.generale.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.comptabilite.generale.application.inputs.CreateCompteInput;
 import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.CompteAdapter;
-import com.sodepa.erp.comptabilite.generale.infrastructure.repo.CompteRepository;
+import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationCompte;
 import com.sodepa.erp.comptabilite.generale.presentation.requests.CreateCompteRequest;
-import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import com.sodepa.erp.workflow.application.creation.ReferenceCible;
@@ -27,7 +27,7 @@ public class CompteCreateurCircuit implements CreateurEntite<CreateCompteRequest
     public static final Map<String, ReferenceCible> REFERENCES = Map.of(
             "parentCode", ReferenceCible.parCode(ComptesReferencesCircuit.TYPE));
 
-    private final CompteRepository compteRepository;
+    private final RegleCreationCompte regleCompte;
     private final CompteAdapter compteAdapter;
 
     @Override
@@ -46,16 +46,11 @@ public class CompteCreateurCircuit implements CreateurEntite<CreateCompteRequest
     }
 
     /** Code libre, comme à la soumission ; compte parent présent au plan, s'il est donné. */
+    /** Même contrôle que l'API : numéro libre, compte parent existant. */
     @Override
-    public void verifier(CreateCompteRequest f) {
-        if (compteRepository.findByCode(f.code()).isPresent()) {
-            throw new RequeteInvalideException("COMPTE_CODE_EXISTANT",
-                    "Le code compte « " + f.code() + " » est déjà utilisé.");
-        }
-        if (f.parentCode() != null && !f.parentCode().isBlank() && !compteRepository.existsByCode(f.parentCode())) {
-            throw new RequeteInvalideException("COMPTE_INTROUVABLE",
-                    "Le compte parent « " + f.parentCode() + " » n'existe pas dans le plan comptable.");
-        }
+    public RegleDeCreation<CreateCompteRequest> regle() {
+        return regleCompte.pour(f -> CreateCompteInput.builder().code(f.code()).intitule(f.intitule())
+                .parentCode(f.parentCode()).niveau(f.niveau()).build());
     }
 
     @Override

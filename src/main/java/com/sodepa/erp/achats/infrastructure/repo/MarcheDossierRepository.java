@@ -25,4 +25,20 @@ public interface MarcheDossierRepository extends JpaRepository<MarcheDossierEnti
 
     @Query("SELECT d FROM MarcheDossierEntity d WHERE d.expressionBesoin IS NULL OR d.expressionBesoin.uniteOrganisationnelle.materializedPath LIKE CONCAT(:pathPrefix, '%') ORDER BY d.dateCreation DESC")
     List<MarcheDossierEntity> findByExpressionBesoinMaterializedPathStartingWith(@Param("pathPrefix") String pathPrefix);
+
+    /**
+     * Dossiers non annulés du fournisseur pour cette expression de besoin, ou,
+     * sans expression, de même objet (à la casse, aux accents et aux espaces
+     * près) : [id, numéro — objet].
+     *
+     * @param fournisseur identifiant du fournisseur, en texte
+     * @param besoin      identifiant de l'expression de besoin, vide sans elle
+     * @param objet       objet normalisé, comparé seulement sans expression de besoin
+     */
+    @Query(value = "SELECT CAST(id AS varchar), numero_dossier || ' — ' || objet FROM marche_dossiers"
+            + " WHERE CAST(fournisseur_id AS varchar) = :fournisseur AND statut <> 'ANNULE'"
+            + " AND ((:besoin <> '' AND CAST(expression_besoin_id AS varchar) = :besoin)"
+            + " OR (:besoin = '' AND sodepa_cle(objet) = :objet))", nativeQuery = true)
+    List<Object[]> memeDossier(@Param("fournisseur") String fournisseur, @Param("besoin") String besoin,
+                               @Param("objet") String objet);
 }

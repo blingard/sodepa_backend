@@ -1,5 +1,6 @@
 package com.sodepa.erp.workflow.infrastructure.entities;
 
+import org.hibernate.annotations.ColumnDefault;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -103,10 +104,12 @@ public class WorkflowEtapeDefinitionEntity {
     private TypeEtapeWorkflow typeEtape;
 
 
-    @Column(name = "is_last_task_of_step", nullable = false, columnDefinition = "boolean default false")
+    @Column(name = "is_last_task_of_step", nullable = false)
+    @ColumnDefault("false")
     private boolean isLastTaskOfStep;
 
-    @Column(name = "is_first_task_of_step", nullable = false, columnDefinition = "boolean default false")
+    @Column(name = "is_first_task_of_step", nullable = false)
+    @ColumnDefault("false")
     private boolean isFirstTaskOfStep;
 
     /**
@@ -188,7 +191,8 @@ public class WorkflowEtapeDefinitionEntity {
     @Column(name = "champs_creation_saisis_json", columnDefinition = "jsonb")
     private List<String> champsCreationSaisis;
 
-    @Column(nullable = false, columnDefinition = "boolean default true")
+    @Column(nullable = false)
+    @ColumnDefault("true")
     @Builder.Default
     private boolean actif = true;
 

@@ -1,5 +1,8 @@
 package com.sodepa.erp.authorisation.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.authorisation.application.inputs.RattachementProfilInput;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilPoste;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
 import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.PostesReferencesCircuit;
@@ -34,6 +37,7 @@ public class ProfilPosteCreateurCircuit
     private final IamGouvernanceService iamGouvernanceService;
     private final PosteRepository posteRepository;
     private final ProfilFonctionnelRepository profilRepository;
+    private final RegleCreationProfilPoste regleProfilPoste;
 
     @Override
     public String type() {
@@ -52,14 +56,16 @@ public class ProfilPosteCreateurCircuit
                 "codeProfil", ReferenceCible.parCode(ProfilFonctionnelReferencesCircuit.TYPE));
     }
 
-    /** Poste ou profil peuvent naître dans le même circuit : les règles sont alors celles de la création. */
+    /**
+     * Même contrôle que l'API, profil déjà rattaché compris (doublon certain).
+     * Poste ou profil peuvent naître dans le même circuit : leurs refus
+     * attendent alors la création.
+     */
     @Override
-    public void verifier(CreationProfilPosteCircuit f) {
-        if (!posteRepository.existsById(f.posteId())
-                || profilRepository.findByCodeIgnoreCase(f.codeProfil().trim()).isEmpty()) {
-            return;
-        }
-        iamGouvernanceService.controlerRattachement(f.posteId(), f.codeProfil());
+    public RegleDeCreation<CreationProfilPosteCircuit> regle() {
+        return regleProfilPoste.pour((CreationProfilPosteCircuit f) -> new RattachementProfilInput(f.posteId(), f.codeProfil()))
+                .sansRefusSi(f -> !posteRepository.existsById(f.posteId())
+                        || profilRepository.findByCodeIgnoreCase(f.codeProfil().trim()).isEmpty());
     }
 
     @Override

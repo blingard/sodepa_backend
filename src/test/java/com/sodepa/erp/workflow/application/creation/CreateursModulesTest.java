@@ -1,5 +1,18 @@
 package com.sodepa.erp.workflow.application.creation;
 
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilCompte;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilFonctionnel;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilPoste;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationRegleSod;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationAffectation;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationDelegation;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationPoste;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationUnite;
+import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirRepository;
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationDerogation;
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationEmploye;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.user.infrastructure.adapter.regles.RegleCreationUser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.achats.application.AchatsService;
@@ -188,10 +201,13 @@ class CreateursModulesTest {
     @Test
     @DisplayName("USER : compte hors employé créé dans Keycloak, avec un mot de passe provisoire envoyé à son titulaire")
     void compteHorsEmploye() {
-        UserCreateurCircuit createur = new UserCreateurCircuit(service(UserAdapter.class, comptes, workflow, json, utils,
-                keycloak, horloge, motsDePasse));
+        UserAdapter[] adaptateur = new UserAdapter[1];
+        RegleCreationUser regle = new RegleCreationUser(() -> adaptateur[0], comptes);
+        adaptateur[0] = service(UserAdapter.class, comptes, workflow, json, utils, keycloak, horloge, motsDePasse,
+                controle, regle);
+        UserCreateurCircuit createur = new UserCreateurCircuit(adaptateur[0], regle);
 
-        createur.verifier(compte(AUJOURD_HUI.plusMonths(3)));
+        controle.exigerSansDoublon(createur.regle(), compte(AUJOURD_HUI.plusMonths(3)));
         String id = createur.creer(compte(AUJOURD_HUI.plusMonths(3)), contexte);
 
         UtilisateurEntity cree = enregistre(comptes, UtilisateurEntity.class);
@@ -199,16 +215,20 @@ class CreateursModulesTest {
         assertEquals(NatureCompte.HORS_EMPLOYE, cree.getNatureCompte());
         assertEquals(AUJOURD_HUI.plusMonths(3), cree.getFinAcces());
         verify(keycloak).createKeycloakUser(eq(cree.getId()), any(), any(), any(), any(), anyBoolean(), eq(provisoire));
-        verify(motsDePasse).envoyer(eq("m.ewane@cabinet-x.cm"), any(), eq("m.ewane"), eq("Propre#Au#Compte7"));
+        assertEquals("marie.ewane", cree.getUsername(), "identifiant attribué à la création : prénom.nom");
+        verify(motsDePasse).envoyer(eq("m.ewane@cabinet-x.cm"), any(), eq("marie.ewane"), eq("Propre#Au#Compte7"));
         verifyNoInteractions(workflow);
 
-        refuse("FIN_ACCES_PASSEE", () -> createur.verifier(compte(AUJOURD_HUI.minusDays(1))));
-        when(comptes.findByUsername("m.ewane")).thenReturn(Optional.of(cree));
-        refuse("IDENTIFIANT_DEJA_UTILISE", () -> createur.verifier(compte(AUJOURD_HUI.plusMonths(3))));
+        refuse("FIN_ACCES_PASSEE", () -> controle.exigerSansDoublon(createur.regle(), compte(AUJOURD_HUI.minusDays(1))));
+        // Un compte de même e-mail : doublon certain, qui bloque jusqu'à la création réelle.
+        when(comptes.memeEmail("m.ewane@cabinet-x.cm")).thenReturn(List.<Object[]>of(new Object[]{cree.getId().toString(), "marie.ewane"}));
+        refuse("DOUBLON_CERTAIN", () -> createur.creer(compte(AUJOURD_HUI.plusMonths(3)), contexte));
     }
 
+    private final ControleCreation controle = new ControleCreation(null, null);
+
     private static CreationUserCircuit compte(LocalDate finAcces) {
-        return new CreationUserCircuit("m.ewane", "Ewane", "Marie", "m.ewane@cabinet-x.cm", "+237690000000", finAcces);
+        return new CreationUserCircuit("Ewane", "Marie", "m.ewane@cabinet-x.cm", "+237690000000", finAcces);
     }
 
     @Test
@@ -224,7 +244,7 @@ class CreateursModulesTest {
             return contrat;
         }).when(contrats).save(any());
 
-        createur.verifier(employe(unite.getId()));
+        controle.exigerSansDoublon(createur.regle(), employe(unite.getId()));
         String id = createur.creer(employe(unite.getId()), contexte);
 
         UtilisateurEntity compte = enregistre(comptes, UtilisateurEntity.class);
@@ -235,7 +255,7 @@ class CreateursModulesTest {
         EmployeEntity employe = enregistre(employes, EmployeEntity.class);
         assertEquals(id, employe.getId().toString());
         assertSame(compte, employe.getUtilisateur());
-        assertTrue(employe.getMatricule().startsWith("SDP-"), employe.getMatricule());
+        assertTrue(employe.getMatricule().matches("SDP-\\d{4}-\\d{4,}"), employe.getMatricule());
         assertEquals(StatutActivite.EN_FONCTION, employe.getStatutActivite());
         ContratTravailEntity contrat = enregistre(contrats, ContratTravailEntity.class);
         assertEquals(StatutContrat.APPROUVE_DG, contrat.getStatut());
@@ -248,11 +268,11 @@ class CreateursModulesTest {
     void controleDuRecrutement() {
         EmployeCreateurCircuit createur = recrutements(depot(ContratTravailRepository.class), mock(BoitesMessagerie.class));
 
-        assertDoesNotThrow(() -> createur.verifier(employe(UUID.randomUUID())));
+        assertDoesNotThrow(() -> controle.exigerSansDoublon(createur.regle(), employe(UUID.randomUUID())));
         refuse("UNITE_INTROUVABLE", () -> createur.creer(employe(UUID.randomUUID()), contexte));
 
         when(comptes.findByEmail("paul.mbarga@sodepa.cm")).thenReturn(Optional.of(UtilisateurEntity.builder().id(UUID.randomUUID()).build()));
-        refuse("EMAIL_DEJA_UTILISE", () -> createur.verifier(employe(UUID.randomUUID())));
+        refuse("EMAIL_DEJA_UTILISE", () -> controle.exigerSansDoublon(createur.regle(), employe(UUID.randomUUID())));
         verify(employes, never()).save(any());
     }
 
@@ -261,7 +281,9 @@ class CreateursModulesTest {
         GrilleSalarialeEntity grille = GrilleSalarialeEntity.builder().id(UUID.randomUUID()).categorie(8).echelon("A")
                 .salaireBase(new BigDecimal("250000")).build();
         when(grilles.findByCategorieAndEchelon(8, "A")).thenReturn(Optional.of(grille));
-        rh = service(RhService.class, employes, grilles, unites, comptes, contrats, workflow, json, utils);
+        RegleCreationEmploye regle = new RegleCreationEmploye(() -> rh, employes);
+        rh = service(RhService.class, employes, grilles, unites, comptes, contrats, workflow, json, utils, controle, regle,
+                new RegleCreationDerogation(() -> rh, depot(com.sodepa.erp.organigramme.infrastructure.repo.DerogationPermissionRepository.class)));
         AdressesMessagerie adresses = mock(AdressesMessagerie.class);
         when(adresses.professionnelle(any())).thenAnswer(inv -> inv.getArgument(0, String.class).endsWith("@sodepa.cm"));
         when(adresses.exigerAdresseValable(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -269,7 +291,7 @@ class CreateursModulesTest {
         ReflectionTestUtils.setField(rh, "motsDePasseProvisoires", motsDePasse);
         ReflectionTestUtils.setField(rh, "adressesMessagerie", adresses);
         ReflectionTestUtils.setField(rh, "boitesMessagerie", boites);
-        return new EmployeCreateurCircuit(rh, unites);
+        return new EmployeCreateurCircuit(rh, unites, regle);
     }
 
     private static CreationEmployeCircuit employe(UUID uniteId) {
@@ -310,7 +332,9 @@ class CreateursModulesTest {
     @DisplayName("PROFIL_COMPTE : ni la personne qui saisit ni celle qui valide ne se visent ; un cumul interdit est refusé")
     void attributionDeProfil() {
         profil("SAISIE", Permissions.INIT_CREATE_ECRITURE);
-        ProfilCompteCreateurCircuit createur = new ProfilCompteCreateurCircuit(iam(), comptes, profils);
+        IamGouvernanceService iam = iam();
+        ProfilCompteCreateurCircuit createur = new ProfilCompteCreateurCircuit(iam, comptes, profils,
+                new RegleCreationProfilCompte(iam));
         horsEmploye(makerId, "maker");
         horsEmploye(checkerId, "checker");
         UUID beneficiaire = horsEmploye(UUID.randomUUID(), "m.ewane").getId();
@@ -322,7 +346,7 @@ class CreateursModulesTest {
         when(regles.findByActifTrueOrderByCodeRegleAsc()).thenReturn(List.of(RegleSodEntity.builder().id(UUID.randomUUID())
                 .codeRegle("SOD-1").libelle("Saisie / validation").typeIncompatibilite("PERMISSION_VS_PERMISSION")
                 .elementA("INIT_CREATE_ECRITURE").elementB("VALIDATE_OR_REJECT_ECRITURE").bloquant(true).actif(true).build()));
-        refuse("CONFLIT_SOD", () -> createur.verifier(attribution(beneficiaire)));
+        refuse("CONFLIT_SOD", () -> controle.exigerSansDoublon(createur.regle(), attribution(beneficiaire)));
         refuse("CONFLIT_SOD", () -> createur.creer(attribution(beneficiaire), contexte));
         verify(attributions, never()).save(any());
 
@@ -333,7 +357,7 @@ class CreateursModulesTest {
         verify(moteur).evictAuthCache(beneficiaire);
 
         // Un compte qui naîtra dans le même circuit ne bloque pas la saisie.
-        assertDoesNotThrow(() -> createur.verifier(attribution(UUID.randomUUID())));
+        assertDoesNotThrow(() -> controle.exigerSansDoublon(createur.regle(), attribution(UUID.randomUUID())));
     }
 
     private static CreationProfilCompteCircuit attribution(UUID compteId) {
@@ -349,7 +373,9 @@ class CreateursModulesTest {
         when(affectations.findByPosteIdAndStatut(poste.getId(), StatutAffectation.ACTIF)).thenReturn(List.of(
                 AffectationPosteEntity.builder().id(UUID.randomUUID()).poste(poste)
                         .employe(EmployeEntity.builder().id(UUID.randomUUID()).utilisateur(maker).build()).build()));
-        ProfilPosteCreateurCircuit createur = new ProfilPosteCreateurCircuit(iam(), postes, profils);
+        IamGouvernanceService iam = iam();
+        ProfilPosteCreateurCircuit createur = new ProfilPosteCreateurCircuit(iam, postes, profils,
+                new RegleCreationProfilPoste(iam, profilsDesPostes));
 
         refuse("AUTO_ATTRIBUTION_INTERDITE",
                 () -> createur.creer(new CreationProfilPosteCircuit(poste.getId(), "SAISIE"), contexte));
@@ -357,35 +383,39 @@ class CreateursModulesTest {
     }
 
     @Test
-    @DisplayName("PROFIL_FONCTIONNEL et REGLE_SOD : un code existant est refusé, jamais modifié")
-    void codesExistants() {
-        profil("SAISIE", Permissions.INIT_CREATE_ECRITURE);
-        when(regles.findByCodeRegleIgnoreCase("SOD-1")).thenReturn(Optional.of(RegleSodEntity.builder()
-                .id(UUID.randomUUID()).codeRegle("SOD-1").bloquant(true).actif(true).build()));
+    @DisplayName("PROFIL_FONCTIONNEL et REGLE_SOD : le code n'est pas saisi, il est attribué à la création")
+    void codesAttribues() {
         IamGouvernanceService iam = iam();
 
-        ProfilFonctionnelCreateurCircuit createurProfil = new ProfilFonctionnelCreateurCircuit(iam);
-        refuse("CODE_PROFIL_EXISTANT",
-                () -> createurProfil.creer(new CreationProfilFonctionnelCircuit("saisie", "Saisie", null, null, null), contexte));
-        RegleSodCreateurCircuit createurRegle = new RegleSodCreateurCircuit(iam);
-        CreationRegleSodCircuit regle = new CreationRegleSodCircuit("sod-1", "Règle",
+        ProfilFonctionnelCreateurCircuit createurProfil = new ProfilFonctionnelCreateurCircuit(iam,
+                new RegleCreationProfilFonctionnel(iam, profils));
+        createurProfil.creer(new CreationProfilFonctionnelCircuit("Saisie", null, null, null), contexte);
+        String codeProfil = enregistre(profils, ProfilFonctionnelEntity.class).getCode();
+        assertTrue(codeProfil.matches("PF-\\d{4}-\\d{4,}"), codeProfil);
+
+        RegleSodCreateurCircuit createurRegle = new RegleSodCreateurCircuit(iam, new RegleCreationRegleSod(iam, regles));
+        CreationRegleSodCircuit regle = new CreationRegleSodCircuit("Règle",
                 TypeIncompatibiliteSod.PERMISSION_VS_PERMISSION, "INIT_CREATE_ECRITURE", "VALIDATE_OR_REJECT_ECRITURE", "RG-1", null, true);
-        assertThrows(ApiException.class, () -> createurRegle.creer(regle, contexte));
-        verify(profils, never()).save(any());
-        verify(regles, never()).save(any());
+        refuse("ELEMENTS_REGLE_SOD_IDENTIQUES", () -> controle.exigerSansDoublon(createurRegle.regle(),
+                new CreationRegleSodCircuit("Règle", TypeIncompatibiliteSod.PERMISSION_VS_PERMISSION,
+                        "INIT_CREATE_ECRITURE", "init_create_ecriture", "RG-1", null, true)));
+        createurRegle.creer(regle, contexte);
+        String codeRegle = enregistre(regles, RegleSodEntity.class).getCodeRegle();
+        assertTrue(codeRegle.matches("RS-\\d{4}-\\d{4,}"), codeRegle);
     }
 
     @Test
     @DisplayName("DEROGATION_PERMISSION : refusée aux comptes racines, accordée au nom de la personne qui l'a saisie")
     void derogation() {
         DerogationPermissionRepository derogations = depot(DerogationPermissionRepository.class);
-        DerogationPermissionCreateurCircuit createur = new DerogationPermissionCreateurCircuit(
-                service(RhService.class, comptes, derogations, workflow, json, utils), comptes);
+        RegleCreationDerogation regle = new RegleCreationDerogation(() -> rh, derogations);
+        rh = service(RhService.class, comptes, derogations, workflow, json, utils, controle, regle);
+        DerogationPermissionCreateurCircuit createur = new DerogationPermissionCreateurCircuit(rh, comptes, regle);
         UtilisateurEntity maker = horsEmploye(makerId, "maker");
         UUID racine = horsEmploye(UUID.randomUUID(), "admin_maker").getId();
         UUID beneficiaire = horsEmploye(UUID.randomUUID(), "m.ewane").getId();
 
-        refuse("DEROGATION_COMPTE_RACINE", () -> createur.verifier(derogation(racine)));
+        refuse("DEROGATION_COMPTE_RACINE", () -> controle.exigerSansDoublon(createur.regle(), derogation(racine)));
         refuse("DEROGATION_COMPTE_RACINE", () -> createur.creer(derogation(racine), contexte));
         verify(derogations, never()).save(any());
 
@@ -400,8 +430,16 @@ class CreateursModulesTest {
 
     // ─── Organigramme ───────────────────────────────────────────────────────
 
+    private OrganigrammeAdapter organigramme;
+    private final RegleCreationUnite regleUnite = new RegleCreationUnite(() -> organigramme, unites);
+    private final RegleCreationPoste reglePoste = new RegleCreationPoste(() -> organigramme, postes);
+    private final RegleCreationAffectation regleAffectation = new RegleCreationAffectation(() -> organigramme, affectations);
+
     private OrganigrammeAdapter organigramme() {
-        return service(OrganigrammeAdapter.class, unites, postes, affectations, comptes, employes, workflow, utils, json);
+        organigramme = service(OrganigrammeAdapter.class, unites, postes, affectations, comptes, employes, workflow, utils,
+                json, controle, new GenerateurDeCodes(null), regleUnite, reglePoste, regleAffectation,
+                new RegleCreationDelegation(() -> organigramme, depot(DelegationPouvoirRepository.class)));
+        return organigramme;
     }
 
     @Test
@@ -411,12 +449,13 @@ class CreateursModulesTest {
         UUID employeId = UUID.randomUUID();
         connu(employes, employeId, EmployeEntity.builder().id(employeId).matricule("SDP-1")
                 .statutActivite(StatutActivite.EN_FONCTION).build());
-        AffectationPosteCreateurCircuit createur = new AffectationPosteCreateurCircuit(organigramme(), employes, postes);
+        AffectationPosteCreateurCircuit createur = new AffectationPosteCreateurCircuit(organigramme(), regleAffectation,
+                employes, postes);
         CreationAffectationPosteCircuit saisie = new CreationAffectationPosteCircuit(employeId, poste.getId(),
                 TypeAffectation.TITULAIRE, AUJOURD_HUI, null, null);
 
         when(affectations.countByPosteIdAndStatut(poste.getId(), StatutAffectation.ACTIF)).thenReturn(1L);
-        refuse("EFFECTIF_BUDGETE_ATTEINT", () -> createur.verifier(saisie));
+        refuse("EFFECTIF_BUDGETE_ATTEINT", () -> controle.exigerSansDoublon(createur.regle(), saisie));
         refuse("EFFECTIF_BUDGETE_ATTEINT", () -> createur.creer(saisie, contexte));
         verify(affectations, never()).save(any());
 
@@ -427,13 +466,15 @@ class CreateursModulesTest {
     }
 
     @Test
-    @DisplayName("UNITE_ORGANISATIONNELLE : chemin dans l'arbre calculé par le module")
+    @DisplayName("UNITE_ORGANISATIONNELLE : code attribué à la création, chemin dans l'arbre calculé par le module")
     void unite() {
         UniteOrganisationnelleEntity parent = unite("DG", "/DG/");
-        new UniteOrganisationnelleCreateurCircuit(organigramme()).creer(
-                new CreationUniteCircuit("sdrh", "Sous-direction RH", TypeUniteOrganisationnelle.values()[0], parent.getId(), null), contexte);
+        new UniteOrganisationnelleCreateurCircuit(organigramme(), regleUnite, unites).creer(
+                new CreationUniteCircuit("Sous-direction RH", TypeUniteOrganisationnelle.values()[0], parent.getId(), null), contexte);
 
-        assertEquals("/DG/SDRH/", enregistre(unites, UniteOrganisationnelleEntity.class).getMaterializedPath());
+        UniteOrganisationnelleEntity creee = enregistre(unites, UniteOrganisationnelleEntity.class);
+        assertTrue(creee.getCode().matches("UO-\\d{4}-\\d{4,}"), creee.getCode());
+        assertEquals("/DG/" + creee.getCode() + "/", creee.getMaterializedPath());
     }
 
     private UniteOrganisationnelleEntity unite(String code, String chemin) {
@@ -463,13 +504,20 @@ class CreateursModulesTest {
         ApplicationEventPublisher evenements = mock(ApplicationEventPublisher.class);
         EcritureAdapter adaptateur = service(EcritureAdapter.class, ecritures, journaux, plan, tiers, evenements, utils, workflow);
         ReflectionTestUtils.setField(adaptateur, "periodeComptableRepository", periodes);
+        com.sodepa.erp.share.doublons.GenerateurDeCodes codes = mock(com.sodepa.erp.share.doublons.GenerateurDeCodes.class);
+        when(codes.attribuer(eq("EC"), eq("seq_code_ecriture"), any(), any(), eq(6))).thenReturn("EC-2026-000001", "EC-2026-000002");
+        ReflectionTestUtils.setField(adaptateur, "codes", codes);
         UUID journalId = UUID.randomUUID();
         connu(journaux, journalId, JournalEntity.builder().id(journalId).code(CodeJournal.HA).actif(true).build());
         when(plan.existsByCode(any())).thenReturn(true);
         when(periodes.findByCodePeriode("2026-03")).thenReturn(Optional.of(PeriodeComptableEntity.builder().statut("CLOTUREE").build()));
-        EcritureCreateurCircuit createur = new EcritureCreateurCircuit(adaptateur, journaux, plan, tiers);
+        EcritureCreateurCircuit createur = new EcritureCreateurCircuit(adaptateur,
+                new com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationEcriture(adaptateur, null),
+                journaux, plan, tiers);
+        com.sodepa.erp.workflow.application.creation.ControleCreation controle =
+                new com.sodepa.erp.workflow.application.creation.ControleCreation(null, null);
 
-        refuse("PERIODE_COMPTABLE_FERMEE", () -> createur.verifier(ecriture(journalId, LocalDate.of(2026, 3, 15))));
+        refuse("PERIODE_COMPTABLE_FERMEE", () -> controle.exigerSansDoublon(createur.regle(), ecriture(journalId, LocalDate.of(2026, 3, 15))));
         refuse("PERIODE_COMPTABLE_FERMEE", () -> createur.creer(ecriture(journalId, LocalDate.of(2026, 3, 15)), contexte));
         verify(ecritures, never()).save(any());
 
@@ -491,11 +539,15 @@ class CreateursModulesTest {
     @DisplayName("BUDGET_EXERCICE : seul l'exercice suivant se prépare ; l'auteur et le valideur sont retenus par identifiant")
     void exerciceBudgetaire() {
         ExerciceBudgetaireRepository exercices = depot(ExerciceBudgetaireRepository.class);
+        com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.regles.RegleCreationExercice regle =
+                new com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.regles.RegleCreationExercice(exercices, horloge);
+        ControleCreation controle = new ControleCreation(null, null);
         ExerciceBudgetaireCreateurCircuit createur = new ExerciceBudgetaireCreateurCircuit(service(
-                ExerciceBudgetaireAdapter.class, exercices, horloge, json, workflow, utils,
-                service(CircuitReferentielBudgetaire.class, horloge, workflow, utils)));
+                ExerciceBudgetaireAdapter.class, exercices, horloge, json, workflow, utils, controle, regle,
+                service(CircuitReferentielBudgetaire.class, horloge, workflow, utils)), regle);
 
-        refuse("ANNEE_HORS_BORNES", () -> createur.verifier(new CreationExerciceBudgetaireCircuit(AUJOURD_HUI.getYear() + 2)));
+        refuse("ANNEE_HORS_BORNES", () -> controle.exigerSansDoublon(createur.regle(),
+                new CreationExerciceBudgetaireCircuit(AUJOURD_HUI.getYear() + 2)));
 
         createur.creer(new CreationExerciceBudgetaireCircuit(AUJOURD_HUI.getYear() + 1), contexte);
         ArgumentCaptor<ExerciceBudgetaireEntity> cree = ArgumentCaptor.forClass(ExerciceBudgetaireEntity.class);
@@ -517,10 +569,24 @@ class CreateursModulesTest {
         ParametresEnVigueur seuils = mock(ParametresEnVigueur.class);
         when(seuils.trancheAchat(argThat(ttc -> ttc.compareTo(new BigDecimal("11925")) == 0), any()))
                 .thenReturn(TrancheAchat.BON_COMMANDE);
+        com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository besoins =
+                depot(com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository.class);
+        com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier regle =
+                new com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier(dossiers, fournisseurs, besoins,
+                        mock(com.sodepa.erp.budgetaire.ligne.application.LignesImputables.class));
         MarcheDossierCreateurCircuit createur = new MarcheDossierCreateurCircuit(
-                service(AchatsService.class, fournisseurs, dossiers, parametres, seuils, horloge, workflow, json));
+                service(AchatsService.class, fournisseurs, dossiers, besoins, parametres, seuils, horloge, workflow, json,
+                        controle, regle), fournisseurs, besoins, regle);
 
-        createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null, fournisseurId, null, null,
+        // Fournisseur inconnu à la saisie : il peut naître dans le même circuit, la création réelle le refuse.
+        UUID inconnu = UUID.randomUUID();
+        assertDoesNotThrow(() -> controle.exigerSansDoublon(createur.regle(), new CreationMarcheDossierCircuit("Aliment bétail",
+                null, inconnu, null, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null)));
+        refuse("FOURNISSEUR_INTROUVABLE", () -> createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null,
+                inconnu, null, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null), contexte));
+        verify(dossiers, never()).save(any());
+
+        createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null, fournisseurId, null, null, null,
                 "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null), contexte);
 
         MarcheDossierEntity dossier = enregistre(dossiers, MarcheDossierEntity.class);
@@ -539,10 +605,16 @@ class CreateursModulesTest {
         TresorerieRegieEntity regie = TresorerieRegieEntity.builder().id(regieId).code("REGIE_JAKIRI").actif(true)
                 .soldeActuelFcfa(new BigDecimal("80000")).plafondAutoriseFcfa(new BigDecimal("500000")).build();
         connu(regies, regieId, regie);
+        com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationDepenseRegie regle =
+                new com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationDepenseRegie(depenses, regies, parametres,
+                        mock(com.sodepa.erp.budgetaire.ligne.application.LignesImputables.class));
         RegieDepenseCreateurCircuit createur = new RegieDepenseCreateurCircuit(
-                service(RegiesTresorerieService.class, regies, depenses, parametres, workflow, utils, json), regies);
+                service(RegiesTresorerieService.class, regies, depenses, parametres, workflow, utils, json, controle, regle),
+                regies, regle);
 
-        refuse("PLAFOND_DEPENSE_DEPASSE", () -> createur.verifier(depense(regieId, "100001")));
+        refuse("PLAFOND_DEPENSE_DEPASSE", () -> controle.exigerSansDoublon(createur.regle(), depense(regieId, "100001")));
+        refuse("SOLDE_REGIE_INSUFFISANT", () -> controle.exigerSansDoublon(createur.regle(), depense(regieId, "90000")));
+        // Le solde a pu baisser pendant le circuit : la création réelle le contrôle à nouveau.
         refuse("SOLDE_REGIE_INSUFFISANT", () -> createur.creer(depense(regieId, "90000"), contexte));
         verify(depenses, never()).save(any());
 
@@ -553,8 +625,43 @@ class CreateursModulesTest {
         assertEquals(0, new BigDecimal("50000").compareTo(regie.getSoldeActuelFcfa()));
     }
 
+    @Test
+    @DisplayName("REGIE_APPROVISIONNEMENT : régie active et plafond contrôlés ; numéro attribué à la création")
+    void approvisionnementDeRegie() {
+        TresorerieRegieRepository regies = depot(TresorerieRegieRepository.class);
+        com.sodepa.erp.tresorerie.regies.infrastructure.repo.TresorerieRegieApprovisionnementRepository approvs =
+                depot(com.sodepa.erp.tresorerie.regies.infrastructure.repo.TresorerieRegieApprovisionnementRepository.class);
+        UUID regieId = UUID.randomUUID();
+        TresorerieRegieEntity regie = TresorerieRegieEntity.builder().id(regieId).code("REGIE_JAKIRI").nom("Régie de Jakiri")
+                .actif(true).soldeActuelFcfa(new BigDecimal("80000")).plafondAutoriseFcfa(new BigDecimal("500000")).build();
+        connu(regies, regieId, regie);
+        com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationApprovisionnementRegie regle =
+                new com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationApprovisionnementRegie(approvs, regies);
+        com.sodepa.erp.tresorerie.regies.infrastructure.adapter.circuit.RegieApprovisionnementCreateurCircuit createur =
+                new com.sodepa.erp.tresorerie.regies.infrastructure.adapter.circuit.RegieApprovisionnementCreateurCircuit(
+                        service(RegiesTresorerieService.class, regies, approvs, parametres, workflow, utils, json, controle, regle),
+                        regies, regle);
+
+        refuse("PLAFOND_REGIE_DEPASSE", () -> controle.exigerSansDoublon(createur.regle(), approvisionnement(regieId, "450000")));
+        // Régie née dans le même circuit : rien n'est contrôlé à la saisie.
+        assertDoesNotThrow(() -> controle.exigerSansDoublon(createur.regle(), approvisionnement(UUID.randomUUID(), "450000")));
+
+        createur.creer(approvisionnement(regieId, "200000"), contexte);
+        com.sodepa.erp.tresorerie.regies.infrastructure.entities.TresorerieRegieApprovisionnementEntity demande = enregistre(approvs,
+                com.sodepa.erp.tresorerie.regies.infrastructure.entities.TresorerieRegieApprovisionnementEntity.class);
+        assertTrue(demande.getNumeroDemande().startsWith("APPROV-JAKIRI-" + AUJOURD_HUI.getYear() + "-"), demande.getNumeroDemande());
+        assertEquals(com.sodepa.erp.tresorerie.regies.infrastructure.entities.StatutApprovisionnementRegie.EN_ATTENTE_DAF,
+                demande.getStatut());
+    }
+
+    private static com.sodepa.erp.tresorerie.regies.infrastructure.adapter.circuit.RegieApprovisionnementCreateurCircuit
+            .CreationApprovisionnementRegieCircuit approvisionnement(UUID regieId, String montant) {
+        return new com.sodepa.erp.tresorerie.regies.infrastructure.adapter.circuit.RegieApprovisionnementCreateurCircuit
+                .CreationApprovisionnementRegieCircuit(regieId, new BigDecimal(montant), "Réapprovisionnement mensuel", null, null);
+    }
+
     private static CreationDepenseRegieCircuit depense(UUID regieId, String montant) {
-        return new CreationDepenseRegieCircuit(regieId, AUJOURD_HUI.minusDays(2), "Garage central", "Carburant", null,
+        return new CreationDepenseRegieCircuit(regieId, AUJOURD_HUI.minusDays(2), "Garage central", "Carburant", null, null,
                 new BigDecimal(montant), null);
     }
 

@@ -1,5 +1,8 @@
 package com.sodepa.erp.authorisation.presentation.rest;
 
+import com.sodepa.erp.share.doublons.VerificationCreation;
+import com.sodepa.erp.authorisation.application.inputs.AttributionProfilInput;
+import com.sodepa.erp.authorisation.application.inputs.RattachementProfilInput;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.application.ProfilsSousControle;
 import com.sodepa.erp.authorisation.presentation.responses.DemandeProfilFonctionnelOutput;
@@ -91,6 +94,18 @@ public class IamGouvernanceRestController {
     }
 
     /**
+     * Contrôle une création de profil (sans code) sans rien écrire : refus
+     * champ par champ, profil de même libellé (doublon probable, à maintenir
+     * par {@code motifDoublon}).
+     */
+    @PostMapping("/profils/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
+    @Operation(summary = "Vérifier une création de profil fonctionnel, sans rien écrire")
+    public VerificationCreation verifierCreationProfil(@RequestBody DemandeProfilFonctionnelRequest request) {
+        return profilsSousControle.verifierProfilFonctionnel(request);
+    }
+
+    /**
      * Demandes de création/modification de profils fonctionnels que l'appelant
      * peut trancher, avec la fiche proposée, la fiche en vigueur et le nombre
      * de porteurs touchés (#221).
@@ -140,6 +155,21 @@ public class IamGouvernanceRestController {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(
                 profilsSousControle.demanderAttribution(
                         utilisateurId, codeProfil, uniteOrganisationnelleId, codeMagasinOuSite, exerciceAutorise, dateFin));
+    }
+
+    /** Contrôle une attribution de profil sans rien écrire : refus champ par champ. */
+    @PostMapping("/utilisateurs/{utilisateurId}/affecter-profil/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
+    @Operation(summary = "Vérifier une attribution de profil, sans rien écrire")
+    public VerificationCreation verifierAttribution(
+            @PathVariable UUID utilisateurId,
+            @RequestParam(required = false) String codeProfil,
+            @RequestParam(required = false) UUID uniteOrganisationnelleId,
+            @RequestParam(required = false) String codeMagasinOuSite,
+            @RequestParam(required = false) Integer exerciceAutorise,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFin) {
+        return profilsSousControle.verifierAttribution(new AttributionProfilInput(
+                utilisateurId, codeProfil, uniteOrganisationnelleId, codeMagasinOuSite, exerciceAutorise, dateFin));
     }
 
     /**
@@ -239,6 +269,18 @@ public class IamGouvernanceRestController {
     }
 
     /**
+     * Contrôle un rattachement de profil sans rien écrire : refus champ par
+     * champ, profil déjà rattaché au poste (doublon certain).
+     */
+    @PostMapping("/postes/{posteId}/profils/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
+    @Operation(summary = "Vérifier un rattachement de profil à un poste, sans rien écrire")
+    public VerificationCreation verifierRattachement(@PathVariable UUID posteId,
+                                                     @RequestBody RattacherProfilPosteRequest request) {
+        return profilsSousControle.verifierRattachement(new RattachementProfilInput(posteId, request.codeProfil()));
+    }
+
+    /**
      * Demande le détachement d'un profil d'un poste ; les titulaires gardent
      * ses permissions jusqu'à la validation (#208).
      *
@@ -311,6 +353,18 @@ public class IamGouvernanceRestController {
     @Operation(summary = "Demander l'ajout ou la mise à jour d'une règle dans la matrice SoD (workflow / maker-checker)")
     public ResponseEntity<SubmissionOutput> creerRegleSod(@Valid @RequestBody DemandeRegleSodRequest request) {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(profilsSousControle.demanderRegleSod(request));
+    }
+
+    /**
+     * Contrôle une création de règle SoD (sans code) sans rien écrire : refus
+     * champ par champ, règle de même type sur les mêmes éléments (doublon
+     * probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/sod/regles/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_UPDATE_USER')")
+    @Operation(summary = "Vérifier une création de règle SoD, sans rien écrire")
+    public VerificationCreation verifierCreationRegleSod(@RequestBody DemandeRegleSodRequest request) {
+        return profilsSousControle.verifierRegleSod(request);
     }
 
     /** Demandes de règles SoD en attente que l'appelant peut trancher, avec la règle proposée et la règle en vigueur (#221). */

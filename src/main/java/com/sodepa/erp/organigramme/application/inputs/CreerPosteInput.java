@@ -13,12 +13,12 @@ import java.util.UUID;
  */
 @Builder
 public record CreerPosteInput(
-        String codePoste,
         String intitule,
         UUID uniteOrganisationnelleId,
         UUID posteSuperieurId,
         Integer effectifAutorise,
         CategorieConvention categorieConvention,
         String descriptionMission,
-        Set<Permissions> permissions
+        Set<Permissions> permissions,
+        String motifDoublon
 ) {}

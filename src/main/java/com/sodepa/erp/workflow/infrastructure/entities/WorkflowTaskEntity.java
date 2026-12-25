@@ -1,5 +1,6 @@
 package com.sodepa.erp.workflow.infrastructure.entities;
 
+import org.hibernate.annotations.ColumnDefault;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
@@ -99,12 +100,14 @@ public class WorkflowTaskEntity {
      * Poids du validateur (copie snapshot lors de l'instanciation de la tâche) :
      * Si true (REQUIRED), cette tâche doit impérativement être APPROUVEE pour que l'étape avance.
      */
-    @Column(nullable = false, columnDefinition = "boolean default true")
+    @Column(nullable = false)
+    @ColumnDefault("true")
     @Builder.Default
     private boolean obligatoire = true;
 
 
-    @Column(nullable = false, columnDefinition = "boolean default false")
+    @Column(nullable = false)
+    @ColumnDefault("false")
     @Builder.Default
     private boolean isDelegated = false;
 
@@ -172,10 +175,12 @@ public class WorkflowTaskEntity {
     @Column(name = "current_json_data", columnDefinition = "jsonb")
     private Map<String, Object> currentData;
 
-    @Column(name = "is_last_task_of_step", nullable = false, columnDefinition = "boolean default false")
+    @Column(name = "is_last_task_of_step", nullable = false)
+    @ColumnDefault("false")
     private boolean isLastTaskOfStep;
 
-    @Column(name = "is_first_task_of_step", nullable = false, columnDefinition = "boolean default false")
+    @Column(name = "is_first_task_of_step", nullable = false)
+    @ColumnDefault("false")
     private boolean isFirstTaskOfStep;
 
     /**

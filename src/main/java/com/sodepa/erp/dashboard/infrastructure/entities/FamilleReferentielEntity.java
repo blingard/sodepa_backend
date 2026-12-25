@@ -34,6 +34,10 @@ public class FamilleReferentielEntity {
     }
 
 
+    /** Pourquoi maintenir la création malgré une famille ressemblante ; non persisté. */
+    @Transient
+    private String motifDoublon;
+
     /**
      * Identifiant unique.
      */
@@ -58,6 +62,26 @@ public class FamilleReferentielEntity {
      */
     @Column(name = "sous_domaine", nullable = false, length = 20)
     private String sousDomaine;
+
+    /** Libellés des sous-domaines du référentiel (cartographie REF-01 à REF-07 du dossier d'architecture). */
+    public static final java.util.Map<String, String> LIBELLES_SOUS_DOMAINES = java.util.Map.of(
+            "REF-01", "Référentiels maîtres (MDM)",
+            "REF-02", "Organisation et structures",
+            "REF-03", "Référentiels métiers et techniques",
+            "REF-04", "Référentiels financiers, comptables et budgétaires",
+            "REF-05", "Tiers et partenaires",
+            "REF-06", "Utilisateurs, profils et habilitations",
+            "REF-07", "Paramètres, workflows et GED");
+
+    /** Libellé du sous-domaine, rendu avec la famille ; son code s'il n'est pas connu. Non persisté. */
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "sousDomaineLibelle",
+            access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public String getSousDomaineLibelle() {
+        if (sousDomaine == null) {
+            return null;
+        }
+        return LIBELLES_SOUS_DOMAINES.getOrDefault(sousDomaine.strip().toUpperCase(java.util.Locale.ROOT), sousDomaine);
+    }
 
     /**
      * Propriétaire métier obligatoire (CA-REF-001-02 / RG-REF-014) : ex. DG, DAF, DPA, DC, DRH.

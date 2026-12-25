@@ -337,6 +337,12 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
                     //TODO: metre en place un mecanisme pour identifier les erreurs de creation d'utilisateur dans keycloak et les remonter correctement pour les administrateurs (dans clickhouse par exemple)
                     throw new RuntimeException(GlobalConstants.ERROR_CREATE_KEYCLOAK_USER);
                 }
+                if (response.getStatus() == 409) {
+                    UUID existant = retrouverParNomUtilisateur(username);
+                    realignerIdentifiantLocal(existant, username, id);
+                    log.info("Utilisateur déjà présent dans Keycloak, identifiant local réaligné. username: {}", username);
+                    return existant;
+                }
                 UUID createdId = extractCreatedUserId(response, username);
                 log.info("Utilisateur créé dans Keycloak avec succès. username: {}", username);
                 return createdId;
@@ -368,6 +374,31 @@ public class AuthenticationAdapter implements KeycloakProvisioningPort {
             log.warn("Impossible de parser l'ID retourné par Keycloak dans le header Location: {}", extractedId);
             return retrouverParNomUtilisateur(username);
         }
+    }
+
+    /**
+     * Fait porter à un compte Keycloak déjà existant l'identifiant local du
+     * compte qu'on vient de créer en base.
+     * <p>
+     * Sans ce réalignement, un rechargement des données (purge puis semis)
+     * recrée les comptes en base avec de nouveaux identifiants, tandis que
+     * Keycloak garde l'ancien {@code USER_ID} : les jetons émis désignent alors
+     * un utilisateur introuvable et toutes les requêtes répondent 401.
+     */
+    private void realignerIdentifiantLocal(UUID iamId, String username, UUID idLocal) {
+        var ressource = keycloak.realm(realm).users().get(iamId.toString());
+        UserRepresentation existant = ressource.toRepresentation();
+        Map<String, List<String>> attributs = existant.getAttributes() == null
+                ? new HashMap<>()
+                : new HashMap<>(existant.getAttributes());
+        List<String> actuel = attributs.get(GlobalConstants.USER_ID);
+        if (actuel != null && actuel.equals(List.of(idLocal.toString()))) {
+            return;
+        }
+        attributs.put(GlobalConstants.USER_ID, List.of(idLocal.toString()));
+        existant.setAttributes(attributs);
+        ressource.update(existant);
+        log.info("USER_ID du compte Keycloak '{}' réaligné sur l'identifiant local.", username);
     }
 
     /**

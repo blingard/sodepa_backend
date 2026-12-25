@@ -42,6 +42,15 @@ public class AnalytiqueUseCase {
      */
     private final LigneEcritureRepository ligneEcritureRepository;
 
+    /** Codes attribués à la création réelle, en fin de circuit. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.sodepa.erp.share.doublons.GenerateurDeCodes codes;
+
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
+
     /**
      * DTO pour la création ou modification d'un axe analytique.
      */
@@ -55,6 +64,8 @@ public class AnalytiqueUseCase {
          * Libellé descriptif de l'axe.
          */
         private String intitule;
+        /** Pourquoi maintenir la création malgré un axe de même intitulé. */
+        private String motifDoublon;
     }
 
     /**
@@ -70,6 +81,23 @@ public class AnalytiqueUseCase {
          * Libellé descriptif de la section.
          */
         private String intitule;
+        /** Axe parent : celui de la route. */
+        private UUID axeId;
+        /** Pourquoi maintenir la création malgré une section de même intitulé dans l'axe. */
+        private String motifDoublon;
+    }
+
+    /** Contrôle une création d'axe sans rien écrire : refus et doublons, champ par champ. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationAxe(AxeRequest request) {
+        utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
+        return creations.verifier(com.sodepa.erp.comptabilite.analytique.infrastructure.adapter.regles.ReglesCreationAnalytique.AXE, request);
+    }
+
+    /** Contrôle une création de section sans rien écrire. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationSection(UUID axeId, SectionRequest request) {
+        utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
+        request.setAxeId(axeId);
+        return creations.verifier(com.sodepa.erp.comptabilite.analytique.infrastructure.adapter.regles.ReglesCreationAnalytique.SECTION, request);
     }
 
     /**
@@ -97,14 +125,12 @@ public class AnalytiqueUseCase {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ANA_CREATION_AXE",
             libelle = "Création d'un axe analytique",
-            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE)
+            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE,
+            creation = com.sodepa.erp.comptabilite.analytique.infrastructure.adapter.regles.ReglesCreationAnalytique.AXE)
     public AxeAnalytiqueEntity creerAxe(AxeRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
-        if (axeAnalytiqueRepository.existsByCode(request.getCode())) {
-            throw new IllegalArgumentException("Un axe analytique avec le code " + request.getCode() + " existe déjà.");
-        }
         AxeAnalytiqueEntity axe = AxeAnalytiqueEntity.builder()
-                .code(request.getCode())
+                .code(codes.attribuer("AA", "seq_code_axe_analytique", axeAnalytiqueRepository::count))
                 .intitule(request.getIntitule())
                 .actif(true)
                 .build();
@@ -153,19 +179,16 @@ public class AnalytiqueUseCase {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "ANA_CREATION_SECTION",
             libelle = "Création d'une section analytique",
-            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE)
+            permission = Permissions.MANAGE_ANALYTIQUE, decision = Permissions.MANAGE_ANALYTIQUE,
+            creation = com.sodepa.erp.comptabilite.analytique.infrastructure.adapter.regles.ReglesCreationAnalytique.SECTION, formulaire = 1)
     public SectionAnalytiqueEntity creerSection(UUID axeId, SectionRequest request) {
         utilsService.hasPermission(Permissions.MANAGE_ANALYTIQUE);
         AxeAnalytiqueEntity axe = axeAnalytiqueRepository.findById(axeId)
                 .orElseThrow(() -> new IllegalArgumentException("Axe analytique parent introuvable avec l'ID: " + axeId));
 
-        if (sectionAnalytiqueRepository.findByAxeIdAndCode(axeId, request.getCode()).isPresent()) {
-            throw new IllegalArgumentException("Une section analytique avec le code " + request.getCode() + " existe déjà pour cet axe.");
-        }
-
         SectionAnalytiqueEntity section = SectionAnalytiqueEntity.builder()
                 .axe(axe)
-                .code(request.getCode())
+                .code(codes.attribuer("SA", "seq_code_section_analytique", sectionAnalytiqueRepository::count))
                 .intitule(request.getIntitule())
                 .actif(true)
                 .build();

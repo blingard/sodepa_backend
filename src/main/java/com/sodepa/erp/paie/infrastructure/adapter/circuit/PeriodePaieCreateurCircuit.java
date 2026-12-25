@@ -1,7 +1,9 @@
 package com.sodepa.erp.paie.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.paie.application.PaieService;
+import com.sodepa.erp.paie.infrastructure.adapter.regles.RegleCreationPeriodePaie;
 import com.sodepa.erp.paie.presentation.requests.CreerPeriodePaieRequest;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import jakarta.validation.constraints.Max;
@@ -10,7 +12,11 @@ import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Ouverture d'une période de paie par une étape de circuit. */
+/**
+ * Ouverture d'une période de paie par une étape de circuit. Le même mois déjà
+ * ouvert, ou en attente d'ouverture, est un doublon certain : le code
+ * {@code AAAA-MM} est unique.
+ */
 @Component
 @RequiredArgsConstructor
 public class PeriodePaieCreateurCircuit
@@ -23,6 +29,7 @@ public class PeriodePaieCreateurCircuit
     }
 
     private final PaieService paieService;
+    private final RegleCreationPeriodePaie reglePeriode;
 
     @Override
     public String type() {
@@ -34,9 +41,10 @@ public class PeriodePaieCreateurCircuit
         return CreationPeriodePaieCircuit.class;
     }
 
+    /** Même contrôle que l'API : période du même mois existante ou en attente. */
     @Override
-    public void verifier(CreationPeriodePaieCircuit f) {
-        paieService.controlerPeriode(requete(f));
+    public RegleDeCreation<CreationPeriodePaieCircuit> regle() {
+        return reglePeriode.pour(PeriodePaieCreateurCircuit::requete);
     }
 
     @Override

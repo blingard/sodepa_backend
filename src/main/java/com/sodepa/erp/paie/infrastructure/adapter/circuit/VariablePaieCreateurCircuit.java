@@ -1,11 +1,12 @@
 package com.sodepa.erp.paie.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.paie.application.PaieService;
-import com.sodepa.erp.paie.infrastructure.entities.StatutPeriodePaie;
+import com.sodepa.erp.paie.infrastructure.adapter.regles.RegleCreationVariablePaie;
 import com.sodepa.erp.paie.infrastructure.repo.PeriodePaieRepository;
 import com.sodepa.erp.paie.presentation.requests.AjouterVariablePaieRequest;
 import com.sodepa.erp.rh.infrastructure.adapter.circuit.EmployeReferencesCircuit;
-import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import com.sodepa.erp.workflow.application.creation.ReferenceCible;
@@ -39,6 +40,8 @@ public class VariablePaieCreateurCircuit
 
     private final PaieService paieService;
     private final PeriodePaieRepository periodePaieRepository;
+    private final EmployeRepository employeRepository;
+    private final RegleCreationVariablePaie regleVariable;
 
     @Override
     public String type() {
@@ -57,26 +60,31 @@ public class VariablePaieCreateurCircuit
                 "employeId", ReferenceCible.parId(EmployeReferencesCircuit.TYPE));
     }
 
-    /** Une période validée ou clôturée ne reçoit plus de variable ; elle a pu l'être depuis la saisie. */
+    /**
+     * Même contrôle que l'API : période encore ouverte (elle a pu être validée
+     * ou clôturée depuis la saisie), employé connu, même rubrique déjà saisie.
+     * Période et employé peuvent naître dans le même circuit.
+     */
     @Override
-    public void verifier(CreationVariablePaieCircuit f) {
-        periodePaieRepository.findById(f.periodeId()).ifPresent(periode -> {
-            if (periode.getStatut() == StatutPeriodePaie.VALIDEE || periode.getStatut() == StatutPeriodePaie.CLOTUREE) {
-                throw new ConflitMetierException("PERIODE_PAIE_FERMEE",
-                        "La période de paie " + periode.getCode() + " est déjà validée ou clôturée.");
-            }
-        });
+    public RegleDeCreation<CreationVariablePaieCircuit> regle() {
+        return regleVariable.pour(f -> new RegleCreationVariablePaie.Saisie(
+                periodePaieRepository.existsById(f.periodeId()) ? f.periodeId() : null,
+                requete(f, employeRepository.existsById(f.employeId()) ? f.employeId() : null)));
     }
 
     @Override
     public String creer(CreationVariablePaieCircuit f, ContexteCreation contexte) {
-        return paieService.ajouterVariableDepuisCircuit(f.periodeId(), AjouterVariablePaieRequest.builder()
-                .employeId(f.employeId())
+        return paieService.ajouterVariableDepuisCircuit(f.periodeId(), requete(f, f.employeId())).toString();
+    }
+
+    private static AjouterVariablePaieRequest requete(CreationVariablePaieCircuit f, UUID employeId) {
+        return AjouterVariablePaieRequest.builder()
+                .employeId(employeId)
                 .codeRubrique(f.codeRubrique())
                 .libelle(f.libelle())
                 .montant(f.montant())
                 .quantite(f.quantite())
                 .commentaire(f.commentaire())
-                .build()).toString();
+                .build();
     }
 }

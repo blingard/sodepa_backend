@@ -50,8 +50,28 @@ public class GedTypeDocumentService {
             Boolean signatureRequise,
             Boolean pdfaObligatoire,
             String modeleS3Key,
-            Boolean actif
+            Boolean actif,
+            String motifDoublon
     ) {
+        public UpsertTypeDocumentCommand(String code, String libelle, String famille, String patternChrono,
+                                         Map<String, Object> metadataSchema, UUID workflowDefId,
+                                         ConfidentialityLevel confidentialiteDefaut, Integer duaAnnees,
+                                         DocumentRetentionDisposition sortFinal, Boolean signatureRequise,
+                                         Boolean pdfaObligatoire, String modeleS3Key, Boolean actif) {
+            this(code, libelle, famille, patternChrono, metadataSchema, workflowDefId, confidentialiteDefaut,
+                    duaAnnees, sortFinal, signatureRequise, pdfaObligatoire, modeleS3Key, actif, null);
+        }
+    }
+
+    /**
+     * Contrôle d'une création de type sans rien écrire, pour l'hôte qui
+     * vérifie une demande avant de la soumettre : code, libellé, famille,
+     * motif de chrono, schéma de métadonnées, DUA.
+     *
+     * @throws GedValidationException au premier défaut trouvé
+     */
+    public void controlerCreation(UpsertTypeDocumentCommand cmd) {
+        validateCommand(cmd, true);
     }
 
     @Transactional(readOnly = true)

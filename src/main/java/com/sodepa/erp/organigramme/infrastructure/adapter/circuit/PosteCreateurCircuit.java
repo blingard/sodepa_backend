@@ -1,5 +1,7 @@
 package com.sodepa.erp.organigramme.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationPoste;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.organigramme.infrastructure.adapter.OrganigrammeAdapter;
 import com.sodepa.erp.organigramme.infrastructure.entities.StatutPoste;
 import com.sodepa.erp.organigramme.infrastructure.entities.StatutUnite;
@@ -34,12 +36,16 @@ public class PosteCreateurCircuit implements CreateurEntite<CreerPosteRequest> {
             "uniteOrganisationnelleId", ReferenceCible.parId(UnitesReferencesCircuit.TYPE),
             "posteSuperieurId", ReferenceCible.parId(PostesReferencesCircuit.TYPE));
 
-    /** Habilitations : collection, et sujet d'un autre circuit. */
-    public static final Set<String> CHAMPS_IGNORES = Set.of("permissions");
+    /**
+     * Habilitations : collection, et sujet d'un autre circuit. Motif d'un
+     * doublon : l'étape de circuit porte le sien.
+     */
+    public static final Set<String> CHAMPS_IGNORES = Set.of("permissions", "motifDoublon");
 
     private final PosteRepository posteRepository;
     private final UniteOrganisationnelleRepository uniteRepository;
     private final OrganigrammeAdapter organigrammeAdapter;
+    private final RegleCreationPoste reglePoste;
 
     @Override
     public String type() {
@@ -62,31 +68,16 @@ public class PosteCreateurCircuit implements CreateurEntite<CreerPosteRequest> {
     }
 
     /**
-     * Code libre, comme à la soumission ; unité et poste N+1 encore en usage
-     * (ni unité inactive, ni poste supprimé).
+     * Même contrôle que l'API : unité existante et active, poste N+1 existant
+     * et non supprimé, poste de même intitulé dans la même unité. Le code
+     * ({@code PST-AAAA-NNNN}) est attribué à la création. Unité ou poste N+1
+     * peuvent naître dans le même circuit : leurs refus attendent alors la création.
      */
     @Override
-    public void verifier(CreerPosteRequest f) {
-        if (posteRepository.existsByCodePoste(f.codePoste())) {
-            throw new RequeteInvalideException("POSTE_CODE_EXISTANT",
-                    "Le poste avec le code « " + f.codePoste() + " » existe déjà.");
-        }
-        if (f.uniteOrganisationnelleId() != null) {
-            uniteRepository.findById(f.uniteOrganisationnelleId())
-                    .filter(u -> u.getStatut() == StatutUnite.INACTIF)
-                    .ifPresent(u -> {
-                        throw new RequeteInvalideException("UNITE_INACTIVE",
-                                "L'unité « " + u.getIntitule() + " » est inactive : rattachez le poste à une unité en activité.");
-                    });
-        }
-        if (f.posteSuperieurId() != null) {
-            posteRepository.findById(f.posteSuperieurId())
-                    .filter(p -> p.getStatut() == StatutPoste.SUPPRIME)
-                    .ifPresent(p -> {
-                        throw new RequeteInvalideException("POSTE_SUPERIEUR_SUPPRIME",
-                                "Le poste N+1 « " + p.getIntitule() + " » est supprimé.");
-                    });
-        }
+    public RegleDeCreation<CreerPosteRequest> regle() {
+        return reglePoste.pour(CreerPosteRequest::toInput)
+                .sansRefusSi(f -> (f.uniteOrganisationnelleId() != null && !uniteRepository.existsById(f.uniteOrganisationnelleId()))
+                        || (f.posteSuperieurId() != null && !posteRepository.existsById(f.posteSuperieurId())));
     }
 
     @Override

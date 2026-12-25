@@ -17,6 +17,7 @@ import com.sodepa.erp.budgetaire.ligne.application.inputs.ListerLignesInput;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.ModifierLigneInput;
 import com.sodepa.erp.budgetaire.ligne.application.outputs.LigneBudgetaireOutput;
 import com.sodepa.erp.budgetaire.ligne.application.outputs.TotalSectionOutput;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.regles.RegleCreationLigne;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.event.DemandeLigneEvent;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
@@ -37,12 +38,16 @@ import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRep
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -115,6 +120,20 @@ public class LigneBudgetaireAdapter {
     private final CircuitReferentielBudgetaire circuit;
     private final UtilsService utilsService;
     private final Clock horloge;
+    private final ControleCreation controleCreation;
+    private final RegleCreationLigne regle;
+    /** Facultatif : les tranches de test qui n'importent pas l'adaptateur des lignes imputables s'en passent. */
+    private final org.springframework.beans.factory.ObjectProvider<com.sodepa.erp.budgetaire.ligne.application.LignesImputables> imputables;
+
+    /**
+     * Lignes imputables pour le sélecteur des saisies (expression de besoin,
+     * dossier d'achat, dépense de régie) : codes et libellés, sans montant,
+     * exercices non clos, au plus 50.
+     */
+    public List<com.sodepa.erp.budgetaire.ligne.application.LignesImputables.LigneImputable> lignesImputables(String recherche) {
+        utilsService.hasPermission(Permissions.LISTER_LIGNES_IMPUTABLES);
+        return imputables.getObject().rechercher(recherche);
+    }
 
     /**
      * Identifiant d'une ligne, déduit de sa combinaison : deux demandes de
@@ -139,26 +158,60 @@ public class LigneBudgetaireAdapter {
 
     // ─── Demandes ───────────────────────────────────────────────────────────
 
-    /** Soumet la création d'une ligne. */
+    /**
+     * Soumet la création d'une ligne.
+     *
+     * @throws com.sodepa.erp.share.doublons.CreationContesteeException une dimension, la source ou le crédit
+     *         refusés (400, sous leur champ), ou la combinaison déjà budgétée ou en attente de l'être (409)
+     */
     @Transactional
     public SubmissionOutput initCreer(CreerLigneInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_LIGNE);
 
-        long credit = creditValide(input.creditInitial());
-        Dimensions d = controlerCreation(input.exerciceId(), input.structureId(), input.elementId(), input.natureId(),
+        // La combinaison est une clé certaine : aucun motif ne force une seconde ligne.
+        SignalementDoublon doublon = controleCreation.exiger(regle, input, null);
+        long credit = input.creditInitial();
+        Dimensions d = dimensions(input.exerciceId(), input.structureId(), input.elementId(), input.natureId(),
                 input.sourceId());
-        UUID ligneId = identifiantPour(d.exercice().getId(), d.structure().getId(), d.element().getId(),
-                d.nature().getId());
+        UUID ligneId = identifiantPour(input.exerciceId(), input.structureId(), input.elementId(), input.natureId());
+        // Une demande antérieure au contrôle des doublons n'a pas de clé : l'identifiant la retrouve.
         refuserSiDemandeEnAttente(ligneId, d.libelle());
-        return soumettre(ligneId, d.libelle(), DemandeLigneEvent.creation(d.exercice().getId(), d.structure().getId(),
-                d.element().getId(), d.nature().getId(), d.source() == null ? null : d.source().getId(), credit));
+        return soumettre(ligneId, d.libelle(), DemandeLigneEvent.creation(input.exerciceId(), input.structureId(),
+                input.elementId(), input.natureId(), input.sourceId(), credit), doublon);
     }
 
-    /** Contrôle une création de ligne sans rien écrire : crédit, dimensions, source, branche, budget en préparation. */
+    /** Contrôle une création de ligne sans rien écrire : refus champ par champ, combinaison déjà prise. */
     @Transactional(readOnly = true)
-    public void controler(CreerLigneInput input) {
-        creditValide(input.creditInitial());
-        controlerCreation(input.exerciceId(), input.structureId(), input.elementId(), input.natureId(), input.sourceId());
+    public VerificationCreation verifierCreation(CreerLigneInput input) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_LIGNE);
+        return controleCreation.verifier(regle, input);
+    }
+
+    /**
+     * Règles d'une création, chacune sous son champ : crédit, exercice en
+     * préparation, structure, élément et nature actifs, élément au niveau le
+     * plus fin, source cohérente avec la nature, branche libre. La
+     * combinaison déjà prise relève de la clé de {@link RegleCreationLigne}.
+     * N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreation(CreerLigneInput input, Constats constats) {
+        constats.verifier("creditInitial", () -> creditValide(input.creditInitial()));
+        ExerciceBudgetaireEntity exercice = constats.obtenir("exerciceId", () -> exerciceOuvert(input.exerciceId()));
+        StructureBudgetaireEntity structure = constats.obtenir("structureId", () -> structureActive(input.structureId()));
+        ElementProgrammatiqueEntity element = constats.obtenir("elementId", () -> elementTerminal(input.elementId()));
+        NatureBudgetaireEntity nature = constats.obtenir("natureId", () -> natureActive(input.natureId()));
+        SourceFinancementEntity source = null;
+        if (nature != null) {
+            source = constats.obtenir("sourceId", () -> sourceValide(nature, input.sourceId(), null));
+        } else if (input.sourceId() != null) {
+            constats.verifier("sourceId", () -> sourceExistante(input.sourceId()));
+        }
+        if (exercice != null && structure != null && element != null && nature != null) {
+            Dimensions d = new Dimensions(exercice, structure,
+                    uniteRepository.findById(structure.getUniteId()).orElse(null), element, nature, source);
+            constats.verifier("elementId", () -> controlerBranche(d));
+        }
     }
 
     /**
@@ -311,8 +364,10 @@ public class LigneBudgetaireAdapter {
     }
 
     private void creer(MakerCheckerRequestEntity demande, DemandeLigneEvent charge, UUID ligneId, String validateur) {
-        creditValide(charge.creditInitial());
-        Dimensions d = controlerCreation(charge.exerciceId(), charge.structureId(), charge.elementId(),
+        // Un référentiel a pu être désactivé, l'exercice approuvé ou la ligne créée pendant la validation.
+        controleCreation.exigerALaCreation(regle, new CreerLigneInput(charge.exerciceId(), charge.structureId(),
+                charge.elementId(), charge.natureId(), charge.sourceId(), charge.creditInitial()));
+        Dimensions d = dimensions(charge.exerciceId(), charge.structureId(), charge.elementId(),
                 charge.natureId(), charge.sourceId());
         LigneBudgetaireEntity ligne = nouvelleLigne(demande, charge, ligneId);
         ligne.setValidePar(validateur);
@@ -377,29 +432,31 @@ public class LigneBudgetaireAdapter {
 
     // ─── Règles ─────────────────────────────────────────────────────────────
 
-    /**
-     * Contrôle une création : exercice en préparation, dimensions existantes et
-     * actives, élément au niveau le plus fin, source cohérente avec la nature,
-     * combinaison libre.
-     */
-    private Dimensions controlerCreation(UUID exerciceId, UUID structureId, UUID elementId, UUID natureId,
-                                         UUID sourceId) {
+    /** L'exercice doit exister et être en préparation. */
+    private ExerciceBudgetaireEntity exerciceOuvert(UUID exerciceId) {
         ExerciceBudgetaireEntity exercice = exerciceRepository.findById(obligatoire(exerciceId, "EXERCICE_OBLIGATOIRE",
                         "Indiquez l'exercice de la ligne."))
                 .orElseThrow(() -> new RequeteInvalideException("EXERCICE_INTROUVABLE",
                         "L'exercice désigné n'existe pas."));
         exigerEnPreparation(exercice);
+        return exercice;
+    }
 
+    private StructureBudgetaireEntity structureActive(UUID structureId) {
         StructureBudgetaireEntity structure = structureRepository.findById(obligatoire(structureId,
                         "STRUCTURE_OBLIGATOIRE", "Indiquez la structure de la ligne."))
                 .orElseThrow(() -> new RequeteInvalideException("STRUCTURE_INTROUVABLE",
                         "La structure désignée n'est pas une structure budgétaire."));
-        UniteOrganisationnelleEntity unite = uniteRepository.findById(structure.getUniteId()).orElse(null);
         if (!structure.isActif()) {
+            UniteOrganisationnelleEntity unite = uniteRepository.findById(structure.getUniteId()).orElse(null);
             throw new ConflitMetierException("STRUCTURE_INACTIVE",
                     "La structure " + intitule(unite) + " est désactivée : elle ne reçoit plus de ligne.");
         }
+        return structure;
+    }
 
+    /** L'élément doit exister, être actif et sans enfant actif : le crédit se porte au niveau le plus fin. */
+    private ElementProgrammatiqueEntity elementTerminal(UUID elementId) {
         ElementProgrammatiqueEntity element = elementRepository.findById(obligatoire(elementId, "ELEMENT_OBLIGATOIRE",
                         "Indiquez l'élément de la nomenclature."))
                 .orElseThrow(() -> new RequeteInvalideException("ELEMENT_INTROUVABLE",
@@ -413,7 +470,10 @@ public class LigneBudgetaireAdapter {
                     "L'élément " + element.getCode() + " se détaille en éléments plus fins : "
                             + "rattachez la ligne à l'un d'eux.");
         }
+        return element;
+    }
 
+    private NatureBudgetaireEntity natureActive(UUID natureId) {
         NatureBudgetaireEntity nature = natureRepository.findById(obligatoire(natureId, "NATURE_OBLIGATOIRE",
                         "Indiquez la nature de la ligne."))
                 .orElseThrow(() -> new RequeteInvalideException("NATURE_INTROUVABLE", "La nature désignée n'existe pas."));
@@ -421,15 +481,23 @@ public class LigneBudgetaireAdapter {
             throw new ConflitMetierException("NATURE_INACTIVE",
                     "La nature " + nature.getCode() + " est désactivée : elle ne reçoit plus de ligne.");
         }
-        SourceFinancementEntity source = sourceValide(nature, sourceId, null);
+        return nature;
+    }
 
-        Dimensions d = new Dimensions(exercice, structure, unite, element, nature, source);
-        if (ligneRepository.existsByExerciceIdAndStructureIdAndElementIdAndNatureId(exercice.getId(),
-                structure.getId(), element.getId(), nature.getId())) {
-            throw ligneExistante(d);
+    /** Source désignée sans nature valable : seule son existence se contrôle. */
+    private void sourceExistante(UUID sourceId) {
+        if (!sourceRepository.existsById(sourceId)) {
+            throw new RequeteInvalideException("SOURCE_INTROUVABLE", "La source de financement désignée n'existe pas.");
         }
-        controlerBranche(d);
-        return d;
+    }
+
+    /** Les dimensions d'une ligne déjà contrôlée, pour ses messages : une dimension absente reste vide. */
+    private Dimensions dimensions(UUID exerciceId, UUID structureId, UUID elementId, UUID natureId, UUID sourceId) {
+        StructureBudgetaireEntity structure = structureRepository.findById(structureId).orElse(null);
+        return new Dimensions(exerciceRepository.findById(exerciceId).orElse(null), structure,
+                structure == null ? null : uniteRepository.findById(structure.getUniteId()).orElse(null),
+                elementRepository.findById(elementId).orElse(null), natureRepository.findById(natureId).orElse(null),
+                sourceId == null ? null : sourceRepository.findById(sourceId).orElse(null));
     }
 
     /**
@@ -522,6 +590,14 @@ public class LigneBudgetaireAdapter {
 
     private SubmissionOutput soumettre(UUID ligneId, String libelle, DemandeLigneEvent demande) {
         UUID demandeId = circuit.soumettre(TYPE, ligneId, demande.versCharge(), demande.operation().typeMakerChecker());
+        log.info("Lignes budgétaires : {} de {} soumise (demande {}).", demande.operation(), libelle, demandeId);
+        return new SubmissionOutput(demandeId, ligneId);
+    }
+
+    private SubmissionOutput soumettre(UUID ligneId, String libelle, DemandeLigneEvent demande,
+                                       SignalementDoublon doublon) {
+        UUID demandeId = circuit.soumettre(TYPE, ligneId, demande.versCharge(), demande.operation().typeMakerChecker(),
+                doublon);
         log.info("Lignes budgétaires : {} de {} soumise (demande {}).", demande.operation(), libelle, demandeId);
         return new SubmissionOutput(demandeId, ligneId);
     }
@@ -649,6 +725,7 @@ public class LigneBudgetaireAdapter {
 
     private static ConflitMetierException ligneExistante(Dimensions d) {
         return new ConflitMetierException("LIGNE_EXISTANTE",
-                "La ligne " + d.libelle() + " existe déjà en " + d.exercice().getAnnee() + ".");
+                "La ligne " + d.libelle() + " existe déjà"
+                        + (d.exercice() == null ? "" : " en " + d.exercice().getAnnee()) + ".");
     }
 }

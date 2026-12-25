@@ -80,6 +80,10 @@ public class TresorerieRegieDepenseEntity {
     @Column(name = "imputation_budgetaire", length = 100)
     private String imputationBudgetaire;
 
+    /** Ligne budgétaire choisie par son identifiant à la saisie ; vide pour une imputation saisie en texte. */
+    @Column(name = "ligne_budgetaire_id")
+    private UUID ligneBudgetaireId;
+
     /**
      * Valeur financière (montant depense fcfa) exprimée en Francs CFA (XAF).
      */

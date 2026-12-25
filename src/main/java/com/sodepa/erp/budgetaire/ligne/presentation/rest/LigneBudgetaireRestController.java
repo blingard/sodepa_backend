@@ -18,10 +18,12 @@ import com.sodepa.erp.budgetaire.ligne.application.usecase.ListerLignesUseCase;
 import com.sodepa.erp.budgetaire.ligne.application.usecase.ModifierLigneUseCase;
 import com.sodepa.erp.budgetaire.ligne.application.usecase.SupprimerLigneUseCase;
 import com.sodepa.erp.budgetaire.ligne.application.usecase.TotaliserLignesUseCase;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.presentation.requests.CreerLigneRequest;
 import com.sodepa.erp.budgetaire.ligne.presentation.requests.ModifierLigneRequest;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
 import com.sodepa.erp.share.SubmissionOutput;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.utils.PageRecord;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -65,6 +67,7 @@ public class LigneBudgetaireRestController {
     private final ConsulterLigneUseCase consulterLigneUseCase;
     private final ListerDemandesLigneEnAttenteUseCase listerDemandesLigneEnAttenteUseCase;
     private final TotaliserLignesUseCase totaliserLignesUseCase;
+    private final LigneBudgetaireAdapter ligneAdapter;
 
     /** Demande la création d'une ligne dans un exercice en préparation. */
     @Operation(summary = "Soumettre la création d'une ligne budgétaire")
@@ -74,6 +77,18 @@ public class LigneBudgetaireRestController {
         return ResponseEntity.accepted().body(creerLigneUseCase.execute(new CreerLigneInput(request.exerciceId(),
                 request.structureId(), request.elementId(), request.natureId(), request.sourceId(),
                 request.creditInitial())));
+    }
+
+    /**
+     * Contrôle une création sans rien écrire : dimensions, source ou crédit
+     * refusés, combinaison déjà budgétée ou en attente de l'être.
+     */
+    @Operation(summary = "Vérifier une création de ligne budgétaire, sans rien écrire")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_LIGNE')")
+    @PostMapping("/verifier-creation")
+    public VerificationCreation verifierCreation(@RequestBody CreerLigneRequest request) {
+        return ligneAdapter.verifierCreation(new CreerLigneInput(request.exerciceId(), request.structureId(),
+                request.elementId(), request.natureId(), request.sourceId(), request.creditInitial()));
     }
 
     /** Demande le changement du crédit ou de la source, tant que l'exercice est en préparation. */
@@ -133,6 +148,21 @@ public class LigneBudgetaireRestController {
                                                     @RequestParam(required = false) SectionBudgetaire section) {
         return listerLignesUseCase.execute(new ListerLignesInput(pageable, exerciceId, structureId, elementId, natureId,
                 sourceId, section));
+    }
+
+    /**
+     * Sélecteur des imputations : lignes des exercices non clos dont les
+     * codes ou libellés contiennent la recherche (normalisée), au plus 50.
+     * {@code reference} est la forme « élément × nature » acceptée par le
+     * contrôle des saisies.
+     */
+    @Operation(summary = "Rechercher les lignes budgétaires imputables pour une saisie (achats, régies)")
+    @PreAuthorize("hasAuthority('LISTER_LIGNES_IMPUTABLES')")
+    @GetMapping("/imputables")
+    @ResponseStatus(HttpStatus.OK)
+    public List<com.sodepa.erp.budgetaire.ligne.application.LignesImputables.LigneImputable> lignesImputables(
+            @RequestParam(required = false) String recherche) {
+        return ligneAdapter.lignesImputables(recherche);
     }
 
     /** Nombre de lignes et crédit initial cumulé par section et par sens, avec les filtres de la liste. */

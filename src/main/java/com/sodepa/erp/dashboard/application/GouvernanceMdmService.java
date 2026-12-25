@@ -49,6 +49,15 @@ public class GouvernanceMdmService {
     private final FamilleReferentielRepository familleRepository;
     private final FicheReferentielVersionRepository ficheVersionRepository;
     private final ModeleDocumentNumMasqueRepository modeleDocumentRepository;
+
+    /** Codes attribués à la création réelle, en fin de circuit. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.sodepa.erp.share.doublons.GenerateurDeCodes codes;
+
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
     private final EvolutionStructureOrganigrammeRepository evolutionStructureRepository;
     private final SiteExploitationRepository siteExploitationRepository;
     private final UniteMesureRepository uniteMesureRepository;
@@ -125,6 +134,19 @@ public class GouvernanceMdmService {
     // =========================================================================
 
     /**
+     * Sous-domaines du référentiel (REF-01 à REF-07) avec leur libellé, triés par code : même source que le
+     * libellé rendu avec chaque famille ({@link FamilleReferentielEntity#LIBELLES_SOUS_DOMAINES}).
+     */
+    public List<com.sodepa.erp.dashboard.presentation.responses.SousDomaineReferentielResponse> listerSousDomaines() {
+        utilsService.hasPermission(Permissions.VIEW_REFERENTIEL_MDM);
+        return FamilleReferentielEntity.LIBELLES_SOUS_DOMAINES.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(e -> new com.sodepa.erp.dashboard.presentation.responses.SousDomaineReferentielResponse(
+                        e.getKey(), e.getValue()))
+                .toList();
+    }
+
+    /**
      * Liste les familles de référentiels gouvernées, optionnellement filtrées par propriétaire métier ({@code F-REF-001}).
      *
      * @param proprietaireMetier Code optionnel de la direction propriétaire métier (ex: {@code DAF}, {@code DRH}, {@code DPE}).
@@ -147,8 +169,13 @@ public class GouvernanceMdmService {
      * @throws IllegalArgumentException Si le propriétaire métier est manquant, est la Cellule Informatique, ou si la famille parente est introuvable.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "MDM_CREATION_FAMILLE",
+            libelle = "Création d'une famille de référentiel", permission = Permissions.MANAGE_REFERENTIEL_MDM,
+            decision = Permissions.MANAGE_REFERENTIEL_MDM, creation = com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm.FAMILLE)
     public FamilleReferentielEntity creerFamille(FamilleReferentielEntity famille) {
         utilsService.hasPermission(Permissions.MANAGE_REFERENTIEL_MDM);
+        famille.setId(null);
+        famille.setCode(codes.attribuer("FR", "seq_code_famille_referentiel", familleRepository::count));
         if (famille.getProprietaireMetier() == null || famille.getProprietaireMetier().isBlank()) {
             throw new IllegalArgumentException(
                     "Création refusée (CA-REF-001-02 / RG-REF-014) : le Propriétaire métier est obligatoire pour toute famille de référentiel.");
@@ -205,6 +232,9 @@ public class GouvernanceMdmService {
      * @throws IllegalArgumentException Si la famille est introuvable ou si le code ne respecte pas l'expression régulière du masque.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "MDM_SOUMISSION_FICHE",
+            libelle = "Soumission d'une fiche de référentiel", permission = Permissions.INIT_FICHE_MDM,
+            decision = Permissions.VALIDATE_FICHE_MDM, creation = com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm.FICHE)
     public FicheReferentielVersionEntity soumettreOuVersionnerFiche(FicheReferentielVersionEntity fiche) {
         utilsService.hasPermission(Permissions.INIT_FICHE_MDM);
         FamilleReferentielEntity famille = familleRepository.findByCodeIgnoreCase(fiche.getCodeFamille().trim())
@@ -516,37 +546,32 @@ public class GouvernanceMdmService {
     @Transactional
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "MDM_IMPORT",
             libelle = "Import en masse de fiches de référentiel",
-            permission = Permissions.INIT_FICHE_MDM, decision = Permissions.VALIDATE_FICHE_MDM)
-    public Map<String, Object> importerFichesEnMasse(
-            String codeFamille, List<Map<String, String>> lignes, String auteurUsername) {
+            permission = Permissions.INIT_FICHE_MDM, decision = Permissions.VALIDATE_FICHE_MDM,
+            creation = com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm.IMPORT)
+    public Map<String, Object> importerFichesEnMasse(ImportFichesMdm demande) {
         utilsService.hasPermission(Permissions.INIT_FICHE_MDM);
+        String codeFamille = demande.codeFamille();
+        List<Map<String, String>> lignes = demande.lignes() != null ? demande.lignes() : List.of();
+        boolean motive = demande.motifDoublon() != null && !demande.motifDoublon().isBlank();
         List<String> fichesCrees = new ArrayList<>();
         List<Map<String, Object>> erreursParLigne = new ArrayList<>();
+        Set<String> clesDuLot = new HashSet<>();
 
         int numLigne = 1;
         for (Map<String, String> ligne : lignes) {
             try {
-                String codeFiche = ligne.get("codeFiche");
-                String libelle = ligne.get("libelle");
-                if (libelle == null || libelle.isBlank()) {
-                    throw new IllegalArgumentException("Champ obligatoire 'libelle' manquant.");
+                FicheReferentielVersionEntity f = ficheDeLaLigne(codeFamille, ligne, demande.auteurUsername());
+                String rejet = rejetDeLaLigne(f, motive, clesDuLot);
+                if (rejet != null) {
+                    throw new IllegalArgumentException(rejet);
                 }
-                FicheReferentielVersionEntity f = FicheReferentielVersionEntity.builder()
-                        .codeFamille(codeFamille)
-                        .codeFiche(codeFiche)
-                        .libelle(libelle.trim())
-                        .statutCycleVie(StatutCycleVieReferentiel.BROUILLON)
-                        .valeurApresJson(ligne.toString())
-                        .auteurUsername(auteurUsername)
-                        .codeUnitePerimetre(ligne.get("codeUnitePerimetre"))
-                        .build();
                 FicheReferentielVersionEntity saved = soumettreOuVersionnerFiche(f);
                 fichesCrees.add(saved.getCodeFiche());
             } catch (Exception ex) {
                 erreursParLigne.add(Map.of(
                         "ligne", numLigne,
                         "donnees", ligne,
-                        "motifRejet", ex.getMessage()
+                        "motifRejet", String.valueOf(ex.getMessage())
                 ));
             }
             numLigne++;
@@ -560,6 +585,82 @@ public class GouvernanceMdmService {
                 "nombreRejetees", erreursParLigne.size(),
                 "erreurs", erreursParLigne
         );
+    }
+
+    /**
+     * Contrôle un import sans rien écrire : refus du lot (famille, lignes),
+     * puis, ligne par ligne, ce qui la ferait rejeter au rapport — sous le
+     * champ {@code lignes[n].…}. Les constats des lignes ne bloquent pas
+     * l'import ; un doublon probable se maintient avec le motif du lot.
+     */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierImport(ImportFichesMdm demande) {
+        utilsService.hasPermission(Permissions.INIT_FICHE_MDM);
+        com.sodepa.erp.share.doublons.VerificationCreation lot = creations.verifier(com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm.IMPORT, demande);
+        List<com.sodepa.erp.share.doublons.Constat> constats = new ArrayList<>(lot.constats());
+        if (lot.refusee() || demande.lignes() == null) {
+            return lot;
+        }
+        Set<String> clesDuLot = new HashSet<>();
+        int n = 1;
+        for (Map<String, String> ligne : demande.lignes()) {
+            FicheReferentielVersionEntity f = ficheDeLaLigne(demande.codeFamille(), ligne, demande.auteurUsername());
+            for (com.sodepa.erp.share.doublons.Constat c : creations.verifier(com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm.FICHE, f).constats()) {
+                constats.add(new com.sodepa.erp.share.doublons.Constat("lignes[" + n + "]." + c.champ(), c.code(),
+                        "Ligne " + n + " : " + c.message(), false, c.ressemblances()));
+            }
+            String cle = cleDuLot(f);
+            if (cle != null && !clesDuLot.add(cle)) {
+                constats.add(new com.sodepa.erp.share.doublons.Constat("lignes[" + n + "].libelle",
+                        com.sodepa.erp.share.doublons.Constat.DOUBLON_PROBABLE,
+                        "Ligne " + n + " : même libellé qu'une ligne précédente du lot.", false, List.of()));
+            }
+            n++;
+        }
+        return new com.sodepa.erp.share.doublons.VerificationCreation(constats);
+    }
+
+    private static FicheReferentielVersionEntity ficheDeLaLigne(String codeFamille, Map<String, String> ligne, String auteur) {
+        String libelle = ligne.get("libelle");
+        return FicheReferentielVersionEntity.builder()
+                .codeFamille(codeFamille)
+                .codeFiche(ligne.get("codeFiche"))
+                .libelle(libelle != null ? libelle.trim() : null)
+                .statutCycleVie(StatutCycleVieReferentiel.BROUILLON)
+                .valeurApresJson(ligne.toString())
+                .auteurUsername(auteur)
+                .codeUnitePerimetre(ligne.get("codeUnitePerimetre"))
+                .build();
+    }
+
+    /** Ce qui fait rejeter une ligne au rapport : refus de la fiche, ressemblance sans motif, ligne répétée. */
+    private String rejetDeLaLigne(FicheReferentielVersionEntity f, boolean motive, Set<String> clesDuLot) {
+        com.sodepa.erp.share.doublons.VerificationCreation v = creations.verifier(com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm.FICHE, f);
+        Optional<com.sodepa.erp.share.doublons.Constat> refus = v.constats().stream()
+                .filter(com.sodepa.erp.share.doublons.Constat::bloquant).findFirst();
+        if (refus.isPresent()) {
+            return refus.get().message();
+        }
+        if (v.doublonProbable() && !motive) {
+            return v.constats().stream().filter(com.sodepa.erp.share.doublons.Constat::estUnDoublon)
+                    .map(com.sodepa.erp.share.doublons.Constat::message).findFirst().orElse("Doublon probable.")
+                    + " Motif requis pour l'importer.";
+        }
+        String cle = cleDuLot(f);
+        if (cle != null && !clesDuLot.add(cle)) {
+            return "Même libellé qu'une ligne précédente du lot.";
+        }
+        return null;
+    }
+
+    private static String cleDuLot(FicheReferentielVersionEntity f) {
+        return f.getLibelle() == null || f.getLibelle().isBlank() ? null
+                : com.sodepa.erp.share.doublons.CleMetier.de(f.getCodeFamille(), f.getLibelle());
+    }
+
+    /** Contrôle une soumission de fiche sans rien écrire ; une nouvelle version d'une fiche existante ne porte pas de clé. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierSoumissionFiche(FicheReferentielVersionEntity fiche) {
+        utilsService.hasPermission(Permissions.INIT_FICHE_MDM);
+        return creations.verifier(com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm.FICHE, fiche);
     }
 
     /**
@@ -671,9 +772,26 @@ public class GouvernanceMdmService {
      * @return Le modèle {@link ModeleDocumentNumMasqueEntity} sauvegardé.
      */
     @Transactional
+    @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "MDM_CREATION_MODELE",
+            libelle = "Création d'un modèle de document officiel", permission = Permissions.MANAGE_REFERENTIEL_MDM,
+            decision = Permissions.MANAGE_REFERENTIEL_MDM, creation = com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm.MODELE_DOCUMENT)
     public ModeleDocumentNumMasqueEntity creerModeleDocument(ModeleDocumentNumMasqueEntity modele) {
         utilsService.hasPermission(Permissions.MANAGE_REFERENTIEL_MDM);
+        modele.setId(null);
+        modele.setCodeModele(modele.getCodeModele().strip().toUpperCase());
         return modeleDocumentRepository.save(modele);
+    }
+
+    /** Contrôle une création de famille sans rien écrire : refus et doublon probable, champ par champ. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationFamille(FamilleReferentielEntity famille) {
+        utilsService.hasPermission(Permissions.MANAGE_REFERENTIEL_MDM);
+        return creations.verifier(com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm.FAMILLE, famille);
+    }
+
+    /** Contrôle une création de modèle de document sans rien écrire. */
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationModele(ModeleDocumentNumMasqueEntity modele) {
+        utilsService.hasPermission(Permissions.MANAGE_REFERENTIEL_MDM);
+        return creations.verifier(com.sodepa.erp.dashboard.infrastructure.adapter.regles.ReglesCreationMdm.MODELE_DOCUMENT, modele);
     }
 
     /**

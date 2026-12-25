@@ -57,4 +57,8 @@ public class ProposerReclassementRequest {
      * Champ decisionDgRef : decision dg ref utilisé pour le pilotage et le suivi dans ProposerReclassementRequest.
      */
     private String decisionDgRef;
+
+    /** Motif d'un doublon probable maintenu malgré l'avertissement. */
+    @jakarta.validation.constraints.Size(max = 1000)
+    private String motifDoublon;
 }

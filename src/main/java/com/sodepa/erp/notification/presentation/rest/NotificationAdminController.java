@@ -61,6 +61,13 @@ public class NotificationAdminController {
         return ResponseEntity.ok(administration.reglesDeLEvenement(typeEvenement));
     }
 
+    @PostMapping("/rules/verifier-creation")
+    @PreAuthorize("hasAuthority('CONFIGURE_NOTIFICATIONS')")
+    @Operation(summary = "Vérifier l'enregistrement d'une règle, sans rien écrire")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierRegle(@RequestBody UpsertNotificationRuleRequest request) {
+        return administration.verifierRegle(request);
+    }
+
     @PutMapping("/rules")
     @PreAuthorize("hasAuthority('CONFIGURE_NOTIFICATIONS')")
     @Operation(summary = "Créer ou mettre à jour une règle événement × canal (règles critiques non désactivables)")
@@ -73,6 +80,13 @@ public class NotificationAdminController {
     @Operation(summary = "Lister les modèles de notification enregistrés en base")
     public ResponseEntity<List<NotificationTemplateEntity>> listTemplates() {
         return ResponseEntity.ok(administration.listerModeles());
+    }
+
+    @PostMapping("/templates/verifier-creation")
+    @PreAuthorize("hasAuthority('CONFIGURE_NOTIFICATIONS')")
+    @Operation(summary = "Vérifier l'enregistrement d'un modèle, sans rien écrire")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierModele(@RequestBody UpsertNotificationTemplateRequest request) {
+        return administration.verifierModele(request);
     }
 
     @PutMapping("/templates")

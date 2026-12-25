@@ -54,15 +54,15 @@ class ExerciceBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
     }
 
     @Test
-    @DisplayName("Exercice en double : « L'exercice 2027 existe déjà »")
+    @DisplayName("Exercice en double : doublon certain, refusé sous l'année")
     void doublon() {
         creerEtValider(2027);
         connecte(CHEF_BUDGET);
 
         assertThatThrownBy(() -> adapter.initCreer(new CreerExerciceInput(2027)))
                 .isInstanceOf(ApiException.class)
-                .hasFieldOrPropertyWithValue("code", "EXERCICE_EXISTANT")
-                .hasMessageContaining("L'exercice 2027 existe déjà");
+                .hasFieldOrPropertyWithValue("code", "DOUBLON_CERTAIN")
+                .hasMessageContaining("Année de l'exercice identique à une fiche existante");
     }
 
     @Test

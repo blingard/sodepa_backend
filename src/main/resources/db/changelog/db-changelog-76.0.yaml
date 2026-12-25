@@ -1,0 +1,22 @@
+# Changelog 76.0 — codes attribués par le système à l'organigramme et aux habilitations.
+#
+# Le code d'une unité (UO-AAAA-NNNN), d'un poste (PST-AAAA-NNNN), d'un profil
+# fonctionnel (PF-AAAA-NNNN) et d'une règle de séparation des tâches
+# (SOD-AAAA-NNNN) ne se saisit plus : il est attribué à la création réelle, en
+# fin de circuit, à partir de ces séquences. Le matricule d'un employé
+# (SDP-AAAA-NNNN) et son numéro de contrat gardent leurs séquences
+# (changelog 29.0), désormais tirées à la création réelle elles aussi.
+databaseChangeLog:
+  - changeSet:
+      id: 76.0-01-sequences-codes-organigramme-habilitations
+      author: sodepa-erp
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_unite START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_poste START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_profil_fonctionnel START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_regle_sod START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_employe START WITH 1 INCREMENT BY 1;
+              CREATE SEQUENCE IF NOT EXISTS public.seq_code_contrat_travail START WITH 1 INCREMENT BY 1;

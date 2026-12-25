@@ -21,6 +21,11 @@ import java.util.UUID;
  * savoir qui a soumis et depuis quand, et {@code expiredAt} lui dit ce qui
  * tombera en péremption s'il ne fait rien.
  * </p>
+ *
+ * <p>
+ * {@code doublonSignale} porte le motif et les ressemblances d'une création
+ * que l'auteur a maintenue malgré un doublon probable ; il est absent sinon.
+ * </p>
  */
 public record MakerCheckerSmartOutput(
         UUID id,
@@ -30,6 +35,7 @@ public record MakerCheckerSmartOutput(
         MakerCheckerOperationType checkerOperationType,
         String makerId,
         Instant createdAt,
-        Instant expiredAt
+        Instant expiredAt,
+        com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse doublonSignale
 ) {
 }

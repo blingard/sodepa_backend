@@ -49,7 +49,13 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.regles.RegleCreationLigne;
+import com.sodepa.erp.share.doublons.Constat;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.workflow.application.WorkflowService;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -119,6 +125,7 @@ class LigneBudgetaireAdapterTest {
     @Mock private WorkflowService workflowService;
     @Mock private UtilsService utilsService;
     @Mock private UserRepository utilisateurRepository;
+    @Mock private WorkflowOperationEnAttenteRepository saisies;
 
     private LigneBudgetaireAdapter adapter;
     private ExerciceBudgetaireEntity exercice;
@@ -130,7 +137,8 @@ class LigneBudgetaireAdapterTest {
         adapter = new LigneBudgetaireAdapter(ligneRepository, exerciceRepository, structureRepository, uniteRepository,
                 elementRepository, natureRepository, compteRepository, sourceRepository, situationRepository, branche,
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE),
-                utilsService, HORLOGE);
+                utilsService, HORLOGE, new ControleCreation(demandeRepository, saisies),
+                new RegleCreationLigne(() -> adapter, ligneRepository), null);
 
         exercice = ExerciceBudgetaireEntity.builder().id(EXERCICE).annee(2027).etat(EtatExercice.EN_PREPARATION)
                 .dateDebut(LocalDate.of(2027, 1, 1)).dateFin(LocalDate.of(2027, 12, 31)).version(0L).build();
@@ -221,6 +229,19 @@ class LigneBudgetaireAdapterTest {
         assertEquals(code, e.getCode());
     }
 
+    /** Création refusée : code et champ du premier refus, sans demande soumise. */
+    private void refus(CreerLigneInput input, String code, String champ) {
+        CreationContesteeException e = assertThrows(CreationContesteeException.class, () -> adapter.initCreer(input));
+        assertCode(code, e);
+        assertEquals(champ, e.getVerification().constats().stream().filter(Constat::bloquant)
+                .findFirst().orElseThrow().champ());
+        verifyNoInteractions(workflowService);
+    }
+
+    private static String cleNdokayoVeto() {
+        return EXERCICE + "|" + STRUCTURE + "|" + TACHE + "|" + PRODUITS_VETO;
+    }
+
     @Nested
     @DisplayName("Création")
     class Creation {
@@ -229,7 +250,7 @@ class LigneBudgetaireAdapterTest {
         @DisplayName("Scénario 1 : la ligne Ndokayo × T01 × produits vétérinaires part au maker-checker")
         void soumetLaLigne() {
             UUID demandeId = UUID.randomUUID();
-            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(demandeId);
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any())).thenReturn(demandeId);
 
             SubmissionOutput accuse = adapter.initCreer(ndokayoVeto(DIX_MILLIONS));
 
@@ -239,7 +260,8 @@ class LigneBudgetaireAdapterTest {
                     Map.of("operation", "CREER", "exerciceId", EXERCICE.toString(), "structureId", STRUCTURE.toString(),
                             "elementId", TACHE.toString(), "natureId", PRODUITS_VETO.toString(),
                             "sourceId", RESSOURCES_PROPRES.toString(), "creditInitial", DIX_MILLIONS),
-                    MakerCheckerOperationType.CREATE);
+                    MakerCheckerOperationType.CREATE, null,
+                    new com.sodepa.erp.share.doublons.SignalementDoublon(cleNdokayoVeto(), null, List.of()));
         }
 
         @Test
@@ -263,15 +285,42 @@ class LigneBudgetaireAdapterTest {
         @Test
         @DisplayName("Scénario 2 : une seconde ligne de même combinaison en 2027 est refusée")
         void refuseLeDoublon() {
-            when(ligneRepository.existsByExerciceIdAndStructureIdAndElementIdAndNatureId(EXERCICE, STRUCTURE, TACHE,
-                    PRODUITS_VETO)).thenReturn(true);
+            when(ligneRepository.memeCombinaison(cleNdokayoVeto())).thenReturn(List.<Object[]>of(
+                    new Object[]{idNdokayoVeto().toString(), "P01-A01-01-T01 × 6043"}));
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class,
+            CreationContesteeException e = assertThrows(CreationContesteeException.class,
                     () -> adapter.initCreer(ndokayoVeto(5_000_000L)));
 
-            assertCode("LIGNE_EXISTANTE", e);
-            assertEquals("La ligne Ranch de Ndokayo × P01-A01-01-T01 × 6043 existe déjà en 2027.", e.getMessage());
+            assertCode(Constat.DOUBLON_CERTAIN, e);
+            assertEquals(409, e.getStatus().value());
+            assertEquals("Combinaison exercice, structure, élément et nature identique à une fiche existante :"
+                    + " la création est impossible.", e.getMessage());
             verifyNoInteractions(workflowService);
+        }
+
+        @Test
+        @DisplayName("Références inconnues : chacune refusée sous son champ")
+        void refuseLesReferencesInconnues() {
+            VerificationCreation verification = adapter.verifierCreation(new CreerLigneInput(UUID.randomUUID(),
+                    UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), DIX_MILLIONS));
+
+            assertEquals(List.of("exerciceId", "structureId", "elementId", "natureId", "sourceId"),
+                    verification.constats().stream().map(Constat::champ).toList());
+        }
+
+        @Test
+        @DisplayName("La vérification rend le doublon sans rien écrire")
+        void verifierCreationNEcritRien() {
+            when(ligneRepository.memeCombinaison(cleNdokayoVeto())).thenReturn(List.<Object[]>of(
+                    new Object[]{idNdokayoVeto().toString(), "P01-A01-01-T01 × 6043"}));
+
+            VerificationCreation verification = adapter.verifierCreation(ndokayoVeto(DIX_MILLIONS));
+
+            assertEquals(List.of(Constat.DOUBLON_CERTAIN),
+                    verification.constats().stream().map(Constat::code).toList());
+            verify(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_LIGNE);
+            verifyNoInteractions(workflowService);
+            verify(ligneRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -292,10 +341,8 @@ class LigneBudgetaireAdapterTest {
         void refuseUnElementNonTerminal() {
             when(elementRepository.existsByParentIdAndActifTrue(ACTIVITE)).thenReturn(true);
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
-                    new CreerLigneInput(EXERCICE, STRUCTURE, ACTIVITE, PRODUITS_VETO, RESSOURCES_PROPRES, DIX_MILLIONS)));
-
-            assertCode("ELEMENT_NON_TERMINAL", e);
+            refus(new CreerLigneInput(EXERCICE, STRUCTURE, ACTIVITE, PRODUITS_VETO, RESSOURCES_PROPRES, DIX_MILLIONS),
+                    "ELEMENT_NON_TERMINAL", "elementId");
         }
 
         @Test
@@ -304,34 +351,30 @@ class LigneBudgetaireAdapterTest {
             when(ligneRepository.existsByExerciceIdAndStructureIdAndElementIdIn(EXERCICE, STRUCTURE,
                     Set.of(ACTIVITE, ACTION, PROGRAMME))).thenReturn(true);
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class,
-                    () -> adapter.initCreer(ndokayoVeto(DIX_MILLIONS)));
-
-            assertCode("BRANCHE_DEJA_BUDGETEE", e);
+            refus(ndokayoVeto(DIX_MILLIONS), "BRANCHE_DEJA_BUDGETEE", "elementId");
         }
 
         @Test
         @DisplayName("Une dépense sans source est refusée ; une recette s'en passe")
         void sourceObligatoirePourUneDepense() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerLigneInput(EXERCICE, STRUCTURE, TACHE, PRODUITS_VETO, null, DIX_MILLIONS)));
-            assertCode("SOURCE_OBLIGATOIRE", e);
+            refus(new CreerLigneInput(EXERCICE, STRUCTURE, TACHE, PRODUITS_VETO, null, DIX_MILLIONS),
+                    "SOURCE_OBLIGATOIRE", "sourceId");
 
-            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any()))
+                    .thenReturn(UUID.randomUUID());
             adapter.initCreer(new CreerLigneInput(EXERCICE, STRUCTURE, TACHE, VENTES_BOVINS, null, 45_000_000L));
             verify(workflowService).submitChange(eq(MakerCheckerEntityName.BUDGET_LIGNE), anyString(), any(),
-                    eq(MakerCheckerOperationType.CREATE));
+                    eq(MakerCheckerOperationType.CREATE), any(), any());
         }
 
         @Test
         @DisplayName("Un crédit négatif ou absent est refusé ; un crédit nul est accepté")
         void controleLeCredit() {
-            assertCode("CREDIT_INVALIDE", assertThrows(RequeteInvalideException.class,
-                    () -> adapter.initCreer(ndokayoVeto(-1L))));
-            assertCode("CREDIT_OBLIGATOIRE", assertThrows(RequeteInvalideException.class,
-                    () -> adapter.initCreer(ndokayoVeto(null))));
+            refus(ndokayoVeto(-1L), "CREDIT_INVALIDE", "creditInitial");
+            refus(ndokayoVeto(null), "CREDIT_OBLIGATOIRE", "creditInitial");
 
-            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any()))
+                    .thenReturn(UUID.randomUUID());
             adapter.initCreer(ndokayoVeto(0L));
         }
 
@@ -340,10 +383,7 @@ class LigneBudgetaireAdapterTest {
         void refuseUnExerciceApprouve() {
             exercice.setEtat(EtatExercice.APPROUVE_CA);
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class,
-                    () -> adapter.initCreer(ndokayoVeto(DIX_MILLIONS)));
-
-            assertCode("BUDGET_VERROUILLE", e);
+            refus(ndokayoVeto(DIX_MILLIONS), "BUDGET_VERROUILLE", "exerciceId");
         }
 
         @Test
@@ -358,9 +398,9 @@ class LigneBudgetaireAdapterTest {
                             .status(MakerCheckerStatus.PENDING).makerId(CHEF_BUDGET)
                             .expiredAt(HORLOGE.instant().plus(10, ChronoUnit.DAYS)).build()));
 
-            assertCode("BUDGET_EN_APPROBATION", assertThrows(ConflitMetierException.class,
+            assertCode("BUDGET_EN_APPROBATION", assertThrows(CreationContesteeException.class,
                     () -> adapter.initCreer(ndokayoVeto(DIX_MILLIONS))));
-            assertCode("BUDGET_EN_APPROBATION", assertThrows(ConflitMetierException.class, () -> valider(creation)));
+            assertCode("BUDGET_EN_APPROBATION", assertThrows(CreationContesteeException.class, () -> valider(creation)));
             verify(ligneRepository, never()).saveAndFlush(any());
         }
 
@@ -371,7 +411,7 @@ class LigneBudgetaireAdapterTest {
                     EXERCICE, STRUCTURE, TACHE, PRODUITS_VETO, RESSOURCES_PROPRES, DIX_MILLIONS));
             exercice.setEtat(EtatExercice.APPROUVE_CA);
 
-            assertThrows(ConflitMetierException.class, () -> valider(demande));
+            assertThrows(CreationContesteeException.class, () -> valider(demande));
 
             verify(ligneRepository, never()).saveAndFlush(any());
         }

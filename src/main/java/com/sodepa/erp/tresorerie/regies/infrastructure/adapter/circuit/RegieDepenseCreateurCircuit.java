@@ -34,6 +34,8 @@ public class RegieDepenseCreateurCircuit
             @NotBlank @Size(max = 150) String beneficiaire,
             @NotBlank @Size(max = 255) String motif,
             @Size(max = 100) String imputationBudgetaire,
+            /** Ligne choisie dans la liste des lignes imputables : elle fait foi et donne le texte. */
+            UUID ligneBudgetaireId,
             @NotNull @DecimalMin("1") BigDecimal montantDepenseFcfa,
             @Size(max = 100) String justificatifRef
     ) {
@@ -41,6 +43,7 @@ public class RegieDepenseCreateurCircuit
 
     private final RegiesTresorerieService regiesService;
     private final TresorerieRegieRepository regieRepository;
+    private final com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationDepenseRegie regleDepense;
 
     @Override
     public String type() {
@@ -55,32 +58,40 @@ public class RegieDepenseCreateurCircuit
     @Override
     public Map<String, ReferenceCible> references() {
         return Map.of(
-                "regieId", ReferenceCible.parId(RegieReferencesCircuit.TYPE));
+                "regieId", ReferenceCible.parId(RegieReferencesCircuit.TYPE),
+                "ligneBudgetaireId", ReferenceCible.parId(com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.circuit.LignesImputablesReferencesCircuit.TYPE));
     }
 
-    /** La régie peut naître dans le même circuit ; connue, elle est active et sa caisse suffit. */
+    /**
+     * Règles du module : date non future, plafond d'une menue dépense ; la
+     * régie peut naître dans le même circuit, inconnue elle n'est contrôlée
+     * (active, caisse suffisante) qu'à la création réelle ; même dépense le
+     * même jour : doublon probable.
+     */
     @Override
-    public void verifier(CreationDepenseRegieCircuit f) {
-        regieRepository.findById(f.regieId()).ifPresent(regie -> {
-            if (!regie.isActif()) {
-                throw new ConflitMetierException("REGIE_INACTIVE", "La régie " + regie.getCode() + " est inactive.");
-            }
-            regiesService.controlerDepense(requete(f));
-        });
+    public com.sodepa.erp.share.doublons.RegleDeCreation<CreationDepenseRegieCircuit> regle() {
+        return regleDepense.pour(f -> requete(f, regieRepository.existsById(f.regieId()) ? f.regieId() : null));
+    }
+
+    /** Modification par une étape : la ligne choisie et le texte d'imputation, contrôlés comme à la création. */
+    @Override
+    public void controlerModification(Map<String, Object> champs) {
+        regleDepense.exigerImputationModifiee(champs);
     }
 
     @Override
     public String creer(CreationDepenseRegieCircuit f, ContexteCreation contexte) {
-        return regiesService.enregistrerDepenseDepuisCircuit(requete(f)).toString();
+        return regiesService.enregistrerDepenseDepuisCircuit(requete(f, f.regieId())).toString();
     }
 
-    private static EnregistrerDepenseRegieRequest requete(CreationDepenseRegieCircuit f) {
+    private static EnregistrerDepenseRegieRequest requete(CreationDepenseRegieCircuit f, UUID regieId) {
         return EnregistrerDepenseRegieRequest.builder()
-                .regieId(f.regieId())
+                .regieId(regieId)
                 .dateDepense(f.dateDepense())
                 .beneficiaire(f.beneficiaire().trim())
                 .motif(f.motif().trim())
                 .imputationBudgetaire(f.imputationBudgetaire())
+                .ligneBudgetaireId(f.ligneBudgetaireId())
                 .montantDepenseFcfa(f.montantDepenseFcfa())
                 .justificatifRef(f.justificatifRef() != null && !f.justificatifRef().isBlank() ? f.justificatifRef().trim() : null)
                 .build();

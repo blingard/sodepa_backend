@@ -13,5 +13,6 @@ public record ReleveManuelInput(
     LocalDate dateReleve,
     BigDecimal soldeInitial,
     BigDecimal soldeFinal,
-    List<LigneReleveInput> lignes
+    List<LigneReleveInput> lignes,
+    String motifDoublon
 ) {}

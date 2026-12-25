@@ -19,6 +19,11 @@ import com.sodepa.erp.comptabilite.generale.infrastructure.repo.EcritureReposito
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.ImmobilisationRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.JournalRepository;
 import com.sodepa.erp.workflow.application.WorkflowService;
+import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationImmobilisation;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.workflow.application.WorkflowStateService;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowInstanceEntity;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowCurrentDataResponse;
@@ -84,6 +89,9 @@ public class ImmobilisationAdapter {
     private final CompteRepository compteRepository;
     private final ObjectMapper objectMapper;
     private final UtilsService utilsService;
+    private final ControleCreation controleCreation;
+    private final RegleCreationImmobilisation regle;
+    private final GenerateurDeCodes codes;
 
     /**
      * Initialise la création d'une immobilisation (workflow Maker-Checker).
@@ -93,12 +101,10 @@ public class ImmobilisationAdapter {
      *         la demande, pour la trancher, et celui que portera le bien une
      *         fois la demande acceptée.
      */
+    @Transactional
     public SubmissionOutput initCreateImmo(CreateImmoInput request) {
         utilsService.hasPermission(Permissions.INIT_CREATE_IMMOBILISATION);
-
-        if (immobilisationRepository.findByCode(request.code()).isPresent()) {
-            throw new IllegalArgumentException("Une immobilisation avec le code " + request.code() + " existe déjà.");
-        }
+        SignalementDoublon doublon = controleCreation.exiger(regle, request, request.motifDoublon());
 
         UUID entityPk = UUID.randomUUID();
         Map<String, Object> payload = toPayload(request, entityPk);
@@ -107,10 +113,17 @@ public class ImmobilisationAdapter {
                 MakerCheckerEntityName.IMMOBILISATION,
                 entityPk.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE, null, doublon
         );
 
         return new SubmissionOutput(requestId, entityPk);
+    }
+
+    /** Contrôle une création d'immobilisation sans rien écrire : refus et doublons probables. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreation(CreateImmoInput request) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_IMMOBILISATION);
+        return controleCreation.verifier(regle, request);
     }
 
     /**
@@ -126,7 +139,7 @@ public class ImmobilisationAdapter {
         UUID entityPk = UUID.randomUUID();
         ImmoEventInput event = new ImmoEventInput(
                 entityPk,
-                request.code(),
+                null,
                 request.designation(),
                 request.valeurOrigine(),
                 request.dateAcquisition(),
@@ -424,9 +437,15 @@ public class ImmobilisationAdapter {
     }
 
     private void creation(ImmoEventInput request, UUID id) {
+        controleCreation.exigerALaCreation(regle, new CreateImmoInput(request.designation(), request.valeurOrigine(),
+                request.dateAcquisition(), request.dateMiseEnService(), request.modeAmortissement(),
+                request.dureeUtile(), request.valeurResiduelle(), null));
+        // Le code naît avec le bien : une demande rejetée ne consomme aucun numéro.
+        String code = request.code() != null && !request.code().isBlank() ? request.code()
+                : codes.attribuer("IMM", "seq_code_immobilisation", immobilisationRepository::count);
         ImmobilisationEntity immo = ImmobilisationEntity.builder()
                 .id(id)
-                .code(request.code())
+                .code(code)
                 .designation(request.designation())
                 .valeurOrigine(request.valeurOrigine())
                 .dateAcquisition(request.dateAcquisition())
@@ -708,7 +727,7 @@ public class ImmobilisationAdapter {
         String currentUserId = String.valueOf(utilsService.getCurrentUser().getUserData().get().userId());
         ImmoEventInput event = new ImmoEventInput(
                 id,
-                input.code(),
+                null,
                 input.designation(),
                 input.valeurOrigine(),
                 input.dateAcquisition(),

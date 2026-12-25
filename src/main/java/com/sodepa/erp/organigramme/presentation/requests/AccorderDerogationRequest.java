@@ -50,4 +50,11 @@ public class AccorderDerogationRequest {
      * Champ referenceDecision : reference decision utilisé pour le pilotage et le suivi dans AccorderDerogationRequest.
      */
     private String referenceDecision;
+
+    /**
+     * Pourquoi maintenir l'octroi quand une dérogation active de la même
+     * permission au même compte existe déjà ou attend sa validation.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

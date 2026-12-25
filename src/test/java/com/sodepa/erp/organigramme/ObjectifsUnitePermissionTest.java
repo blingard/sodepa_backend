@@ -52,7 +52,7 @@ class ObjectifsUnitePermissionTest {
     void preparer() {
         adapter = new OrganigrammeAdapter(uniteRepository, posteRepository, affectationRepository, versionRepository,
                 delegationRepository, userRepository, typeStructureRepository, objectifRepository, employeRepository,
-                workflowService, utilsService, new ObjectMapper(), clickHouseManager);
+                workflowService, utilsService, new ObjectMapper(), clickHouseManager, null, null, null, null, null, null);
         doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(Permissions.MANAGE_OBJECTIF_UNITE);
     }
 

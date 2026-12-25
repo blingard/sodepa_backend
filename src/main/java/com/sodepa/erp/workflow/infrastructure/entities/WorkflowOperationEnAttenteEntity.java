@@ -93,4 +93,17 @@ public class WorkflowOperationEnAttenteEntity {
 
     @Column(name = "date_execution")
     private Instant dateExecution;
+
+    /** Clé métier normalisée de l'entité à créer : reconnaît les doublons en attente. */
+    @Column(name = "cle_doublon", length = 500)
+    private String cleDoublon;
+
+    /** Pourquoi le valideur a maintenu sa création malgré une ressemblance. */
+    @Column(name = "motif_doublon", length = 1000)
+    private String motifDoublon;
+
+    /** Fiches et demandes ressemblantes au moment du contrôle. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "ressemblances_json", columnDefinition = "jsonb")
+    private java.util.List<Map<String, Object>> ressemblances;
 }

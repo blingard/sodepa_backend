@@ -1,0 +1,30 @@
+# Changelog 79.0 — ligne budgétaire choisie par son identifiant.
+#
+# Expression de besoin, dossier de commande et dépense de régie gardent leur
+# imputation en texte (la référence « élément × nature ») ; quand la ligne a
+# été choisie dans GET /api/budget/lignes/imputables, son identifiant est
+# gardé aussi : une référence texte peut désigner plusieurs lignes (plusieurs
+# structures, plusieurs exercices ouverts), l'identifiant n'en désigne qu'une.
+databaseChangeLog:
+  - changeSet:
+      id: 79.0-01-ligne-budgetaire-id-imputations
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: achat_expressions_besoin
+            columns:
+              - column:
+                  name: ligne_budgetaire_id
+                  type: uuid
+        - addColumn:
+            tableName: marche_dossiers
+            columns:
+              - column:
+                  name: ligne_budgetaire_id
+                  type: uuid
+        - addColumn:
+            tableName: tresorerie_regie_depenses
+            columns:
+              - column:
+                  name: ligne_budgetaire_id
+                  type: uuid

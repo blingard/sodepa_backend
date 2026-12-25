@@ -23,5 +23,6 @@ public record CreerObjectifInput(
         Integer anneeExercice,
         LocalDate dateEcheance,
         StatutObjectif statut,
-        String responsableNom
+        String responsableNom,
+        String motifDoublon
 ) {}

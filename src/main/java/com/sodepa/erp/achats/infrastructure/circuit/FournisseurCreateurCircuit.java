@@ -1,6 +1,8 @@
 package com.sodepa.erp.achats.infrastructure.circuit;
 
 import com.sodepa.erp.achats.application.AchatsService;
+import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationFournisseur;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.achats.presentation.requests.CreerFournisseurRequest;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
@@ -12,8 +14,8 @@ import org.springframework.stereotype.Component;
  * de l'API, le code est attribué et le fournisseur matérialisé comme pour une
  * demande acceptée.
  *
- * <p>La soumission ne fait aucun contrôle métier au-delà des annotations du
- * formulaire : il n'y a rien de plus à vérifier ici.</p>
+ * <p>Même contrôle que l'API : fournisseur de même raison sociale ou de même
+ * numéro de contribuable (doublon probable, à motiver).</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -22,6 +24,7 @@ public class FournisseurCreateurCircuit implements CreateurEntite<CreerFournisse
     public static final String TYPE = "FOURNISSEUR";
 
     private final AchatsService achatsService;
+    private final RegleCreationFournisseur regleFournisseur;
 
     @Override
     public String type() {
@@ -31,6 +34,17 @@ public class FournisseurCreateurCircuit implements CreateurEntite<CreerFournisse
     @Override
     public Class<CreerFournisseurRequest> formulaire() {
         return CreerFournisseurRequest.class;
+    }
+
+    /** Le motif de doublon passe par la saisie du circuit, pas par un champ du formulaire. */
+    @Override
+    public java.util.Set<String> champsIgnores() {
+        return java.util.Set.of("motifDoublon");
+    }
+
+    @Override
+    public RegleDeCreation<CreerFournisseurRequest> regle() {
+        return regleFournisseur;
     }
 
     @Override

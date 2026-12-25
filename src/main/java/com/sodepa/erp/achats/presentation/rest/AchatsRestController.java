@@ -12,6 +12,7 @@ import com.sodepa.erp.achats.presentation.responses.FournisseurResponse;
 import com.sodepa.erp.achats.presentation.responses.MarcheDossierResponse;
 import com.sodepa.erp.achats.presentation.responses.MarcheReceptionPvResponse;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -82,6 +83,18 @@ public class AchatsRestController {
     }
 
     /**
+     * Contrôle une création de fournisseur sans rien écrire : fournisseur de
+     * même raison sociale ou de même numéro de contribuable (doublon probable,
+     * à maintenir par {@code motifDoublon}). Le code est attribué à la création.
+     */
+    @PostMapping("/fournisseurs/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_PROVIDER')")
+    @Operation(summary = "Vérifier une création de fournisseur, sans rien écrire")
+    public VerificationCreation verifierCreationFournisseur(@RequestBody CreerFournisseurRequest request) {
+        return achatsService.verifierCreationFournisseur(request);
+    }
+
+    /**
      * Liste reduite des fournisseurs actifs, pour en choisir un dans un dossier de commande.
      *
      * @return code et raison sociale, sans coordonnees bancaires
@@ -138,6 +151,18 @@ public class AchatsRestController {
     @Operation(summary = "Émettre une nouvelle expression de besoin")
     public ResponseEntity<ExpressionBesoinResponse> creerExpressionBesoin(@Valid @RequestBody CreerExpressionBesoinRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(achatsService.creerExpressionBesoin(request));
+    }
+
+    /**
+     * Contrôle une expression de besoin sans rien écrire : unité et demandeur
+     * existants, article déjà demandé par l'unité cette année (doublon
+     * probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/expressions-besoin/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_EXPRESSION')")
+    @Operation(summary = "Vérifier une expression de besoin, sans rien écrire")
+    public VerificationCreation verifierCreationExpressionBesoin(@RequestBody CreerExpressionBesoinRequest request) {
+        return achatsService.verifierCreationExpressionBesoin(request);
     }
 
     /**
@@ -203,6 +228,18 @@ public class AchatsRestController {
     }
 
     /**
+     * Contrôle un dossier de commande sans rien écrire : fournisseur actif,
+     * expression de besoin connue et non rejetée, dossier du même fournisseur
+     * pour le même besoin ou le même objet (doublon probable).
+     */
+    @PostMapping("/dossiers/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_FOLDER')")
+    @Operation(summary = "Vérifier un dossier de commande, sans rien écrire")
+    public VerificationCreation verifierCreationDossier(@RequestBody CreerMarcheDossierRequest request) {
+        return achatsService.verifierCreationDossier(request);
+    }
+
+    /**
      * Consulte le détail complet d'un dossier de marché ou bon de commande.
      *
      * @param id identifiant unique du dossier
@@ -237,7 +274,9 @@ public class AchatsRestController {
      * Enclenche la réservation budgétaire officielle du bon de commande sur la ligne de crédit associée.
      *
      * @param id identifiant du dossier d'achat
-     * @param ligneBudgetaire référence de la rubrique budgétaire d'imputation
+     * @param ligneBudgetaire référence de la rubrique budgétaire d'imputation, en texte
+     * @param ligneBudgetaireId ligne choisie dans {@code GET /api/budget/lignes/imputables} : elle fait foi
+     *                          et donne la référence (le texte est alors ignoré)
      * @return le dossier mis à jour avec visa budgétaire
      */
     @PostMapping("/dossiers/{id}/engager-budget")
@@ -245,8 +284,9 @@ public class AchatsRestController {
     @Operation(summary = "Confirmer l'engagement budgétaire officiel")
     public ResponseEntity<MarcheDossierResponse> engagerBudget(
             @PathVariable UUID id,
-            @RequestParam(required = false) String ligneBudgetaire) {
-        return ResponseEntity.ok(achatsService.engagerBudget(id, ligneBudgetaire));
+            @RequestParam(required = false) String ligneBudgetaire,
+            @RequestParam(required = false) UUID ligneBudgetaireId) {
+        return ResponseEntity.ok(achatsService.engagerBudget(id, ligneBudgetaire, ligneBudgetaireId));
     }
 
     /**
@@ -293,11 +333,24 @@ public class AchatsRestController {
      * @param request données du procès-verbal (dossier rattaché, composition de la commission, conformité constatée, réserves éventuelles)
      * @return l'identifiant du procès-verbal de réception
      */
-    @PostMapping("/receptions")
+    @PostMapping(value = "/receptions", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAuthority('CREATE_RECEPTION')")
     @Operation(summary = "Établir un procès-verbal de réception par la commission technique SODEPA")
-    public ResponseEntity<UUID> enregistrerPvReception(@Valid @RequestBody EnregistrerPvReceptionRequest request) {
+    public ResponseEntity<UUID> enregistrerPvReception(
+            @Valid @org.springframework.web.bind.annotation.ModelAttribute EnregistrerPvReceptionRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(achatsService.enregistrerPvReception(request));
+    }
+
+    /**
+     * Contrôle un procès-verbal de réception sans rien écrire : dossier
+     * existant et non annulé, procès-verbal déjà établi pour ce dossier
+     * (doublon probable). Le fichier n'est ni attendu ni déposé ici.
+     */
+    @PostMapping("/receptions/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_RECEPTION')")
+    @Operation(summary = "Vérifier un procès-verbal de réception, sans rien écrire")
+    public VerificationCreation verifierCreationPvReception(@RequestBody EnregistrerPvReceptionRequest request) {
+        return achatsService.verifierCreationPvReception(request);
     }
 
     /**

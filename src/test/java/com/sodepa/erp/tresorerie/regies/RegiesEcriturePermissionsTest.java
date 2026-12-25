@@ -51,14 +51,16 @@ class RegiesEcriturePermissionsTest {
                 new Cas("creerDemandeApprovisionnement", CREATE_APPROVISIONNEMENT, () -> service.creerDemandeApprovisionnement(null)),
                 new Cas("validateOrRejectApprovisionnement", VALIDATE_APPROVISIONNEMENT, () -> service.validateOrRejectApprovisionnement(null)),
                 new Cas("enregistrerDepense", CREATE_DEPENSE_REGIE, () -> service.enregistrerDepense(null)),
-                new Cas("validateOrRejectDepense", VALIDATE_DEPENSE_REGIE, () -> service.validateOrRejectDepense(null)));
+                new Cas("validateOrRejectDepense", VALIDATE_DEPENSE_REGIE, () -> service.validateOrRejectDepense(null)),
+                new Cas("verifierCreationApprovisionnement", CREATE_APPROVISIONNEMENT, () -> service.verifierCreationApprovisionnement(null)),
+                new Cas("verifierCreationDepense", CREATE_DEPENSE_REGIE, () -> service.verifierCreationDepense(null)));
     }
 
     @Test
     @DisplayName("chaque route d'écriture exige la seule permission que son service contrôle")
     void routeEtServiceExigentLaMemePermission() {
         RegiesTresorerieService service = new RegiesTresorerieService(null, null, null, null, null,
-                utilsService, new ObjectMapper(), null);
+                utilsService, new ObjectMapper(), null, null, null, null);
         doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(any());
         List<String> ecarts = new ArrayList<>();
         for (Cas cas : table(service)) {

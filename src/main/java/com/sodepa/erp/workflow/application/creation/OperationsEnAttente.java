@@ -39,6 +39,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.time.Instant;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -75,6 +77,10 @@ public class OperationsEnAttente {
     private final NotificationService notificationService;
     private final UserRepository userRepository;
     private final ObjectProvider<ChampsDocumentGed> champsGed;
+    private final ControleCreation controleCreation;
+
+    /** Clé, dans une saisie, du motif qui maintient une création malgré un doublon probable. */
+    public static final String MOTIF_DOUBLON = "_motifDoublon";
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -82,7 +88,7 @@ public class OperationsEnAttente {
     public OperationsEnAttente(WorkflowOperationEnAttenteRepository repository, CatalogueEntitesCircuit catalogue,
                                ObjectMapper objectMapper, Validator validator, MinioService minioService,
                                NotificationService notificationService, UserRepository userRepository,
-                               ObjectProvider<ChampsDocumentGed> champsGed) {
+                               ObjectProvider<ChampsDocumentGed> champsGed, ControleCreation controleCreation) {
         this.repository = repository;
         this.catalogue = catalogue;
         this.objectMapper = objectMapper;
@@ -91,6 +97,7 @@ public class OperationsEnAttente {
         this.notificationService = notificationService;
         this.userRepository = userRepository;
         this.champsGed = champsGed;
+        this.controleCreation = controleCreation;
     }
 
     // ─── Description des champs ──────────────────────────────────────────────
@@ -119,8 +126,15 @@ public class OperationsEnAttente {
                 .orElse(List.of());
     }
 
+    /**
+     * Champs qui désignent une entité sur ce type : ceux que déclare son
+     * créateur, puis ceux marqués {@link ReferenceCircuit} sur son entité JPA.
+     */
     private Map<String, ReferenceCible> referencesDu(String type) {
-        return catalogue.createur(type).map(CreateurEntite::references).orElse(Map.of());
+        Map<String, ReferenceCible> references = new LinkedHashMap<>();
+        catalogue.classeJpa(type).map(DescripteurChamps::referencesAnnotees).ifPresent(references::putAll);
+        catalogue.createur(type).map(CreateurEntite::references).ifPresent(references::putAll);
+        return references;
     }
 
     /** Formulaire qu'un valideur remplit à une étape de création, avec ce qu'il a déjà saisi. */
@@ -186,11 +200,15 @@ public class OperationsEnAttente {
         Map<String, MultipartFile> deposes = fichiersDuChamp(fichiers, null);
         Set<String> presents = new LinkedHashSet<>(deposes.keySet());
         precedente.map(WorkflowOperationEnAttenteEntity::getFichiers).ifPresent(f -> presents.addAll(f.keySet()));
-        Map<String, Object> saisie = imposerVerrouilles(champs, donnees);
-        verifier(type, champs, saisie, presents, verrouilles(champs));
+        Map<String, Object> sansMotif = new LinkedHashMap<>(donnees != null ? donnees : Map.of());
+        String motif = motifDe(sansMotif);
+        Map<String, Object> saisie = imposerVerrouilles(champs, sansMotif);
+        Object formulaire = verifier(type, champs, saisie, presents, verrouilles(champs));
+        UUID operationId = precedente.map(WorkflowOperationEnAttenteEntity::getId).orElseGet(UUID::randomUUID);
+        SignalementDoublon doublon = controlerDoublon(type, formulaire, motif, operationId);
 
         WorkflowOperationEnAttenteEntity op = precedente.orElseGet(() -> WorkflowOperationEnAttenteEntity.builder()
-                .id(UUID.randomUUID())
+                .id(operationId)
                 .workflowInstance(instance)
                 .etapeDefinition(etape)
                 .ordreEtape(etape.getOrdre())
@@ -199,6 +217,7 @@ public class OperationsEnAttente {
                 .statut(Statut.EN_ATTENTE)
                 .build());
         op.setDonnees(new LinkedHashMap<>(saisie));
+        retenir(op, doublon);
         op.setFichiers(deposer(instance.getId(), op.getId(), deposes, op.getFichiers()));
         op.setSaisiParId(auteurId);
         op.setSaisiParNom(auteurNom);
@@ -228,13 +247,16 @@ public class OperationsEnAttente {
             List<ChampModifiableResponse> champs = champsDeLEtape(op.getEtapeDefinition(), instance);
             Map<String, Object> donnees = new LinkedHashMap<>(op.getDonnees() != null ? op.getDonnees() : Map.of());
             donnees.putAll(parOperation.getOrDefault(id, Map.of()));
+            String motif = motifDe(donnees);
             donnees = imposerVerrouilles(champs, donnees);
             Map<String, MultipartFile> deposes = fichiersDuChamp(fichiers, id.toString());
             Set<String> presents = new LinkedHashSet<>(deposes.keySet());
             if (op.getFichiers() != null) {
                 presents.addAll(op.getFichiers().keySet());
             }
-            verifier(op.getTypeEntite(), champs, donnees, presents, verrouilles(champs));
+            Object formulaire = verifier(op.getTypeEntite(), champs, donnees, presents, verrouilles(champs));
+            retenir(op, controlerDoublon(op.getTypeEntite(), formulaire,
+                    motif != null ? motif : op.getMotifDoublon(), op.getId()));
             op.setDonnees(donnees);
             op.setFichiers(deposer(instance.getId(), op.getId(), deposes, op.getFichiers()));
             repository.save(op);
@@ -271,6 +293,14 @@ public class OperationsEnAttente {
             return champs;
         }
         surEntite.forEach((cle, valeur) -> convertirPourChamp(classe.get(), cle, valeur));
+        controlerModification(instance.getEntityName(), surEntite);
+        // Champ simple qui désigne une entité (identifiant, code) : elle doit exister,
+        // comme à la création. Une relation JPA l'est déjà par sa conversion.
+        exigerReferencesExistantes(instance.getEntityName(),
+                champsModification(instance.getEntityName(), null).stream()
+                        .filter(c -> c.type() == TypeChamp.REFERENCE && !estRelation(classe.get(), c.cle()))
+                        .toList(),
+                surEntite, Set.of());
 
         WorkflowEtapeDefinitionEntity etape = tache.getEtapeDefinition();
         WorkflowOperationEnAttenteEntity op = repository
@@ -322,7 +352,9 @@ public class OperationsEnAttente {
                         creees.add(op);
                     }
                 } else if (!essai) {
-                    ecrireSurEntite(instance, op.getDonnees());
+                    Map<String, Object> donnees = new LinkedHashMap<>(op.getDonnees() != null ? op.getDonnees() : Map.of());
+                    controlerModification(instance.getEntityName(), donnees);
+                    ecrireSurEntite(instance, donnees);
                     op.setEntiteId(instance.getEntityId());
                 }
             } catch (ApiException e) {
@@ -366,7 +398,13 @@ public class OperationsEnAttente {
         entityManager.flush();
     }
 
-    /** Circuit rejeté : rien de ce qui attend ne sera écrit. */
+    /**
+     * Circuit qui n'aboutit pas (rejet, quorum devenu impossible) : rien de ce
+     * qui attend ne sera écrit, et les fichiers déposés aux saisies (pièce d'un
+     * PV de réception…) quittent MinIO une fois la décision validée. Toute
+     * autre fin sans succès (annulation, expiration, si elles apparaissent)
+     * doit passer par ici.
+     */
     public void abandonner(WorkflowInstanceEntity instance) {
         List<String> fichiersAJeter = new ArrayList<>();
         for (WorkflowOperationEnAttenteEntity op : enAttente(instance.getId())) {
@@ -421,7 +459,8 @@ public class OperationsEnAttente {
         return new OperationEnAttenteResponse(op.getId(), op.getNature().name(), op.getTypeEntite(),
                 catalogue.libelle(op.getTypeEntite()), op.getOrdreEtape(), etape != null ? etape.getIntitule() : null,
                 valeurs, fichiers, op.getSaisiParNom(), op.getDateSaisie(), op.getStatut().name(), op.getEntiteId(),
-                op.getMessage(), corrigibles);
+                op.getMessage(), corrigibles, op.getMotifDoublon(),
+                op.getRessemblances() != null ? op.getRessemblances() : List.of());
     }
 
     private String affichage(String type, ChampModifiableResponse champ, Object valeur) {
@@ -515,6 +554,25 @@ public class OperationsEnAttente {
             throw new RequeteInvalideException("FORMULAIRE_INVALIDE",
                     "Saisie incomplète ou invalide — " + String.join(" ; ", violations) + ".");
         }
+        exigerReferencesExistantes(type, champs, donnees, sansControleDExistence);
+        RegleDeCreation<Object> regle = createur.regle();
+        if (regle != null) {
+            controleCreation.exigerSansDoublon(regle, formulaire);
+        } else {
+            createur.verifier(formulaire);
+        }
+        return formulaire;
+    }
+
+    /**
+     * Chaque champ {@code REFERENCE} renseigné désigne une entité existante de
+     * son type. Un type peut refuser comme sa création directe (code et champ
+     * du module) ; sinon, refus générique {@code REFERENCE_INTROUVABLE}.
+     *
+     * @param type type saisi ou modifié, dont le créateur dit ce que retient chaque champ (identifiant ou code)
+     */
+    private void exigerReferencesExistantes(String type, List<ChampModifiableResponse> champs,
+                                            Map<String, Object> donnees, Set<String> sansControleDExistence) {
         for (ChampModifiableResponse champ : champs) {
             Object valeur = donnees.get(champ.cle());
             if (champ.type() != TypeChamp.REFERENCE || ChampsModifiables.estVide(valeur)
@@ -522,16 +580,44 @@ public class OperationsEnAttente {
                 continue;
             }
             ReferenceCible.Cle cle = cleDeReference(type, champ.cle());
-            boolean existe = catalogue.references(champ.reference())
-                    .flatMap(f -> f.trouver(valeur.toString(), cle))
-                    .isPresent();
+            Optional<FournisseurReferences> fournisseur = catalogue.references(champ.reference());
+            boolean existe = fournisseur.flatMap(f -> f.trouver(valeur.toString(), cle)).isPresent();
             if (!existe) {
+                Optional<com.sodepa.erp.share.doublons.Constat> propre =
+                        fournisseur.flatMap(f -> f.refusIntrouvable(champ.cle(), valeur.toString()));
+                if (propre.isPresent()) {
+                    throw new com.sodepa.erp.share.doublons.CreationContesteeException(
+                            new com.sodepa.erp.share.doublons.VerificationCreation(List.of(propre.get())));
+                }
                 throw new RequeteInvalideException("REFERENCE_INTROUVABLE",
                         champ.libelle() + " : « " + valeur + " » n'existe pas (ou plus).");
             }
         }
-        createur.verifier(formulaire);
-        return formulaire;
+    }
+
+    /**
+     * Doublons d'une saisie : en base, dans les demandes et les autres saisies
+     * en attente. Un doublon probable se maintient avec un motif.
+     */
+    private SignalementDoublon controlerDoublon(String type, Object formulaire, String motif, UUID saisie) {
+        RegleDeCreation<Object> regle = catalogue.createur(type).map(CreateurEntite::regle).orElse(null);
+        return regle == null ? SignalementDoublon.AUCUN : controleCreation.exiger(regle, formulaire, motif, saisie);
+    }
+
+    private void retenir(WorkflowOperationEnAttenteEntity op, SignalementDoublon doublon) {
+        op.setCleDoublon(doublon.cle());
+        op.setMotifDoublon(doublon.motif());
+        op.setRessemblances(doublon.confirme()
+                ? doublon.ressemblances().stream()
+                        .map(r -> objectMapper.convertValue(r, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}))
+                        .toList()
+                : null);
+    }
+
+    /** Retire le motif de doublon d'une saisie, où il n'est pas un champ de l'entité. */
+    private static String motifDe(Map<String, Object> donnees) {
+        Object motif = donnees.remove(MOTIF_DOUBLON);
+        return motif == null || motif.toString().isBlank() ? null : motif.toString().strip();
     }
 
     private static String racine(ConstraintViolation<?> v) {
@@ -573,6 +659,11 @@ public class OperationsEnAttente {
     private static Set<String> verrouilles(List<ChampModifiableResponse> champs) {
         return champs.stream().filter(ChampModifiableResponse::verrouille).map(ChampModifiableResponse::cle)
                 .collect(Collectors.toSet());
+    }
+
+    /** Règles du module sur les champs modifiés d'une entité existante (imputation…), valeurs réécrites sur place. */
+    private void controlerModification(String type, Map<String, Object> champs) {
+        catalogue.createur(type).ifPresent(c -> c.controlerModification(champs));
     }
 
     // ─── Écriture sur l'entité du circuit ────────────────────────────────────
@@ -637,6 +728,12 @@ public class OperationsEnAttente {
         }
     }
 
+    private static boolean estRelation(Class<?> classe, String nom) {
+        return DescripteurChamps.champModifiable(classe, nom)
+                .map(f -> f.isAnnotationPresent(ManyToOne.class) || f.isAnnotationPresent(OneToOne.class))
+                .orElse(false);
+    }
+
     private Object identifiant(Class<?> classe, String valeur) {
         Class<?> typeId = entityManager.getMetamodel().entity(classe).getIdType().getJavaType();
         return objectMapper.convertValue(valeur, typeId);
@@ -663,16 +760,23 @@ public class OperationsEnAttente {
         return resultat;
     }
 
-    /** Dépose les fichiers en zone d'attente ; un fichier remplacé sera jeté après la décision. */
+    /**
+     * Dépose les fichiers en zone d'attente ; un fichier remplacé sera jeté
+     * après la décision. Si la transaction de la saisie est annulée (refus
+     * d'une étape suivante, erreur d'écriture), les fichiers déposés ici sont
+     * retirés : aucune saisie ne les porte plus.
+     */
     private Map<String, Map<String, Object>> deposer(UUID instanceId, UUID operationId, Map<String, MultipartFile> deposes,
                                                      Map<String, Map<String, Object>> existants) {
         Map<String, Map<String, Object>> resultat = new LinkedHashMap<>(existants != null ? existants : Map.of());
         List<String> remplaces = new ArrayList<>();
+        List<String> deposesIci = new ArrayList<>();
         deposes.forEach((champ, fichier) -> {
             String nom = nomSur(fichier.getOriginalFilename());
             String objet = "workflows/" + instanceId + "/en-attente/" + operationId + "/" + champ + "_"
                     + System.currentTimeMillis() + "_" + nom;
             minioService.uploadFile(fichier, objet);
+            deposesIci.add(objet);
             Map<String, Object> ancien = resultat.get(champ);
             if (ancien != null && ancien.get("objet") != null) {
                 remplaces.add(ancien.get("objet").toString());
@@ -685,6 +789,7 @@ public class OperationsEnAttente {
             resultat.put(champ, description);
         });
         apresValidation(() -> jeter(remplaces));
+        siAnnulation(() -> jeter(deposesIci));
         return resultat;
     }
 
@@ -780,6 +885,20 @@ public class OperationsEnAttente {
             });
         } else {
             action.run();
+        }
+    }
+
+    /** Si la transaction en cours est annulée ; sans transaction, rien à rattraper. */
+    private static void siAnnulation(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) {
+                        action.run();
+                    }
+                }
+            });
         }
     }
 

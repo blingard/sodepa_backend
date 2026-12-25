@@ -13,7 +13,8 @@ import java.util.Map;
  * absent est un bailleur effacé.
  *
  * @param operation opération demandée
- * @param code      code normalisé (création)
+ * @param code      code de la source (création) : absent depuis que le code est attribué à la création
+ *                  réelle, il ne figure que dans les demandes soumises auparavant
  * @param libelle   libellé (création, modification)
  * @param type      type de source (création)
  * @param bailleur  partenaire ou bailleur (création, modification)

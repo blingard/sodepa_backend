@@ -18,7 +18,8 @@ public record AffecterCollaborateurRequest(
         @NotNull TypeAffectation typeAffectation,
         LocalDate dateDebut,
         LocalDate dateFin,
-        String referenceDecision
+        String referenceDecision,
+        @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.") String motifDoublon
 ) {
     public AffecterCollaborateurInput toInput() {
         return AffecterCollaborateurInput.builder()
@@ -28,6 +29,7 @@ public record AffecterCollaborateurRequest(
                 .dateDebut(dateDebut)
                 .dateFin(dateFin)
                 .referenceDecision(referenceDecision)
+                .motifDoublon(motifDoublon)
                 .build();
     }
 }

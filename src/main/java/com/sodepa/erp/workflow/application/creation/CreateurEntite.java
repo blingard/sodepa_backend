@@ -43,6 +43,27 @@ public interface CreateurEntite<F> {
     }
 
     /**
+     * Contrôle unique de la création, partagé avec l'API du module : quand il
+     * est fourni, il remplace {@link #verifier} et apporte le contrôle des
+     * doublons (en base, dans les demandes et les saisies en attente).
+     */
+    default com.sodepa.erp.share.doublons.RegleDeCreation<F> regle() {
+        return null;
+    }
+
+    /**
+     * Contrôle des champs qu'une étape modifie sur une entité existante de ce
+     * type (ceux de son entité JPA), à la saisie puis juste avant l'écriture.
+     * Les valeurs peuvent être réécrites sur place (texte recalculé depuis la
+     * ligne choisie…). Par défaut, aucun contrôle propre au module.
+     *
+     * @param champs valeurs saisies, déjà conformes au type de chaque champ
+     * @throws com.sodepa.erp.share.erreurs.ApiException si la modification ne peut pas aboutir
+     */
+    default void controlerModification(Map<String, Object> champs) {
+    }
+
+    /**
      * Crée l'entité, sans passer par une demande de validation : le circuit qui
      * se termine en tient lieu.
      *

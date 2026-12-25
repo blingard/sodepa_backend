@@ -51,6 +51,7 @@ public class ImmobilisationRestController {
     private final GenerateAmortisationUseCase generateAmortisationUseCase;
     private final ImmoValidateOrRejectUseCase immoValidateOrRejectUseCase;
     private final GetPendingImmoRequestsUseCase getPendingImmoRequestsUseCase;
+    private final com.sodepa.erp.comptabilite.generale.infrastructure.adapter.ImmobilisationAdapter immobilisationAdapter;
 
     /**
      * Demandes en attente de décision — la boîte de réception du checker.
@@ -81,17 +82,20 @@ public class ImmobilisationRestController {
     @PostMapping("/init_create")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<SubmissionOutput> initCreateImmo(@Valid @RequestBody CreateImmoRequest request) {
-        CreateImmoInput input = new CreateImmoInput(
-                request.code(),
-                request.designation(),
-                request.valeurOrigine(),
-                request.dateAcquisition(),
-                request.dateMiseEnService(),
-                request.modeAmortissement(),
-                request.dureeUtile(),
-                request.valeurResiduelle()
-        );
-        return ResponseEntity.accepted().body(createImmoUseCase.execute(input));
+        return ResponseEntity.accepted().body(createImmoUseCase.execute(enEntree(request)));
+    }
+
+    /** Contrôle une création sans rien écrire : refus et doublons probables, champ par champ. */
+    @PreAuthorize("hasAuthority('INIT_CREATE_IMMOBILISATION')")
+    @PostMapping("/verifier-creation")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreation(@RequestBody CreateImmoRequest request) {
+        return immobilisationAdapter.verifierCreation(enEntree(request));
+    }
+
+    private static CreateImmoInput enEntree(CreateImmoRequest request) {
+        return new CreateImmoInput(request.designation(), request.valeurOrigine(), request.dateAcquisition(),
+                request.dateMiseEnService(), request.modeAmortissement(), request.dureeUtile(),
+                request.valeurResiduelle(), request.motifDoublon());
     }
 
     /**

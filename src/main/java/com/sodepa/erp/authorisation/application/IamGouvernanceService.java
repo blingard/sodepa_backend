@@ -1,5 +1,12 @@
 package com.sodepa.erp.authorisation.application;
 
+import com.sodepa.erp.authorisation.application.inputs.AttributionProfilInput;
+import com.sodepa.erp.authorisation.application.inputs.RattachementProfilInput;
+import com.sodepa.erp.authorisation.presentation.requests.DemandeProfilFonctionnelRequest;
+import com.sodepa.erp.authorisation.presentation.requests.DemandeRegleSodRequest;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
@@ -79,6 +86,154 @@ public class IamGouvernanceService {
      */
     @Autowired(required = false)
     private DelegationPouvoirRepository delegationPouvoirRepository;
+
+    /** Codes des profils et des règles SoD créés ; sans lui (tests), la séquence est tenue en mémoire. */
+    @Autowired(required = false)
+    private GenerateurDeCodes generateurDeCodes;
+
+    static final String PREFIXE_CODE_PROFIL = "PF";
+    static final String SEQUENCE_CODE_PROFIL = "seq_code_profil_fonctionnel";
+    static final String PREFIXE_CODE_REGLE_SOD = "RS";
+    static final String SEQUENCE_CODE_REGLE_SOD = "seq_code_regle_sod";
+
+    private GenerateurDeCodes codes() {
+        return generateurDeCodes != null ? generateurDeCodes : new GenerateurDeCodes(null);
+    }
+
+    /**
+     * Code d'un profil créé : {@code PF-AAAA-NNNN} de la séquence, l'année étant
+     * celle de la création. Une demande soumise avant l'attribution des codes
+     * garde le sien s'il est encore libre ; un code déjà pris est sauté.
+     */
+    public String codeDeNouveauProfil(String saisi) {
+        if (saisi != null && !saisi.isBlank() && !profilRepository.existsByCodeIgnoreCase(saisi.trim())) {
+            return saisi.trim().toUpperCase(Locale.ROOT);
+        }
+        for (int essai = 0; essai < 1000; essai++) {
+            String code = codes().attribuer(PREFIXE_CODE_PROFIL, SEQUENCE_CODE_PROFIL, profilRepository::count);
+            if (!profilRepository.existsByCodeIgnoreCase(code)) {
+                return code;
+            }
+        }
+        throw new IllegalStateException("Aucun code de profil libre : la séquence " + SEQUENCE_CODE_PROFIL + " est à recaler.");
+    }
+
+    /** Code d'une règle SoD créée : {@code RS-AAAA-NNNN}, mêmes principes que {@link #codeDeNouveauProfil}. */
+    public String codeDeNouvelleRegleSod(String saisi) {
+        if (saisi != null && !saisi.isBlank() && !regleSodRepository.existsByCodeRegleIgnoreCase(saisi.trim())) {
+            return saisi.trim().toUpperCase(Locale.ROOT);
+        }
+        for (int essai = 0; essai < 1000; essai++) {
+            String code = codes().attribuer(PREFIXE_CODE_REGLE_SOD, SEQUENCE_CODE_REGLE_SOD, regleSodRepository::count);
+            if (!regleSodRepository.existsByCodeRegleIgnoreCase(code)) {
+                return code;
+            }
+        }
+        throw new IllegalStateException("Aucun code de règle SoD libre : la séquence " + SEQUENCE_CODE_REGLE_SOD + " est à recaler.");
+    }
+
+    /**
+     * Règles d'une création de profil, sous leur champ : libellé renseigné,
+     * permissions sans conflit SoD entre elles. Le code est attribué à la
+     * création ; le doublon relève de la clé de la règle de création. N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreationProfil(DemandeProfilFonctionnelRequest demande, Constats constats) {
+        if (demande.libelle() == null || demande.libelle().isBlank()) {
+            constats.refuser("libelle", "LIBELLE_PROFIL_OBLIGATOIRE", "Le libellé du profil fonctionnel est obligatoire.");
+        }
+        ProfilFonctionnelEntity candidat = ProfilFonctionnelEntity.builder()
+                .code("")
+                .libelle(demande.libelle())
+                .permissions(demande.permissions() != null ? new HashSet<>(demande.permissions()) : new HashSet<>())
+                .build();
+        constats.verifier("permissions", () -> verifierAbsenceConflitSodInterneProfil(candidat));
+    }
+
+    /**
+     * Règles d'une création de règle SoD, sous leur champ : libellé, type
+     * connu, deux éléments renseignés et distincts. Le code est attribué à la
+     * création ; le doublon relève de la clé de la règle de création. N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreationRegleSod(DemandeRegleSodRequest demande, Constats constats) {
+        if (demande.libelle() == null || demande.libelle().isBlank()) {
+            constats.refuser("libelle", "LIBELLE_REGLE_SOD_OBLIGATOIRE", "Le libellé de la règle SoD est obligatoire.");
+        }
+        if (!TYPES_INCOMPATIBILITE.contains(typeIncompatibilite(demande.typeIncompatibilite()))) {
+            constats.refuser("typeIncompatibilite", "TYPE_REGLE_SOD_INCONNU",
+                    "Le type d'incompatibilité est PERMISSION_VS_PERMISSION ou PROFIL_VS_PROFIL.");
+        }
+        boolean sansA = demande.elementA() == null || demande.elementA().isBlank();
+        boolean sansB = demande.elementB() == null || demande.elementB().isBlank();
+        if (sansA) {
+            constats.refuser("elementA", "ELEMENTS_REGLE_SOD_OBLIGATOIRES", "L'élément A de la règle SoD est obligatoire.");
+        }
+        if (sansB) {
+            constats.refuser("elementB", "ELEMENTS_REGLE_SOD_OBLIGATOIRES", "L'élément B de la règle SoD est obligatoire.");
+        }
+        if (!sansA && !sansB && paire(demande.elementA(), demande.elementB()).size() < 2) {
+            constats.refuser("elementB", "ELEMENTS_REGLE_SOD_IDENTIQUES",
+                    "Les deux éléments incompatibles doivent être distincts.");
+        }
+    }
+
+    /**
+     * Règles d'une attribution, chacune sous son champ : compte et profil
+     * existants, puis celles de {@link #preparerAttribution} (le compte, le
+     * terme, le profil, la séparation des tâches). N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerAttribution(AttributionProfilInput demande, Constats constats) {
+        if (demande.utilisateurId() == null || userRepository.findById(demande.utilisateurId()).isEmpty()) {
+            constats.refuser("utilisateurId", "COMPTE_INTROUVABLE", "Le compte choisi n'existe pas.");
+        }
+        if (demande.codeProfil() == null || demande.codeProfil().isBlank()
+                || profilRepository.findByCodeIgnoreCase(demande.codeProfil().trim()).isEmpty()) {
+            constats.refuser("codeProfil", "PROFIL_INTROUVABLE", "Le profil choisi n'existe pas.");
+        }
+        if (constats.refuse("utilisateurId") || constats.refuse("codeProfil")) {
+            return;
+        }
+        try {
+            preparerAttribution(demande.utilisateurId(), demande.codeProfil(), demande.dateFin());
+        } catch (ApiException e) {
+            String champ = switch (e.getCode()) {
+                case "DATE_FIN_PASSEE" -> "dateFin";
+                case "PROFIL_INACTIF", "PROFIL_RESERVE_AUX_RACINES", "PROFIL_DEJA_ATTRIBUE", "CONFLIT_SOD" -> "codeProfil";
+                default -> "utilisateurId";
+            };
+            constats.refuser(champ, e.getCode(), e.getMessage());
+        }
+    }
+
+    /**
+     * Règles d'un rattachement, chacune sous son champ : poste et profil
+     * existants, puis celles de {@link #preparerRattachement} (profil actif,
+     * auteur hors du poste, séparation des tâches). Le profil déjà rattaché
+     * relève de la clé certaine de la règle de création. N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerRattachement(RattachementProfilInput demande, Constats constats) {
+        if (demande.posteId() == null || posteRepository.findById(demande.posteId()).isEmpty()) {
+            constats.refuser("posteId", "POSTE_INTROUVABLE", "Le poste choisi n'existe pas.");
+        }
+        if (demande.codeProfil() == null || demande.codeProfil().isBlank()
+                || profilRepository.findByCodeIgnoreCase(demande.codeProfil().trim()).isEmpty()) {
+            constats.refuser("codeProfil", "PROFIL_INTROUVABLE", "Le profil choisi n'existe pas.");
+        }
+        if (constats.refuse("posteId") || constats.refuse("codeProfil")) {
+            return;
+        }
+        try {
+            preparerRattachement(demande.posteId(), demande.codeProfil());
+        } catch (ApiException e) {
+            if (!"PROFIL_DEJA_RATTACHE".equals(e.getCode())) {
+                constats.refuser("AUTO_ATTRIBUTION_INTERDITE".equals(e.getCode()) ? "posteId" : "codeProfil",
+                        e.getCode(), e.getMessage());
+            }
+        }
+    }
 
     /**
      * Exige une permission précise de l'appelant, la même que celle de la route :
@@ -325,6 +480,7 @@ public class IamGouvernanceService {
     /** Crée un profil fonctionnel au terme d'un circuit de validation ; un code existant est refusé. */
     @Transactional
     public ProfilFonctionnelEntity creerProfilDepuisCircuit(ProfilFonctionnelEntity input) {
+        input.setCode(codeDeNouveauProfil(input.getCode()));
         controlerNouveauProfil(input);
         return creerOuMettreAJourProfil(input);
     }
@@ -1120,6 +1276,7 @@ public class IamGouvernanceService {
     /** Crée une règle SoD au terme d'un circuit de validation ; un code existant est refusé. */
     @Transactional
     public RegleSodEntity creerRegleSodDepuisCircuit(RegleSodEntity input) {
+        input.setCodeRegle(codeDeNouvelleRegleSod(input.getCodeRegle()));
         controlerNouvelleRegleSod(input);
         return creerRegleSod(input);
     }

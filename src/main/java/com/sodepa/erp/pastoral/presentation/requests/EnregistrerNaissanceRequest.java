@@ -62,4 +62,10 @@ public class EnregistrerNaissanceRequest {
      * Champ observations : observations utilisé pour le pilotage et le suivi dans EnregistrerNaissanceRequest.
      */
     private String observations;
+
+    /**
+     * Pourquoi maintenir la création quand une naissance de la même mère, au même ranch et à la même date, est déjà enregistrée (jumeaux). Le matricule de boucle n'est jamais saisi : il est attribué à la création réelle.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

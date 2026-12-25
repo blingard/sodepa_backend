@@ -17,9 +17,11 @@ import com.sodepa.erp.budgetaire.structure.application.usecase.ListerDemandesStr
 import com.sodepa.erp.budgetaire.structure.application.usecase.ListerStructuresUseCase;
 import com.sodepa.erp.budgetaire.structure.application.usecase.ModifierStructureUseCase;
 import com.sodepa.erp.budgetaire.structure.application.usecase.ReactiverStructureUseCase;
+import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.StructureBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.structure.presentation.requests.CreerStructureRequest;
 import com.sodepa.erp.budgetaire.structure.presentation.requests.ModifierStructureRequest;
 import com.sodepa.erp.share.SubmissionOutput;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.utils.PageRecord;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -65,6 +67,7 @@ public class StructureBudgetaireRestController {
     private final ListerStructuresUseCase listerStructuresUseCase;
     private final ConsulterStructureUseCase consulterStructureUseCase;
     private final ListerDemandesStructureEnAttenteUseCase listerDemandesStructureEnAttenteUseCase;
+    private final StructureBudgetaireAdapter structureAdapter;
 
     /** Demande la déclaration d'une unité comme structure budgétaire. */
     @Operation(summary = "Soumettre la déclaration d'une structure budgétaire")
@@ -73,6 +76,18 @@ public class StructureBudgetaireRestController {
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerStructureRequest request) {
         return ResponseEntity.accepted().body(creerStructureUseCase.execute(new CreerStructureInput(
                 request.uniteId(), request.ordonnateurPosteId(), request.serviceEngagementUniteId())));
+    }
+
+    /**
+     * Contrôle une déclaration sans rien écrire : unité, ordonnateur ou
+     * service refusés, unité déjà déclarée ou en attente de l'être.
+     */
+    @Operation(summary = "Vérifier une déclaration de structure budgétaire, sans rien écrire")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_STRUCTURE')")
+    @PostMapping("/verifier-creation")
+    public VerificationCreation verifierCreation(@RequestBody CreerStructureRequest request) {
+        return structureAdapter.verifierCreation(new CreerStructureInput(
+                request.uniteId(), request.ordonnateurPosteId(), request.serviceEngagementUniteId()));
     }
 
     /** Demande le changement d'ordonnateur ou de service d'engagement. */

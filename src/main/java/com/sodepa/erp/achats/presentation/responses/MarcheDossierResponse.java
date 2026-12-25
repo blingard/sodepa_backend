@@ -36,6 +36,9 @@ public class MarcheDossierResponse {
     private BigDecimal montantTva;
     private BigDecimal montantTtc;
     private String ligneBudgetaireCode;
+
+    /** Ligne budgétaire choisie par son identifiant ; vide pour une imputation saisie en texte. */
+    private UUID ligneBudgetaireId;
     private Integer delaiLivraisonJours;
     private LocalDate dateNotification;
     private LocalDate dateLimiteLivraison;
@@ -92,6 +95,7 @@ public class MarcheDossierResponse {
                 .montantTva(entity.getMontantTva())
                 .montantTtc(entity.getMontantTtc())
                 .ligneBudgetaireCode(entity.getLigneBudgetaireCode())
+                .ligneBudgetaireId(entity.getLigneBudgetaireId())
                 .delaiLivraisonJours(entity.getDelaiLivraisonJours())
                 .dateNotification(entity.getDateNotification())
                 .dateLimiteLivraison(entity.getDateLimiteLivraison())

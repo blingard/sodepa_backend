@@ -17,10 +17,12 @@ import com.sodepa.erp.budgetaire.nomenclature.application.usecase.DesactiverElem
 import com.sodepa.erp.budgetaire.nomenclature.application.usecase.ListerDemandesNomenclatureEnAttenteUseCase;
 import com.sodepa.erp.budgetaire.nomenclature.application.usecase.ModifierElementUseCase;
 import com.sodepa.erp.budgetaire.nomenclature.application.usecase.ReactiverElementUseCase;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.presentation.requests.CreerElementRequest;
 import com.sodepa.erp.budgetaire.nomenclature.presentation.requests.IndicateurRequest;
 import com.sodepa.erp.budgetaire.nomenclature.presentation.requests.ModifierElementRequest;
 import com.sodepa.erp.share.SubmissionOutput;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.utils.PageRecord;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -59,6 +61,7 @@ import java.util.UUID;
 @Tag(name = "Budget — nomenclature", description = "Programmes et actions du budget-programme")
 public class NomenclatureRestController {
 
+    private final NomenclatureAdapter nomenclatureAdapter;
     private final CreerElementUseCase creerElementUseCase;
     private final ModifierElementUseCase modifierElementUseCase;
     private final DesactiverElementUseCase desactiverElementUseCase;
@@ -74,8 +77,21 @@ public class NomenclatureRestController {
     @PostMapping("/init_create")
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerElementRequest request) {
         return ResponseEntity.accepted().body(creerElementUseCase.execute(new CreerElementInput(
-                request.niveau(), request.code(), request.libelle(), request.description(),
-                request.parentId(), request.responsableId(), IndicateurRequest.versCibles(request.indicateurs()))));
+                request.niveau(), request.libelle(), request.description(), request.parentId(),
+                request.responsableId(), IndicateurRequest.versCibles(request.indicateurs()), request.motifDoublon())));
+    }
+
+    /**
+     * Contrôle une création sans rien écrire : refus champ par champ, et
+     * élément de même libellé sous le même parent (doublon probable).
+     */
+    @Operation(summary = "Vérifier une création d'élément de la nomenclature, sans rien écrire")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_NOMENCLATURE')")
+    @PostMapping("/verifier-creation")
+    public VerificationCreation verifierCreation(@RequestBody CreerElementRequest request) {
+        return nomenclatureAdapter.verifierCreation(new CreerElementInput(
+                request.niveau(), request.libelle(), request.description(), request.parentId(),
+                request.responsableId(), IndicateurRequest.versCibles(request.indicateurs()), null));
     }
 
     /** Demande la modification du libellé, de la description ou du responsable. */

@@ -116,4 +116,31 @@ class ChampsModifiablesTest {
         assertThat(ChampsModifiables.modificationObligatoire(ValidationStepActionMode.FILE_AND_ATTRIBUTE)).isTrue();
         assertThat(ChampsModifiables.modificationObligatoire(ValidationStepActionMode.DO_NOTHING)).isFalse();
     }
+
+    @Test
+    @DisplayName("liste du valideur : un champ « …Id » déclaré REFERENCE avec son type est proposé ; un identifiant brut ne l'est pas")
+    void referenceEnId() {
+        Map<String, Object> liste = new LinkedHashMap<>();
+        liste.put("uniteOrganisationnelleId", Map.of("type", "REFERENCE", "reference", "UNITE_ORGANISATIONNELLE",
+                "libelle", "Unité organisationnelle"));
+        liste.put("signataireDafId", Map.of("type", "TEXTE"));
+        liste.put("autreId", Map.of("type", "REFERENCE"));
+        liste.put("montant", "NOMBRE");
+        Map<String, Object> dossier = Map.of("uniteOrganisationnelleId", "3f2b", "montant", 10);
+
+        List<ChampModifiableResponse> champs = ChampsModifiables.decrire(
+                ValidationStepActionMode.SET_ATTRIBUTE, liste, false, false, dossier);
+
+        assertThat(champs).extracting(ChampModifiableResponse::cle, ChampModifiableResponse::type,
+                        ChampModifiableResponse::reference)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("uniteOrganisationnelleId", TypeChamp.REFERENCE,
+                                "UNITE_ORGANISATIONNELLE"),
+                        org.assertj.core.groups.Tuple.tuple("montant", TypeChamp.NOMBRE, null));
+        assertThat(ChampsModifiables.proposable("uniteOrganisationnelleId", liste.get("uniteOrganisationnelleId")))
+                .isTrue();
+        assertThat(ChampsModifiables.proposable("signataireDafId", liste.get("signataireDafId"))).isFalse();
+        assertThat(ChampsModifiables.proposable("autreId", liste.get("autreId"))).isFalse();
+        assertThat(ChampsModifiables.proposable("workflowInstanceId", null)).isFalse();
+    }
 }

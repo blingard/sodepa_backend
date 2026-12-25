@@ -53,7 +53,7 @@ class OrganigrammePermissionsTest {
     @DisplayName("sans la permission de la route, chaque méthode de l'adaptateur refuse avant de toucher aux données")
     void chaqueMethodeRefuseSansSaPermission() {
         OrganigrammeAdapter adapter = new OrganigrammeAdapter(null, null, null, null, null, null, null, null, null,
-                null, utilsService, new ObjectMapper(), null);
+                null, utilsService, new ObjectMapper(), null, null, null, null, null, null, null);
         UUID id = UUID.randomUUID();
         Map<String, Cas> cas = new LinkedHashMap<>();
         cas.put("unités", new Cas(adapter::listerUnites, GET_ORGANIGRAMME_INFO));
@@ -80,6 +80,10 @@ class OrganigrammePermissionsTest {
         cas.put("décision sur une affectation", new Cas(() -> adapter.validateOrRejectAffectation(null), VALIDATE_AFFECTATION));
         cas.put("délégation", new Cas(() -> adapter.creerDelegation(null), CREATE_DELEGATION));
         cas.put("décision sur une délégation", new Cas(() -> adapter.validateOrRejectDelegation(null), VALIDATE_DELEGATION));
+        cas.put("vérification d'une unité", new Cas(() -> adapter.verifierCreationUnite(null), CREATE_UNITE));
+        cas.put("vérification d'un poste", new Cas(() -> adapter.verifierCreationPoste(null), CREATE_POSTE));
+        cas.put("vérification d'une affectation", new Cas(() -> adapter.verifierCreationAffectation(null), CREATE_AFFECTATION));
+        cas.put("vérification d'une délégation", new Cas(() -> adapter.verifierCreationDelegation(null), CREATE_DELEGATION));
 
         doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(any());
         List<String> ecarts = new ArrayList<>();

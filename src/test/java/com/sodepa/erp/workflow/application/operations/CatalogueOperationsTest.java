@@ -208,4 +208,75 @@ class CatalogueOperationsTest {
         assertEquals("OPERATION_MODIFIEE", assertThrows(ConflitMetierException.class, () -> catalogue.executer(demande)).getCode());
         assertTrue(service.recues.isEmpty());
     }
+
+    record Fiche(String nom, String motifDoublon) {
+    }
+
+    /** Service qui crée une fiche : sa création passe par le contrôle unique du type FICHE. */
+    public static class Fiches {
+        @SousCircuit(operation = "TEST_FICHE", libelle = "Création d'une fiche", permission = Permissions.CREATE_BOVIN,
+                decision = Permissions.VALIDATE_BOVIN, creation = "FICHE")
+        public void creer(Fiche fiche) {
+        }
+    }
+
+    private SousCircuit regleFiche() throws NoSuchMethodException {
+        return Fiches.class.getMethod("creer", Fiche.class).getAnnotation(SousCircuit.class);
+    }
+
+    @Test
+    @DisplayName("une création sous circuit passe par son contrôle : la demande garde la clé et le motif, pas les arguments")
+    @SuppressWarnings("unchecked")
+    void creationControlee() throws Throwable {
+        var creations = mock(com.sodepa.erp.workflow.application.creation.CreationsSousCircuit.class);
+        ReflectionTestUtils.setField(catalogue, "creations", creations);
+        Fiche fiche = new Fiche("Dupont", "homonyme connu");
+        var doublon = new com.sodepa.erp.share.doublons.SignalementDoublon("dupont", "homonyme connu", List.of());
+        when(creations.exiger("FICHE", fiche)).thenReturn(doublon);
+        when(workflow.submitChange(any(), anyString(), anyMap(), any(), anyString(), any())).thenReturn(UUID.randomUUID());
+
+        assertThrows(DemandeSoumiseException.class, () -> aspect.soumettre(appel(fiche), regleFiche()));
+
+        var charge = org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(workflow).submitChange(eq(MakerCheckerEntityName.OPERATION), startsWith("TEST_FICHE:"), charge.capture(),
+                eq(MakerCheckerOperationType.UPDATE), eq("WF-TEST_FICHE"), eq(doublon));
+        assertEquals("FICHE", charge.getValue().get("creation"));
+        Map<String, Object> formulaire = (Map<String, Object>) ((List<Object>) charge.getValue().get("arguments")).get(0);
+        assertEquals("Dupont", formulaire.get("nom"));
+        assertFalse(formulaire.containsKey("motifDoublon"));
+    }
+
+    @Test
+    @DisplayName("refusée par son contrôle, une création ne part pas en validation")
+    void creationRefusee() {
+        var creations = mock(com.sodepa.erp.workflow.application.creation.CreationsSousCircuit.class);
+        ReflectionTestUtils.setField(catalogue, "creations", creations);
+        Fiche fiche = new Fiche("Dupont", null);
+        var refus = new com.sodepa.erp.share.doublons.CreationContesteeException(new com.sodepa.erp.share.doublons.VerificationCreation(
+                List.of(com.sodepa.erp.share.doublons.Constat.refus("nom", "CHAMP_OBLIGATOIRE", "obligatoire"))));
+        when(creations.exiger("FICHE", fiche)).thenThrow(refus);
+
+        assertThrows(com.sodepa.erp.share.doublons.CreationContesteeException.class,
+                () -> aspect.soumettre(appel(fiche), regleFiche()));
+        verifyNoInteractions(workflow);
+    }
+
+    @Test
+    @DisplayName("dans le moteur, la création est contrôlée une dernière fois avant de s'exécuter")
+    void creationDansLeMoteur() throws Throwable {
+        var creations = mock(com.sodepa.erp.workflow.application.creation.CreationsSousCircuit.class);
+        ReflectionTestUtils.setField(catalogue, "creations", creations);
+        Fiche fiche = new Fiche("Dupont", null);
+        ProceedingJoinPoint appel = appel(fiche);
+        DecisionDuMoteur.pendant(() -> {
+            try {
+                aspect.soumettre(appel, regleFiche());
+            } catch (Throwable e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        var ordre = inOrder(creations, appel);
+        ordre.verify(creations).exigerALaCreation("FICHE", fiche);
+        ordre.verify(appel).proceed();
+    }
 }

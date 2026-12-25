@@ -18,9 +18,11 @@ import com.sodepa.erp.budgetaire.source.application.usecase.ListerSourcesUseCase
 import com.sodepa.erp.budgetaire.source.application.usecase.ModifierSourceUseCase;
 import com.sodepa.erp.budgetaire.source.application.usecase.ReactiverSourceUseCase;
 import com.sodepa.erp.budgetaire.source.infrastructure.entities.TypeSourceFinancement;
+import com.sodepa.erp.budgetaire.source.infrastructure.adapter.SourceFinancementAdapter;
 import com.sodepa.erp.budgetaire.source.presentation.requests.CreerSourceRequest;
 import com.sodepa.erp.budgetaire.source.presentation.requests.ModifierSourceRequest;
 import com.sodepa.erp.share.SubmissionOutput;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.utils.PageRecord;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -54,6 +56,7 @@ import java.util.UUID;
 @Tag(name = "Budget — sources de financement", description = "Origine des fonds des lignes budgétaires")
 public class SourceFinancementRestController {
 
+    private final SourceFinancementAdapter sourceAdapter;
     private final CreerSourceUseCase creerSourceUseCase;
     private final ModifierSourceUseCase modifierSourceUseCase;
     private final DesactiverSourceUseCase desactiverSourceUseCase;
@@ -69,7 +72,19 @@ public class SourceFinancementRestController {
     @PostMapping("/init_create")
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerSourceRequest request) {
         return ResponseEntity.accepted().body(creerSourceUseCase.execute(new CreerSourceInput(
-                request.code(), request.libelle(), request.type(), request.bailleur())));
+                request.libelle(), request.type(), request.bailleur(), request.motifDoublon())));
+    }
+
+    /**
+     * Contrôle une création sans rien écrire : refus champ par champ, et
+     * source de même libellé existante ou en attente (doublon probable).
+     */
+    @Operation(summary = "Vérifier une création de source de financement, sans rien écrire")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_SOURCE_FINANCEMENT')")
+    @PostMapping("/verifier-creation")
+    public VerificationCreation verifierCreation(@RequestBody CreerSourceRequest request) {
+        return sourceAdapter.verifierCreation(new CreerSourceInput(
+                request.libelle(), request.type(), request.bailleur(), null));
     }
 
     /** Demande le changement de libellé ou de bailleur. */

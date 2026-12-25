@@ -67,4 +67,8 @@ public class EnregistrerStagiaireRequest {
      * Champ lettreAdmissionRef : lettre admission ref utilisé pour le pilotage et le suivi dans EnregistrerStagiaireRequest.
      */
     private String lettreAdmissionRef;
+
+    /** Motif d'un doublon probable maintenu malgré l'avertissement. */
+    @jakarta.validation.constraints.Size(max = 1000)
+    private String motifDoublon;
 }

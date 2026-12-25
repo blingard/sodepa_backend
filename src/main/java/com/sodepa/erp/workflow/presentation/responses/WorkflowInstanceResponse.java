@@ -95,6 +95,9 @@ public class WorkflowInstanceResponse {
     /** Ce que le dossier écrira, ou a écrit, à sa fin : entités saisies, champs modifiés. */
     private List<OperationEnAttenteResponse> operationsEnAttente;
 
+    /** Doublon probable maintenu par l'auteur de la demande : motif et ressemblances. */
+    private DoublonSignaleResponse doublonSignale;
+
     /** Ce sur quoi porte le circuit suivi. */
     private String entiteCircuit;
 

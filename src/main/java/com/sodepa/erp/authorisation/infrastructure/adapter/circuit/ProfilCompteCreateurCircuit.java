@@ -1,5 +1,8 @@
 package com.sodepa.erp.authorisation.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.authorisation.application.inputs.AttributionProfilInput;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilCompte;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
 import com.sodepa.erp.authorisation.infrastructure.repo.ProfilFonctionnelRepository;
 import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.UnitesReferencesCircuit;
@@ -41,6 +44,7 @@ public class ProfilCompteCreateurCircuit
     private final IamGouvernanceService iamGouvernanceService;
     private final UserRepository userRepository;
     private final ProfilFonctionnelRepository profilRepository;
+    private final RegleCreationProfilCompte regleProfilCompte;
 
     @Override
     public String type() {
@@ -60,14 +64,20 @@ public class ProfilCompteCreateurCircuit
                 "uniteOrganisationnelleId", ReferenceCible.parId(UnitesReferencesCircuit.TYPE));
     }
 
-    /** Compte ou profil peuvent naître dans le même circuit : les règles sont alors celles de la création. */
+    /**
+     * Même contrôle que l'API. Compte ou profil peuvent naître dans le même
+     * circuit : leurs refus attendent alors la création.
+     */
     @Override
-    public void verifier(CreationProfilCompteCircuit f) {
-        if (!userRepository.existsById(f.utilisateurId())
-                || profilRepository.findByCodeIgnoreCase(f.codeProfil().trim()).isEmpty()) {
-            return;
-        }
-        iamGouvernanceService.controlerAttribution(f.utilisateurId(), f.codeProfil(), f.dateFin());
+    public RegleDeCreation<CreationProfilCompteCircuit> regle() {
+        return regleProfilCompte.pour(ProfilCompteCreateurCircuit::entree)
+                .sansRefusSi(f -> !userRepository.existsById(f.utilisateurId())
+                        || profilRepository.findByCodeIgnoreCase(f.codeProfil().trim()).isEmpty());
+    }
+
+    private static AttributionProfilInput entree(CreationProfilCompteCircuit f) {
+        return new AttributionProfilInput(f.utilisateurId(), f.codeProfil(), f.uniteOrganisationnelleId(),
+                f.codeMagasinOuSite(), f.exerciceAutorise(), f.dateFin());
     }
 
     @Override

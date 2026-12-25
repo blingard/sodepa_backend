@@ -32,6 +32,22 @@ public class AnalytiqueRestController {
      * @param request le DTO contenant le code et l'intitulé de l'axe
      * @return la réponse HTTP contenant l'axe analytique créé ou un message d'erreur
      */
+    /** Contrôle une création d'axe sans rien écrire : refus et doublon probable (même intitulé). */
+    @PostMapping("/axes/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_ANALYTIQUE')")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationAxe(
+            @RequestBody AnalytiqueUseCase.AxeRequest request) {
+        return analytiqueUseCase.verifierCreationAxe(request);
+    }
+
+    /** Contrôle une création de section sans rien écrire : refus et doublon probable (même intitulé dans l'axe). */
+    @PostMapping("/axes/{axeId}/sections/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_ANALYTIQUE')")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationSection(
+            @PathVariable UUID axeId, @RequestBody AnalytiqueUseCase.SectionRequest request) {
+        return analytiqueUseCase.verifierCreationSection(axeId, request);
+    }
+
     @PostMapping("/axes")
     @PreAuthorize("hasAuthority('MANAGE_ANALYTIQUE')")
     public ResponseEntity<?> createAxe(@Valid @RequestBody AnalytiqueUseCase.AxeRequest request) {
@@ -83,6 +99,7 @@ public class AnalytiqueRestController {
     @PreAuthorize("hasAuthority('MANAGE_ANALYTIQUE')")
     public ResponseEntity<?> creerSection(@PathVariable UUID axeId, @Valid @RequestBody AnalytiqueUseCase.SectionRequest request) {
         try {
+            request.setAxeId(axeId);
             SectionAnalytiqueEntity section = analytiqueUseCase.creerSection(axeId, request);
             return ResponseEntity.ok(section);
         } catch (IllegalArgumentException e) {

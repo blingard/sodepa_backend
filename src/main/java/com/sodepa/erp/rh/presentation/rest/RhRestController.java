@@ -1,5 +1,6 @@
 package com.sodepa.erp.rh.presentation.rest;
 
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.organigramme.presentation.requests.AccorderDerogationRequest;
 import com.sodepa.erp.organigramme.presentation.responses.DerogationPermissionResponse;
@@ -91,15 +92,23 @@ public class RhRestController {
     }
 
     /**
-     * Employes en fonction, a choisir pour un reclassement : nom, matricule, poste et unite.
+     * Employes en fonction, a choisir pour un reclassement ou une inscription en formation :
+     * nom, matricule, poste et unite.
      *
-     * @return la liste reduite, sans donnee personnelle ni remuneration
+     * @param recherche matricule, nom ou prenom (casse et accents indifferents) ; avec ce parametre,
+     *                  ou avec {@code limite}, la liste est filtree et bornee
+     * @param limite    nombre maximal d'employes rendus, de 1 a 50 (50 par defaut des qu'il y a une recherche)
+     * @return la liste reduite, sans donnee personnelle ni remuneration ; complete sans aucun des deux parametres
      */
     @GetMapping("/employes/choix/reclassement")
     @PreAuthorize("hasAuthority('MANAGE_FORMATION')")
-    @Operation(summary = "Choisir l'employé à reclasser (ni salaire ni RIB)")
-    public ResponseEntity<List<EmployeChoixResponse>> employesAReclasser() {
-        return ResponseEntity.ok(rhService.employesAReclasser());
+    @Operation(summary = "Choisir l'employé à reclasser ou à inscrire en formation, avec recherche (ni salaire ni RIB)")
+    public ResponseEntity<List<EmployeChoixResponse>> employesAReclasser(
+            @RequestParam(required = false) String recherche,
+            @RequestParam(required = false) Integer limite) {
+        return ResponseEntity.ok(recherche == null && limite == null
+                ? rhService.employesAReclasser()
+                : rhService.employesAReclasser(recherche, limite));
     }
 
     /**
@@ -139,10 +148,22 @@ public class RhRestController {
      */
     @PostMapping("/employes")
     @PreAuthorize("hasAuthority('CREATE_EMPLOYE')")
-    @Operation(summary = "Créer un nouvel employé SODEPA (avec matricule automatique et attribution de grille)")
+    @Operation(summary = "Créer un nouvel employé SODEPA (matricule attribué à la création réelle, attribution de grille)")
     public ResponseEntity<EmployeResponse> creerEmploye(@Valid @RequestBody CreerEmployeRequest request) {
         EmployeResponse response = rhService.creerEmploye(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /**
+     * Contrôle un recrutement sans rien écrire : refus champ par champ, employé
+     * de même nom, prénom et date de naissance (doublon probable, à maintenir
+     * par {@code motifDoublon}).
+     */
+    @PostMapping("/employes/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_EMPLOYE')")
+    @Operation(summary = "Vérifier un recrutement, sans rien écrire")
+    public VerificationCreation verifierCreationEmploye(@RequestBody CreerEmployeRequest request) {
+        return rhService.verifierCreationEmploye(request);
     }
 
     /**
@@ -244,6 +265,18 @@ public class RhRestController {
     @Operation(summary = "Accorder une dérogation temporaire d'habilitation à un collaborateur")
     public ResponseEntity<DerogationPermissionResponse> accorderDerogation(@Valid @RequestBody AccorderDerogationRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(rhService.accorderDerogation(request));
+    }
+
+    /**
+     * Contrôle un octroi de dérogation sans rien écrire : refus champ par champ,
+     * dérogation active de la même permission au même compte (doublon probable,
+     * à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/derogations/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_DEROGATION')")
+    @Operation(summary = "Vérifier un octroi de dérogation, sans rien écrire")
+    public VerificationCreation verifierCreationDerogation(@RequestBody AccorderDerogationRequest request) {
+        return rhService.verifierCreationDerogation(request);
     }
 
     /**

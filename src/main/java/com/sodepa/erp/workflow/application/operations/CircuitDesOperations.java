@@ -84,6 +84,8 @@ public class CircuitDesOperations {
         // Le moteur qui exécute l'opération approuvée, et les traitements automatiques
         // (hors requête d'un écran), passent directement.
         if (!partEnValidation()) {
+            // Création réelle : le contrôle unique de la création, une dernière fois.
+            catalogue.exigerALaCreation(regle, appel.getArgs());
             return appel.proceed();
         }
         // Les droits de la méthode, vérifiés dès la demande : sans eux, rien ne part en validation.

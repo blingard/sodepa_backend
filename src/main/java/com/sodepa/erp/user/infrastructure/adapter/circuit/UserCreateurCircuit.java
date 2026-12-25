@@ -1,5 +1,7 @@
 package com.sodepa.erp.user.infrastructure.adapter.circuit;
 
+import com.sodepa.erp.user.infrastructure.adapter.regles.RegleCreationUser;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.user.application.inputs.CreateUserInput;
 import com.sodepa.erp.user.infrastructure.adapter.UserAdapter;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
@@ -25,7 +27,6 @@ public class UserCreateurCircuit
         implements CreateurEntite<UserCreateurCircuit.CreationUserCircuit> {
 
     public record CreationUserCircuit(
-            @NotBlank @Size(max = 100) String username,
             @NotBlank @Size(max = 100) String nom,
             @NotBlank @Size(max = 100) String prenom,
             @NotBlank @Email @Size(max = 150) String email,
@@ -35,6 +36,7 @@ public class UserCreateurCircuit
     }
 
     private final UserAdapter userAdapter;
+    private final RegleCreationUser regleUser;
 
     @Override
     public String type() {
@@ -46,9 +48,13 @@ public class UserCreateurCircuit
         return CreationUserCircuit.class;
     }
 
+    /**
+     * Même contrôle que l'API : fin d'accès future, compte de même e-mail
+     * (doublon certain). L'identifiant de connexion est attribué à la création.
+     */
     @Override
-    public void verifier(CreationUserCircuit f) {
-        userAdapter.controlerCreation(entree(f));
+    public RegleDeCreation<CreationUserCircuit> regle() {
+        return regleUser.pour(UserCreateurCircuit::entree);
     }
 
     @Override
@@ -57,7 +63,7 @@ public class UserCreateurCircuit
     }
 
     private static CreateUserInput entree(CreationUserCircuit f) {
-        return new CreateUserInput(f.username().trim(), f.nom().trim(), f.prenom().trim(), f.email().trim(),
+        return new CreateUserInput(f.nom().trim(), f.prenom().trim(), f.email().trim(),
                 Set.of(f.telephone().trim()), f.finAcces(), null);
     }
 }

@@ -17,5 +17,6 @@ public record AffecterCollaborateurInput(
         TypeAffectation typeAffectation,
         LocalDate dateDebut,
         LocalDate dateFin,
-        String referenceDecision
+        String referenceDecision,
+        String motifDoublon
 ) {}

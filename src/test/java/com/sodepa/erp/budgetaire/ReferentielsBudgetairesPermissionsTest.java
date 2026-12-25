@@ -72,6 +72,7 @@ class ReferentielsBudgetairesPermissionsTest {
     private static final List<Referentiel> REFERENTIELS = List.of(
             new Referentiel(ExerciceBudgetaireRestController.class, ExerciceBudgetaireAdapter.class, Map.of(
                     "initCreer", INIT_CREATE_BUDGET_EXERCICE,
+                    "verifierCreation", INIT_CREATE_BUDGET_EXERCICE,
                     "initApprouver", INIT_APPROUVER_BUDGET_EXERCICE,
                     "document", GET_BUDGET_EXERCICE_INFO,
                     "decider", VALIDATE_OR_REJECT_BUDGET_EXERCICE,
@@ -82,18 +83,21 @@ class ReferentielsBudgetairesPermissionsTest {
                     "rendreExecutoire", RENDRE_EXECUTOIRE_BUDGET_EXERCICE)),
             new Referentiel(LigneBudgetaireRestController.class, LigneBudgetaireAdapter.class, Map.of(
                     "initCreer", INIT_CREATE_BUDGET_LIGNE,
+                    "verifierCreation", INIT_CREATE_BUDGET_LIGNE,
                     "initModifier", INIT_UPDATE_BUDGET_LIGNE,
                     "initSupprimer", INIT_UPDATE_BUDGET_LIGNE,
                     "decider", VALIDATE_OR_REJECT_BUDGET_LIGNE,
                     "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_LIGNE,
                     "lister", GET_BUDGET_LIGNE_INFO,
                     "totaliser", GET_BUDGET_LIGNE_INFO,
+                    "lignesImputables", Permissions.LISTER_LIGNES_IMPUTABLES,
                     "consulter", GET_BUDGET_LIGNE_INFO)),
             new Referentiel(HistoriqueLigneRestController.class, HistoriqueLigneAdapter.class, Map.of(
                     "historique", GET_BUDGET_LIGNE_INFO,
                     "exporterHistorique", GET_BUDGET_LIGNE_INFO)),
             new Referentiel(NatureBudgetaireRestController.class, NatureBudgetaireAdapter.class, Map.of(
                     "initCreer", INIT_CREATE_BUDGET_NATURE,
+                    "verifierCreation", INIT_CREATE_BUDGET_NATURE,
                     "initModifier", INIT_UPDATE_BUDGET_NATURE,
                     "initDesactiver", INIT_UPDATE_BUDGET_NATURE,
                     "initReactiver", INIT_UPDATE_BUDGET_NATURE,
@@ -103,6 +107,7 @@ class ReferentielsBudgetairesPermissionsTest {
                     "consulter", GET_BUDGET_NATURE_INFO)),
             new Referentiel(NomenclatureRestController.class, NomenclatureAdapter.class, Map.of(
                     "initCreer", INIT_CREATE_BUDGET_NOMENCLATURE,
+                    "verifierCreation", INIT_CREATE_BUDGET_NOMENCLATURE,
                     "initModifier", INIT_UPDATE_BUDGET_NOMENCLATURE,
                     "initDesactiver", INIT_UPDATE_BUDGET_NOMENCLATURE,
                     "initReactiver", INIT_UPDATE_BUDGET_NOMENCLATURE,
@@ -121,6 +126,7 @@ class ReferentielsBudgetairesPermissionsTest {
                     "consulter", GET_BUDGET_PARAMETRE_INFO)),
             new Referentiel(SourceFinancementRestController.class, SourceFinancementAdapter.class, Map.of(
                     "initCreer", INIT_CREATE_BUDGET_SOURCE_FINANCEMENT,
+                    "verifierCreation", INIT_CREATE_BUDGET_SOURCE_FINANCEMENT,
                     "initModifier", INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
                     "initDesactiver", INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
                     "initReactiver", INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
@@ -130,6 +136,7 @@ class ReferentielsBudgetairesPermissionsTest {
                     "consulter", GET_BUDGET_SOURCE_FINANCEMENT_INFO)),
             new Referentiel(StructureBudgetaireRestController.class, StructureBudgetaireAdapter.class, Map.of(
                     "initCreer", INIT_CREATE_BUDGET_STRUCTURE,
+                    "verifierCreation", INIT_CREATE_BUDGET_STRUCTURE,
                     "initModifier", INIT_UPDATE_BUDGET_STRUCTURE,
                     "initDesactiver", INIT_UPDATE_BUDGET_STRUCTURE,
                     "initReactiver", INIT_UPDATE_BUDGET_STRUCTURE,

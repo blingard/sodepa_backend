@@ -13,6 +13,7 @@ import com.sodepa.erp.comptabilite.generale.infrastructure.event.BankEventInput;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.BanqueRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.CompteRepository;
 import com.sodepa.erp.share.FileStorageService;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UtilsService;
@@ -20,6 +21,11 @@ import com.sodepa.erp.utils.*;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.WorkflowStateService;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowInstanceEntity;
+import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationBanque;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowCurrentDataResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +34,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
@@ -54,7 +62,12 @@ public class BankAdapter {
     private final CompteRepository compteRepository;
     private final ObjectMapper objectMapper;
     private final UtilsService utilsService;
+    private final ControleCreation controleCreation;
+    private final RegleCreationBanque regle;
+    private final GenerateurDeCodes codes;
     private final static String FILE_PATH = "/bank/images";
+    /** Début de la clé MinIO d'un logo de banque, dans l'URL rangée en base. */
+    private final static String CLE_LOGO = "bank/images/";
 
     private final static int MAX_PAGE_SIZE = 100;
 
@@ -62,28 +75,32 @@ public class BankAdapter {
      * Enregistre une nouvelle banque partenaire dans le système.
      *
      * @param request les données de création de la banque.
-     * @throws IllegalArgumentException si le code existe déjà ou si le compte n'est pas présent dans le plan.
+     * @throws com.sodepa.erp.share.doublons.CreationContesteeException si le compte est inconnu, ou si une
+     *         banque de même nom existe ou attend sa validation et qu'aucun motif ne maintient la création
      */
     @Transactional
     public SubmissionOutput initCreateBank(CreateBankInput request) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BANK);
-        if (banqueRepository.findByCode(request.code()).isPresent()) {
-            throw new IllegalArgumentException("Le code banque " + request.code() + " est déjà utilisé.");
-        }
-        if (!compteRepository.existsByCode(request.accountAccountingCode())) {
-            throw new IllegalArgumentException("Le compte de banque " + request.accountAccountingCode() + " n'existe pas dans le plan comptable.");
-        }
+        SignalementDoublon doublon = controleCreation.exiger(regle, request, request.motifDoublon());
         UUID entityPk = UUID.randomUUID();
-        String logoPath = (request.logo() != null && !request.logo().isEmpty())
-                ? fileStorageService.storeFileImage(request.logo(), FILE_PATH)
-                : "";
+        String logoPath = stockerLogo(request.logo());
         Map<String, Object> payload = toPayload(request, entityPk, logoPath, true);
         UUID requestId = workflowService.submitChange(
                 MakerCheckerEntityName.BANQUE,
                 entityPk.toString(),
-                payload, MakerCheckerOperationType.CREATE
+                payload, MakerCheckerOperationType.CREATE, null, doublon
         );
         return new SubmissionOutput(requestId, entityPk);
+    }
+
+    /**
+     * Contrôle une création de banque sans rien écrire : refus et doublons
+     * probables, champ par champ, pour le formulaire.
+     */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreation(CreateBankInput request) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_BANK);
+        return controleCreation.verifier(regle, request);
     }
 
     /**
@@ -97,10 +114,8 @@ public class BankAdapter {
     @Transactional
     public UUID creerDepuisCircuit(CreateBankInput request, UUID makerId) {
         UUID entityPk = UUID.randomUUID();
-        String logoPath = (request.logo() != null && !request.logo().isEmpty())
-                ? fileStorageService.storeFileImage(request.logo(), FILE_PATH)
-                : "";
-        BankEventInput event = new BankEventInput(entityPk, request.code(), request.name(),
+        String logoPath = stockerLogo(request.logo());
+        BankEventInput event = new BankEventInput(entityPk, null, request.name(),
                 request.accountAccountingCode(), logoPath, true, makerId != null ? makerId.toString() : null);
         creation(event, entityPk);
         return entityPk;
@@ -231,7 +246,7 @@ public class BankAdapter {
         utilsService.hasPermission(Permissions.INIT_UPDATE_BANK_INFO);
         BanqueEntity banque = getBank(id);
 
-        String logoPath = fileStorageService.storeFileImage(file, FILE_PATH);
+        String logoPath = stockerLogo(file);
 
         UpdateBankInput updateBankInput = new UpdateBankInput(id, banque.getCode(), banque.getNom(), banque.getCompteComptableCode(),
                 logoPath, banque.isStatus());
@@ -252,13 +267,18 @@ public class BankAdapter {
         return banqueRepository.findAllByStatusIsTrueOrderByNomAsc().stream().map(this::map).collect(Collectors.toSet());
     }
 
+    /** Toutes les fiches, page par page. */
+    public PageRecord<BankSmartOutput> getBankByPage(Pageable pageable) {
+        return getBankByPage(pageable, null);
+    }
+
     /**
      * Récupère la liste de toutes les banques enregistrées par page.
      *
      * @return la liste des banques.
      */
     @Transactional
-    public PageRecord<BankSmartOutput> getBankByPage(Pageable pageable) {
+    public PageRecord<BankSmartOutput> getBankByPage(Pageable pageable, String recherche) {
 
         utilsService.hasPermission(Permissions.GET_FULL_BANK_INFO);
         if(pageable.getPageSize() > MAX_PAGE_SIZE)
@@ -267,7 +287,10 @@ public class BankAdapter {
                     MAX_PAGE_SIZE,
                     pageable.getSort()
             );
-        Page<BanqueEntity> banqueEntityPage = banqueRepository.findAll(pageable);
+        Page<BanqueEntity> banqueEntityPage = com.sodepa.erp.share.doublons.CleMetier.estVide(recherche)
+                ? banqueRepository.findAll(pageable)
+                : banqueRepository.rechercher("%" + com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche) + "%",
+                        recherche.strip(), pageable);
         Map<UUID, WorkflowInstanceEntity> activeById = workflowStateService.findActiveInstancesByEntityUuid(BANK_WORKFLOW_ENTITY_NAMES);
         Set<UUID> materializedIds = new HashSet<>();
         List<BankSmartOutput> items = new ArrayList<>();
@@ -371,9 +394,18 @@ public class BankAdapter {
         } else {
             throw new RuntimeException("Invalid decision: " + input.decision());
         }
-        validation(checkerOutput);
+        try {
+            validation(checkerOutput);
+        } catch (ConflitMetierException e) {
+            // Expirée : son statut est déjà enregistré à part, le logo proposé ne servira plus.
+            if ("DEMANDE_EXPIREE".equals(e.getCode())) {
+                supprimerLogo(logoPropose(checkerOutput));
+            }
+            throw e;
+        }
         if(MakerCheckerStatus.REJECTED.equals(newStatus)){
             workflowService.update(checkerOutput.id(), newStatus, input.notes(), checkerId.toString());
+            supprimerLogoApresValidation(logoPropose(checkerOutput));
         } else if (MakerCheckerStatus.ACCEPTED.equals(newStatus)) {
             UUID bankId = UUID.fromString(checkerOutput.entityPk());
             BankEventInput bankEventInput = objectMapper.convertValue(checkerOutput.payload(), BankEventInput.class);
@@ -382,7 +414,11 @@ public class BankAdapter {
             }else if(checkerOutput.checkerOperationType() == MakerCheckerOperationType.UPDATE) {
                 update(bankEventInput);
             } else if (checkerOutput.checkerOperationType() == MakerCheckerOperationType.UPDATE_IMAGE) {
+                String ancien = getBank(bankEventInput.id()).getLogo();
                 updateLogo(bankEventInput);
+                if (ancien != null && !ancien.equals(bankEventInput.logo())) {
+                    supprimerLogoApresValidation(ancien);
+                }
             }
             workflowService.update(checkerOutput.id(), input.decision(), input.notes(), checkerId.toString());
         }
@@ -424,7 +460,13 @@ public class BankAdapter {
 
 
     private void creation(BankEventInput input, UUID bankId) {
-        BanqueEntity entity = BanqueEntity.builder().id(bankId).code(input.code()).nom(input.nom())
+        // Le compte a pu disparaître pendant la validation : le dire, plutôt qu'une banque orpheline.
+        controleCreation.exigerALaCreation(regle,
+                new CreateBankInput(input.nom(), input.compteComptableCode(), null, null));
+        // Le code naît avec la banque : une demande rejetée ne consomme aucun numéro.
+        String code = input.code() != null && !input.code().isBlank() ? input.code()
+                : codes.attribuer("BQ", "seq_code_banque", banqueRepository::count);
+        BanqueEntity entity = BanqueEntity.builder().id(bankId).code(code).nom(input.nom())
                 .compteComptableCode(input.compteComptableCode()).logo(input.logo()).status(input.status())
                 .build();
         banqueRepository.save(entity);
@@ -434,12 +476,81 @@ public class BankAdapter {
 
 
 
+    /**
+     * Dépose le logo dans MinIO, et l'en retire si la transaction est
+     * annulée : sinon le fichier restait sans aucune banque pour le porter.
+     *
+     * @return URL du logo, ou chaîne vide sans fichier
+     */
+    private String stockerLogo(MultipartFile logo) {
+        if (logo == null || logo.isEmpty()) {
+            return "";
+        }
+        String url = fileStorageService.storeFileImage(logo, FILE_PATH);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int statut) {
+                    if (statut == STATUS_ROLLED_BACK) {
+                        supprimerLogo(url);
+                    }
+                }
+            });
+        }
+        return url;
+    }
+
+    /** Logo apporté par la demande : seules une création et un changement de logo en déposent un. */
+    private static String logoPropose(MakerCheckerOutput demande) {
+        boolean deposeUnLogo = demande.checkerOperationType() == MakerCheckerOperationType.CREATE
+                || demande.checkerOperationType() == MakerCheckerOperationType.UPDATE_IMAGE;
+        Object logo = demande.payload() != null ? demande.payload().get("logo") : null;
+        return deposeUnLogo && logo != null ? logo.toString() : null;
+    }
+
+    /** Supprime le logo une fois la décision validée : annulée, la décision le laisse en place. */
+    private void supprimerLogoApresValidation(String url) {
+        if (url == null || url.isBlank()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    supprimerLogo(url);
+                }
+            });
+        } else {
+            supprimerLogo(url);
+        }
+    }
+
+    /**
+     * Retire un logo de banque de MinIO. Un échec se journalise sans remonter :
+     * l'opération métier est déjà jouée, un fichier en trop ne doit pas l'annuler.
+     */
+    void supprimerLogo(String url) {
+        if (url == null) {
+            return;
+        }
+        int debut = url.indexOf(CLE_LOGO);
+        if (debut < 0) {
+            return;
+        }
+        String cle = url.substring(debut);
+        try {
+            fileStorageService.deleteFile(cle);
+        } catch (RuntimeException e) {
+            log.warn("Logo de banque {} non supprimé de MinIO : {}", cle, e.getMessage());
+        }
+    }
+
     private BankSmartOutput map(BanqueEntity entity){
         return new BankSmartOutput(entity.getId(), entity.getCode(), entity.getNom(), entity.getLogo());
     }
 
     private Map<String, Object> toPayload(CreateBankInput input, UUID entityPk, String logo, boolean status) {
-        BankEventInput event = new BankEventInput(entityPk, input.code(), input.name(), input.accountAccountingCode(),
+        BankEventInput event = new BankEventInput(entityPk, null, input.name(), input.accountAccountingCode(),
                 logo, status, utilsService.getCurrentUser().getUserData().get().userId());
         return objectMapper.convertValue(event, new TypeReference<>() {});
     }

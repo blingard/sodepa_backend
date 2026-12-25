@@ -6,10 +6,10 @@ import java.time.LocalDate;
 import java.util.Set;
 
 /**
- * Données d'entrée pour créer un utilisateur.
+ * Données d'entrée pour créer un utilisateur. L'identifiant de connexion
+ * ({@code prénom.nom}) n'est pas saisi : il est attribué à la création réelle.
  */
 public record CreateUserInput(
-        String username,
         String nom,
         String prenom,
         String email,

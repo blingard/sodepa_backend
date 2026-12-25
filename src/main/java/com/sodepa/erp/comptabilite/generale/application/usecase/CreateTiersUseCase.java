@@ -21,7 +21,7 @@ public class CreateTiersUseCase implements UseCase<CreateTiersInput, SubmissionO
 
     @Override
     public SubmissionOutput execute(CreateTiersInput input) {
-        log.info("Création d'un nouveau tiers avec le code: {}", input.code());
+        log.info("Création d'un nouveau tiers : {}", input.raisonSociale());
         return tiersAdapter.initCreateTiers(input);
     }
 }

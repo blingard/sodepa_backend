@@ -75,7 +75,7 @@ class RegiesDoubleSignatureTest {
     @BeforeEach
     void preparer() {
         service = new RegiesTresorerieService(regieRepository, approvRepository, depenseRepository,
-                configService, workflowService, utilsService, new ObjectMapper(), clickHouseManager);
+                configService, workflowService, utilsService, new ObjectMapper(), clickHouseManager, null, null, null);
         regie = TresorerieRegieEntity.builder().id(UUID.randomUUID()).code("REGIE_NDOKAYO").nom("Régie du ranch de Ndokayo")
                 .soldeActuelFcfa(new BigDecimal("150000")).build();
         lenient().when(approvRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));

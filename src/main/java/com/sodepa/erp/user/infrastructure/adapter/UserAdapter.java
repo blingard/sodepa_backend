@@ -1,4 +1,13 @@
 package com.sodepa.erp.user.infrastructure.adapter;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
+import com.sodepa.erp.user.application.IdentifiantsDeConnexion;
+import com.sodepa.erp.user.infrastructure.adapter.regles.RegleCreationUser;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.WorkflowStateService;
@@ -62,9 +71,13 @@ public class UserAdapter implements UserAdapterInterface {
     private final UserManagementEnginePort userManagementEnginePort;
     private final Clock clock;
     private final MotsDePasseProvisoires motsDePasseProvisoires;
+    private final ControleCreation controleCreation;
+    private final RegleCreationUser regle;
 
     private static final int MAX_PAGE_SIZE = 100;
     private static final String PROFILE_PICTURES_PATH = "/user/profile_pictures";
+    /** Début de la clé MinIO d'une photo de profil, dans son URL. */
+    private static final String CLE_PHOTO = "user/profile_pictures/";
 
     /**
      * Lettres accentuées que l'annuaire ignore, et leur équivalent, position
@@ -293,19 +306,18 @@ public class UserAdapter implements UserAdapterInterface {
     @Transactional
     public SubmissionOutput initCreateUser(CreateUserInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_USER);
-        controlerCreation(input);
+        SignalementDoublon doublon = controleCreation.exiger(regle, input, null);
 
-        String photoUrl = null;
-        if (input.photoProfile() != null && !input.photoProfile().isEmpty()) {
-            photoUrl = fileStorageService.storeFileImage(input.photoProfile(), PROFILE_PICTURES_PATH);
-        }
+        // Contrôles passés : la photo n'est déposée que pour une demande recevable.
+        String photoUrl = stockerPhoto(input.photoProfile());
 
         UUID newUserId = UUID.randomUUID();
         String currentUserId = utilsService.getCurrentUser().getUserData().get().userId();
 
+        // L'identifiant de connexion est attribué à la création réelle.
         UserEventInput event = new UserEventInput(
                 newUserId,
-                input.username(),
+                null,
                 input.nom(),
                 input.prenom(),
                 input.email(),
@@ -321,7 +333,9 @@ public class UserAdapter implements UserAdapterInterface {
                 MakerCheckerEntityName.USER,
                 newUserId.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
 
         // Les deux identifiants dont le client a besoin ensuite : `requestId`
@@ -330,16 +344,21 @@ public class UserAdapter implements UserAdapterInterface {
         return new SubmissionOutput(requestId, newUserId);
     }
 
-    /** Règles d'une création de compte : identifiant et e-mail libres, fin d'accès future. N'écrit rien. */
+    /** Contrôle une création de compte sans rien écrire : fin d'accès, compte de même e-mail. */
     @Transactional(readOnly = true)
-    public void controlerCreation(CreateUserInput input) {
-        if (userRepository.findByUsername(input.username()).isPresent()) {
-            throw new ConflitMetierException("IDENTIFIANT_DEJA_UTILISE", "Le nom d'utilisateur " + input.username() + " existe déjà.");
-        }
-        if (userRepository.findByEmail(input.email()).isPresent()) {
-            throw new ConflitMetierException("EMAIL_DEJA_UTILISE", "L'e-mail " + input.email() + " est déjà utilisé.");
-        }
-        exigerFinAccesFuture(input.finAcces());
+    public VerificationCreation verifierCreation(CreateUserInput input) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_USER);
+        return controleCreation.verifier(regle, input);
+    }
+
+    /**
+     * Règles d'une création de compte, sous leur champ : fin d'accès renseignée
+     * et future. L'e-mail relève de la clé de {@link RegleCreationUser} ;
+     * l'identifiant n'est plus saisi. N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreation(CreateUserInput input, Constats constats) {
+        constats.verifier("finAcces", () -> exigerFinAccesFuture(input.finAcces()));
     }
 
     /**
@@ -352,9 +371,8 @@ public class UserAdapter implements UserAdapterInterface {
      */
     @Transactional
     public UUID creerDepuisCircuit(CreateUserInput input, UUID makerId) {
-        controlerCreation(input);
         UUID id = UUID.randomUUID();
-        creation(new UserEventInput(id, input.username(), input.nom(), input.prenom(), input.email(), null,
+        creation(new UserEventInput(id, null, input.nom(), input.prenom(), input.email(), null,
                 input.telephones(), input.finAcces(), true, makerId != null ? makerId.toString() : null), id);
         return id;
     }
@@ -391,13 +409,14 @@ public class UserAdapter implements UserAdapterInterface {
 
         String currentUserId = utilsService.getCurrentUser().getUserData().get().userId();
 
+        // Photo absente : la demande ne la change pas (seul initChangePhoto en apporte une).
         UserEventInput event = new UserEventInput(
                 user.getId(),
                 user.getUsername(),
                 input.nom(),
                 input.prenom(),
                 input.email(),
-                user.getPhotoProfile(),
+                null,
                 input.telephones(),
                 input.finAcces(),
                 input.actif(),
@@ -420,10 +439,7 @@ public class UserAdapter implements UserAdapterInterface {
         UtilisateurEntity user = userRepository.findById(input.id())
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable avec l'ID: " + input.id()));
 
-        String photoUrl = null;
-        if (input.photoProfile() != null && !input.photoProfile().isEmpty()) {
-            photoUrl = fileStorageService.storeFileImage(input.photoProfile(), PROFILE_PICTURES_PATH);
-        }
+        String photoUrl = stockerPhoto(input.photoProfile());
 
         String currentUserId = utilsService.getCurrentUser().getUserData().get().userId();
 
@@ -456,15 +472,15 @@ public class UserAdapter implements UserAdapterInterface {
         UtilisateurEntity user = userRepository.findById(UUID.fromString(userData.userId()))
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable avec l'ID: " + userData.userId()));
 
-        String photoUrl = null;
-        if (input.photoProfile() != null && !input.photoProfile().isEmpty()) {
-            photoUrl = fileStorageService.storeFileImage(input.photoProfile(), PROFILE_PICTURES_PATH);
-        }
+        String photoUrl = stockerPhoto(input.photoProfile());
+        String ancienne = user.getPhotoProfile();
 
         // Sa propre photo ne passe pas par un circuit : changement personnel, sans effet sur les droits.
-        // Mise à jour de l'utilisateur
         user.setPhotoProfile(photoUrl);
         userRepository.save(user);
+        if (ancienne != null && !ancienne.equals(photoUrl)) {
+            supprimerPhotoApresValidation(ancienne);
+        }
 
 
         log.info("Photo de profil mise à jour pour l'utilisateur {} ({})", user.getUsername(), user.getId());
@@ -491,17 +507,28 @@ public class UserAdapter implements UserAdapterInterface {
                     "Vous ne pouvez pas valider une demande que vous avez soumise.");
         }
 
-        validation(checkerOutput);
+        try {
+            validation(checkerOutput);
+        } catch (ConflitMetierException e) {
+            // Expirée : son statut est déjà enregistré à part, la photo proposée ne servira plus.
+            if ("DEMANDE_EXPIREE".equals(e.getCode())) {
+                supprimerPhoto(photoProposee(checkerOutput));
+            }
+            throw e;
+        }
 
         if (MakerCheckerStatus.REJECTED.equals(input.decision())) {
             workflowService.update(checkerOutput.id(), MakerCheckerStatus.REJECTED, input.notes(), checkerId.toString());
+            supprimerPhotoApresValidation(photoProposee(checkerOutput));
         } else if (MakerCheckerStatus.ACCEPTED.equals(input.decision())) {
             UUID entityId = UUID.fromString(checkerOutput.entityPk());
             UserEventInput event = objectMapper.convertValue(checkerOutput.payload(), UserEventInput.class);
             if (checkerOutput.checkerOperationType() == MakerCheckerOperationType.CREATE) {
                 creation(event, entityId);
             } else if (checkerOutput.checkerOperationType() == MakerCheckerOperationType.UPDATE) {
+                String ancienne = photoRemplacee(event);
                 update(event);
+                supprimerPhotoApresValidation(ancienne);
             }
             workflowService.update(checkerOutput.id(), MakerCheckerStatus.ACCEPTED, input.notes(), checkerId.toString());
         }
@@ -523,9 +550,11 @@ public class UserAdapter implements UserAdapterInterface {
      * plus rien d'autre : la fin du démarrage est une action explicite
      * ({@link FinInitialisationAdapter}).
      */
-    private void creation(UserEventInput payload, UUID id) {
-        // Règle rejouée : la date a pu passer pendant que la demande attendait.
-        exigerFinAccesFuture(payload.finAcces());
+    private void creation(UserEventInput demande, UUID id) {
+        // Règles rejouées : la date a pu passer, l'e-mail être pris pendant que la demande attendait.
+        controleCreation.exigerALaCreation(regle, new CreateUserInput(demande.nom(), demande.prenom(),
+                demande.email(), demande.telephones(), demande.finAcces(), null));
+        UserEventInput payload = avecIdentifiant(demande);
         // Le compte Keycloak est créé AVANT l'enregistrement en base : c'est lui
         // qui fournit l'identifiant `iam`, colonne NOT NULL de `utilisateurs`.
         // L'ordre inverse faisait échouer toute validation de création sur une
@@ -560,6 +589,110 @@ public class UserAdapter implements UserAdapterInterface {
         motsDePasseProvisoires.envoyer(payload.email(), payload.prenom() + " " + payload.nom(),
                 payload.username(), motDePasse.valeur());
         log.info("Création approuvée du compte hors employé {} (fin d'accès {}).", id, payload.finAcces());
+    }
+
+    /**
+     * L'identifiant de connexion du compte créé : celui d'une demande soumise
+     * avant son attribution à la création, s'il est encore libre, sinon
+     * {@code prénom.nom} suivi d'un numéro s'il est pris.
+     */
+    private UserEventInput avecIdentifiant(UserEventInput demande) {
+        String saisi = demande.username() != null ? demande.username().trim() : "";
+        String identifiant = !saisi.isEmpty() && !userRepository.existsByUsernameIgnoreCase(saisi)
+                ? saisi
+                : IdentifiantsDeConnexion.attribuer(demande.prenom(), demande.nom(), userRepository::existsByUsernameIgnoreCase);
+        return new UserEventInput(demande.id(), identifiant, demande.nom(), demande.prenom(), demande.email(),
+                demande.photoProfile(), demande.telephones(), demande.finAcces(), demande.actif(), demande.userId());
+    }
+
+    /**
+     * Dépose une photo de profil dans MinIO, et l'en retire si la transaction
+     * est annulée : sinon le fichier restait sans aucun compte pour le porter.
+     *
+     * @return URL de la photo, ou {@code null} sans fichier
+     */
+    private String stockerPhoto(MultipartFile photo) {
+        if (photo == null || photo.isEmpty()) {
+            return null;
+        }
+        String url = fileStorageService.storeFileImage(photo, PROFILE_PICTURES_PATH);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int statut) {
+                    if (statut == STATUS_ROLLED_BACK) {
+                        supprimerPhoto(url);
+                    }
+                }
+            });
+        }
+        return url;
+    }
+
+    /**
+     * Photo apportée par la demande : celle d'une création, ou celle d'une
+     * modification quand elle diffère de la photo actuelle du compte.
+     */
+    private String photoProposee(MakerCheckerOutput demande) {
+        Object photo = demande.payload() != null ? demande.payload().get("photoProfile") : null;
+        if (photo == null || photo.toString().isBlank()) {
+            return null;
+        }
+        if (demande.checkerOperationType() == MakerCheckerOperationType.CREATE) {
+            return photo.toString();
+        }
+        if (demande.checkerOperationType() != MakerCheckerOperationType.UPDATE) {
+            return null;
+        }
+        String actuelle = userRepository.findById(UUID.fromString(demande.entityPk()))
+                .map(UtilisateurEntity::getPhotoProfile).orElse(null);
+        return photo.toString().equals(actuelle) ? null : photo.toString();
+    }
+
+    /** Photo actuelle que la modification remplace, ou {@code null} si elle n'en apporte pas d'autre. */
+    private String photoRemplacee(UserEventInput event) {
+        if (event.photoProfile() == null || event.photoProfile().isBlank()) {
+            return null;
+        }
+        String actuelle = userRepository.findById(event.id()).map(UtilisateurEntity::getPhotoProfile).orElse(null);
+        return actuelle != null && !actuelle.isBlank() && !actuelle.equals(event.photoProfile()) ? actuelle : null;
+    }
+
+    /** Supprime la photo une fois la décision validée : annulée, la décision la laisse en place. */
+    private void supprimerPhotoApresValidation(String url) {
+        if (url == null || url.isBlank()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    supprimerPhoto(url);
+                }
+            });
+        } else {
+            supprimerPhoto(url);
+        }
+    }
+
+    /**
+     * Retire une photo de profil de MinIO. Un échec se journalise sans remonter :
+     * l'opération métier est déjà jouée, un fichier en trop ne doit pas l'annuler.
+     */
+    void supprimerPhoto(String url) {
+        if (url == null) {
+            return;
+        }
+        int debut = url.indexOf(CLE_PHOTO);
+        if (debut < 0) {
+            return;
+        }
+        String cle = url.substring(debut);
+        try {
+            fileStorageService.deleteFile(cle);
+        } catch (RuntimeException e) {
+            log.warn("Photo de profil {} non supprimée de MinIO : {}", cle, e.getMessage());
+        }
     }
 
     private void update(UserEventInput payload) {

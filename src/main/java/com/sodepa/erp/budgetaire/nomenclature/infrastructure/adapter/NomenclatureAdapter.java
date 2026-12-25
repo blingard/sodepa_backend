@@ -13,6 +13,7 @@ import com.sodepa.erp.budgetaire.nomenclature.application.inputs.DeciderDemandeN
 import com.sodepa.erp.budgetaire.nomenclature.application.inputs.ModifierElementInput;
 import com.sodepa.erp.budgetaire.nomenclature.application.outputs.ElementProgrammatiqueOutput;
 import com.sodepa.erp.budgetaire.nomenclature.application.outputs.NoeudNomenclatureOutput;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.regles.RegleCreationElement;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.IndicateurElement;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
@@ -21,6 +22,9 @@ import com.sodepa.erp.budgetaire.nomenclature.infrastructure.repo.ElementProgram
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
@@ -30,6 +34,7 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -40,8 +45,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -73,9 +78,12 @@ import java.util.stream.Collectors;
  * </p>
  *
  * <p>
- * L'identifiant d'un élément dérive de son code ({@link #identifiantPour}).
- * Deux demandes de création du même code portent donc sur la même entité, et
- * une seule demande à la fois peut attendre sur un élément donné.
+ * Le code d'un élément est attribué à sa création réelle, d'après son rang
+ * sous son parent ({@link #nouveauCode}) : {@code 2027-01} pour un programme
+ * créé en 2027, {@code 2027-0101} pour sa première action, et ainsi de suite.
+ * L'identifiant est tiré à la soumission ; un élément de même libellé sous le
+ * même parent est un doublon probable ({@link RegleCreationElement}). Une
+ * seule demande à la fois peut attendre sur un élément existant.
  * </p>
  */
 @Service
@@ -89,54 +97,66 @@ public class NomenclatureAdapter {
     private final UserRepository utilisateurRepository;
     private final UsageReferentiels usageReferentiels;
     private final Clock horloge;
+    private final ControleCreation controleCreation;
+    private final RegleCreationElement regle;
 
     /** Au-delà, l'élément est sans doute à découper : le PPA en suit quelques-uns par élément. */
     static final int INDICATEURS_MAX = 10;
 
-    /**
-     * Identifiant d'un élément, déduit de son code normalisé.
-     *
-     * <p>Stable d'une demande à l'autre : c'est ce qui relie une nouvelle
-     * demande de création à celles déjà en attente pour le même code.</p>
-     */
-    public static UUID identifiantPour(String codeNormalise) {
-        return UUID.nameUUIDFromBytes(("sodepa-budget-element-" + codeNormalise).getBytes(StandardCharsets.UTF_8));
-    }
-
     // ─── Demandes ───────────────────────────────────────────────────────────
 
-    /** Soumet la création d'un élément, de n'importe quel niveau. */
+    /**
+     * Soumet la création d'un élément, de n'importe quel niveau.
+     *
+     * @throws com.sodepa.erp.share.doublons.CreationContesteeException niveau, libellé, parent, responsable ou
+     *         indicateurs refusés (400, sous leur champ), ou élément de même libellé sous le même parent sans motif
+     *         qui maintienne la création (409)
+     */
     @Transactional
     public SubmissionOutput initCreer(CreerElementInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_NOMENCLATURE);
 
-        DemandeNomenclatureEvent demande = controlerCreation(input);
-        String code = demande.code();
-        UUID elementId = identifiantPour(code);
-        refuserSiDemandeEnAttente(elementId, code);
-        return soumettre(elementId, demande, code);
+        SignalementDoublon doublon = controleCreation.exiger(regle, input, input.motifDoublon());
+        DemandeNomenclatureEvent demande = demandeDeCreation(input);
+        UUID elementId = UUID.randomUUID();
+        UUID demandeId = circuit.soumettre(MakerCheckerEntityName.BUDGET_NOMENCLATURE, elementId, demande.versCharge(),
+                demande.operation().typeMakerChecker(), doublon);
+        log.info("Nomenclature : création de {} « {} » soumise (demande {}).", demande.niveau(), demande.libelle(),
+                demandeId);
+        return new SubmissionOutput(demandeId, elementId);
+    }
+
+    /** Contrôle une création sans rien écrire : refus champ par champ, élément de même libellé sous le même parent. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreation(CreerElementInput input) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_NOMENCLATURE);
+        return controleCreation.verifier(regle, input);
     }
 
     /**
-     * Règles d'une création : code libre, parent actif du niveau juste
-     * au-dessus, responsable d'un programme, indicateurs. N'écrit rien.
-     *
-     * @return la création normalisée
+     * Règles d'une création, chacune sous son champ : niveau, libellé, parent
+     * actif du niveau juste au-dessus, responsable d'un programme,
+     * indicateurs. Le doublon relève de la clé de {@link RegleCreationElement}.
+     * N'écrit rien.
      */
     @Transactional(readOnly = true)
-    public DemandeNomenclatureEvent controlerCreation(CreerElementInput input) {
-        NiveauProgrammatique niveau = niveauGere(input.niveau());
-        String code = codeValide(input.code());
-        String libelle = libelleValide(input.libelle());
-        String description = facultatif(input.description());
-        controlerParent(niveau, input.parentId());
-        controlerResponsable(niveau, input.responsableId());
-        List<IndicateurCible> indicateurs = indicateursValides(input.indicateurs());
-        if (elementRepository.existsByCode(code)) {
-            throw codeExistant(code);
+    public void controlerCreation(CreerElementInput input, Constats constats) {
+        NiveauProgrammatique niveau = constats.obtenir("niveau", () -> niveauGere(input.niveau()));
+        constats.verifier("libelle", () -> libelleValide(input.libelle()));
+        if (niveau != null) {
+            constats.verifier("parentId", () -> controlerParent(niveau, input.parentId()));
+        } else if (input.parentId() != null && !elementRepository.existsById(input.parentId())) {
+            constats.refuser("parentId", "PARENT_INVALIDE", "Le parent désigné n'existe pas dans la nomenclature.");
         }
-        return DemandeNomenclatureEvent.creation(
-                niveau, code, libelle, description, input.parentId(), input.responsableId(), indicateurs);
+        constats.verifier("responsableId", () -> controlerResponsable(niveau, input.responsableId()));
+        constats.verifier("indicateurs", () -> indicateursValides(input.indicateurs()));
+    }
+
+    /** La création normalisée ; le code attend la création réelle. */
+    private DemandeNomenclatureEvent demandeDeCreation(CreerElementInput input) {
+        return DemandeNomenclatureEvent.creation(niveauGere(input.niveau()), null, libelleValide(input.libelle()),
+                facultatif(input.description()), input.parentId(), input.responsableId(),
+                indicateursValides(input.indicateurs()));
     }
 
     /**
@@ -148,8 +168,8 @@ public class NomenclatureAdapter {
      */
     @Transactional
     public UUID creerDepuisCircuit(CreerElementInput input, UUID makerId, UUID checkerId) {
-        DemandeNomenclatureEvent demande = controlerCreation(input);
-        UUID elementId = identifiantPour(demande.code());
+        DemandeNomenclatureEvent demande = demandeDeCreation(input);
+        UUID elementId = UUID.randomUUID();
         creer(circuit.demandeDeCircuit(MakerCheckerEntityName.BUDGET_NOMENCLATURE, elementId, makerId),
                 demande, elementId, String.valueOf(checkerId));
         return elementId;
@@ -375,14 +395,14 @@ public class NomenclatureAdapter {
 
     private void creer(MakerCheckerRequestEntity demande, DemandeNomenclatureEvent charge, UUID elementId,
                        String validateur) {
-        if (elementRepository.existsByCode(charge.code())) {
-            throw codeExistant(charge.code());
-        }
-        controlerParent(charge.niveau(), charge.parentId());
-        controlerResponsable(charge.niveau(), charge.responsableId());
-        indicateursValides(charge.indicateurs());
+        // L'arbre a pu changer pendant la validation : parent désactivé, responsable parti.
+        controleCreation.exigerALaCreation(regle, new CreerElementInput(charge.niveau(), charge.libelle(),
+                charge.description(), charge.parentId(), charge.responsableId(), charge.indicateurs(), null));
+        // Une demande soumise avant l'attribution des codes porte encore le sien.
+        String code = charge.code() != null ? charge.code() : nouveauCode(charge.parentId());
 
         ElementProgrammatiqueEntity element = nouvelElement(demande, charge, elementId);
+        element.setCode(code);
         element.setValidePar(validateur);
         element.setValideLe(horloge.instant());
         try {
@@ -390,9 +410,38 @@ public class NomenclatureAdapter {
             // ici, sur la contrainte d'unicité, et non au commit en 500.
             elementRepository.saveAndFlush(element);
         } catch (DataIntegrityViolationException e) {
-            throw codeExistant(charge.code());
+            throw codeExistant(code);
         }
-        log.info("Nomenclature : {} {} créé (demande {}).", charge.niveau(), charge.code(), demande.getId());
+        log.info("Nomenclature : {} {} créé (demande {}).", charge.niveau(), code, demande.getId());
+    }
+
+    /**
+     * Code d'un nouvel élément, d'après son rang : un programme reçoit
+     * {@code AAAA-NN} (année de sa création), un enfant le code de son parent
+     * suivi de {@code NN}. Le rang suit le nombre d'éléments déjà présents à
+     * cet endroit de l'arbre, sur deux chiffres (trois au-delà de 99) ; un
+     * code déjà pris est sauté.
+     */
+    public String nouveauCode(UUID parentId) {
+        String prefixe;
+        long rang;
+        if (parentId == null) {
+            prefixe = Year.now(horloge).getValue() + "-";
+            rang = elementRepository.countByParentIdIsNullAndCodeStartingWith(prefixe);
+        } else {
+            prefixe = elementRepository.findById(parentId).map(ElementProgrammatiqueEntity::getCode)
+                    .orElseThrow(() -> new RequeteInvalideException("PARENT_INVALIDE",
+                            "Le parent désigné n'existe pas dans la nomenclature."));
+            rang = elementRepository.countByParentId(parentId);
+        }
+        for (int essai = 0; essai < 1000; essai++) {
+            rang++;
+            String code = prefixe + String.format(rang > 99 ? "%03d" : "%02d", rang);
+            if (!elementRepository.existsByCode(code)) {
+                return CodeReferentiel.valide(code);
+            }
+        }
+        throw new IllegalStateException("Aucun code libre sous « " + prefixe + " » dans la nomenclature.");
     }
 
     /** L'élément que crée la demande, avant validation ; sert aussi à l'aperçu du valideur. */
@@ -447,11 +496,6 @@ public class NomenclatureAdapter {
                     "Indiquez le niveau de l'élément : programme, action, activité ou tâche.");
         }
         return niveau;
-    }
-
-    /** Code en majuscules, sans espaces autour, dans les caractères admis (voir {@link CodeReferentiel}). */
-    static String codeValide(String code) {
-        return CodeReferentiel.valide(code);
     }
 
     private static String libelleValide(String libelle) {

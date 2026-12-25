@@ -18,5 +18,7 @@ public record CreerTypeStructureInput(
         Boolean actif,
         String couleur,
         String icone,
-        String missionsTypes
+        String missionsTypes,
+        /* Pourquoi maintenir la création malgré un type de même libellé. */
+        String motifDoublon
 ) {}

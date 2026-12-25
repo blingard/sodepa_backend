@@ -20,4 +20,9 @@ public class GetPageComptesUseCase implements UseCase<Pageable, PageRecord<Compt
     public PageRecord<CompteSmartOutput> execute(Pageable input) {
         return compteAdapter.getComptesByPage(input);
     }
+
+    /** La page des fiches dont le code, le libellé ou l'identifiant correspond au terme. */
+    public PageRecord<CompteSmartOutput> execute(Pageable input, String recherche) {
+        return compteAdapter.getComptesByPage(input, recherche);
+    }
 }

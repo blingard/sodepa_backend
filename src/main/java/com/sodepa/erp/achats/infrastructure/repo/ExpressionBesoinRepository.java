@@ -24,4 +24,19 @@ public interface ExpressionBesoinRepository extends JpaRepository<ExpressionBeso
 
     @Query("SELECT e FROM ExpressionBesoinEntity e WHERE e.uniteOrganisationnelle.materializedPath LIKE CONCAT(:pathPrefix, '%') ORDER BY e.dateCreation DESC")
     List<ExpressionBesoinEntity> findByMaterializedPathStartingWith(@Param("pathPrefix") String pathPrefix);
+
+    /**
+     * Expressions de besoin de l'unité, de l'année en cours et non rejetées,
+     * qui portent l'un de ces articles (désignation à la casse, aux accents et
+     * aux espaces près) : [id, numéro — motif].
+     *
+     * @param unite        identifiant de l'unité, en texte
+     * @param designations désignations normalisées ({@code CleMetier})
+     */
+    @Query(value = "SELECT CAST(e.id AS varchar), e.numero || ' — ' || e.motif FROM achat_expressions_besoin e"
+            + " WHERE CAST(e.unite_organisationnelle_id AS varchar) = :unite AND e.statut <> 'REJETEE'"
+            + " AND e.date_expression >= CAST(date_trunc('year', current_date) AS date)"
+            + " AND EXISTS (SELECT 1 FROM achat_expression_besoin_lignes l WHERE l.expression_besoin_id = e.id"
+            + " AND sodepa_cle(l.designation) IN (:designations))", nativeQuery = true)
+    List<Object[]> memeBesoin(@Param("unite") String unite, @Param("designations") java.util.Collection<String> designations);
 }

@@ -1,5 +1,16 @@
 package com.sodepa.erp.rh;
 
+import static org.mockito.Mockito.mock;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationEmploye;
+import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
+import com.sodepa.erp.rh.infrastructure.repo.GrilleSalarialeRepository;
+import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
+import org.junit.jupiter.api.BeforeEach;
 import com.sodepa.erp.rh.application.RhService;
 import com.sodepa.erp.rh.presentation.requests.CreerEmployeRequest;
 import com.sodepa.erp.share.UtilsService;
@@ -40,8 +51,23 @@ class RecrutementCompteNeufTest {
     @Mock
     private WorkflowService workflowService;
 
-    @InjectMocks
+    @Mock
+    private EmployeRepository employes;
+
+    @Mock
+    private MakerCheckerRequestJpaRepo demandes;
+
+    @Mock
+    private WorkflowOperationEnAttenteRepository saisies;
+
     private RhService rh;
+
+    @BeforeEach
+    void preparer() {
+        rh = new RhService(employes, mock(GrilleSalarialeRepository.class), mock(UniteOrganisationnelleRepository.class),
+                null, userRepository, null, null, utilsService, new ObjectMapper(), null, workflowService, null,
+                new ControleCreation(demandes, saisies), new RegleCreationEmploye(() -> rh, employes), null);
+    }
 
     private static CreerEmployeRequest recrutement(String email) {
         CreerEmployeRequest req = new CreerEmployeRequest();
@@ -54,15 +80,16 @@ class RecrutementCompteNeufTest {
     }
 
     @Test
-    @DisplayName("e-mail déjà pris par un compte : 409, aucune demande soumise")
+    @DisplayName("e-mail déjà pris par un compte : refusé sous le champ email (400), aucune demande soumise")
     void emailDejaPris() {
         when(userRepository.findByEmail("p.mbarga@cabinet-x.cm")).thenReturn(Optional.of(UtilisateurEntity.builder()
                 .id(UUID.randomUUID()).username("p.mbarga").natureCompte(NatureCompte.HORS_EMPLOYE).build()));
 
-        ConflitMetierException refus = assertThrows(ConflitMetierException.class,
+        CreationContesteeException refus = assertThrows(CreationContesteeException.class,
                 () -> rh.creerEmploye(recrutement("P.Mbarga@cabinet-x.cm ")));
 
         assertEquals("EMAIL_DEJA_UTILISE", refus.getCode());
+        assertEquals("email", refus.getVerification().constats().getFirst().champ());
         verifyNoInteractions(workflowService);
     }
 
@@ -72,7 +99,8 @@ class RecrutementCompteNeufTest {
         when(userRepository.findByEmail("paul.mbarga@sodepa.cm")).thenReturn(Optional.of(UtilisateurEntity.builder()
                 .id(UUID.randomUUID()).username("paul.mbarga").natureCompte(NatureCompte.EMPLOYE).build()));
 
-        assertThrows(ConflitMetierException.class, () -> rh.creerEmploye(recrutement(null)));
+        assertEquals("EMAIL_DEJA_UTILISE",
+                assertThrows(CreationContesteeException.class, () -> rh.creerEmploye(recrutement(null))).getCode());
         verifyNoInteractions(workflowService);
     }
 }

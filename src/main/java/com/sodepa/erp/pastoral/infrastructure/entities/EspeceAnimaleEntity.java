@@ -32,6 +32,10 @@ public class EspeceAnimaleEntity {
     }
 
 
+    /** Pourquoi maintenir la création malgré une fiche ressemblante ; non persisté. */
+    @Transient
+    private String motifDoublon;
+
     /**
      * Identifiant unique.
      */

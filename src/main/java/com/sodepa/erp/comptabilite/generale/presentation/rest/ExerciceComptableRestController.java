@@ -54,6 +54,14 @@ public class ExerciceComptableRestController {
         return ResponseEntity.ok(exerciceService.obtenirExerciceParAnnee(annee));
     }
 
+    /** Contrôle une ouverture d'exercice sans rien écrire : année déjà ouverte, doublon certain. */
+    @PreAuthorize("hasAuthority('MANAGE_EXERCICE_COMPTABLE')")
+    @PostMapping("/ouvrir/verifier-creation")
+    @Operation(summary = "Vérifier l'ouverture d'un exercice avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierOuvertureExercice(@RequestParam int annee) {
+        return exerciceService.verifierOuvertureExercice(annee);
+    }
+
     @PreAuthorize("hasAuthority('MANAGE_EXERCICE_COMPTABLE')")
     @PostMapping("/ouvrir")
     @Operation(summary = "Ouvrir un nouvel exercice comptable et générer ses 12 périodes mensuelles (CA-REF-017-03)")
@@ -95,6 +103,15 @@ public class ExerciceComptableRestController {
     @Operation(summary = "Lister les schémas d'écritures comptables automatiques SYSCOHADA (BF-REF-025)")
     public ResponseEntity<List<SchemaEcritureComptableEntity>> listerSchemasEcritures() {
         return ResponseEntity.ok(exerciceService.listerSchemasEcritures());
+    }
+
+    /** Contrôle une création de schéma sans rien écrire : refus et doublon probable, champ par champ. */
+    @PreAuthorize("hasAuthority('MANAGE_SCHEMA_ECRITURE')")
+    @PostMapping("/schemas-ecritures/verifier-creation")
+    @Operation(summary = "Vérifier la création d'un schéma d'écriture avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationSchema(
+            @RequestBody SchemaEcritureComptableEntity request) {
+        return exerciceService.verifierCreationSchema(request);
     }
 
     @PreAuthorize("hasAuthority('MANAGE_SCHEMA_ECRITURE')")

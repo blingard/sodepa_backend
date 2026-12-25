@@ -87,7 +87,8 @@ class CatalogueEntitesCompletudeTest {
             });
         }
 
-        assertChampsExclus(catalogue, "FOURNISSEUR", "code");
+        assertChampsExclus(catalogue, "FOURNISSEUR", "code", "motifDoublon");
+        assertChampsExclus(catalogue, "PAIE_PERIODE", "code");
         assertChampsExclus(catalogue, "EXPRESSION_BESOIN", "numero");
         assertChampsExclus(catalogue, "MARCHE_DOSSIER", "numeroDossier");
         assertChampsExclus(catalogue, "MARCHE_RECEPTION_PV", "numeroPv");
@@ -97,12 +98,21 @@ class CatalogueEntitesCompletudeTest {
         assertChampsExclus(catalogue, "REGIE_DEPENSE", "numeroPiece");
         assertChampsExclus(catalogue, "UNITE_ORGANISATIONNELLE", "materializedPath");
 
-        assertChampsPresents(catalogue, "TIERS", "code");
-        assertChampsPresents(catalogue, "BANQUE", "code");
+        assertChampsExclus(catalogue, "TIERS", "code");
+        assertChampsExclus(catalogue, "BANQUE", "code");
         assertChampsPresents(catalogue, "COMPTE", "code");
         assertChampsPresents(catalogue, "JOURNAL", "code");
-        assertChampsPresents(catalogue, "IMMOBILISATION", "code");
-        assertChampsPresents(catalogue, "POSTE", "codePoste");
+        assertChampsExclus(catalogue, "IMMOBILISATION", "code");
+        assertChampsExclus(catalogue, "POSTE", "codePoste");
+        assertChampsExclus(catalogue, "UNITE_ORGANISATIONNELLE", "code");
+        assertChampsExclus(catalogue, "USER", "username");
+        assertChampsExclus(catalogue, "PROFIL_FONCTIONNEL", "code");
+        assertChampsExclus(catalogue, "REGLE_SOD", "codeRegle");
+
+        assertChampsPresents(catalogue, "BUDGET_EXERCICE", "annee");
+        assertChampsExclus(catalogue, "BUDGET_NATURE", "code");
+        assertChampsExclus(catalogue, "BUDGET_SOURCE_FINANCEMENT", "code");
+        assertChampsExclus(catalogue, "BUDGET_NOMENCLATURE", "code");
     }
 
     @Test
@@ -147,7 +157,7 @@ class CatalogueEntitesCompletudeTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> List<T> instancierBeans(Class<T> type) throws Exception {
+    static <T> List<T> instancierBeans(Class<T> type) throws Exception {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AssignableTypeFilter(type));
         List<T> instances = new ArrayList<>();
@@ -171,7 +181,7 @@ class CatalogueEntitesCompletudeTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static CatalogueEntitesCircuit construireCatalogue(
+    static CatalogueEntitesCircuit construireCatalogue(
             List<CreateurEntite<?>> createurs,
             List<FournisseurReferences> references) {
         ObjectProvider<CreateurEntite<?>> createursProvider = mock(ObjectProvider.class);

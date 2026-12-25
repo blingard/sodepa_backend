@@ -54,7 +54,8 @@ public class RapprochementAdapter {
 
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CPT_RELEVE_MANUEL",
             libelle = "Saisie d'un relevé bancaire",
-            permission = Permissions.INIT_CREATE_RELEVE_BANCAIRE, decision = Permissions.INIT_UPDATE_RELEVE_BANCAIRE)
+            permission = Permissions.INIT_CREATE_RELEVE_BANCAIRE, decision = Permissions.INIT_UPDATE_RELEVE_BANCAIRE,
+            creation = com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.ReglesCreationReleveBancaire.TYPE)
     public ReleveBancaireOutput saisirReleveManuel(ReleveManuelInput request) {
         utilsService.hasPermission(Permissions.INIT_CREATE_RELEVE_BANCAIRE);
         BanqueEntity banque = banqueRepository.findById(request.banqueId())
@@ -84,7 +85,8 @@ public class RapprochementAdapter {
 
     @com.sodepa.erp.workflow.application.operations.SousCircuit(operation = "CPT_RELEVE_SYNCHRONISE",
             libelle = "Import d'un relevé bancaire",
-            permission = Permissions.INIT_CREATE_RELEVE_BANCAIRE, decision = Permissions.INIT_UPDATE_RELEVE_BANCAIRE)
+            permission = Permissions.INIT_CREATE_RELEVE_BANCAIRE, decision = Permissions.INIT_UPDATE_RELEVE_BANCAIRE,
+            creation = com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.ReglesCreationReleveBancaire.TYPE)
     public ReleveBancaireOutput synchroniserReleveAutomatique(SyncInput request) {
         utilsService.hasPermission(Permissions.INIT_CREATE_RELEVE_BANCAIRE);
         BanqueEntity banque = banqueRepository.findById(request.banqueId())

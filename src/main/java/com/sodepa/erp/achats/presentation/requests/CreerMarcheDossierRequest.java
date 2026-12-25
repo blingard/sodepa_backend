@@ -43,6 +43,14 @@ public class CreerMarcheDossierRequest {
     private String ligneBudgetaireCode;
 
     /**
+     * Ligne budgétaire choisie dans {@code GET /api/budget/lignes/imputables},
+     * facultative. Quand elle est donnée, elle fait foi : elle doit être
+     * imputable et le texte d'imputation devient sa référence (le texte
+     * envoyé est ignoré).
+     */
+    private java.util.UUID ligneBudgetaireId;
+
+    /**
      * Champ delaiLivraisonJours : delai livraison jours utilisé pour le pilotage et le suivi dans CreerMarcheDossierRequest.
      */
     @PositiveOrZero(message = "DELIVERY_TIME_POSITIVE")
@@ -73,7 +81,7 @@ public class CreerMarcheDossierRequest {
     /**
      * Unité de mesure réglementaire dans le cadre des opérations SODEPA.
      */
-        @Size(max = 20, message = "MAX_LENGTH_20")
+        @Size(min = 1, max = 30, message = "UNIT_OF_MEASURE_LENGTH_1_TO_30")
         private String uniteMesure;
     /**
      * Valeur financière (prix unitaire ht) exprimée en Francs CFA (XAF).
@@ -86,4 +94,10 @@ public class CreerMarcheDossierRequest {
         @Positive(message = "VAT_RATE_POSITIVE")
         private BigDecimal tauxTva;
     }
+
+    /**
+     * Pourquoi maintenir la création quand un dossier du même fournisseur existe déjà pour cette expression de besoin (ou, sans elle, pour le même objet). Le numéro n'est jamais saisi : il est attribué à la création réelle.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

@@ -36,11 +36,23 @@ public class CompteRestController {
     private final UpdateCompteUseCase updateCompteUseCase;
     private final DeleteCompteUseCase deleteCompteUseCase;
     private final CompteValidateOrRejectUseCase compteValidateOrRejectUseCase;
+    private final com.sodepa.erp.comptabilite.generale.infrastructure.adapter.CompteAdapter compteAdapter;
 
     @PreAuthorize("hasAuthority('INIT_CREATE_COMPTE')")
     @PostMapping("/init_create")
     public void createCompte(@Valid @RequestBody CreateCompteRequest request) {
-        CreateCompteInput input = CreateCompteInput.builder()
+        createCompteUseCase.execute(enEntree(request));
+    }
+
+    /** Contrôle une création sans rien écrire : numéro libre, compte parent existant. */
+    @PreAuthorize("hasAuthority('INIT_CREATE_COMPTE')")
+    @PostMapping("/verifier-creation")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreation(@RequestBody CreateCompteRequest request) {
+        return compteAdapter.verifierCreation(enEntree(request));
+    }
+
+    private static CreateCompteInput enEntree(CreateCompteRequest request) {
+        return CreateCompteInput.builder()
                 .code(request.code())
                 .intitule(request.intitule())
                 .parentCode(request.parentCode())
@@ -49,7 +61,6 @@ public class CompteRestController {
                 .nature(request.nature())
                 .isAuxiliaire(request.isAuxiliaire())
                 .build();
-        createCompteUseCase.execute(input);
     }
 
     @PreAuthorize("hasAuthority('LIST_ALL_COMPTE')")
@@ -66,8 +77,9 @@ public class CompteRestController {
 
     @PreAuthorize("hasAuthority('GET_FULL_COMPTE_INFO')")
     @GetMapping
-    public PageRecord<CompteSmartOutput> getComptePage(@Valid @PageableDefault Pageable pageable) {
-        return getPageComptesUseCase.execute(pageable);
+    public PageRecord<CompteSmartOutput> getComptePage(@Valid @PageableDefault Pageable pageable,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String recherche) {
+        return getPageComptesUseCase.execute(pageable, recherche);
     }
 
     @PreAuthorize("hasAuthority('LIST_ALL_COMPTE')")

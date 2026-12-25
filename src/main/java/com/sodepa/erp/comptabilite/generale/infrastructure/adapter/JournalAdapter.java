@@ -45,6 +45,8 @@ public class JournalAdapter {
     private final JournalRepository journalRepository;
     private final ObjectMapper objectMapper;
     private final UtilsService utilsService;
+    private final com.sodepa.erp.workflow.application.creation.ControleCreation controleCreation;
+    private final com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationJournal regle;
 
     private final static int MAX_PAGE_SIZE = 100;
 
@@ -56,17 +58,23 @@ public class JournalAdapter {
     @Transactional
     public SubmissionOutput initCreateJournal(CreateJournalInput request) {
         utilsService.hasPermission(Permissions.INIT_CREATE_JOURNAL);
-        if (journalRepository.findByCode(request.code()).isPresent()) {
-            throw new IllegalArgumentException("Le code journal " + request.code() + " est déjà utilisé.");
-        }
+        // Un code journal n'existe qu'une fois, en base comme en attente : aucun motif ne le force.
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon = controleCreation.exiger(regle, request, null);
         UUID entityPk = UUID.randomUUID();
         Map<String, Object> payload = toPayload(request, entityPk, true);
         UUID requestId = workflowService.submitChange(
                 MakerCheckerEntityName.JOURNAL,
                 entityPk.toString(),
-                payload, MakerCheckerOperationType.CREATE
+                payload, MakerCheckerOperationType.CREATE, null, doublon
         );
         return new SubmissionOutput(requestId, entityPk);
+    }
+
+    /** Contrôle une création de journal sans rien écrire : code libre. */
+    @Transactional(readOnly = true)
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreation(CreateJournalInput request) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_JOURNAL);
+        return controleCreation.verifier(regle, request);
     }
 
     /**
@@ -197,6 +205,11 @@ public class JournalAdapter {
         return journalRepository.findAll().stream().map(this::map).collect(Collectors.toList());
     }
 
+    /** Toutes les fiches, page par page. */
+    public PageRecord<JournalSmartOutput> getJournauxByPage(Pageable pageable) {
+        return getJournauxByPage(pageable, null);
+    }
+
     /**
      * Récupère la liste des journaux par page.
      *
@@ -204,12 +217,15 @@ public class JournalAdapter {
      * @return page de journaux
      */
     @Transactional
-    public PageRecord<JournalSmartOutput> getJournauxByPage(Pageable pageable) {
+    public PageRecord<JournalSmartOutput> getJournauxByPage(Pageable pageable, String recherche) {
         utilsService.hasPermission(Permissions.GET_FULL_JOURNAL_INFO);
         if (pageable.getPageSize() > MAX_PAGE_SIZE) {
             pageable = PageRequest.of(pageable.getPageNumber(), MAX_PAGE_SIZE, pageable.getSort());
         }
-        Page<JournalEntity> page = journalRepository.findAll(pageable);
+        Page<JournalEntity> page = com.sodepa.erp.share.doublons.CleMetier.estVide(recherche)
+                ? journalRepository.findAll(pageable)
+                : journalRepository.rechercher("%" + com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche) + "%",
+                        recherche.strip(), pageable);
         Map<UUID, WorkflowInstanceEntity> activeById = workflowStateService.findActiveInstancesByEntityUuid(JOURNAL_WORKFLOW_ENTITY_NAMES);
         Set<UUID> materializedIds = new HashSet<>();
         List<JournalSmartOutput> items = new ArrayList<>();
@@ -351,6 +367,8 @@ public class JournalAdapter {
     }
 
     private void creation(JournalEventInput input, UUID id) {
+        controleCreation.exigerALaCreation(regle,
+                new CreateJournalInput(input.code(), input.intitule(), input.typeJournal()));
         JournalEntity entity = JournalEntity.builder()
                 .id(id)
                 .code(input.code())

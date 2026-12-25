@@ -53,6 +53,7 @@ class GouvernanceMdmPermissionsTest {
         LocalDate date = LocalDate.of(2026, 12, 5);
         Map<String, Cas> cas = new LinkedHashMap<>();
         cas.put("familles", new Cas(() -> mdm.listerFamilles(null), VIEW_REFERENTIEL_MDM));
+        cas.put("sous-domaines", new Cas(() -> mdm.listerSousDomaines(), VIEW_REFERENTIEL_MDM));
         cas.put("fiches", new Cas(() -> mdm.rechercherFiches("SITE", null, null, null), VIEW_REFERENTIEL_MDM));
         cas.put("fiche à date", new Cas(() -> mdm.consulterFicheADate("SITE", "S1", date), VIEW_REFERENTIEL_MDM));
         cas.put("doublons potentiels", new Cas(() -> mdm.detecterDoublonsPotentiels("SITE", "Ranch"), VIEW_REFERENTIEL_MDM));
@@ -63,7 +64,7 @@ class GouvernanceMdmPermissionsTest {
         cas.put("tableau de bord", new Cas(() -> mdm.calculerTableauDeBordGouvernance(null), VIEW_REFERENTIEL_MDM));
         cas.put("code suivant", new Cas(() -> mdm.genererProchainCodeFiche("SITE"), INIT_FICHE_MDM));
         cas.put("soumission", new Cas(() -> mdm.soumettreOuVersionnerFiche(null), INIT_FICHE_MDM));
-        cas.put("import en masse", new Cas(() -> mdm.importerFichesEnMasse("SITE", List.of(), null), INIT_FICHE_MDM));
+        cas.put("import en masse", new Cas(() -> mdm.importerFichesEnMasse(new com.sodepa.erp.dashboard.application.ImportFichesMdm("SITE", List.of(), null, null)), INIT_FICHE_MDM));
         cas.put("suppression d'un brouillon", new Cas(() -> mdm.suppriméerFicheBrouillon(id), INIT_FICHE_MDM));
         cas.put("décision", new Cas(() -> mdm.validerOuRejeterFicheMetier(id, null, null, true, null), VALIDATE_FICHE_MDM));
         cas.put("suspension", new Cas(() -> mdm.suspendreOuArchiverFiche("SITE", "S1", null, "motif"), VALIDATE_FICHE_MDM));

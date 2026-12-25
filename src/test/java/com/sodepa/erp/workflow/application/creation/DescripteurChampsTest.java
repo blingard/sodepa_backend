@@ -106,7 +106,7 @@ class DescripteurChampsTest {
         assertThat(champs.get(1).valeursPossibles()).containsExactly("ACTIF", "PASSIF");
         assertThat(champs.get(5).reference()).isEqualTo("UNITE_ORGANISATIONNELLE");
         assertThat(DescripteurChamps.libelleReference("compteComptableCode")).isEqualTo("Compte comptable");
-        assertThat(DescripteurChamps.libelleReference("id")).isEqualTo("Id");
+        assertThat(DescripteurChamps.libelleReference("id")).isEqualTo("ID");
     }
 
     @Test

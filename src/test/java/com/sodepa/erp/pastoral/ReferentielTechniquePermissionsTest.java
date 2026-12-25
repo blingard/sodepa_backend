@@ -20,6 +20,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
@@ -41,6 +42,7 @@ class ReferentielTechniquePermissionsTest {
     @Mock private UniteMesureRepository uniteMesureRepository;
     @Mock private RegleConversionUniteRepository regleConversionRepository;
     @Mock private UtilsService utilsService;
+    @Mock private com.sodepa.erp.share.doublons.GenerateurDeCodes codes;
 
     private ReferentielTechniqueMetierService service;
 
@@ -49,6 +51,8 @@ class ReferentielTechniquePermissionsTest {
         service = new ReferentielTechniqueMetierService(localiteRepository, siteRepository, especeRepository,
                 raceRepository, produitRepository, sanitaireRepository, abattageRepository, uniteMesureRepository,
                 regleConversionRepository, utilsService);
+        service.setCodes(codes);
+        lenient().when(codes.attribuer(anyString(), anyString(), any())).thenAnswer(inv -> inv.getArgument(0) + "-2026-0001");
     }
 
     @Test
@@ -97,14 +101,14 @@ class ReferentielTechniquePermissionsTest {
     }
 
     @Test
-    @DisplayName("avec la permission, la localité s'enregistre")
+    @DisplayName("avec la permission, la localité s'enregistre sous le code attribué, jamais sous celui envoyé")
     void creationAcceptee() {
         LocaliteGeographiqueEntity ndokayo = new LocaliteGeographiqueEntity();
         ndokayo.setCode("NDOKAYO");
-        when(localiteRepository.findByCodeIgnoreCase("NDOKAYO")).thenReturn(Optional.empty());
         when(localiteRepository.save(ndokayo)).thenReturn(ndokayo);
 
         assertSame(ndokayo, service.creerLocalite(ndokayo));
+        assertEquals("LG-2026-0001", ndokayo.getCode());
         verify(utilsService).hasPermission(Permissions.CREATE_REFERENTIEL_TECHNIQUE);
     }
 

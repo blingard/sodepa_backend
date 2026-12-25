@@ -1,5 +1,6 @@
 package com.sodepa.erp.organigramme.presentation.rest;
 
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.organigramme.application.outputs.*;
 import com.sodepa.erp.organigramme.application.ports.OrganigrammePort;
@@ -37,6 +38,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Organigramme SODEPA", description = "Endpoints de gestion de la structure organisationnelle, postes, affectations et hiérarchie")
 public class OrganigrammeRestController {
+
+    /** Contrôle unique des créations, pour les routes de vérification. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creationsSousCircuit;
 
     private final CreerUniteOrganisationnelleUseCase creerUniteUseCase;
     private final DeplacerUniteOrganisationnelleUseCase deplacerUniteUseCase;
@@ -117,6 +123,17 @@ public class OrganigrammeRestController {
     }
 
     /**
+     * Contrôle une création sans rien écrire : refus champ par champ, unité active de même intitulé sous le même parent
+     * (doublon probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/unites/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_UNITE')")
+    @Operation(summary = "Vérifier une création d'unité, sans rien écrire")
+    public VerificationCreation verifierCreationUnite(@RequestBody CreerUniteRequest request) {
+        return organigrammePort.verifierCreationUnite(request.toInput());
+    }
+
+    /**
      * Deplace une unite organisationnelle vers un nouveau rattachement hierarchique.
      * <p>
      * Verifie et bloque toute tentative de creation de cycle hierarchique (une unite ne peut devenir descendante d'elle-meme).
@@ -187,6 +204,17 @@ public class OrganigrammeRestController {
     }
 
     /**
+     * Contrôle une création sans rien écrire : refus champ par champ, poste de même intitulé dans la même unité
+     * (doublon probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/postes/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_POSTE')")
+    @Operation(summary = "Vérifier une création de poste, sans rien écrire")
+    public VerificationCreation verifierCreationPoste(@RequestBody CreerPosteRequest request) {
+        return organigrammePort.verifierCreationPoste(request.toInput());
+    }
+
+    /**
      * Arbitre la validation d'un nouveau poste budgete dans le circuit a 4 yeux.
      *
      * @param id identifiant du ticket
@@ -225,6 +253,17 @@ public class OrganigrammeRestController {
     public ResponseEntity<AffectationOutput> affecterCollaborateur(@Valid @RequestBody AffecterCollaborateurRequest request) {
         AffectationOutput output = affecterCollaborateurUseCase.execute(request.toInput());
         return ResponseEntity.status(HttpStatus.CREATED).body(output);
+    }
+
+    /**
+     * Contrôle une création sans rien écrire : refus champ par champ, affectation en cours du même employé sur le même poste
+     * (doublon probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/affectations/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_AFFECTATION')")
+    @Operation(summary = "Vérifier une affectation, sans rien écrire")
+    public VerificationCreation verifierCreationAffectation(@RequestBody AffecterCollaborateurRequest request) {
+        return organigrammePort.verifierCreationAffectation(request.toInput());
     }
 
     /**
@@ -320,6 +359,17 @@ public class OrganigrammeRestController {
     }
 
     /**
+     * Contrôle une création sans rien écrire : refus champ par champ, délégation active du même délégant au même délégataire
+     * (doublon probable, à maintenir par {@code motifDoublon}).
+     */
+    @PostMapping("/delegations/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_DELEGATION')")
+    @Operation(summary = "Vérifier une délégation, sans rien écrire")
+    public VerificationCreation verifierCreationDelegation(@RequestBody CreerDelegationRequest request) {
+        return organigrammePort.verifierCreationDelegation(request.toInput());
+    }
+
+    /**
      * Traite l'arbitrage Maker-Checker sur une delegation de signature de direction.
      *
      * @param id identifiant du ticket
@@ -362,6 +412,14 @@ public class OrganigrammeRestController {
      * @param request libelle du projet et date de prise d'effet envisagee
      * @return la version projet creee
      */
+    /** Contrôle une création de version sans rien écrire : numéro déjà pris, doublon certain. */
+    @PostMapping("/versions/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_CREATE_ORGANIGRAMME')")
+    @Operation(summary = "Vérifier la création d'une version d'organigramme avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationVersion(@RequestBody CreerVersionRequest request) {
+        return creationsSousCircuit.verifier(com.sodepa.erp.organigramme.infrastructure.adapter.regles.ReglesCreationStructuresOrganigramme.VERSION, request.toInput());
+    }
+
     @PostMapping("/versions")
     @PreAuthorize("hasAuthority('INIT_CREATE_ORGANIGRAMME')")
     @Operation(summary = "Créer un projet de version d'organigramme (simulation / restructuration)")
@@ -417,6 +475,15 @@ public class OrganigrammeRestController {
      * @param request donnees de definition du type
      * @return le type cree
      */
+    /** Contrôle une création de type de structure sans rien écrire : refus et doublon probable (même libellé). */
+    @PostMapping("/types-structures/verifier-creation")
+    @PreAuthorize("hasAuthority('INIT_CREATE_ORGANIGRAMME')")
+    @Operation(summary = "Vérifier la création d'un type de structure avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationTypeStructure(
+            @RequestBody CreerTypeStructureRequest request) {
+        return creationsSousCircuit.verifier(com.sodepa.erp.organigramme.infrastructure.adapter.regles.ReglesCreationStructuresOrganigramme.TYPE_STRUCTURE, request.toInput());
+    }
+
     @PostMapping("/types-structures")
     @PreAuthorize("hasAuthority('INIT_CREATE_ORGANIGRAMME')")
     @Operation(summary = "Créer un nouveau type de structure (avec ou sans type parent)")
@@ -480,6 +547,15 @@ public class OrganigrammeRestController {
      * @param request caracteristiques de l'objectif (intitule, cible chiffree, echeance)
      * @return l'objectif cree
      */
+    /** Contrôle un ajout d'objectif sans rien écrire : unité inconnue, doublon probable. */
+    @PostMapping("/unites/{uniteId}/objectifs/verifier-creation")
+    @PreAuthorize("hasAuthority('MANAGE_OBJECTIF_UNITE')")
+    @Operation(summary = "Vérifier l'ajout d'un objectif d'unité, sans rien écrire")
+    public VerificationCreation verifierCreationObjectif(@PathVariable UUID uniteId, @RequestBody CreerObjectifRequest request) {
+        return creationsSousCircuit.verifier(com.sodepa.erp.organigramme.infrastructure.adapter.regles.ReglesCreationStructuresOrganigramme.OBJECTIF,
+                request.toInput(uniteId));
+    }
+
     @PostMapping("/unites/{uniteId}/objectifs")
     @PreAuthorize("hasAuthority('MANAGE_OBJECTIF_UNITE')")
     @Operation(summary = "Ajouter un objectif opérationnel à une unité organisationnelle")

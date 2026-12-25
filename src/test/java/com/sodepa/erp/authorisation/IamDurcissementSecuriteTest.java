@@ -1,5 +1,11 @@
 package com.sodepa.erp.authorisation;
 
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilCompte;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilFonctionnel;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilPoste;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationRegleSod;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
 import com.sodepa.erp.authentication.application.ports.MotDePasseInitial;
 import com.sodepa.erp.authentication.infrastructure.adapter.AuthenticationAdapter;
 import com.sodepa.erp.authorisation.application.IamGouvernanceService;
@@ -96,18 +102,22 @@ class IamDurcissementSecuriteTest {
         ProfilsSousControle controle = new ProfilsSousControle(
                 iam,
                 new CircuitReferentielBudgetaire(demandes, workflowService, utilsService, utilisateurs, HORLOGE),
-                demandes, utilisateurs, postes, profils, mock(RegleSodRepository.class), utilsService, HORLOGE
+                demandes, utilisateurs, postes, profils, mock(RegleSodRepository.class), utilsService, HORLOGE,
+                new ControleCreation(demandes, mock(WorkflowOperationEnAttenteRepository.class)),
+                new RegleCreationProfilCompte(iam), new RegleCreationProfilPoste(iam, mock(ProfilPosteRepository.class)),
+                new RegleCreationProfilFonctionnel(iam, profils), new RegleCreationRegleSod(iam, mock(RegleSodRepository.class))
         );
 
         when(iam.controlerProfilFonctionnel(any())).thenReturn(Optional.empty());
         when(demandes.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(any(), eq(MakerCheckerEntityName.PROFIL_FONCTIONNEL), eq(MakerCheckerStatus.PENDING)))
                 .thenReturn(List.of());
-        when(workflowService.submitChange(eq(MakerCheckerEntityName.PROFIL_FONCTIONNEL), any(), any(), eq(MakerCheckerOperationType.CREATE)))
+        when(workflowService.submitChange(eq(MakerCheckerEntityName.PROFIL_FONCTIONNEL), any(), any(), eq(MakerCheckerOperationType.CREATE), any(), any()))
                 .thenReturn(requestId);
 
+        // Création : le code n'est pas saisi, il est attribué à la validation (PF-AAAA-NNNN).
         DemandeProfilFonctionnelRequest req = new DemandeProfilFonctionnelRequest(
-                "PROFIL_CONTROLEUR", "Contrôleur de gestion", "Desc",
-                new BigDecimal("5000000"), true, Set.of(Permissions.GET_BUDGET_LIGNE_INFO)
+                null, "Contrôleur de gestion", "Desc",
+                new BigDecimal("5000000"), true, Set.of(Permissions.GET_BUDGET_LIGNE_INFO), null
         );
         SubmissionOutput sortie = controle.demanderProfilFonctionnel(req);
         assertEquals(requestId, sortie.requestId());
@@ -116,7 +126,7 @@ class IamDurcissementSecuriteTest {
 
         // Construire la demande en attente telle que soumise
         ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(workflowService).submitChange(eq(MakerCheckerEntityName.PROFIL_FONCTIONNEL), any(), payloadCaptor.capture(), eq(MakerCheckerOperationType.CREATE));
+        verify(workflowService).submitChange(eq(MakerCheckerEntityName.PROFIL_FONCTIONNEL), any(), payloadCaptor.capture(), eq(MakerCheckerOperationType.CREATE), any(), any());
 
         MakerCheckerRequestEntity pending = new MakerCheckerRequestEntity();
         pending.setId(requestId);
@@ -124,6 +134,7 @@ class IamDurcissementSecuriteTest {
         pending.setEntityPk(sortie.entityId().toString());
         pending.setMakerId(auteurId.toString());
         pending.setStatus(MakerCheckerStatus.PENDING);
+        pending.setCheckerOperationType(MakerCheckerOperationType.CREATE);
         pending.setPayload(payloadCaptor.getValue());
         pending.setExpiredAt(MAINTENANT.plus(1, ChronoUnit.DAYS));
         when(demandes.findById(requestId)).thenReturn(Optional.of(pending));
@@ -133,14 +144,15 @@ class IamDurcissementSecuriteTest {
         assertThrows(ConflitMetierException.class,
                 () -> controle.deciderProfilFonctionnel(requestId, MakerCheckerStatus.ACCEPTED, "ok"));
         verify(iam, never()).creerOuMettreAJourProfil(any());
+        verify(iam, never()).creerProfilDepuisCircuit(any());
 
         // 2. Validation par un second utilisateur habilité -> appliquée
         when(utilsService.getCurrentUserData()).thenReturn(userData(valideurId));
         controle.deciderProfilFonctionnel(requestId, MakerCheckerStatus.ACCEPTED, "Approuvé par valideur");
 
         ArgumentCaptor<ProfilFonctionnelEntity> profilCaptor = ArgumentCaptor.forClass(ProfilFonctionnelEntity.class);
-        verify(iam).creerOuMettreAJourProfil(profilCaptor.capture());
-        assertEquals("PROFIL_CONTROLEUR", profilCaptor.getValue().getCode());
+        verify(iam).creerProfilDepuisCircuit(profilCaptor.capture());
+        assertNull(profilCaptor.getValue().getCode(), "le code est attribué par la création, pas par la demande");
         assertEquals(Set.of(Permissions.GET_BUDGET_LIGNE_INFO), profilCaptor.getValue().getPermissions());
         assertTrue(profilCaptor.getValue().isMfaRequis());
     }
@@ -248,19 +260,23 @@ class IamDurcissementSecuriteTest {
         ProfilsSousControle controle = new ProfilsSousControle(
                 iamMock,
                 new CircuitReferentielBudgetaire(demandes, workflowService, utilsService, utilisateurs, HORLOGE),
-                demandes, utilisateurs, mock(PosteRepository.class), mock(ProfilFonctionnelRepository.class), mock(RegleSodRepository.class), utilsService, HORLOGE
+                demandes, utilisateurs, mock(PosteRepository.class), mock(ProfilFonctionnelRepository.class), mock(RegleSodRepository.class), utilsService, HORLOGE,
+                new ControleCreation(demandes, mock(WorkflowOperationEnAttenteRepository.class)),
+                new RegleCreationProfilCompte(iamMock), new RegleCreationProfilPoste(iamMock, mock(ProfilPosteRepository.class)),
+                new RegleCreationProfilFonctionnel(iamMock, mock(ProfilFonctionnelRepository.class)),
+                new RegleCreationRegleSod(iamMock, mock(RegleSodRepository.class))
         );
 
         UUID requestId = UUID.randomUUID();
         when(iamMock.controlerRegleSod(any())).thenReturn(Optional.empty());
         when(demandes.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(any(), eq(MakerCheckerEntityName.REGLE_SOD), eq(MakerCheckerStatus.PENDING)))
                 .thenReturn(List.of());
-        when(workflowService.submitChange(eq(MakerCheckerEntityName.REGLE_SOD), any(), any(), eq(MakerCheckerOperationType.CREATE)))
+        when(workflowService.submitChange(eq(MakerCheckerEntityName.REGLE_SOD), any(), any(), eq(MakerCheckerOperationType.CREATE), any(), any()))
                 .thenReturn(requestId);
 
         DemandeRegleSodRequest reqSod = new DemandeRegleSodRequest(
-                "SOD-CUSTOM-01", "Séparation IAM", "PERMISSION_VS_PERMISSION",
-                "INIT_UPDATE_USER", "VALIDATE_OR_REJECT_USER", "RG-SEC-01", "Auto-validation IAM", true
+                null, "Séparation IAM", "PERMISSION_VS_PERMISSION",
+                "INIT_UPDATE_USER", "VALIDATE_OR_REJECT_USER", "RG-SEC-01", "Auto-validation IAM", true, null
         );
         SubmissionOutput out = controle.demanderRegleSod(reqSod);
         assertEquals(requestId, out.requestId());

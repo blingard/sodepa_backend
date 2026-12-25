@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Entité de persistance représentant `MarcheReceptionPvEntity` au sein du système ERP SODEPA.
@@ -90,9 +91,13 @@ public class MarcheReceptionPvEntity {
     private String numeroFactureDefinitive;
 
     /**
-     * Valeur financière (montant facture liquide) exprimée en Francs CFA (XAF).
+     * Montant de la facture définitive arrêté pour la liquidation, en francs CFA :
+     * saisi avec le procès-verbal (« montant à liquider »), puis remplacé par le
+     * montant effectivement liquidé quand la liquidation est validée
+     * ({@code AchatsService#applyLiquidationFacture}).
      */
     @Column(name = "montant_facture_liquide", precision = 18, scale = 2)
+    @LibelleChamp("Montant à liquider (FCFA)")
     private BigDecimal montantFactureLiquide;
 
     /**

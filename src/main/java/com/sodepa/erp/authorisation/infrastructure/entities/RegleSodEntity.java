@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.util.UUID;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Règle de Séparation des Tâches (Matrice SoD — Segregation of Duties) (REF-06 / F-REF-027 / CA-REF-027-01 & 02 / RG-REF-021, 022, 027).
@@ -63,12 +64,14 @@ public class RegleSodEntity {
      * Element a dans le contexte du traitement RegleSodEntity.
      */
     @Column(name = "element_a", nullable = false, length = 100)
+    @LibelleChamp("Élément A")
     private String elementA;
 
     /**
      * Element b dans le contexte du traitement RegleSodEntity.
      */
     @Column(name = "element_b", nullable = false, length = 100)
+    @LibelleChamp("Élément B")
     private String elementB;
 
     /**

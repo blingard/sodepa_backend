@@ -106,9 +106,12 @@ import static org.mockito.Mockito.when;
         CatalogueEntitesCircuit.class,
         ReglesEntiteCircuit.class,
         OperationsEnAttente.class,
+        com.sodepa.erp.workflow.application.creation.ControleCreation.class,
         CatalogueOperations.class,
         GouvernanceCircuits.class,
         ComparaisonCircuits.class,
+        com.sodepa.erp.workflow.application.creation.CreationsSousCircuit.class,
+        com.sodepa.erp.workflow.application.gouvernance.ReglesCreationCircuit.class,
 })
 class GouvernanceCircuitsIntegrationTest extends PostgresIntegrationTest {
 
@@ -246,6 +249,55 @@ class GouvernanceCircuitsIntegrationTest extends PostgresIntegrationTest {
         ModifierWorkflowDefinitionRequest sansOperation = modification("Mises en service bis");
         sansOperation.setOperation("");
         assertThat(workflows.modifierDefinition(doublon.getId(), sansOperation).getOperation()).isNull();
+    }
+
+    // ─── Création d'un circuit, elle-même sous circuit ──────────────────────
+
+    @Test
+    @DisplayName("Seul l'administrateur système crée un circuit hors validation, tant qu'aucun circuit dédié n'est en service")
+    void creationHorsValidation() {
+        when(utilsService.detientUnePermission(Permissions.SYSTEM_CONFIG)).thenReturn(false);
+        assertThat(workflows.creationHorsValidation()).as("sans SYSTEM_CONFIG").isFalse();
+
+        when(utilsService.detientUnePermission(Permissions.SYSTEM_CONFIG)).thenReturn(true);
+        assertThat(workflows.creationHorsValidation()).as("administrateur, aucun circuit dédié").isTrue();
+
+        CreerWorkflowDefinitionRequest dedie = circuit("Création des circuits", true);
+        dedie.setOperation(GouvernanceCircuits.CREER);
+        workflows.creerDefinition(dedie);
+        em.flush();
+        assertThat(workflows.creationHorsValidation()).as("circuit dédié en service").isFalse();
+        assertThat(catalogue.toutes()).containsKeys(GouvernanceCircuits.CREER, GouvernanceCircuits.DUPLIQUER);
+        assertThat(catalogue.operation(GouvernanceCircuits.CREER).orElseThrow().regle().creation())
+                .isEqualTo(com.sodepa.erp.workflow.application.gouvernance.ReglesCreationCircuit.TYPE);
+    }
+
+    @Test
+    @DisplayName("La création d'un circuit se vérifie sans rien écrire : même cible et même intitulé, doublon probable ; refus sur l'ensemble")
+    void verificationDeLaCreation() {
+        CreerWorkflowDefinitionRequest tiers = circuit("Création d'un tiers", false);
+        tiers.setEntite("TIERS");
+        workflows.creerDefinition(tiers);
+        em.flush();
+        long avant = definitions.count();
+
+        CreerWorkflowDefinitionRequest meme = circuit("  CREATION d'un TIERS ", false);
+        meme.setEntite("TIERS");
+        var verification = workflows.verifierCreationCircuit(meme);
+        assertThat(verification.refusee()).isFalse();
+        assertThat(verification.doublonProbable()).isTrue();
+        assertThat(verification.constats()).extracting(c -> c.champ()).containsExactly("intitule");
+
+        CreerWorkflowDefinitionRequest inconnue = circuit("Licorne", false);
+        inconnue.setOperation("LICORNE");
+        assertThat(workflows.verifierCreationCircuit(inconnue).constats())
+                .extracting(c -> c.code()).containsExactly("OPERATION_INCONNUE");
+
+        var copie = workflows.verifierDuplicationCircuit(definitions.findAll().stream()
+                .filter(d -> "Création d'un tiers".equals(d.getIntitule())).findFirst().orElseThrow().getId(), "Création d'un tiers");
+        assertThat(copie.doublonProbable()).isTrue();
+        em.flush();
+        assertThat(definitions.count()).as("rien d'écrit").isEqualTo(avant);
     }
 
     // ─── Exécution de la demande approuvée ───────────────────────────────────

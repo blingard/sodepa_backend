@@ -64,6 +64,9 @@ public class EcritureAdapter {
     private final WorkflowService workflowService;
     private final WorkflowStateService workflowStateService;
     private final com.sodepa.erp.share.MakerCheckerRequestJpaRepo demandes;
+    private final com.sodepa.erp.workflow.application.creation.ControleCreation controleCreation;
+    private final com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationEcriture regle;
+    private final com.sodepa.erp.share.doublons.GenerateurDeCodes codes;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.sodepa.erp.comptabilite.generale.infrastructure.repo.ExerciceComptableRepository exerciceComptableRepository;
@@ -81,16 +84,20 @@ public class EcritureAdapter {
     @Transactional
     public EcritureOutput saisirEcriture(SaisieEcritureInput request) {
         utilsService.hasPermission(Permissions.INIT_CREATE_ECRITURE);
-        JournalEntity journal = verifierEtPreparerSaisie(request);
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon =
+                controleCreation.exiger(regle, request, request.motifDoublon());
+        JournalEntity journal = saisieControlee(request);
 
         UUID ecritureId = UUID.randomUUID();
         Map<String, Object> payload = chargeSaisie(ecritureId, journal, request);
+        // Le numéro de pièce naît à la validation : une saisie rejetée n'en consomme aucun.
+        payload.put("numeroPiece", null);
 
         workflowService.submitChange(
                 MakerCheckerEntityName.ECRITURE,
                 ecritureId.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE, null, doublon
         );
 
         Optional<WorkflowInstanceEntity> activeWfOpt = workflowStateService.findActiveInstanceForEntity(ECRITURE_WORKFLOW_ENTITY_NAMES, ecritureId);
@@ -124,6 +131,13 @@ public class EcritureAdapter {
         }
         payload.put("lignes", lignesPayload);
         return payload;
+    }
+
+    /** Contrôle une saisie sans rien écrire : refus et doublons probables, pour le formulaire. */
+    @Transactional(readOnly = true)
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreation(SaisieEcritureInput request) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_ECRITURE);
+        return controleCreation.verifier(regle, request);
     }
 
     /**
@@ -166,14 +180,12 @@ public class EcritureAdapter {
         return id;
     }
 
-    /** {@code EC-année-rang} : les écritures existantes plus une, ou le premier rang libre ensuite. */
+    /** {@code EC-année-rang}, d'une séquence en base : jamais deux fois le même numéro. */
     private String prochainNumeroPiece(LocalDate dateComptable) {
-        int annee = (dateComptable != null ? dateComptable : LocalDate.now()).getYear();
-        long rang = ecritureRepository.count() + 1;
-        String numero = String.format("EC-%d-%06d", annee, rang);
-        while (ecritureRepository.existsByNumeroPiece(numero)) {
-            numero = String.format("EC-%d-%06d", annee, ++rang);
-        }
+        String numero;
+        do {
+            numero = codes.attribuer("EC", "seq_code_ecriture", ecritureRepository::count, dateComptable, 6);
+        } while (ecritureRepository.existsByNumeroPiece(numero));
         return numero;
     }
 
@@ -506,7 +518,8 @@ public class EcritureAdapter {
         EcritureEntity ecriture = EcritureEntity.builder()
                 .id(ecritureId)
                 .journal(journal)
-                .numeroPiece(data.get("numeroPiece") != null ? data.get("numeroPiece").toString() : "EC-" + ecritureId.toString().substring(0, 8))
+                .numeroPiece(data.get("numeroPiece") != null && !data.get("numeroPiece").toString().isBlank()
+                        ? data.get("numeroPiece").toString() : prochainNumeroPiece(dateComptable))
                 .libelle(data.get("libelle") != null ? data.get("libelle").toString() : "")
                 .dateComptable(dateComptable)
                 .typeDevise(devise)

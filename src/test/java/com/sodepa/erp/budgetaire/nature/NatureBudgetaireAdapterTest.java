@@ -10,6 +10,7 @@ import com.sodepa.erp.budgetaire.nature.application.inputs.CreerNatureInput;
 import com.sodepa.erp.budgetaire.nature.application.inputs.ModifierNatureInput;
 import com.sodepa.erp.budgetaire.nature.application.outputs.NatureBudgetaireOutput;
 import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.NatureBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.regles.RegleCreationNature;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.NatureBudgetaireEntity;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.RegleCompteNature;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
@@ -34,7 +35,13 @@ import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.share.doublons.Constat;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
 import com.sodepa.erp.workflow.application.WorkflowService;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -70,6 +77,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -95,6 +103,8 @@ class NatureBudgetaireAdapterTest {
     @Mock private UtilsService utilsService;
     @Mock private UserRepository utilisateurRepository;
     @Mock private UsageReferentiels usageReferentiels;
+    @Mock private WorkflowOperationEnAttenteRepository saisies;
+    @Mock private GenerateurDeCodes codes;
 
     private NatureBudgetaireAdapter adapter;
     private CompteEntity ventes;
@@ -104,7 +114,8 @@ class NatureBudgetaireAdapterTest {
     void preparer() {
         adapter = new NatureBudgetaireAdapter(natureRepository, compteRepository,
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE),
-                utilsService, usageReferentiels, HORLOGE);
+                utilsService, usageReferentiels, HORLOGE, new ControleCreation(demandeRepository, saisies),
+                new RegleCreationNature(() -> adapter, natureRepository), codes);
         ventes = compte("701", "Ventes de marchandises");
         achats = compte("601", "Achats de marchandises");
         lenient().when(compteRepository.findByCode(anyString())).thenReturn(Optional.empty());
@@ -115,13 +126,18 @@ class NatureBudgetaireAdapterTest {
                 .thenReturn(List.of());
     }
 
+    /** Identifiant d'une nature du jeu d'essai, stable d'un appel à l'autre. */
+    private static UUID id(String code) {
+        return UUID.nameUUIDFromBytes(("nature-" + code).getBytes());
+    }
+
     private static CompteEntity compte(String code, String intitule) {
         return CompteEntity.builder().id(UUID.nameUUIDFromBytes(code.getBytes())).code(code).intitule(intitule)
                 .isAuxiliaire(false).build();
     }
 
     private NatureBudgetaireEntity nature(String code, boolean actif) {
-        return NatureBudgetaireEntity.builder().id(NatureBudgetaireAdapter.identifiantPour(code)).code(code)
+        return NatureBudgetaireEntity.builder().id(id(code)).code(code)
                 .libelle("Ventes de bovins").section(PRODUITS).sens(RECETTE).compteId(ventes.getId()).actif(actif)
                 .creePar(CHEF_BUDGET).creeLe(HORLOGE.instant()).validePar(VALIDATEUR).valideLe(HORLOGE.instant())
                 .version(0L).build();
@@ -151,39 +167,41 @@ class NatureBudgetaireAdapterTest {
     class Creation {
 
         @Test
-        @DisplayName("Nature de produits : « Ventes de bovins », produits, compte 701, recette")
+        @DisplayName("Nature de produits : « Ventes de bovins », produits, compte 701, recette ; le code attend la création")
         void soumetUneNatureDeProduits() {
             UUID demandeId = UUID.randomUUID();
-            UUID natureId = NatureBudgetaireAdapter.identifiantPour("VENTES-BOVINS");
-            when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(demandeId);
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any())).thenReturn(demandeId);
 
             SubmissionOutput accuse = adapter.initCreer(
-                    new CreerNatureInput("ventes-bovins", "Ventes de bovins", PRODUITS, RECETTE, " 701 "));
+                    new CreerNatureInput(" Ventes de bovins ", PRODUITS, RECETTE, " 701 ", null));
 
-            assertEquals(new SubmissionOutput(demandeId, natureId), accuse);
+            assertEquals(demandeId, accuse.requestId());
             verify(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_NATURE);
-            verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_NATURE, natureId.toString(),
-                    Map.of("operation", "CREER", "code", "VENTES-BOVINS", "libelle", "Ventes de bovins",
-                            "section", "PRODUITS", "sens", "RECETTE", "compteId", ventes.getId().toString()),
-                    MakerCheckerOperationType.CREATE);
+            ArgumentCaptor<SignalementDoublon> doublon = ArgumentCaptor.forClass(SignalementDoublon.class);
+            verify(workflowService).submitChange(eq(MakerCheckerEntityName.BUDGET_NATURE), eq(accuse.entityId().toString()),
+                    eq(Map.of("operation", "CREER", "libelle", "Ventes de bovins",
+                            "section", "PRODUITS", "sens", "RECETTE", "compteId", ventes.getId().toString())),
+                    eq(MakerCheckerOperationType.CREATE), isNull(), doublon.capture());
+            assertEquals("ventes de bovins", doublon.getValue().cle());
         }
 
         @Test
-        @DisplayName("Compte inconnu : un compte absent du plan comptable est refusé")
+        @DisplayName("Compte inconnu : un compte absent du plan comptable est refusé sous son champ")
         void refuseUnCompteInconnu() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerNatureInput("VENTES-BOVINS", "Ventes de bovins", PRODUITS, RECETTE, "7011")));
+            CreationContesteeException e = assertThrows(CreationContesteeException.class, () -> adapter.initCreer(
+                    new CreerNatureInput("Ventes de bovins", PRODUITS, RECETTE, "7011", null)));
 
             assertCode("COMPTE_INCONNU", e);
             assertEquals("Le compte 7011 ne figure pas au plan comptable.", e.getMessage());
+            assertEquals("compteCode", e.getVerification().constats().getFirst().champ());
             verifyNoInteractions(workflowService);
         }
 
         @Test
         @DisplayName("Une nature de produits sur un compte de charges est refusée")
         void refuseUnCompteIncoherent() {
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerNatureInput("VENTES", "Ventes", PRODUITS, RECETTE, "601")));
+            ApiException e = assertThrows(ApiException.class, () -> adapter.initCreer(
+                    new CreerNatureInput("Ventes", PRODUITS, RECETTE, "601", null)));
 
             assertCode("NATURE_INCOHERENTE", e);
         }
@@ -195,36 +213,57 @@ class NatureBudgetaireAdapterTest {
             client.setIsAuxiliaire(true);
             when(compteRepository.findByCode("4111001")).thenReturn(Optional.of(client));
 
-            RequeteInvalideException e = assertThrows(RequeteInvalideException.class, () -> adapter.initCreer(
-                    new CreerNatureInput("X", "X", PRODUITS, RECETTE, "4111001")));
+            ApiException e = assertThrows(ApiException.class, () -> adapter.initCreer(
+                    new CreerNatureInput("X", PRODUITS, RECETTE, "4111001", null)));
 
             assertCode("NATURE_INCOHERENTE", e);
         }
 
         @Test
-        @DisplayName("Un code déjà pris est refusé")
-        void refuseUnCodeExistant() {
-            when(natureRepository.existsByCode("VENTES-BOVINS")).thenReturn(true);
+        @DisplayName("Une nature de même libellé demande un motif")
+        void signaleUnLibelleExistant() {
+            when(natureRepository.memeLibelle("ventes de bovins"))
+                    .thenReturn(List.<Object[]>of(new Object[]{UUID.randomUUID().toString(), "NAT-2026-0001 — Ventes de bovins"}));
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
-                    new CreerNatureInput("VENTES-BOVINS", "Ventes de bovins", PRODUITS, RECETTE, "701")));
+            CreationContesteeException e = assertThrows(CreationContesteeException.class, () -> adapter.initCreer(
+                    new CreerNatureInput("Ventes de bovins", PRODUITS, RECETTE, "701", null)));
 
-            assertCode("CODE_NATURE_EXISTANT", e);
+            assertCode(Constat.DOUBLON_PROBABLE, e);
+            assertEquals(409, e.getStatus().value());
+            assertEquals("libelle", e.getVerification().constats().getFirst().champ());
+            verifyNoInteractions(workflowService);
         }
 
         @Test
-        @DisplayName("Une seconde demande sur le même code est refusée tant que la première attend")
-        void refuseUneSecondeDemande() {
-            UUID natureId = NatureBudgetaireAdapter.identifiantPour("VENTES-BOVINS");
-            when(demandeRepository.findByEntityPkAndEntityNameAndStatusOrderByCreatedAtDesc(
-                    natureId.toString(), MakerCheckerEntityName.BUDGET_NATURE, MakerCheckerStatus.PENDING))
-                    .thenReturn(List.of(demande(natureId, DemandeNatureEvent.creation(
-                            "VENTES-BOVINS", "x", PRODUITS, RECETTE, ventes.getId()))));
+        @DisplayName("Libellé existant maintenu avec un motif : la demande part, le signalement l'accompagne")
+        void maintientUnLibelleExistantAvecMotif() {
+            when(natureRepository.memeLibelle("ventes de bovins"))
+                    .thenReturn(List.<Object[]>of(new Object[]{UUID.randomUUID().toString(), "NAT-2026-0001 — Ventes de bovins"}));
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
 
-            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
-                    new CreerNatureInput("VENTES-BOVINS", "Ventes de bovins", PRODUITS, RECETTE, "701")));
+            adapter.initCreer(new CreerNatureInput("Ventes de bovins", PRODUITS, RECETTE, "701",
+                    " Ventes de bovins sur pied, distinctes des carcasses "));
 
-            assertCode("NATURE_DEMANDE_EN_ATTENTE", e);
+            ArgumentCaptor<SignalementDoublon> doublon = ArgumentCaptor.forClass(SignalementDoublon.class);
+            verify(workflowService).submitChange(any(), anyString(), any(), any(), isNull(), doublon.capture());
+            assertEquals("Ventes de bovins sur pied, distinctes des carcasses", doublon.getValue().motif());
+            assertEquals(1, doublon.getValue().ressemblances().size());
+        }
+
+        @Test
+        @DisplayName("La vérification rend les constats sans rien écrire")
+        void verifierCreationNEcritRien() {
+            when(natureRepository.memeLibelle("ventes de bovins"))
+                    .thenReturn(List.<Object[]>of(new Object[]{UUID.randomUUID().toString(), "NAT-2026-0001 — Ventes de bovins"}));
+
+            com.sodepa.erp.share.doublons.VerificationCreation verification = adapter.verifierCreation(
+                    new CreerNatureInput("Ventes de bovins", null, RECETTE, "7011", null));
+
+            assertEquals(List.of("section", "compteCode", "libelle"),
+                    verification.constats().stream().map(Constat::champ).toList());
+            verify(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_NATURE);
+            verifyNoInteractions(workflowService);
+            verify(natureRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -234,7 +273,7 @@ class NatureBudgetaireAdapterTest {
                     .when(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_NATURE);
 
             assertThrows(AccesRefuseException.class, () -> adapter.initCreer(
-                    new CreerNatureInput("VENTES-BOVINS", "Ventes de bovins", PRODUITS, RECETTE, "701")));
+                    new CreerNatureInput("Ventes de bovins", PRODUITS, RECETTE, "701", null)));
 
             verifyNoInteractions(natureRepository, workflowService);
         }
@@ -295,7 +334,7 @@ class NatureBudgetaireAdapterTest {
         @Test
         @DisplayName("Validation d'une création : la nature naît active, sur le compte résolu à la demande")
         void valideUneCreation() {
-            UUID natureId = NatureBudgetaireAdapter.identifiantPour("VENTES-BOVINS");
+            UUID natureId = id("VENTES-BOVINS");
             MakerCheckerRequestEntity demande = demande(natureId, DemandeNatureEvent.creation(
                     "VENTES-BOVINS", "Ventes de bovins", PRODUITS, RECETTE, ventes.getId()));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
@@ -316,9 +355,29 @@ class NatureBudgetaireAdapterTest {
         }
 
         @Test
+        @DisplayName("Validation d'une demande sans code : la nature reçoit NAT-AAAA-NNNN, un code pris est sauté")
+        void attribueLeCodeALaCreation() {
+            UUID natureId = UUID.randomUUID();
+            MakerCheckerRequestEntity demande = demande(natureId, DemandeNatureEvent.creation(
+                    null, "Ventes de bovins", PRODUITS, RECETTE, ventes.getId()));
+            when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
+            connecte(VALIDATEUR);
+            when(codes.attribuer(eq("NAT"), eq("seq_code_nature_budget"), any(), any(), eq(4)))
+                    .thenReturn("NAT-2026-0001", "NAT-2026-0002");
+            when(natureRepository.existsByCode("NAT-2026-0001")).thenReturn(true);
+
+            adapter.decider(new DeciderDemandeInput(demande.getId(), MakerCheckerStatus.ACCEPTED, null));
+
+            ArgumentCaptor<NatureBudgetaireEntity> creee = ArgumentCaptor.forClass(NatureBudgetaireEntity.class);
+            verify(natureRepository).saveAndFlush(creee.capture());
+            assertEquals("NAT-2026-0002", creee.getValue().getCode());
+            assertEquals(natureId, creee.getValue().getId());
+        }
+
+        @Test
         @DisplayName("Compte retiré du plan entre la demande et la validation : validation refusée")
         void refuseSiLeCompteADisparu() {
-            UUID natureId = NatureBudgetaireAdapter.identifiantPour("VENTES-BOVINS");
+            UUID natureId = id("VENTES-BOVINS");
             MakerCheckerRequestEntity demande = demande(natureId, DemandeNatureEvent.creation(
                     "VENTES-BOVINS", "Ventes de bovins", PRODUITS, RECETTE, UUID.randomUUID()));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
@@ -335,7 +394,7 @@ class NatureBudgetaireAdapterTest {
         @Test
         @DisplayName("L'auteur ne valide pas sa propre demande")
         void refuseLAuteur() {
-            UUID natureId = NatureBudgetaireAdapter.identifiantPour("VENTES-BOVINS");
+            UUID natureId = id("VENTES-BOVINS");
             MakerCheckerRequestEntity demande = demande(natureId, DemandeNatureEvent.creation(
                     "VENTES-BOVINS", "Ventes de bovins", PRODUITS, RECETTE, ventes.getId()));
             when(demandeRepository.findById(demande.getId())).thenReturn(Optional.of(demande));
@@ -363,7 +422,7 @@ class NatureBudgetaireAdapterTest {
         @Test
         @DisplayName("Création : la nature proposée, compte résolu, sans fiche en vigueur, avec le nom de l'auteur")
         void montreUneCreation() {
-            UUID natureId = NatureBudgetaireAdapter.identifiantPour("VENTES-BOVINS");
+            UUID natureId = id("VENTES-BOVINS");
             MakerCheckerRequestEntity demande = demande(natureId, DemandeNatureEvent.creation(
                     "VENTES-BOVINS", "Ventes de bovins", PRODUITS, RECETTE, ventes.getId()));
             when(utilisateurRepository.findAllById(Set.of(UUID.fromString(CHEF_BUDGET)))).thenReturn(List.of(
@@ -429,7 +488,7 @@ class NatureBudgetaireAdapterTest {
             MakerCheckerRequestEntity illisible = demande(UUID.randomUUID(),
                     DemandeNatureEvent.modification("Libellé"));
             illisible.setPayload(Map.of("operation", "INCONNUE"));
-            UUID natureId = NatureBudgetaireAdapter.identifiantPour("VENTES-BOVINS");
+            UUID natureId = id("VENTES-BOVINS");
             MakerCheckerRequestEntity lisible = demande(natureId, DemandeNatureEvent.creation(
                     "VENTES-BOVINS", "Ventes de bovins", PRODUITS, RECETTE, ventes.getId()));
 

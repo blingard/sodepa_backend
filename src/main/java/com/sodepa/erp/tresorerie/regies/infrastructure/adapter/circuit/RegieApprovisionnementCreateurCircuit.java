@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Demande d'approvisionnement de régie par une étape de circuit : elle naît en
@@ -33,12 +34,13 @@ public class RegieApprovisionnementCreateurCircuit
             @NotNull @DecimalMin("1") BigDecimal montantDemandeFcfa,
             @NotBlank @Size(max = 255) String motifReapprovisionnement,
             String etatJustificatifsDepenses,
-            BigDecimal montantJustificatifsValides
+            @LibelleChamp("Montant des justificatifs validés") BigDecimal montantJustificatifsValides
     ) {
     }
 
     private final RegiesTresorerieService regiesService;
     private final TresorerieRegieRepository regieRepository;
+    private final com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationApprovisionnementRegie regleApprovisionnement;
 
     @Override
     public String type() {
@@ -56,28 +58,28 @@ public class RegieApprovisionnementCreateurCircuit
                 "regieId", ReferenceCible.parId(RegieReferencesCircuit.TYPE));
     }
 
-    /** La régie peut naître dans le même circuit ; connue, elle est active et son plafond respecté. */
+    /**
+     * Règles du module : la régie peut naître dans le même circuit, inconnue
+     * elle n'est pas contrôlée ici (elle l'est à la création réelle) ; connue,
+     * elle est active, son plafond respecté, sans demande en attente de signatures.
+     */
     @Override
-    public void verifier(CreationApprovisionnementRegieCircuit f) {
-        regieRepository.findById(f.regieId()).ifPresent(regie -> {
-            if (!regie.isActif()) {
-                throw new ConflitMetierException("REGIE_INACTIVE", "La régie " + regie.getCode() + " est inactive.");
-            }
-            if (regie.getSoldeActuelFcfa().add(f.montantDemandeFcfa()).compareTo(regie.getPlafondAutoriseFcfa()) > 0) {
-                throw new RequeteInvalideException("PLAFOND_REGIE_DEPASSE",
-                        "Le montant demandé porterait la régie " + regie.getCode() + " au-delà de son plafond autorisé.");
-            }
-        });
+    public com.sodepa.erp.share.doublons.RegleDeCreation<CreationApprovisionnementRegieCircuit> regle() {
+        return regleApprovisionnement.pour(f -> requete(f, regieRepository.existsById(f.regieId()) ? f.regieId() : null));
     }
 
     @Override
     public String creer(CreationApprovisionnementRegieCircuit f, ContexteCreation contexte) {
-        return regiesService.creerApprovisionnementDepuisCircuit(CreerDemandeApprovisionnementRequest.builder()
-                .regieId(f.regieId())
+        return regiesService.creerApprovisionnementDepuisCircuit(requete(f, f.regieId())).toString();
+    }
+
+    private static CreerDemandeApprovisionnementRequest requete(CreationApprovisionnementRegieCircuit f, UUID regieId) {
+        return CreerDemandeApprovisionnementRequest.builder()
+                .regieId(regieId)
                 .montantDemandeFcfa(f.montantDemandeFcfa())
                 .motifReapprovisionnement(f.motifReapprovisionnement().trim())
                 .etatJustificatifsDepenses(f.etatJustificatifsDepenses())
                 .montantJustificatifsValides(f.montantJustificatifsValides())
-                .build()).toString();
+                .build();
     }
 }

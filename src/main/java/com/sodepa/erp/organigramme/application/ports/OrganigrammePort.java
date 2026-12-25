@@ -1,5 +1,6 @@
 package com.sodepa.erp.organigramme.application.ports;
 
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.organigramme.application.inputs.*;
 import com.sodepa.erp.organigramme.application.outputs.*;
@@ -13,6 +14,18 @@ import java.util.UUID;
 public interface OrganigrammePort {
 
     UniteOrganisationnelleOutput creerUnite(CreerUniteInput input);
+
+    /** Contrôle une création d'unité sans rien écrire. */
+    VerificationCreation verifierCreationUnite(CreerUniteInput input);
+
+    /** Contrôle une création de poste sans rien écrire. */
+    VerificationCreation verifierCreationPoste(CreerPosteInput input);
+
+    /** Contrôle une affectation sans rien écrire. */
+    VerificationCreation verifierCreationAffectation(AffecterCollaborateurInput input);
+
+    /** Contrôle une délégation sans rien écrire. */
+    VerificationCreation verifierCreationDelegation(CreerDelegationInput input);
 
     UniteOrganisationnelleOutput deplacerUnite(DeplacerUniteInput input);
 

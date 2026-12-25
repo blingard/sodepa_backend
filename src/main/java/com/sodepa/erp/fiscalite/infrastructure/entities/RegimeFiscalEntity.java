@@ -34,6 +34,10 @@ public class RegimeFiscalEntity {
     }
 
 
+    /** Pourquoi maintenir la création malgré un régime de même code ; non persisté. */
+    @Transient
+    private String motifDoublon;
+
     /**
      * Identifiant unique.
      */

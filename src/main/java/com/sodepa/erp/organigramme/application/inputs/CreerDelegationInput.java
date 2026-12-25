@@ -18,5 +18,6 @@ public record CreerDelegationInput(
         TypeDelegation typeDelegation,
         BigDecimal plafondMontant,
         Instant dateDebut,
-        Instant dateFin
+        Instant dateFin,
+        String motifDoublon
 ) {}

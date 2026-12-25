@@ -2,10 +2,9 @@ package com.sodepa.erp.comptabilite.generale.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.comptabilite.generale.application.inputs.CreateTiersInput;
 import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.TiersAdapter;
-import com.sodepa.erp.comptabilite.generale.infrastructure.repo.CompteRepository;
-import com.sodepa.erp.comptabilite.generale.infrastructure.repo.TiersRepository;
+import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationTiers;
 import com.sodepa.erp.comptabilite.generale.presentation.requests.CreateTiersRequest;
-import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import com.sodepa.erp.workflow.application.creation.ReferenceCible;
@@ -13,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Création d'un tiers par une étape de circuit : le formulaire est celui de
@@ -28,8 +28,7 @@ public class TiersCreateurCircuit implements CreateurEntite<CreateTiersRequest> 
     public static final Map<String, ReferenceCible> REFERENCES = Map.of(
             "compteCollectifCode", ReferenceCible.parCode(ComptesReferencesCircuit.TYPE));
 
-    private final TiersRepository tiersRepository;
-    private final CompteRepository compteRepository;
+    private final RegleCreationTiers regleTiers;
     private final TiersAdapter tiersAdapter;
 
     @Override
@@ -51,30 +50,25 @@ public class TiersCreateurCircuit implements CreateurEntite<CreateTiersRequest> 
      * Mêmes contrôles qu'à la soumission (code libre, compte au plan), plus
      * les coordonnées que la table des tiers exige.
      */
+    /** Le motif de doublon passe par la saisie du circuit, pas par un champ du formulaire. */
     @Override
-    public void verifier(CreateTiersRequest f) {
-        if (tiersRepository.findByCode(f.code()).isPresent()) {
-            throw new RequeteInvalideException("TIERS_CODE_EXISTANT",
-                    "Le code tiers « " + f.code() + " » est déjà utilisé.");
-        }
-        if (f.compteCollectifCode() != null && !compteRepository.existsByCode(f.compteCollectifCode())) {
-            throw new RequeteInvalideException("COMPTE_INTROUVABLE",
-                    "Le compte « " + f.compteCollectifCode() + " » n'existe pas dans le plan comptable.");
-        }
-        if (vide(f.adresse()) || vide(f.telephone()) || vide(f.email())) {
-            throw new RequeteInvalideException("TIERS_COORDONNEES_MANQUANTES",
-                    "Renseignez l'adresse, le téléphone et l'e-mail du tiers : ils sont exigés pour l'enregistrer.");
-        }
+    public Set<String> champsIgnores() {
+        return Set.of("motifDoublon");
+    }
+
+    /** Même contrôle que l'API : compte collectif, coordonnées, raison sociale. */
+    @Override
+    public RegleDeCreation<CreateTiersRequest> regle() {
+        return regleTiers.pour(TiersCreateurCircuit::enEntree);
     }
 
     @Override
     public String creer(CreateTiersRequest f, ContexteCreation contexte) {
-        CreateTiersInput input = new CreateTiersInput(f.code(), f.raisonSociale(), f.adresse(), f.telephone(),
-                f.email(), f.typeTiers(), f.compteCollectifCode());
-        return tiersAdapter.creerDepuisCircuit(input, contexte.makerId()).toString();
+        return tiersAdapter.creerDepuisCircuit(enEntree(f), contexte.makerId()).toString();
     }
 
-    private static boolean vide(String valeur) {
-        return valeur == null || valeur.isBlank();
+    private static CreateTiersInput enEntree(CreateTiersRequest f) {
+        return new CreateTiersInput(f.raisonSociale(), f.adresse(), f.telephone(), f.email(), f.typeTiers(),
+                f.compteCollectifCode(), null);
     }
 }

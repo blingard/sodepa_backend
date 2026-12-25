@@ -14,10 +14,10 @@ import java.util.UUID;
  */
 public record SaisieEcritureRequest(
         @NotNull UUID journalId,
-        @NotBlank String numeroPiece,
         @NotBlank String libelle,
         @NotNull LocalDate dateComptable,
         Devise typeDevise,
         BigDecimal tauxChange,
-        @NotEmpty List<LigneRequest> lignes
+        @NotEmpty List<LigneRequest> lignes,
+        @jakarta.validation.constraints.Size(max = 1000) String motifDoublon
 ) {}

@@ -35,20 +35,24 @@ public class TiersRestController {
     private final ListTiersUseCase listTiersUseCase;
     private final UpdateTiersUseCase updateTiersUseCase;
     private final TiersValidateOrRejectUseCase tiersValidateOrRejectUseCase;
+    private final com.sodepa.erp.comptabilite.generale.infrastructure.adapter.TiersAdapter tiersAdapter;
 
     @PreAuthorize("hasAuthority('INIT_CREATE_TIERS')")
     @PostMapping("/init_create")
     public com.sodepa.erp.share.SubmissionOutput createTiers(@Valid @RequestBody CreateTiersRequest request) {
-        CreateTiersInput input = new CreateTiersInput(
-                request.code(),
-                request.raisonSociale(),
-                request.adresse(),
-                request.telephone(),
-                request.email(),
-                request.typeTiers(),
-                request.compteCollectifCode()
-        );
-        return createTiersUseCase.execute(input);
+        return createTiersUseCase.execute(enEntree(request));
+    }
+
+    /** Contrôle une création sans rien écrire : refus et doublons probables, champ par champ. */
+    @PreAuthorize("hasAuthority('INIT_CREATE_TIERS')")
+    @PostMapping("/verifier-creation")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreation(@RequestBody CreateTiersRequest request) {
+        return tiersAdapter.verifierCreation(enEntree(request));
+    }
+
+    private static CreateTiersInput enEntree(CreateTiersRequest request) {
+        return new CreateTiersInput(request.raisonSociale(), request.adresse(), request.telephone(), request.email(),
+                request.typeTiers(), request.compteCollectifCode(), request.motifDoublon());
     }
 
     @PreAuthorize("hasAuthority('LIST_ALL_TIERS')")
@@ -65,8 +69,9 @@ public class TiersRestController {
 
     @PreAuthorize("hasAuthority('GET_FULL_TIERS_INFO')")
     @GetMapping
-    public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable) {
-        return getPageTiersUseCase.execute(pageable);
+    public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String recherche) {
+        return getPageTiersUseCase.execute(pageable, recherche);
     }
 
     @PreAuthorize("hasAuthority('LIST_ALL_TIERS')")

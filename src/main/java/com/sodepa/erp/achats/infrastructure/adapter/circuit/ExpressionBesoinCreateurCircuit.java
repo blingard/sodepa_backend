@@ -1,6 +1,9 @@
 package com.sodepa.erp.achats.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.achats.application.AchatsService;
+import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationExpressionBesoin;
+import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.achats.presentation.requests.CreerExpressionBesoinRequest;
 import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.UnitesReferencesCircuit;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
@@ -31,7 +34,9 @@ public class ExpressionBesoinCreateurCircuit
 
     public record CreationExpressionBesoinCircuit(
             @NotNull UUID uniteOrganisationnelleId,
-            @Size(min = 10, max = 100) String ligneBudgetaireImputation,
+            @Size(max = 100) String ligneBudgetaireImputation,
+            /** Ligne choisie dans la liste des lignes imputables : elle fait foi et donne le texte. */
+            UUID ligneBudgetaireId,
             @NotBlank @Size(min = 10, max = 100) String motif,
             @NotBlank @Size(min = 10, max = 100) String designation,
             @Size(min = 10, max = 100) String specificationsTechniques,
@@ -44,6 +49,8 @@ public class ExpressionBesoinCreateurCircuit
     private final AchatsService achatsService;
     private final EmployeRepository employeRepository;
     private final UserRepository userRepository;
+    private final UniteOrganisationnelleRepository uniteRepository;
+    private final RegleCreationExpressionBesoin regleExpressionBesoin;
 
     @Override
     public String type() {
@@ -58,15 +65,45 @@ public class ExpressionBesoinCreateurCircuit
     @Override
     public Map<String, ReferenceCible> references() {
         return Map.of(
-                "uniteOrganisationnelleId", ReferenceCible.parId(UnitesReferencesCircuit.TYPE));
+                "uniteOrganisationnelleId", ReferenceCible.parId(UnitesReferencesCircuit.TYPE),
+                "ligneBudgetaireId", ReferenceCible.parId(com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.circuit.LignesImputablesReferencesCircuit.TYPE));
+    }
+
+    /**
+     * Même contrôle que l'API : unité existante, article déjà demandé par
+     * l'unité cette année. L'unité peut naître dans le même circuit : sans
+     * elle, le reste est déjà contrôlé. Le numéro est attribué à la création.
+     */
+    @Override
+    public RegleDeCreation<CreationExpressionBesoinCircuit> regle() {
+        return regleExpressionBesoin.pour(f -> requete(f,
+                        uniteRepository.existsById(f.uniteOrganisationnelleId()) ? f.uniteOrganisationnelleId() : null),
+                Map.of("lignes", "designation"));
+    }
+
+    /** Modification par une étape : la ligne choisie et le texte d'imputation, contrôlés comme à la création. */
+    @Override
+    public void controlerModification(Map<String, Object> champs) {
+        regleExpressionBesoin.exigerImputationModifiee(champs);
     }
 
     @Override
     public String creer(CreationExpressionBesoinCircuit f, ContexteCreation contexte) {
-        CreerExpressionBesoinRequest requete = CreerExpressionBesoinRequest.builder()
-                .uniteOrganisationnelleId(f.uniteOrganisationnelleId())
+        CreerExpressionBesoinRequest requete = requete(f, f.uniteOrganisationnelleId());
+        if (contexte.makerId() != null) {
+            employeRepository.findByUtilisateurId(contexte.makerId()).ifPresent(e -> requete.setDemandeurId(e.getId()));
+            userRepository.findById(contexte.makerId())
+                    .ifPresent(u -> requete.setDemandeurNom(u.getPrenom() + " " + u.getNom()));
+        }
+        return achatsService.creerExpressionBesoinDepuisCircuit(requete).toString();
+    }
+
+    private static CreerExpressionBesoinRequest requete(CreationExpressionBesoinCircuit f, UUID uniteId) {
+        return CreerExpressionBesoinRequest.builder()
+                .uniteOrganisationnelleId(uniteId)
                 .motif(f.motif().trim())
                 .ligneBudgetaireImputation(f.ligneBudgetaireImputation())
+                .ligneBudgetaireId(f.ligneBudgetaireId())
                 .lignes(List.of(CreerExpressionBesoinRequest.LigneExpressionBesoinRequest.builder()
                         .designation(f.designation().trim())
                         .specificationsTechniques(f.specificationsTechniques())
@@ -75,11 +112,5 @@ public class ExpressionBesoinCreateurCircuit
                         .prixUnitaireEstime(f.prixUnitaireEstime())
                         .build()))
                 .build();
-        if (contexte.makerId() != null) {
-            employeRepository.findByUtilisateurId(contexte.makerId()).ifPresent(e -> requete.setDemandeurId(e.getId()));
-            userRepository.findById(contexte.makerId())
-                    .ifPresent(u -> requete.setDemandeurNom(u.getPrenom() + " " + u.getNom()));
-        }
-        return achatsService.creerExpressionBesoinDepuisCircuit(requete).toString();
     }
 }

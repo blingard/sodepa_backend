@@ -39,6 +39,7 @@ import java.util.UUID;
  * @param motif                motif saisi par l'auteur (désactivation, réactivation)
  * @param proposition          fiche telle qu'elle sera après application
  * @param actuel               fiche en vigueur, absente pour une création
+ * @param doublonSignale       doublon maintenu par l'auteur (motif, ressemblances) ; absent sinon
  * @param <T>                  type de fiche du référentiel
  */
 public record DemandeBudgetaireOutput<T>(
@@ -54,6 +55,7 @@ public record DemandeBudgetaireOutput<T>(
         Instant expiredAt,
         String motif,
         T proposition,
-        T actuel
+        T actuel,
+        com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse doublonSignale
 ) {
 }

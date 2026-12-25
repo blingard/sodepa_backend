@@ -65,6 +65,14 @@ public class RegiesTresorerieRestController {
         return ResponseEntity.status(HttpStatus.CREATED).body(regiesService.creerDemandeApprovisionnement(request));
     }
 
+    @PostMapping("/approvisionnements/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_APPROVISIONNEMENT')")
+    @Operation(summary = "Vérifier une demande d'approvisionnement, sans rien écrire")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationApprovisionnement(
+            @RequestBody CreerDemandeApprovisionnementRequest request) {
+        return regiesService.verifierCreationApprovisionnement(request);
+    }
+
     @PostMapping("/approvisionnements/{id}/signer-daf")
     @PreAuthorize("hasAuthority('SIGNER_DAF_APPROVISIONNEMENT')")
     @Operation(summary = "Visa préalable du Directeur Administratif et Financier (DAF)")
@@ -112,6 +120,14 @@ public class RegiesTresorerieRestController {
     public ResponseEntity<TresorerieRegieDepenseResponse> enregistrerDepense(
             @Valid @RequestBody EnregistrerDepenseRegieRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(regiesService.enregistrerDepense(request));
+    }
+
+    @PostMapping("/depenses/verifier-creation")
+    @PreAuthorize("hasAuthority('CREATE_DEPENSE_REGIE')")
+    @Operation(summary = "Vérifier une dépense de régie, sans rien écrire")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationDepense(
+            @RequestBody EnregistrerDepenseRegieRequest request) {
+        return regiesService.verifierCreationDepense(request);
     }
 
     @PutMapping("/depenses/validate_or_reject/{id}")

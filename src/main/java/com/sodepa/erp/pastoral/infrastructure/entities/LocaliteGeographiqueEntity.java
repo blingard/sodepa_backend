@@ -33,6 +33,10 @@ public class LocaliteGeographiqueEntity {
     }
 
 
+    /** Pourquoi maintenir la création malgré une fiche ressemblante ; non persisté. */
+    @Transient
+    private String motifDoublon;
+
     /**
      * Identifiant unique.
      */

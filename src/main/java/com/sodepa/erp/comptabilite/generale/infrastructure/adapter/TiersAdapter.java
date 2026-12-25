@@ -12,6 +12,11 @@ import com.sodepa.erp.comptabilite.generale.infrastructure.entities.TiersEntity;
 import com.sodepa.erp.comptabilite.generale.infrastructure.event.TiersEventInput;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.CompteRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.TiersRepository;
+import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationTiers;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.WorkflowStateService;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowInstanceEntity;
@@ -50,6 +55,9 @@ public class TiersAdapter {
     private final CompteRepository compteRepository;
     private final ObjectMapper objectMapper;
     private final UtilsService utilsService;
+    private final ControleCreation controleCreation;
+    private final RegleCreationTiers regle;
+    private final GenerateurDeCodes codes;
 
     private final static int MAX_PAGE_SIZE = 100;
 
@@ -57,25 +65,28 @@ public class TiersAdapter {
      * Enregistre un nouveau tiers dans le système.
      *
      * @param request les données de création du tiers.
-     * @throws IllegalArgumentException si le code existe déjà ou si le compte n'est pas présent dans le plan.
+     * @throws com.sodepa.erp.share.doublons.CreationContesteeException si la saisie ne peut pas aboutir, ou si
+     *         un tiers de même raison sociale existe ou attend et qu'aucun motif ne maintient la création
      */
     @Transactional
     public SubmissionOutput initCreateTiers(CreateTiersInput request) {
         utilsService.hasPermission(Permissions.INIT_CREATE_TIERS);
-        if (tiersRepository.findByCode(request.code()).isPresent()) {
-            throw new IllegalArgumentException("Le code tiers " + request.code() + " est déjà utilisé.");
-        }
-        if (request.compteCollectifCode() != null && !compteRepository.existsByCode(request.compteCollectifCode())) {
-            throw new IllegalArgumentException("Le compte " + request.compteCollectifCode() + " n'existe pas dans le plan comptable.");
-        }
+        SignalementDoublon doublon = controleCreation.exiger(regle, request, request.motifDoublon());
         UUID entityPk = UUID.randomUUID();
         Map<String, Object> payload = toPayload(request, entityPk, true);
         UUID requestId = workflowService.submitChange(
                 MakerCheckerEntityName.TIERS,
                 entityPk.toString(),
-                payload, MakerCheckerOperationType.CREATE
+                payload, MakerCheckerOperationType.CREATE, null, doublon
         );
         return new SubmissionOutput(requestId, entityPk);
+    }
+
+    /** Contrôle une création de tiers sans rien écrire : refus et doublons probables, champ par champ. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreation(CreateTiersInput request) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_TIERS);
+        return controleCreation.verifier(regle, request);
     }
 
     /**
@@ -90,7 +101,7 @@ public class TiersAdapter {
     public UUID creerDepuisCircuit(CreateTiersInput request, UUID makerId) {
         UUID entityPk = UUID.randomUUID();
         TiersEventInput event = new TiersEventInput(
-                entityPk, request.code(), request.raisonSociale(), request.adresse(), request.telephone(),
+                entityPk, null, request.raisonSociale(), request.adresse(), request.telephone(),
                 request.email(), request.typeTiers(), true, request.compteCollectifCode(),
                 makerId != null ? makerId.toString() : null);
         creation(event, entityPk);
@@ -236,13 +247,18 @@ public class TiersAdapter {
         return tiersRepository.findAllByActifIsTrueOrderByRaisonSocialeAsc().stream().map(this::map).collect(Collectors.toSet());
     }
 
+    /** Toutes les fiches, page par page. */
+    public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable) {
+        return getTiersByPage(pageable, null);
+    }
+
     /**
      * Récupère la liste de tous les tiers enregistrés par page.
      *
      * @return la liste des tiers.
      */
     @Transactional
-    public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable) {
+    public PageRecord<TiersSmartOutput> getTiersByPage(Pageable pageable, String recherche) {
         utilsService.hasPermission(Permissions.GET_FULL_TIERS_INFO);
         if(pageable.getPageSize() > MAX_PAGE_SIZE)
             pageable = PageRequest.of(
@@ -250,7 +266,10 @@ public class TiersAdapter {
                     MAX_PAGE_SIZE,
                     pageable.getSort()
             );
-        Page<TiersEntity> entityPage = tiersRepository.findAll(pageable);
+        Page<TiersEntity> entityPage = com.sodepa.erp.share.doublons.CleMetier.estVide(recherche)
+                ? tiersRepository.findAll(pageable)
+                : tiersRepository.rechercher("%" + com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche) + "%",
+                        recherche.strip(), pageable);
         Map<UUID, WorkflowInstanceEntity> activeById = workflowStateService.findActiveInstancesByEntityUuid(TIERS_WORKFLOW_ENTITY_NAMES);
         Set<UUID> materializedIds = new HashSet<>();
         List<TiersSmartOutput> items = new ArrayList<>();
@@ -401,9 +420,14 @@ public class TiersAdapter {
     }
 
     private void creation(TiersEventInput input, UUID entityId) {
+        controleCreation.exigerALaCreation(regle, new CreateTiersInput(input.raisonSociale(), input.adresse(),
+                input.telephone(), input.email(), input.typeTiers(), input.compteCollectifCode(), null));
+        // Le code naît avec le tiers : une demande rejetée ne consomme aucun numéro.
+        String code = input.code() != null && !input.code().isBlank() ? input.code()
+                : codes.attribuer("TRS", "seq_code_tiers", tiersRepository::count);
         TiersEntity entity = TiersEntity.builder()
                 .id(entityId)
-                .code(input.code())
+                .code(code)
                 .raisonSociale(input.raisonSociale())
                 .adresse(input.adresse())
                 .telephone(input.telephone())
@@ -422,7 +446,7 @@ public class TiersAdapter {
 
     private Map<String, Object> toPayload(CreateTiersInput input, UUID entityPk, boolean actif) {
         TiersEventInput event = new TiersEventInput(
-                entityPk, input.code(), input.raisonSociale(), input.adresse(), input.telephone(), input.email(),
+                entityPk, null, input.raisonSociale(), input.adresse(), input.telephone(), input.email(),
                 input.typeTiers(), actif, input.compteCollectifCode(), utilsService.getCurrentUser().getUserData().get().userId());
         return objectMapper.convertValue(event, new TypeReference<>() {});
     }

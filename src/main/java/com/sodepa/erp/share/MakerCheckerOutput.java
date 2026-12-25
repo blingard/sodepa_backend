@@ -26,6 +26,8 @@ public record MakerCheckerOutput(
         Instant createdAt,
         Instant decidedAt,
         Instant expiredAt,
-        MakerCheckerOperationType checkerOperationType
+        MakerCheckerOperationType checkerOperationType,
+        /** Doublon maintenu par l'auteur (motif, ressemblances) ; absent s'il n'en a signalé aucun. */
+        com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse doublonSignale
 ) {
 }

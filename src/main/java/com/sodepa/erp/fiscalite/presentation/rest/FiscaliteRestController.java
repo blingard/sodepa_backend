@@ -130,6 +130,13 @@ public class FiscaliteRestController {
      * @return Réponse HTTP 201 contenant le régime cré.
      */
     @PreAuthorize("hasAuthority('MANAGE_FISCALITE')")
+    @PostMapping("/regimes/verifier-creation")
+    @Operation(summary = "Vérifier la création d'un régime fiscal avant de la demander")
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationRegime(@RequestBody RegimeFiscalEntity request) {
+        return fiscaliteService.verifierCreationRegime(request);
+    }
+
+    @PreAuthorize("hasAuthority('MANAGE_FISCALITE')")
     @PostMapping("/regimes")
     @Operation(summary = "Créer un régime fiscal")
     public ResponseEntity<RegimeFiscalEntity> creerRegime(@Valid @RequestBody RegimeFiscalEntity request) {

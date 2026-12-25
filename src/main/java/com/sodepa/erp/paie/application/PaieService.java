@@ -58,6 +58,9 @@ public class PaieService {
     private final UtilsService utilsService;
     private final ObjectMapper objectMapper;
     private final ClickHouseManager clickHouseManager;
+    private final com.sodepa.erp.workflow.application.creation.ControleCreation controleCreation;
+    private final com.sodepa.erp.paie.infrastructure.adapter.regles.RegleCreationPeriodePaie reglePeriode;
+    private final com.sodepa.erp.paie.infrastructure.adapter.regles.RegleCreationVariablePaie regleVariable;
 
     public boolean canValidate(Permissions permission) {
         try {
@@ -107,6 +110,26 @@ public class PaieService {
         return periodesSansMontant();
     }
 
+    /** Nombre maximal d'employés rendus par {@link #employesSaisissables(String)}. */
+    public static final int MAX_EMPLOYES_SAISISSABLES = 50;
+
+    /**
+     * Les employés en fonction ou en essai à qui saisir une variable de paie,
+     * sans lire le dossier du personnel ({@code LIST_EMPLOYE}) : identité seule,
+     * au plus {@value #MAX_EMPLOYES_SAISISSABLES}, filtrés par matricule, nom ou
+     * prénom (casse, accents et espaces ignorés).
+     */
+    @Transactional(readOnly = true)
+    public List<com.sodepa.erp.paie.presentation.responses.EmployeSaisissableResponse> employesSaisissables(String recherche) {
+        utilsService.hasPermission(Permissions.CREATE_VARIABLE_PAIE);
+        String cle = com.sodepa.erp.share.doublons.CleMetier.normaliser(recherche)
+                .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return employeRepository.saisissablesEnPaie(cle, MAX_EMPLOYES_SAISISSABLES).stream()
+                .map(r -> new com.sodepa.erp.paie.presentation.responses.EmployeSaisissableResponse(
+                        UUID.fromString(r[0].toString()), (String) r[1], (String) r[2], (String) r[3]))
+                .toList();
+    }
+
     private List<PeriodePaieChoixResponse> periodesSansMontant() {
         return periodeRepository.findAll().stream()
                 .sorted(Comparator.comparing(PeriodePaieEntity::getAnnee)
@@ -137,7 +160,9 @@ public class PaieService {
     @Transactional
     public PeriodePaieResponse creerPeriode(CreerPeriodePaieRequest req) {
         utilsService.hasPermission(Permissions.CREATE_PERIODE_PAIE);
-        String code = controlerPeriode(req);
+        // Même mois déjà ouvert ou en attente : doublon certain (code unique), refusé en 409.
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon = controleCreation.exiger(reglePeriode, req, null);
+        String code = com.sodepa.erp.paie.infrastructure.adapter.regles.RegleCreationPeriodePaie.code(req);
 
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(req, Map.class));
@@ -148,7 +173,9 @@ public class PaieService {
                 MakerCheckerEntityName.PAIE_PERIODE,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
         log.info("Période de paie soumise au Maker-Checker: {} (Ticket: {})", code, uuid);
 
@@ -179,34 +206,30 @@ public class PaieService {
                         .build());
     }
 
-    /**
-     * Période encore inexistante. N'écrit rien.
-     *
-     * @return le code de la période
-     */
+    /** Contrôle une ouverture de période sans rien écrire : même mois déjà ouvert ou en attente (doublon certain). */
     @Transactional(readOnly = true)
-    public String controlerPeriode(CreerPeriodePaieRequest req) {
-        String code = String.format("%d-%02d", req.getAnnee(), req.getMois());
-        if (periodeRepository.findByCode(code).isPresent()) {
-            throw new RequeteInvalideException("PERIODE_PAIE_EXISTANTE", "La période de paie " + code + " existe déjà.");
-        }
-        return code;
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationPeriode(CreerPeriodePaieRequest req) {
+        utilsService.hasPermission(Permissions.CREATE_PERIODE_PAIE);
+        return controleCreation.verifier(reglePeriode, req);
     }
 
     /** Ouvre une période de paie au terme d'un circuit de validation, comme à l'acceptation d'une demande. */
     @Transactional
     public UUID creerPeriodeDepuisCircuit(CreerPeriodePaieRequest req) {
-        String code = controlerPeriode(req);
         UUID id = UUID.randomUUID();
-        Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(req, Map.class));
-        payload.put("code", code);
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("annee", req.getAnnee());
+        payload.put("mois", req.getMois());
         creationPeriodePaie(payload, id);
         return id;
     }
 
+    /** Le code {@code AAAA-MM} se déduit de l'année et du mois ; la contrainte unique est rejouée ici. */
     private PeriodePaieEntity creationPeriodePaie(Map<String, Object> payload, UUID periodeId) {
-        CreerPeriodePaieRequest req = objectMapper.convertValue(payload, CreerPeriodePaieRequest.class);
-        String code = (String) payload.get("code");
+        CreerPeriodePaieRequest req = new CreerPeriodePaieRequest(
+                Integer.valueOf(payload.get("annee").toString()), Integer.valueOf(payload.get("mois").toString()));
+        controleCreation.exigerALaCreation(reglePeriode, req);
+        String code = com.sodepa.erp.paie.infrastructure.adapter.regles.RegleCreationPeriodePaie.code(req);
         YearMonth ym = YearMonth.of(req.getAnnee(), req.getMois());
         LocalDate debut = ym.atDay(1);
         LocalDate fin = ym.atEndOfMonth();
@@ -270,14 +293,16 @@ public class PaieService {
     @Transactional
     public void ajouterVariable(UUID periodeId, AjouterVariablePaieRequest req) {
         utilsService.hasPermission(Permissions.CREATE_VARIABLE_PAIE);
-        PeriodePaieEntity periode = periodeRepository.findById(periodeId)
-                .orElseThrow(() -> new IllegalArgumentException("Période introuvable: " + periodeId));
-
+        // Période ouverte, employé connu ; même rubrique déjà saisie : doublon probable, à motiver.
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon = controleCreation.exiger(regleVariable,
+                new com.sodepa.erp.paie.infrastructure.adapter.regles.RegleCreationVariablePaie.Saisie(periodeId, req),
+                req.getMotifDoublon());
         EmployeEntity employe = employeRepository.findById(req.getEmployeId())
                 .orElseThrow(() -> new IllegalArgumentException("Employé introuvable: " + req.getEmployeId()));
 
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(req, Map.class));
+        payload.remove("motifDoublon");
         payload.put("id", id.toString());
         payload.put("periodeId", periodeId.toString());
 
@@ -285,7 +310,9 @@ public class PaieService {
                 MakerCheckerEntityName.PAIE_VARIABLE,
                 id.toString(),
                 payload,
-                MakerCheckerOperationType.CREATE
+                MakerCheckerOperationType.CREATE,
+                null,
+                doublon
         );
         log.info("Variable de paie soumise au Maker-Checker pour {} (Ticket: {})", employe.getMatricule(), uuid);
 
@@ -298,19 +325,34 @@ public class PaieService {
         ));
     }
 
+    /** Contrôle une variable de paie sans rien écrire : période ouverte, employé, même rubrique déjà saisie. */
+    @Transactional(readOnly = true)
+    public com.sodepa.erp.share.doublons.VerificationCreation verifierCreationVariable(UUID periodeId,
+                                                                                    AjouterVariablePaieRequest req) {
+        utilsService.hasPermission(Permissions.CREATE_VARIABLE_PAIE);
+        return controleCreation.verifier(regleVariable,
+                new com.sodepa.erp.paie.infrastructure.adapter.regles.RegleCreationVariablePaie.Saisie(periodeId, req));
+    }
+
     /** Ajoute une variable de paie au terme d'un circuit de validation, comme à l'acceptation d'une demande. */
     @Transactional
     public UUID ajouterVariableDepuisCircuit(UUID periodeId, AjouterVariablePaieRequest req) {
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(objectMapper.convertValue(req, Map.class));
+        payload.remove("motifDoublon");
         payload.put("periodeId", periodeId.toString());
         creationVariablePaie(payload, id);
         return id;
     }
 
     private VariablePaieEntity creationVariablePaie(Map<String, Object> payload, UUID variableId) {
-        AjouterVariablePaieRequest req = objectMapper.convertValue(payload, AjouterVariablePaieRequest.class);
         UUID periodeId = UUID.fromString(payload.get("periodeId").toString());
+        Map<String, Object> champs = new HashMap<>(payload);
+        champs.keySet().retainAll(java.util.Set.of("employeId", "codeRubrique", "libelle", "montant", "quantite", "commentaire"));
+        AjouterVariablePaieRequest req = objectMapper.convertValue(champs, AjouterVariablePaieRequest.class);
+        // Règles rejouées : la période a pu être validée ou clôturée pendant que la demande attendait.
+        controleCreation.exigerALaCreation(regleVariable,
+                new com.sodepa.erp.paie.infrastructure.adapter.regles.RegleCreationVariablePaie.Saisie(periodeId, req));
         PeriodePaieEntity periode = periodeRepository.findById(periodeId)
                 .orElseThrow(() -> new IllegalArgumentException("Période introuvable: " + periodeId));
 

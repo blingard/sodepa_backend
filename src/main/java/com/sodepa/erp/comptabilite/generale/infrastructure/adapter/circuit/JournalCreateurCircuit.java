@@ -2,8 +2,8 @@ package com.sodepa.erp.comptabilite.generale.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.comptabilite.generale.application.inputs.CreateJournalInput;
 import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.JournalAdapter;
-import com.sodepa.erp.comptabilite.generale.infrastructure.repo.JournalRepository;
-import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationJournal;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.utils.CodeJournal;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
@@ -27,7 +27,7 @@ public class JournalCreateurCircuit
     }
 
     private final JournalAdapter journalAdapter;
-    private final JournalRepository journalRepository;
+    private final RegleCreationJournal regleJournal;
 
     @Override
     public String type() {
@@ -39,12 +39,10 @@ public class JournalCreateurCircuit
         return CreationJournalCircuit.class;
     }
 
+    /** Même contrôle que l'API : code journal libre. */
     @Override
-    public void verifier(CreationJournalCircuit f) {
-        if (journalRepository.findByCode(f.code()).isPresent()) {
-            throw new RequeteInvalideException("JOURNAL_CODE_EXISTANT",
-                    "Un journal existe déjà avec le code " + f.code() + ".");
-        }
+    public RegleDeCreation<CreationJournalCircuit> regle() {
+        return regleJournal.pour(f -> new CreateJournalInput(f.code(), f.intitule(), f.typeJournal()));
     }
 
     @Override

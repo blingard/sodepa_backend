@@ -58,6 +58,8 @@ public record DemandeProfilFonctionnelOutput(
         List<String> permissionsRetirees,
         int porteursDirects,
         int titulairesPostes,
-        int delegataires
+        int delegataires,
+        /** Doublon maintenu par l'auteur (motif, ressemblances) ; absent s'il n'en a signalé aucun. */
+        com.sodepa.erp.workflow.presentation.responses.DoublonSignaleResponse doublonSignale
 ) {
 }

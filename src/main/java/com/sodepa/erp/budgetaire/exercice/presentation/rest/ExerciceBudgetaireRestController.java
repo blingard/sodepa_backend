@@ -18,10 +18,12 @@ import com.sodepa.erp.budgetaire.exercice.application.usecase.ListerDemandesExer
 import com.sodepa.erp.budgetaire.exercice.application.usecase.ListerExercicesUseCase;
 import com.sodepa.erp.budgetaire.exercice.application.usecase.RendreExecutoireUseCase;
 import com.sodepa.erp.budgetaire.exercice.application.usecase.TelechargerDocumentExerciceUseCase;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.exercice.presentation.requests.ApprouverExerciceRequest;
 import com.sodepa.erp.budgetaire.exercice.presentation.requests.CreerExerciceRequest;
 import com.sodepa.erp.budgetaire.exercice.presentation.requests.RendreExecutoireRequest;
 import com.sodepa.erp.share.SubmissionOutput;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.utils.PageRecord;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -70,6 +72,7 @@ public class ExerciceBudgetaireRestController {
     private final ApprouverExerciceUseCase approuverExerciceUseCase;
     private final TelechargerDocumentExerciceUseCase telechargerDocumentExerciceUseCase;
     private final RendreExecutoireUseCase rendreExecutoireUseCase;
+    private final ExerciceBudgetaireAdapter exerciceAdapter;
 
     /**
      * Demande la création d'un exercice.
@@ -83,6 +86,17 @@ public class ExerciceBudgetaireRestController {
     @PostMapping("/init_create")
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerExerciceRequest request) {
         return ResponseEntity.accepted().body(creerExerciceUseCase.execute(new CreerExerciceInput(request.annee())));
+    }
+
+    /**
+     * Contrôle une création sans rien écrire : année refusée, ou déjà prise
+     * par un exercice, une demande ou une saisie de circuit en attente.
+     */
+    @Operation(summary = "Vérifier une création d'exercice budgétaire, sans rien écrire")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_EXERCICE')")
+    @PostMapping("/verifier-creation")
+    public VerificationCreation verifierCreation(@RequestBody CreerExerciceRequest request) {
+        return exerciceAdapter.verifierCreation(new CreerExerciceInput(request.annee()));
     }
 
     /**

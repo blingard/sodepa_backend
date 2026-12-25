@@ -49,7 +49,7 @@ class RegiesLecturePermissionTest {
     @BeforeEach
     void preparer() {
         service = new RegiesTresorerieService(regieRepository, approvRepository, depenseRepository,
-                configService, workflowService, utilsService, new ObjectMapper(), clickHouseManager);
+                configService, workflowService, utilsService, new ObjectMapper(), clickHouseManager, null, null, null);
     }
 
     @Test

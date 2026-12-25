@@ -42,4 +42,9 @@ public interface ImmobilisationRepository extends JpaRepository<ImmobilisationEn
             @Param("recherche") String recherche,
             @Param("statut") StatutImmobilisation statut,
             Pageable pageable);
+
+    /** Immobilisations de même désignation acquises le même jour : [id, code — désignation]. */
+    @org.springframework.data.jpa.repository.Query(value = "SELECT CAST(id AS varchar), code || ' — ' || designation FROM immobilisations"
+            + " WHERE sodepa_cle(designation) || '|' || to_char(date_acquisition, 'YYYY-MM-DD') = :cle", nativeQuery = true)
+    java.util.List<Object[]> memeBienMemeDate(@org.springframework.data.repository.query.Param("cle") String cle);
 }

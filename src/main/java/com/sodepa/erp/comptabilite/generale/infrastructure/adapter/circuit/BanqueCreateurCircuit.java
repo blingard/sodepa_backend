@@ -2,9 +2,8 @@ package com.sodepa.erp.comptabilite.generale.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.comptabilite.generale.application.inputs.CreateBankInput;
 import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.BankAdapter;
-import com.sodepa.erp.comptabilite.generale.infrastructure.repo.BanqueRepository;
-import com.sodepa.erp.comptabilite.generale.infrastructure.repo.CompteRepository;
-import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.regles.RegleCreationBanque;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import com.sodepa.erp.workflow.application.creation.ReferenceCible;
@@ -32,8 +31,7 @@ public class BanqueCreateurCircuit implements CreateurEntite<CreationBanqueCircu
     public static final Map<String, ReferenceCible> REFERENCES = Map.of(
             "compteComptableCode", ReferenceCible.parCode(ComptesReferencesCircuit.TYPE));
 
-    private final BanqueRepository banqueRepository;
-    private final CompteRepository compteRepository;
+    private final RegleCreationBanque regleBanque;
     private final BankAdapter bankAdapter;
 
     @Override
@@ -51,23 +49,18 @@ public class BanqueCreateurCircuit implements CreateurEntite<CreationBanqueCircu
         return REFERENCES;
     }
 
-    /** Mêmes contrôles qu'à la soumission : code libre, compte au plan. */
+    /** Mêmes contrôles qu'à la soumission : code libre (ni pris, ni demandé), compte au plan. */
+    /** Même contrôle que l'API : compte au plan, banque de même nom. */
     @Override
-    public void verifier(CreationBanqueCircuit f) {
-        if (banqueRepository.findByCode(f.code()).isPresent()) {
-            throw new RequeteInvalideException("BANQUE_CODE_EXISTANT",
-                    "Le code banque « " + f.code() + " » est déjà utilisé.");
-        }
-        if (!compteRepository.existsByCode(f.compteComptableCode())) {
-            throw new RequeteInvalideException("COMPTE_INTROUVABLE",
-                    "Le compte de banque « " + f.compteComptableCode() + " » n'existe pas dans le plan comptable.");
-        }
+    public RegleDeCreation<CreationBanqueCircuit> regle() {
+        return regleBanque.pour(f -> new CreateBankInput(f.nom(), f.compteComptableCode(), null, null),
+                Map.of("name", "nom", "accountAccountingCode", "compteComptableCode"));
     }
 
     @Override
     public String creer(CreationBanqueCircuit f, ContexteCreation contexte) {
         MultipartFile logo = contexte.fichier(CHAMP_LOGO).orElse(null);
-        CreateBankInput input = new CreateBankInput(f.code(), f.nom(), f.compteComptableCode(), logo);
+        CreateBankInput input = new CreateBankInput(f.nom(), f.compteComptableCode(), logo, null);
         return bankAdapter.creerDepuisCircuit(input, contexte.makerId()).toString();
     }
 }

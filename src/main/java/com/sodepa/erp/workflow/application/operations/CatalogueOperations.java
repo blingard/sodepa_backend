@@ -50,6 +50,8 @@ public class CatalogueOperations {
     static final String CLE_OPERATION = "operation";
     static final String CLE_LIBELLE = "libelle";
     static final String CLE_ARGUMENTS = "arguments";
+    /** Type de l'entité créée, pour que les créations suivantes reconnaissent la demande. */
+    public static final String CLE_CREATION = "creation";
 
     /** Opération inscrite : sa règle et la méthode, sur le bean qui l'expose. */
     public record Operation(RegleOperation regle, String bean, Method methode) {
@@ -64,6 +66,11 @@ public class CatalogueOperations {
     @org.springframework.beans.factory.annotation.Autowired
     @Lazy
     private WorkflowService workflowService;
+
+    /** Contrôle unique des créations ; ses règles dépendent de beans qui dépendent du catalogue. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Lazy
+    private com.sodepa.erp.workflow.application.creation.CreationsSousCircuit creations;
 
     private final Map<String, Operation> operations = new ConcurrentHashMap<>();
 
@@ -159,20 +166,39 @@ public class CatalogueOperations {
         String cle = regle.operation() + ":" + objet;
         refuserSiEnAttente(cle);
 
+        // Une création passe par son contrôle unique : refus, doublon à motiver, clé gardée par la demande.
+        com.sodepa.erp.share.doublons.SignalementDoublon doublon = regle.creeUneEntite()
+                ? creations.exiger(regle.creation(), arguments[regle.formulaire()])
+                : null;
+
         List<Object> valeurs = new ArrayList<>();
-        for (Object a : arguments) {
-            valeurs.add(objectMapper.convertValue(a, Object.class));
+        for (int i = 0; i < arguments.length; i++) {
+            Object valeur = objectMapper.convertValue(arguments[i], Object.class);
+            // Le motif suit la demande, pas les arguments : la création réelle ne le relit pas.
+            if (doublon != null && i == regle.formulaire() && valeur instanceof Map<?, ?> m) {
+                Map<Object, Object> sansMotif = new LinkedHashMap<>(m);
+                sansMotif.remove(com.sodepa.erp.workflow.application.creation.CreationsSousCircuit.MOTIF);
+                valeur = sansMotif;
+            }
+            valeurs.add(valeur);
         }
         Map<String, Object> charge = new LinkedHashMap<>();
         charge.put(CLE_OPERATION, regle.operation());
         charge.put(CLE_LIBELLE, regle.libelle());
         charge.put(CLE_ARGUMENTS, valeurs);
+        if (doublon != null) {
+            charge.put(CLE_CREATION, regle.creation());
+        }
 
         TransactionTemplate t = new TransactionTemplate(transactions);
         t.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         com.sodepa.erp.workflow.application.MetriquesWorkflow.operationSoumise(regle.operation());
+        if (doublon == null) {
+            return t.execute(s -> workflowService.submitChange(MakerCheckerEntityName.OPERATION, cle, charge,
+                    MakerCheckerOperationType.UPDATE, "WF-" + regle.operation()));
+        }
         return t.execute(s -> workflowService.submitChange(MakerCheckerEntityName.OPERATION, cle, charge,
-                MakerCheckerOperationType.UPDATE, "WF-" + regle.operation()));
+                MakerCheckerOperationType.UPDATE, "WF-" + regle.operation(), doublon));
     }
 
     private void refuserSiEnAttente(String cle) {
@@ -187,6 +213,16 @@ public class CatalogueOperations {
     }
 
     /**
+     * Création réelle d'une opération qui crée une entité : refus et clé
+     * bloquante, contrôlés de nouveau juste avant d'écrire.
+     */
+    void exigerALaCreation(RegleOperation regle, Object[] arguments) {
+        if (regle.creeUneEntite() && regle.formulaire() < arguments.length) {
+            creations.exigerALaCreation(regle.creation(), arguments[regle.formulaire()]);
+        }
+    }
+
+    /**
      * Exécute l'opération approuvée, avec les arguments de la demande. À
      * appeler par le moteur, sous l'identité de l'auteur.
      */
@@ -196,7 +232,7 @@ public class CatalogueOperations {
                 .orElseThrow(() -> new ConflitMetierException("OPERATION_INCONNUE",
                         "Cette opération n'existe plus : la demande ne peut qu'être rejetée."));
         Method m = op.methode();
-        Object[] arguments = arguments(m, charge.get(CLE_ARGUMENTS));
+        Object[] arguments = arguments(op.regle().operation(), m, charge.get(CLE_ARGUMENTS));
         Object bean = contexte.getBean(op.bean());
         DecisionDuMoteur.pendant(() -> {
             try {
@@ -213,8 +249,27 @@ public class CatalogueOperations {
         });
     }
 
-    private Object[] arguments(Method m, Object brut) {
+    /**
+     * Arguments d'une demande soumise sous une forme antérieure de
+     * l'opération, convertis s'il en est déclaré une de ce nombre
+     * d'arguments ({@link FormeAnterieureOperation}) ; tels quels sinon.
+     */
+    private List<?> formeActuelle(String operation, List<?> valeurs) {
+        return contexte.getBeansOfType(FormeAnterieureOperation.class).values().stream()
+                .filter(f -> f.operation().equals(operation) && f.nombreArguments() == valeurs.size())
+                .findFirst()
+                .<List<?>>map(f -> {
+                    log.info("[WORKFLOW] Demande {} sous sa forme antérieure ({} arguments) : convertie", operation, valeurs.size());
+                    return f.convertir(valeurs);
+                })
+                .orElse(valeurs);
+    }
+
+    private Object[] arguments(String operation, Method m, Object brut) {
         List<?> valeurs = brut instanceof List<?> l ? l : List.of();
+        if (valeurs.size() != m.getParameterCount()) {
+            valeurs = formeActuelle(operation, valeurs);
+        }
         if (valeurs.size() != m.getParameterCount()) {
             throw new ConflitMetierException("OPERATION_MODIFIEE",
                     "L'opération a changé depuis la demande : elle ne peut qu'être rejetée.");

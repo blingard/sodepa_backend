@@ -8,9 +8,13 @@ import jakarta.validation.constraints.NotBlank;
  * <p>
  * Aucun identifiant technique {@code id} n'est accepté depuis le client : la règle cible
  * est résolue exclusivement par son {@code codeRegle} normalisé.
+ * <p>
+ * Sans {@code codeRegle}, la demande crée une règle : son code ({@code RS-AAAA-NNNN})
+ * est attribué à la validation, et {@code motifDoublon} maintient la création
+ * quand une règle de même type sur les mêmes éléments existe ou attend sa
+ * validation. Avec un {@code codeRegle}, elle modifie la règle existante qui le porte.
  */
 public record DemandeRegleSodRequest(
-        @NotBlank(message = "Le code de la règle SoD est obligatoire.")
         String codeRegle,
         @NotBlank(message = "Le libellé de la règle SoD est obligatoire.")
         String libelle,
@@ -21,6 +25,8 @@ public record DemandeRegleSodRequest(
         String elementB,
         String regleGestionRef,
         String risqueMetier,
-        boolean bloquant
+        boolean bloquant,
+        @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+        String motifDoublon
 ) {
 }

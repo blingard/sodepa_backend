@@ -124,4 +124,13 @@ public class CreerEmployeRequest {
      */
     @NotBlank(message = "L'échelon est obligatoire")
     private String echelon;
+
+    /**
+     * Pourquoi maintenir le recrutement quand un employé de même nom, prénom et
+     * date de naissance (et même numéro CNPS s'il est saisi) existe déjà ou
+     * attend sa validation. Le matricule ({@code SDP-AAAA-NNNN}) n'est jamais
+     * saisi : il est attribué à la création réelle.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

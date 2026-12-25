@@ -1,5 +1,6 @@
 package com.sodepa.erp.ged.infrastructure.entities;
 
+import org.hibernate.annotations.ColumnDefault;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -124,7 +125,8 @@ public class DocumentGedEntity {
     /**
      * Numéro incrémental de version du document (ex: 1, 2, 3).
      */
-    @Column(name = "numero_version", columnDefinition = "integer default 1")
+    @Column(name = "numero_version")
+    @ColumnDefault("1")
     @Builder.Default
     private Integer numeroVersion = 1;
 
@@ -137,7 +139,8 @@ public class DocumentGedEntity {
     /**
      * Durée légale ou réglementaire de conservation en années (défaut : 10 ans selon droit OHADA/fiscal).
      */
-    @Column(name = "duree_conservation_annees", columnDefinition = "integer default 10")
+    @Column(name = "duree_conservation_annees")
+    @ColumnDefault("10")
     @Builder.Default
     private Integer dureeConservationAnnees = 10;
 
@@ -150,14 +153,16 @@ public class DocumentGedEntity {
     /**
      * Statut dans le cycle de vie du document (BROUILLON, ARCHIVE, VALIDE, OBSOLETE, DETRUIT).
      */
-    @Column(name = "statut_cycle_vie", length = 30, columnDefinition = "varchar(30) default 'ARCHIVE'")
+    @Column(name = "statut_cycle_vie", length = 30)
+    @ColumnDefault("'ARCHIVE'")
     @Builder.Default
     private String statutCycleVie = "ARCHIVE";
 
     /**
      * Indicateur d'apposition d'une signature électronique qualifiée.
      */
-    @Column(name = "signe_electroniquement", columnDefinition = "boolean default false")
+    @Column(name = "signe_electroniquement")
+    @ColumnDefault("false")
     @Builder.Default
     private Boolean signeElectroniquement = false;
 

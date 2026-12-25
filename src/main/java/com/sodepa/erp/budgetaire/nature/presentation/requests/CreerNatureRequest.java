@@ -8,19 +8,16 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * Corps de {@code POST /api/budget/natures/init_create}.
+ * Corps de {@code POST /api/budget/natures/init_create}. Le code
+ * ({@code NAT-AAAA-NNNN}) est attribué par le système à la création réelle.
  *
- * @param code       code de la nature
- * @param libelle    libellé
- * @param section    {@code FONCTIONNEMENT}, {@code INVESTISSEMENT} ou {@code PRODUITS}
- * @param sens       {@code DEPENSE} ou {@code RECETTE}
- * @param compteCode code du compte SYSCOHADA, qui doit figurer au plan comptable
+ * @param libelle      libellé
+ * @param section      {@code FONCTIONNEMENT}, {@code INVESTISSEMENT} ou {@code PRODUITS}
+ * @param sens         {@code DEPENSE} ou {@code RECETTE}
+ * @param compteCode   code du compte SYSCOHADA, qui doit figurer au plan comptable
+ * @param motifDoublon pourquoi maintenir la création quand une nature de même libellé existe ou attend sa validation
  */
 public record CreerNatureRequest(
-        @Schema(example = "VENTES-BOVINS")
-        @NotBlank(message = "Indiquez le code de la nature.")
-        @Size(max = 30, message = "Le code ne doit pas dépasser 30 caractères.")
-        String code,
         @Schema(example = "Ventes de bovins")
         @NotBlank(message = "Indiquez le libellé de la nature.")
         @Size(max = 255, message = "Le libellé ne doit pas dépasser 255 caractères.")
@@ -34,6 +31,8 @@ public record CreerNatureRequest(
         @Schema(example = "701")
         @NotBlank(message = "Indiquez le compte SYSCOHADA.")
         @Size(max = 20, message = "Le code du compte ne doit pas dépasser 20 caractères.")
-        String compteCode
+        String compteCode,
+        @Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+        String motifDoublon
 ) {
 }

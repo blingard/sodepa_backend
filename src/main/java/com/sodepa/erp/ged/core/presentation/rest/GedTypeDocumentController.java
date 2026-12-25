@@ -110,7 +110,8 @@ public class GedTypeDocumentController {
                 req.signatureRequise(),
                 req.pdfaObligatoire(),
                 req.modeleS3Key(),
-                req.actif()
+                req.actif(),
+                req.motifDoublon()
         );
     }
 }

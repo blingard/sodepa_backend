@@ -27,6 +27,10 @@ public class FicheReferentielVersionEntity {
     @Builder.Default
     private String codePrefix = "FRV";
 
+    /** Pourquoi maintenir une nouvelle fiche malgré une fiche ressemblante ; non persisté. */
+    @Transient
+    private String motifDoublon;
+
     public String getPrefixeCode() {
         return this.codePrefix;
     }

@@ -15,5 +15,6 @@ public record ReleveManuelRequest(
     @NotNull LocalDate dateReleve,
     @NotNull BigDecimal soldeInitial,
     @NotNull BigDecimal soldeFinal,
-    @NotEmpty List<LigneReleveRequest> lignes
+    @NotEmpty List<LigneReleveRequest> lignes,
+    @jakarta.validation.constraints.Size(max = 1000) String motifDoublon
 ) {}

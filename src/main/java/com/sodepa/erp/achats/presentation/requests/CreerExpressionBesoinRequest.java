@@ -50,8 +50,16 @@ public class CreerExpressionBesoinRequest {
     /**
      * Champ ligneBudgetaireImputation : ligne budgetaire imputation utilisé pour le pilotage et le suivi dans CreerExpressionBesoinRequest.
      */
-    @Size(max = 100, min = 10, message = "JUSTIFICATION_REQUIRED_MIN_LENGTH_10_MAX_LENGTH_100")
+    @Size(max = 100, message = "MAX_LENGTH_100")
     private String ligneBudgetaireImputation;
+
+    /**
+     * Ligne budgétaire choisie dans {@code GET /api/budget/lignes/imputables},
+     * facultative. Quand elle est donnée, elle fait foi : elle doit être
+     * imputable et le texte d'imputation devient sa référence (le texte
+     * envoyé est ignoré).
+     */
+    private java.util.UUID ligneBudgetaireId;
 
     /**
      * Champ lignes : lignes utilisé pour le pilotage et le suivi dans CreerExpressionBesoinRequest.
@@ -86,7 +94,7 @@ public class CreerExpressionBesoinRequest {
     /**
      * Unité de mesure réglementaire dans le cadre des opérations SODEPA.
      */
-        @Size(max = 100, min = 10, message = "UNIT_OF_MEASURE_REQUIRED_MIN_LENGTH_10_MAX_LENGTH_100")
+        @Size(min = 1, max = 30, message = "UNIT_OF_MEASURE_LENGTH_1_TO_30")
         private String uniteMesure;
 
     /**
@@ -95,4 +103,10 @@ public class CreerExpressionBesoinRequest {
         @Positive(message = "ESTIMATED_UNIT_PRICE_REQUIRED_POSITIVE")
         private BigDecimal prixUnitaireEstime;
     }
+
+    /**
+     * Pourquoi maintenir la création quand la même unité a déjà demandé l'un de ces articles cette année. Le numéro ({@code EB-AAAA-NNNN}) n'est jamais saisi : il est attribué à la création réelle.
+     */
+    @jakarta.validation.constraints.Size(max = 1000, message = "Le motif ne doit pas dépasser 1 000 caractères.")
+    private String motifDoublon;
 }

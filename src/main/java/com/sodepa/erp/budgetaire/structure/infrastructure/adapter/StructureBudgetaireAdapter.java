@@ -11,6 +11,7 @@ import com.sodepa.erp.budgetaire.structure.application.inputs.DeciderDemandeStru
 import com.sodepa.erp.budgetaire.structure.application.inputs.ListerStructuresInput;
 import com.sodepa.erp.budgetaire.structure.application.inputs.ModifierStructureInput;
 import com.sodepa.erp.budgetaire.structure.application.outputs.StructureBudgetaireOutput;
+import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.regles.RegleCreationStructure;
 import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
 import com.sodepa.erp.budgetaire.structure.infrastructure.event.DemandeStructureEvent;
 import com.sodepa.erp.budgetaire.structure.infrastructure.repo.StructureBudgetaireRepository;
@@ -26,6 +27,9 @@ import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRep
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.Constats;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
@@ -34,6 +38,7 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -88,6 +93,8 @@ public class StructureBudgetaireAdapter {
     private final UtilsService utilsService;
     private final UsageReferentiels usageReferentiels;
     private final Clock horloge;
+    private final ControleCreation controleCreation;
+    private final RegleCreationStructure regle;
 
     /** Identifiant d'une structure, déduit de son unité. */
     public static UUID identifiantPour(UUID uniteId) {
@@ -96,35 +103,52 @@ public class StructureBudgetaireAdapter {
 
     // ─── Demandes ───────────────────────────────────────────────────────────
 
-    /** Soumet la déclaration d'une unité comme structure budgétaire. */
+    /**
+     * Soumet la déclaration d'une unité comme structure budgétaire.
+     *
+     * @throws com.sodepa.erp.share.doublons.CreationContesteeException unité, ordonnateur ou service refusés
+     *         (400, sous leur champ), ou unité déjà déclarée ou en attente de l'être (409)
+     */
     @Transactional
     public SubmissionOutput initCreer(CreerStructureInput input) {
         utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_STRUCTURE);
 
-        UniteOrganisationnelleEntity unite = verifierCreation(input);
+        // L'unité est une clé certaine : aucun motif ne force une seconde déclaration.
+        SignalementDoublon doublon = controleCreation.exiger(regle, input, null);
+        UniteOrganisationnelleEntity unite = uniteDeclarable(input.uniteId());
         UUID structureId = identifiantPour(unite.getId());
+        // Une demande antérieure au contrôle des doublons n'a pas de clé : l'identifiant la retrouve.
         refuserSiDemandeEnAttente(structureId, unite);
         return soumettre(structureId, DemandeStructureEvent.creation(
-                unite.getId(), input.ordonnateurPosteId(), input.serviceEngagementUniteId()), unite);
+                unite.getId(), input.ordonnateurPosteId(), input.serviceEngagementUniteId()), unite, doublon);
     }
 
-    /** Règles d'une déclaration : unité active et libre, ordonnateur, service d'engagement, englobement. */
-    private UniteOrganisationnelleEntity verifierCreation(CreerStructureInput input) {
-        UniteOrganisationnelleEntity unite = uniteDeclarable(input.uniteId());
-        if (structureRepository.existsByUniteId(unite.getId())) {
-            throw structureExistante(unite);
+    /** Contrôle une déclaration sans rien écrire : refus champ par champ, unité déjà déclarée ou attendue. */
+    @Transactional(readOnly = true)
+    public VerificationCreation verifierCreation(CreerStructureInput input) {
+        utilsService.hasPermission(Permissions.INIT_CREATE_BUDGET_STRUCTURE);
+        return controleCreation.verifier(regle, input);
+    }
+
+    /**
+     * Règles d'une déclaration, chacune sous son champ : unité active,
+     * ordonnateur de cette unité, service d'engagement de son sous-arbre, et
+     * pas de service d'une autre structure englobé. Le doublon (unité déjà
+     * déclarée) relève de la clé de {@link RegleCreationStructure}. N'écrit rien.
+     */
+    @Transactional(readOnly = true)
+    public void controlerCreation(CreerStructureInput input, Constats constats) {
+        UniteOrganisationnelleEntity unite = constats.obtenir("uniteId", () -> uniteDeclarable(input.uniteId()));
+        if (unite == null) {
+            constats.verifier("ordonnateurPosteId", () -> posteExistant(input.ordonnateurPosteId()));
+            constats.verifier("serviceEngagementUniteId", () -> serviceExistant(input.serviceEngagementUniteId()));
+            return;
         }
         UUID structureId = identifiantPour(unite.getId());
-        controlerOrdonnateur(unite, input.ordonnateurPosteId());
-        controlerService(unite, input.serviceEngagementUniteId(), structureId);
-        controlerEnglobement(unite, structureId);
-        return unite;
-    }
-
-    /** Contrôle une déclaration sans rien écrire. */
-    @Transactional(readOnly = true)
-    public void controlerCreation(CreerStructureInput input) {
-        verifierCreation(input);
+        constats.verifier("ordonnateurPosteId", () -> controlerOrdonnateur(unite, input.ordonnateurPosteId()));
+        constats.verifier("serviceEngagementUniteId",
+                () -> controlerService(unite, input.serviceEngagementUniteId(), structureId));
+        constats.verifier("uniteId", () -> controlerEnglobement(unite, structureId));
     }
 
     /**
@@ -325,13 +349,10 @@ public class StructureBudgetaireAdapter {
 
     private void creer(MakerCheckerRequestEntity demande, DemandeStructureEvent charge, UUID structureId,
                        String validateur) {
+        // L'organigramme a pu changer, ou l'unité être déclarée, pendant la validation.
+        controleCreation.exigerALaCreation(regle, new CreerStructureInput(charge.uniteId(),
+                charge.ordonnateurPosteId(), charge.serviceEngagementUniteId()));
         UniteOrganisationnelleEntity unite = uniteDeclarable(charge.uniteId());
-        if (structureRepository.existsByUniteId(unite.getId())) {
-            throw structureExistante(unite);
-        }
-        controlerOrdonnateur(unite, charge.ordonnateurPosteId());
-        controlerService(unite, charge.serviceEngagementUniteId(), structureId);
-        controlerEnglobement(unite, structureId);
 
         StructureBudgetaireEntity structure = nouvelleStructure(demande, charge, structureId);
         structure.setValidePar(validateur);
@@ -383,6 +404,24 @@ public class StructureBudgetaireAdapter {
     }
 
     // ─── Règles ─────────────────────────────────────────────────────────────
+
+    /** Poste désigné sans unité valable : seule son existence se contrôle. */
+    private void posteExistant(UUID posteId) {
+        if (posteId == null || !posteRepository.existsById(posteId)) {
+            throw new RequeteInvalideException("ORDONNATEUR_INVALIDE",
+                    posteId == null ? "Désignez le poste de l'ordonnateur."
+                            : "Le poste désigné comme ordonnateur n'existe pas dans l'organigramme.");
+        }
+    }
+
+    /** Service désigné sans unité valable : seule son existence se contrôle. */
+    private void serviceExistant(UUID serviceId) {
+        if (serviceId == null || !uniteRepository.existsById(serviceId)) {
+            throw new RequeteInvalideException("SERVICE_ENGAGEMENT_INVALIDE",
+                    serviceId == null ? "Désignez le service d'engagement."
+                            : "Le service d'engagement se choisit dans l'organigramme : cette unité n'y figure pas.");
+        }
+    }
 
     /** L'unité doit exister dans l'organigramme et y être active. */
     private UniteOrganisationnelleEntity uniteDeclarable(UUID uniteId) {
@@ -520,6 +559,14 @@ public class StructureBudgetaireAdapter {
     private SubmissionOutput soumettre(UUID structureId, DemandeStructureEvent demande, UniteOrganisationnelleEntity unite) {
         UUID demandeId = circuit.soumettre(MakerCheckerEntityName.BUDGET_STRUCTURE, structureId, demande.versCharge(),
                 demande.operation().typeMakerChecker());
+        log.info("Structures budgétaires : {} de {} soumise (demande {}).", demande.operation(), unite.getCode(), demandeId);
+        return new SubmissionOutput(demandeId, structureId);
+    }
+
+    private SubmissionOutput soumettre(UUID structureId, DemandeStructureEvent demande, UniteOrganisationnelleEntity unite,
+                                       SignalementDoublon doublon) {
+        UUID demandeId = circuit.soumettre(MakerCheckerEntityName.BUDGET_STRUCTURE, structureId, demande.versCharge(),
+                demande.operation().typeMakerChecker(), doublon);
         log.info("Structures budgétaires : {} de {} soumise (demande {}).", demande.operation(), unite.getCode(), demandeId);
         return new SubmissionOutput(demandeId, structureId);
     }

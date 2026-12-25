@@ -33,6 +33,10 @@ public class ModeleDocumentNumMasqueEntity {
     }
 
 
+    /** Pourquoi maintenir la création malgré un modèle de même code ; non persisté. */
+    @Transient
+    private String motifDoublon;
+
     /**
      * Identifiant unique.
      */

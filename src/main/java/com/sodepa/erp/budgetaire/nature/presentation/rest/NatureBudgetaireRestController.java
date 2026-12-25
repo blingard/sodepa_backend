@@ -19,9 +19,11 @@ import com.sodepa.erp.budgetaire.nature.application.usecase.ModifierNatureUseCas
 import com.sodepa.erp.budgetaire.nature.application.usecase.ReactiverNatureUseCase;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
+import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.NatureBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.nature.presentation.requests.CreerNatureRequest;
 import com.sodepa.erp.budgetaire.nature.presentation.requests.ModifierNatureRequest;
 import com.sodepa.erp.share.SubmissionOutput;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.utils.PageRecord;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -56,6 +58,7 @@ import java.util.UUID;
 @Tag(name = "Budget — natures", description = "Natures des lignes budgétaires et leur compte SYSCOHADA")
 public class NatureBudgetaireRestController {
 
+    private final NatureBudgetaireAdapter natureAdapter;
     private final CreerNatureUseCase creerNatureUseCase;
     private final ModifierNatureUseCase modifierNatureUseCase;
     private final DesactiverNatureUseCase desactiverNatureUseCase;
@@ -71,7 +74,19 @@ public class NatureBudgetaireRestController {
     @PostMapping("/init_create")
     public ResponseEntity<SubmissionOutput> initCreer(@Valid @RequestBody CreerNatureRequest request) {
         return ResponseEntity.accepted().body(creerNatureUseCase.execute(new CreerNatureInput(
-                request.code(), request.libelle(), request.section(), request.sens(), request.compteCode())));
+                request.libelle(), request.section(), request.sens(), request.compteCode(), request.motifDoublon())));
+    }
+
+    /**
+     * Contrôle une création sans rien écrire : refus champ par champ, et
+     * nature de même libellé existante ou en attente (doublon probable).
+     */
+    @Operation(summary = "Vérifier une création de nature, sans rien écrire")
+    @PreAuthorize("hasAuthority('INIT_CREATE_BUDGET_NATURE')")
+    @PostMapping("/verifier-creation")
+    public VerificationCreation verifierCreation(@RequestBody CreerNatureRequest request) {
+        return natureAdapter.verifierCreation(new CreerNatureInput(
+                request.libelle(), request.section(), request.sens(), request.compteCode(), null));
     }
 
     /** Demande le changement de libellé. */

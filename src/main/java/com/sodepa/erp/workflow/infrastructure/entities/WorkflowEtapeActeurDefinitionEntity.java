@@ -1,5 +1,6 @@
 package com.sodepa.erp.workflow.infrastructure.entities;
 
+import org.hibernate.annotations.ColumnDefault;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
@@ -170,7 +171,8 @@ public class WorkflowEtapeActeurDefinitionEntity {
     /**
      * Indicateur d'activation de ce validateur. Si faux, aucune tâche ne lui est générée.
      */
-    @Column(nullable = false, columnDefinition = "boolean default true")
+    @Column(nullable = false)
+    @ColumnDefault("true")
     @Builder.Default
     private boolean actif = true;
 
