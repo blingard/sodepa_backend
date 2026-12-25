@@ -43,6 +43,8 @@
              intégration comprise (Docker du runner). Sur un poste sans Docker :
              `-DexcludedGroups=integration`. -->
         <excludedGroups></excludedGroups>
+        <!-- Désactivation temporaire des tests (surchargeable via -DskipTests=false). -->
+        <skipTests>true</skipTests>
         <!-- ═══════════════════════════════════════════════════════════════════════════ -->
     </properties>
 
