@@ -1,5 +1,7 @@
 package com.sodepa.erp.achats;
 
+import com.sodepa.erp.budgetaire.commun.perimetre.Perimetre;
+import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
@@ -23,19 +25,23 @@ import com.sodepa.erp.rh.infrastructure.entities.StatutActivite;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 import com.sodepa.erp.share.doublons.CleMetier;
 import com.sodepa.erp.support.PostgresIntegrationTest;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 /**
  * Requêtes en base des références saisies : une ligne budgétaire se retrouve
@@ -56,6 +62,12 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
     @Autowired private ElementProgrammatiqueRepository elements;
     @Autowired private EmployeRepository employes;
     @Autowired private LignesImputablesAdapter imputables;
+    @MockitoBean private PerimetreBudgetaire perimetre;
+
+    @BeforeEach
+    void toutesLesStructures() {
+        when(perimetre.courant()).thenReturn(new Perimetre(true, Set.of()));
+    }
 
     @Test
     @DisplayName("ligne budgétaire : élément × nature (ou unité × élément × nature, ou identifiant) d'un exercice non clos")

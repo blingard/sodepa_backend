@@ -35,7 +35,7 @@ public final class ImputationSaisie {
 
     /** Refus d'une ligne choisie inconnue ou d'un exercice clos. */
     public static final String MESSAGE_LIGNE_INTROUVABLE =
-            "La ligne budgétaire choisie n'existe pas ou appartient à un exercice clos.";
+            "La ligne budgétaire choisie n'existe pas ou son exercice n'est pas ouvert à la dépense.";
 
     private ImputationSaisie() {
     }
@@ -110,6 +110,25 @@ public final class ImputationSaisie {
         exiger(lignes, ligneId, texte, champTexte, sujet, reference -> champs.put(champTexte, reference));
         if (ligneId == null && champs.containsKey(champTexte)) {
             champs.put(CHAMP_IDENTIFIANT, null);
+        }
+    }
+
+    /**
+     * Étape de circuit sur un achat : la ligne choisie écrit la référence,
+     * jamais l'inverse ; un texte saisi seul est écarté (US-BUD-241).
+     *
+     * @param champs valeurs saisies, réécrites sur place
+     */
+    public static void choisieDansChamps(LignesImputables lignes, Map<String, Object> champs, String champTexte,
+                                         String sujet) {
+        if (champs == null) {
+            return;
+        }
+        champs.remove(champTexte);
+        if (champs.containsKey(CHAMP_IDENTIFIANT)) {
+            champs.put(champTexte, null);
+            exiger(lignes, uuid(champs.get(CHAMP_IDENTIFIANT)), null, champTexte, sujet,
+                    reference -> champs.put(champTexte, reference));
         }
     }
 

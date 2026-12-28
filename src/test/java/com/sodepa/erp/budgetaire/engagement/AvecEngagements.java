@@ -57,12 +57,13 @@ public abstract class AvecEngagements extends DepenseIntegrationTest {
 
     protected EngagementDetailOutput depuisVisa(UUID visaId, UUID ligne, long montant) {
         return engagements.etablir(new EtablirEngagementInput(visaId, null, null, null, "Etablissements Vetcam", null,
-                sur(ligne, montant), null, null, null, null));
+                sur(ligne, montant), null, null, null, null, null));
     }
 
     protected EngagementDetailOutput direct(TypeDepense type, List<ImputationLigne> imputations) {
         return engagements.etablir(new EtablirEngagementInput(null, type, "PIECE-7", "Dépense " + type.libelle(),
-                "Bénéficiaire " + type.libelle(), null, imputations, null, null, null, pdf("origine")));
+                "Bénéficiaire " + type.libelle(), null, imputations, null, null, null, null,
+                pdf("origine")));
     }
 
     /** Joint tout ce qui manque et coche tout : le bon est prêt pour la signature. */

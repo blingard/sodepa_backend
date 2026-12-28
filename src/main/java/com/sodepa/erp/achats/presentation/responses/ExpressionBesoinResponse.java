@@ -1,9 +1,15 @@
 package com.sodepa.erp.achats.presentation.responses;
 
+import com.sodepa.erp.achats.infrastructure.entities.EtatVisaBesoin;
 import com.sodepa.erp.achats.infrastructure.entities.ExpressionBesoinEntity;
 import com.sodepa.erp.achats.infrastructure.entities.ExpressionBesoinLigneEntity;
 import com.sodepa.erp.achats.infrastructure.entities.StatutExpressionBesoin;
 import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,10 +40,14 @@ public class ExpressionBesoinResponse {
     private BigDecimal montantEstimeTotal;
     private boolean stockDisponible;
     private boolean attestationCarenceEtablie;
-    private boolean budgetDisponible;
+    private EtatVisaBesoin visaBudgetaire;
+    private String visaNumero;
+
+    /** Motif du refus, ou raison pour laquelle aucun visa n'est demandé. */
+    private String visaMotif;
     private String ligneBudgetaireImputation;
 
-    /** Ligne budgétaire choisie par son identifiant ; vide pour une imputation saisie en texte. */
+    /** Ligne budgétaire choisie ; la référence ci-dessus en découle. */
     private UUID ligneBudgetaireId;
     private StatutExpressionBesoin statut;
     private boolean enCoursDeModification;
@@ -93,7 +103,9 @@ public class ExpressionBesoinResponse {
                 .montantEstimeTotal(entity.getMontantEstimeTotal())
                 .stockDisponible(entity.isStockDisponible())
                 .attestationCarenceEtablie(entity.isAttestationCarenceEtablie())
-                .budgetDisponible(entity.isBudgetDisponible())
+                .visaBudgetaire(entity.etatDuVisa())
+                .visaNumero(entity.getVisaNumero())
+                .visaMotif(entity.getVisaMotif())
                 .ligneBudgetaireImputation(entity.getLigneBudgetaireImputation())
                 .ligneBudgetaireId(entity.getLigneBudgetaireId())
                 .statut(entity.getStatut())

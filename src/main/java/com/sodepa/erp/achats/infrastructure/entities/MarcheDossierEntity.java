@@ -1,8 +1,24 @@
 package com.sodepa.erp.achats.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -10,7 +26,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import com.sodepa.erp.workflow.application.creation.LibelleChamp;
 
 /**
  * Entité de persistance représentant `MarcheDossierEntity` au sein du système ERP SODEPA.
@@ -113,9 +128,18 @@ public class MarcheDossierEntity {
     @Column(name = "ligne_budgetaire_code", length = 100)
     private String ligneBudgetaireCode;
 
-    /** Ligne budgétaire choisie par son identifiant à la saisie ; vide pour une imputation saisie en texte. */
+    /** Ligne budgétaire choisie dans le budget, celle de l'expression de besoin quand il y en a une. */
     @Column(name = "ligne_budgetaire_id")
     private UUID ligneBudgetaireId;
+
+    /** Bon d'engagement signé de la commande (US-BUD-242) ; vide tant qu'il ne l'est pas. */
+    @NonModifiableParCircuit
+    @Column(name = "engagement_id")
+    private UUID engagementId;
+
+    @NonModifiableParCircuit
+    @Column(name = "engagement_numero", length = 60)
+    private String engagementNumero;
 
     /**
      * Champ delaiLivraisonJours : delai livraison jours utilisé pour le pilotage et le suivi dans MarcheDossierEntity.

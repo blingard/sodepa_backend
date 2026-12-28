@@ -8,11 +8,14 @@ import com.sodepa.erp.budgetaire.depense.application.TypeDepense;
 import com.sodepa.erp.budgetaire.depense.infrastructure.entities.ImputationLigne;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.DossierEngagement;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.EngagementEntity;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.EtatEngagement;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.repo.EngagementRepository;
 import com.sodepa.erp.budgetaire.execution.application.inputs.PaiementInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.PieceOrigine;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.DemandeOperation;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.MoteurExecution;
+import com.sodepa.erp.budgetaire.paiement.application.PaiementsDeLaTresorerie;
+import com.sodepa.erp.budgetaire.paiement.application.PaiementsDeLaTresorerie.PaiementConstate;
 import com.sodepa.erp.budgetaire.paiement.application.ResultatPaiement;
 import com.sodepa.erp.budgetaire.paiement.application.inputs.ConstaterPaiementInput;
 import com.sodepa.erp.budgetaire.paiement.application.outputs.PaiementOutput;
@@ -23,7 +26,9 @@ import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -42,7 +47,7 @@ import static com.sodepa.erp.budgetaire.depense.infrastructure.adapter.SaisieDep
  */
 @Service
 @RequiredArgsConstructor
-public class PaiementAdapter {
+public class PaiementAdapter implements PaiementsDeLaTresorerie {
 
     private final PaiementRepository paiementRepository;
     private final EngagementRepository engagementRepository;
@@ -51,13 +56,23 @@ public class PaiementAdapter {
     private final MoteurExecution moteur;
     private final CircuitReferentielBudgetaire circuit;
     private final UtilsService utilsService;
+    private final ApplicationEventPublisher evenements;
     private final Clock horloge;
 
     /** Rend le paiement, ou un refus déjà signalé au chef du budget quand il dépasse le liquidé. */
     @Transactional
     public ResultatPaiement constater(ConstaterPaiementInput input) {
         utilsService.hasPermission(Permissions.CONSTATER_BUDGET_PAIEMENT);
+        return enregistrer(input);
+    }
 
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public ResultatPaiement signaler(ConstaterPaiementInput input) {
+        return enregistrer(input);
+    }
+
+    private ResultatPaiement enregistrer(ConstaterPaiementInput input) {
         String cle = texte(input.cle(), 150, "CLE_OBLIGATOIRE", "Indiquez la clé du paiement.");
         String reference = texte(input.reference(), 100, "REFERENCE_OBLIGATOIRE", "Indiquez la référence du paiement.");
         String numero = texte(input.engagement(), 60, "ENGAGEMENT_OBLIGATOIRE", "Indiquez le numéro du bon d'engagement.");
@@ -101,6 +116,12 @@ public class PaiementAdapter {
         be.setMontantPaye(be.getMontantPaye() + input.montant());
         be.suivreSesMontants();
         engagementRepository.saveAndFlush(be);
+        if (be.getDossierId() != null) {
+            evenements.publishEvent(new PaiementConstate(be.getDossierModule(), be.getDossierId(), be.getId(),
+                    input.montant(), engagementRepository.findByDossierModuleAndDossierIdAndEtatNot(be.getDossierModule(),
+                            be.getDossierId(), EtatEngagement.ANNULE).stream()
+                    .allMatch(b -> b.getEtat() == EtatEngagement.PAYE)));
+        }
         return ResultatPaiement.constate(sorties(be, List.of(paiement)).getFirst());
     }
 

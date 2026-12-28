@@ -9,11 +9,13 @@ import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.BonCommandeAd
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.EditionEngagementAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.EngagementAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.PointControleAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.PropositionEngagementAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.SignatureEngagementAdapter;
 import com.sodepa.erp.budgetaire.engagement.presentation.rest.BonCommandeRestController;
 import com.sodepa.erp.budgetaire.engagement.presentation.rest.EditionEngagementRestController;
 import com.sodepa.erp.budgetaire.engagement.presentation.rest.EngagementRestController;
 import com.sodepa.erp.budgetaire.engagement.presentation.rest.PointControleRestController;
+import com.sodepa.erp.budgetaire.engagement.presentation.rest.PropositionEngagementRestController;
 import com.sodepa.erp.budgetaire.engagement.presentation.rest.SignatureEngagementRestController;
 import com.sodepa.erp.budgetaire.engagement.presentation.rest.SuiviEngagementRestController;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
@@ -226,6 +228,8 @@ class ReferentielsBudgetairesPermissionsTest {
             new Referentiel(AnomalieRestController.class, AnomalieAdapter.class, Map.of(
                     "lister", TRAITER_BUDGET_ANOMALIE,
                     "traiter", TRAITER_BUDGET_ANOMALIE)),
+            new Referentiel(PropositionEngagementRestController.class, PropositionEngagementAdapter.class, Map.of(
+                    "propositions", ETABLIR_BUDGET_ENGAGEMENT)),
             new Referentiel(BonCommandeRestController.class, BonCommandeAdapter.class, Map.of(
                     "lister", GET_BUDGET_ENGAGEMENT_INFO,
                     "mettreEnDemeure", GERER_BUDGET_BON_COMMANDE,

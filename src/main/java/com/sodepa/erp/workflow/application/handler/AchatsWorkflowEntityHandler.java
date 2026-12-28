@@ -19,7 +19,7 @@ import java.util.UUID;
  * Handler spécialisé de gestion du cycle de vie du workflow pour le module Achats (ex: Expression de Besoin).
  * <p>
  * Permet l'interaction multi-modules : lorsque le workflow universel avance, ce handler met à jour
- * l'état fonctionnel de l'expression de besoin (BROUILLON -> VALIDEE_HIERARCHIE -> VISEE_BUDGET -> APPROUVEE_DG).
+ * l'état fonctionnel de l'expression de besoin (APPROUVEE_DG au terme du circuit ; le visa du budget suit son propre état).
  * </p>
  */
 @Slf4j

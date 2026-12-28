@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +22,9 @@ import java.util.UUID;
 public interface MarcheDossierRepository extends JpaRepository<MarcheDossierEntity, UUID> {
     Optional<MarcheDossierEntity> findByNumeroDossier(String numeroDossier);
     Page<MarcheDossierEntity> findByTypeProcedure(TypeProcedureAchat type, Pageable pageable);
+    /** Autre dossier de ce besoin dans l'un de ces états. */
+    boolean existsByExpressionBesoinIdAndStatutInAndIdNot(UUID expressionBesoinId, Collection<StatutMarcheDossier> statuts,
+                                                         UUID id);
     Page<MarcheDossierEntity> findByStatut(StatutMarcheDossier statut, Pageable pageable);
 
     @Query("SELECT d FROM MarcheDossierEntity d WHERE d.expressionBesoin IS NULL OR d.expressionBesoin.uniteOrganisationnelle.materializedPath LIKE CONCAT(:pathPrefix, '%') ORDER BY d.dateCreation DESC")

@@ -21,6 +21,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
@@ -191,6 +199,20 @@ public class AchatsRestController {
         return ResponseEntity.ok(achatsService.modifierExpressionBesoin(id, request));
     }
 
+    /**
+     * Demande le visa budgétaire d'un besoin approuvé qui n'en a pas : ligne non choisie, visa
+     * refusé, ligne ou montant modifiés depuis (US-BUD-241).
+     *
+     * @param ligneBudgetaireId autre ligne à viser ; celle de la demande à défaut
+     */
+    @PostMapping("/expressions-besoin/{id}/demander-visa")
+    @PreAuthorize("hasAuthority('UPDATE_EXPRESSION')")
+    @Operation(summary = "Demander le visa budgétaire d'une expression de besoin")
+    public ExpressionBesoinResponse demanderVisa(@PathVariable UUID id,
+                                                 @RequestParam(required = false) UUID ligneBudgetaireId) {
+        return achatsService.demanderVisa(id, ligneBudgetaireId);
+    }
+
     // ==========================================
     // DOSSIERS D'ACHAT / BONS DE COMMANDE / MARCHÉS
     // ==========================================
@@ -271,22 +293,20 @@ public class AchatsRestController {
     }
 
     /**
-     * Enclenche la réservation budgétaire officielle du bon de commande sur la ligne de crédit associée.
+     * Attribue la commande au fournisseur du dossier. Une fois l'attribution validée, le service du
+     * budget reçoit le bon d'engagement à établir ; signé, le dossier passe « engagé » (US-BUD-242).
      *
      * @param id identifiant du dossier d'achat
-     * @param ligneBudgetaire référence de la rubrique budgétaire d'imputation, en texte
-     * @param ligneBudgetaireId ligne choisie dans {@code GET /api/budget/lignes/imputables} : elle fait foi
-     *                          et donne la référence (le texte est alors ignoré)
-     * @return le dossier mis à jour avec visa budgétaire
+     * @param ligneBudgetaireId ligne d'une lettre commande ou d'un marché sans expression de besoin
+     * @return le dossier, inchangé tant que l'attribution n'est pas validée
      */
     @PostMapping("/dossiers/{id}/engager-budget")
     @PreAuthorize("hasAuthority('ENGAGE_BUDGET')")
-    @Operation(summary = "Confirmer l'engagement budgétaire officiel")
+    @Operation(summary = "Attribuer la commande et demander son bon d'engagement")
     public ResponseEntity<MarcheDossierResponse> engagerBudget(
             @PathVariable UUID id,
-            @RequestParam(required = false) String ligneBudgetaire,
             @RequestParam(required = false) UUID ligneBudgetaireId) {
-        return ResponseEntity.ok(achatsService.engagerBudget(id, ligneBudgetaire, ligneBudgetaireId));
+        return ResponseEntity.ok(achatsService.engagerBudget(id, ligneBudgetaireId));
     }
 
     /**

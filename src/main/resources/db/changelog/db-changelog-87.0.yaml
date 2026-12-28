@@ -1,0 +1,187 @@
+# Changelog 87.0 — le budget suit les achats et la comptabilité (US-BUD-241 à 243).
+#
+# Le « budget disponible » qu'une expression de besoin déclarait d'office laisse
+# la place à l'état de son visa. Une commande attribuée attend son bon
+# d'engagement dans une proposition ; une liquidation garde l'écriture qui la
+# constate en comptabilité.
+databaseChangeLog:
+  - changeSet:
+      id: 87.0-01-achat-besoin-visa
+      author: sodepa-erp
+      changes:
+        - dropColumn:
+            tableName: achat_expressions_besoin
+            columnName: budget_disponible
+  - changeSet:
+      id: 87.0-02-achat-expressions-besoin-colonnes
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: achat_expressions_besoin
+            columns:
+              - column:
+                  name: visa_budgetaire
+                  type: varchar(20)
+                  defaultValue: 'NON_DEMANDE'
+                  remarks: NON_DEMANDE, A_VISER, VISE ou REFUSE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: visa_numero
+                  type: varchar(60)
+              - column:
+                  name: visa_motif
+                  type: varchar(1000)
+              - column:
+                  name: visa_id
+                  type: uuid
+              - column:
+                  name: visa_ligne_id
+                  type: uuid
+                  remarks: Ligne soumise au visa ; différente de l'imputation, le visa ne vaut plus
+              - column:
+                  name: visa_montant
+                  type: bigint
+                  remarks: Montant soumis au visa, en FCFA
+  - changeSet:
+      id: 87.0-03-marche-dossiers-colonnes
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: marche_dossiers
+            columns:
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  remarks: Bon d'engagement signé de la commande
+              - column:
+                  name: engagement_numero
+                  type: varchar(60)
+  - changeSet:
+      id: 87.0-04-budget-engagement-proposition
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_engagement_proposition
+      changes:
+        - createTable:
+            tableName: budget_engagement_proposition
+            remarks: Dépenses attribuées par un autre module, à engager par le service du budget (US-BUD-242)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: module
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: dossier_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference
+                  type: varchar(100)
+                  remarks: Numéro du dossier dans son module
+                  constraints:
+                    nullable: false
+              - column:
+                  name: objet
+                  type: varchar(500)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: visa_id
+                  type: uuid
+                  remarks: Visa de la demande ; vide pour une lettre commande ou un marché sans demande
+              - column:
+                  name: ligne_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: structure_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: beneficiaire
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fournisseur_id
+                  type: uuid
+              - column:
+                  name: propose_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: propose_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  remarks: Bon établi ; annulé, la proposition est de nouveau à engager
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_proposition
+            baseColumnNames: visa_id
+            referencedTableName: budget_visa
+            referencedColumnNames: id
+            constraintName: fk_budget_proposition_visa
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_proposition
+            baseColumnNames: ligne_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_budget_proposition_ligne
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_proposition
+            baseColumnNames: engagement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_proposition_be
+        - addUniqueConstraint:
+            tableName: budget_engagement_proposition
+            columnNames: module, dossier_id
+            constraintName: uk_budget_proposition_dossier
+        - sql:
+            sql: >
+              ALTER TABLE budget_engagement_proposition ADD CONSTRAINT ck_budget_proposition_montant CHECK (montant > 0)
+  - changeSet:
+      id: 87.0-05-budget-liquidation-colonnes
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: budget_liquidation
+            columns:
+              - column:
+                  name: ecriture_id
+                  type: uuid
+                  remarks: Écriture comptable qui constate la dépense
+              - column:
+                  name: ecriture_piece
+                  type: varchar(50)
+              - column:
+                  name: rapprochee_le
+                  type: timestamp with time zone

@@ -20,18 +20,18 @@ public interface LignesImputables {
     /** Code de refus d'une référence texte qui désigne plusieurs lignes imputables. */
     String AMBIGUE = "LIGNE_BUDGETAIRE_AMBIGUE";
 
-    /** Vrai si la référence désigne une ligne d'un exercice non clos ; faux pour une référence vide. */
+    /** Vrai si la référence désigne une ligne d'un exercice ouvert à la dépense ; faux pour une référence vide. */
     boolean existe(String reference);
 
     /**
-     * Nombre de lignes d'exercices non clos que la référence désigne : plus
+     * Nombre de lignes d'exercices ouverts que la référence désigne : plus
      * d'une quand les mêmes codes « élément × nature » se retrouvent dans
      * plusieurs structures ou plusieurs exercices ouverts ; 0 pour une
      * référence vide.
      */
     long compter(String reference);
 
-    /** La ligne de cet identifiant, si son exercice n'est pas clos. */
+    /** La ligne de cet identifiant, si son exercice est ouvert à la dépense : exécutoire, ou en régime transitoire. */
     java.util.Optional<LigneImputable> imputable(java.util.UUID id);
 
     /**
@@ -44,7 +44,7 @@ public interface LignesImputables {
     int LIMITE = 50;
 
     /**
-     * Lignes des exercices non clos dont les codes (élément, nature, unité)
+     * Lignes du périmètre de l'utilisateur, d'un exercice ouvert à la dépense, dont les codes (élément, nature, unité)
      * ou les libellés contiennent la recherche, normalisée comme
      * {@link #existe} ; toutes si elle est vide. Au plus {@link #LIMITE}.
      */
@@ -54,8 +54,9 @@ public interface LignesImputables {
      * Ligne proposée à la saisie d'une imputation.
      *
      * @param reference forme « élément × nature » que {@link #existe} accepte
-     * @param exercice  année de l'exercice
+     * @param exercice   année de l'exercice
+     * @param disponible crédit encore disponible, en FCFA
      */
-    record LigneImputable(java.util.UUID id, String reference, String libelle, int exercice) {
+    record LigneImputable(java.util.UUID id, String reference, String libelle, int exercice, long disponible) {
     }
 }

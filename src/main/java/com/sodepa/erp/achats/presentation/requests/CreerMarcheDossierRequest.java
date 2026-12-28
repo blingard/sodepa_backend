@@ -1,7 +1,19 @@
 package com.sodepa.erp.achats.presentation.requests;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -36,17 +48,13 @@ public class CreerMarcheDossierRequest {
     @Size(max = 50, message = "MAX_LENGTH_MARKET_50")
     private String objet;
 
-    /**
-     * Code normalisé unique identifiant ligneBudgetaireCode dans le référentiel SODEPA.
-     */
-    @Size(max = 50, message = "MAX_LENGTH_50")
+    /** Référence de la ligne choisie, écrite par le serveur : jamais saisie (US-BUD-241). */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String ligneBudgetaireCode;
 
     /**
-     * Ligne budgétaire choisie dans {@code GET /api/budget/lignes/imputables},
-     * facultative. Quand elle est donnée, elle fait foi : elle doit être
-     * imputable et le texte d'imputation devient sa référence (le texte
-     * envoyé est ignoré).
+     * Ligne budgétaire choisie dans {@code GET /api/budget/lignes/imputables} :
+     * elle doit être ouverte à la dépense.
      */
     private java.util.UUID ligneBudgetaireId;
 

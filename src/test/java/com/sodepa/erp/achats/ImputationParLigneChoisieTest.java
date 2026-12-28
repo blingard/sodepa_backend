@@ -58,7 +58,7 @@ class ImputationParLigneChoisieTest {
     @Test
     @DisplayName("ligne choisie imputable : le texte envoyé est remplacé par sa référence, sans autre contrôle du texte")
     void ligneChoisieDonneLeTexte() {
-        when(lignes.imputable(choisie)).thenReturn(Optional.of(new LigneImputable(choisie, REFERENCE, "DAF — Tâche", 2026)));
+        when(lignes.imputable(choisie)).thenReturn(Optional.of(new LigneImputable(choisie, REFERENCE, "DAF — Tâche", 2026, 0)));
 
         CreerExpressionBesoinRequest eb = CreerExpressionBesoinRequest.builder().ligneBudgetaireId(choisie)
                 .ligneBudgetaireImputation("n'importe quoi").build();
@@ -98,25 +98,19 @@ class ImputationParLigneChoisieTest {
     }
 
     @Test
-    @DisplayName("sans ligne choisie : référence texte ambiguë refusée sous le champ texte, unique acceptée")
+    @DisplayName("régie sans ligne choisie : référence texte ambiguë refusée sous le champ texte, unique acceptée")
     void referenceTexteAmbigue() {
         when(lignes.existe(REFERENCE)).thenReturn(true);
         when(lignes.compter(REFERENCE)).thenReturn(2L);
 
-        assertThat(controler(expression, CreerExpressionBesoinRequest.builder().ligneBudgetaireImputation(REFERENCE).build())
-                .liste()).extracting(Constat::champ, Constat::code, Constat::bloquant)
-                .containsExactly(tuple("ligneBudgetaireImputation", LignesImputables.AMBIGUE, true));
-        Constat ambigu = controler(dossier, CreerMarcheDossierRequest.builder().ligneBudgetaireCode(REFERENCE).build())
+        Constat ambigu = controler(depense, EnregistrerDepenseRegieRequest.builder().imputationBudgetaire(REFERENCE).build())
                 .liste().getFirst();
-        assertThat(ambigu.champ()).isEqualTo("ligneBudgetaireCode");
+        assertThat(ambigu.champ()).isEqualTo("imputationBudgetaire");
         assertThat(ambigu.code()).isEqualTo(LignesImputables.AMBIGUE);
         assertThat(ambigu.message()).contains("2 lignes");
-        assertThat(controler(depense, EnregistrerDepenseRegieRequest.builder().imputationBudgetaire(REFERENCE).build())
-                .liste()).extracting(Constat::champ, Constat::code)
-                .containsExactly(tuple("imputationBudgetaire", LignesImputables.AMBIGUE));
 
         when(lignes.compter(REFERENCE)).thenReturn(1L);
-        assertThat(controler(expression, CreerExpressionBesoinRequest.builder().ligneBudgetaireImputation(REFERENCE).build())
+        assertThat(controler(depense, EnregistrerDepenseRegieRequest.builder().imputationBudgetaire(REFERENCE).build())
                 .liste()).isEmpty();
         verify(lignes, never()).imputable(org.mockito.ArgumentMatchers.any());
     }

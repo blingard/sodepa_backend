@@ -24,8 +24,10 @@ public interface VisasDesModules {
      * @param module    module de la pièce, {@code ACHATS}
      * @param pieceId   identifiant de la pièce dans ce module
      * @param reference son numéro, affiché au service du budget
+     * @param demandeur compte de celui qui exprime le besoin, prévenu de la décision ; à défaut, l'utilisateur connecté
      */
-    record PieceAViser(String module, UUID pieceId, String reference, String objet, UUID ligneId, long montant) {
+    record PieceAViser(String module, UUID pieceId, String reference, String objet, UUID ligneId, long montant,
+                       String demandeur) {
     }
 
     /**

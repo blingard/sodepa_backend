@@ -2,11 +2,11 @@ package com.sodepa.erp.achats.infrastructure.adapter.circuit;
 
 import com.sodepa.erp.achats.application.AchatsService;
 import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationExpressionBesoin;
-import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
-import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.achats.presentation.requests.CreerExpressionBesoinRequest;
 import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.UnitesReferencesCircuit;
+import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
@@ -34,8 +34,7 @@ public class ExpressionBesoinCreateurCircuit
 
     public record CreationExpressionBesoinCircuit(
             @NotNull UUID uniteOrganisationnelleId,
-            @Size(max = 100) String ligneBudgetaireImputation,
-            /** Ligne choisie dans la liste des lignes imputables : elle fait foi et donne le texte. */
+            /** Ligne choisie dans la liste des lignes imputables. */
             UUID ligneBudgetaireId,
             @NotBlank @Size(min = 10, max = 100) String motif,
             @NotBlank @Size(min = 10, max = 100) String designation,
@@ -81,7 +80,7 @@ public class ExpressionBesoinCreateurCircuit
                 Map.of("lignes", "designation"));
     }
 
-    /** Modification par une étape : la ligne choisie et le texte d'imputation, contrôlés comme à la création. */
+    /** Modification par une étape : la ligne choisie, contrôlée comme à la création. */
     @Override
     public void controlerModification(Map<String, Object> champs) {
         regleExpressionBesoin.exigerImputationModifiee(champs);
@@ -102,7 +101,6 @@ public class ExpressionBesoinCreateurCircuit
         return CreerExpressionBesoinRequest.builder()
                 .uniteOrganisationnelleId(uniteId)
                 .motif(f.motif().trim())
-                .ligneBudgetaireImputation(f.ligneBudgetaireImputation())
                 .ligneBudgetaireId(f.ligneBudgetaireId())
                 .lignes(List.of(CreerExpressionBesoinRequest.LigneExpressionBesoinRequest.builder()
                         .designation(f.designation().trim())

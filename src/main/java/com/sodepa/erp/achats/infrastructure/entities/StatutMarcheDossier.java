@@ -8,6 +8,9 @@ public enum StatutMarcheDossier {
     BROUILLON,
     EN_ATTENTE_PROFORMA,
     SELECTION_PRESTATAIRE,
+    /** Attribué à un fournisseur : le service du budget établit le bon d'engagement. */
+    ATTRIBUE,
+    /** Bon d'engagement signé. */
     ENGAGE_BUDGET,
     SIGNE,
     NOTIFIE,

@@ -96,6 +96,16 @@ public class LiquidationEntity {
     @OrderColumn(name = "rang")
     private List<ImputationLigne> imputations = new ArrayList<>();
 
+    /** Écriture comptable qui constate la dépense (US-BUD-243). */
+    @Column(name = "ecriture_id")
+    private UUID ecritureId;
+
+    @Column(name = "ecriture_piece", length = 50)
+    private String ecriturePiece;
+
+    @Column(name = "rapprochee_le")
+    private Instant rapprocheeLe;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version;

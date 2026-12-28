@@ -17,8 +17,6 @@ import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
 import com.sodepa.erp.budgetaire.ligne.application.LignesImputables.LigneImputable;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.circuit.LignesImputablesReferencesCircuit;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
-import com.sodepa.erp.utils.MakerCheckerEntityName;
-import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 import com.sodepa.erp.share.doublons.Constats;
@@ -31,6 +29,8 @@ import com.sodepa.erp.tresorerie.regies.infrastructure.repo.TresorerieRegieDepen
 import com.sodepa.erp.tresorerie.regies.infrastructure.repo.TresorerieRegieRepository;
 import com.sodepa.erp.tresorerie.regies.presentation.requests.EnregistrerDepenseRegieRequest;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
+import com.sodepa.erp.utils.MakerCheckerEntityName;
+import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import com.sodepa.erp.workflow.application.creation.DescripteurChamps;
@@ -94,11 +94,11 @@ class ImputationHorsCreationTest {
             new ObjectMapper().findAndRegisterModules(), regleExpression, regleDossier);
 
     ImputationHorsCreationTest() {
-        LigneImputable ligne = new LigneImputable(choisie, REFERENCE, "DAF — Tâche / Nature", 2026);
+        LigneImputable ligne = new LigneImputable(choisie, REFERENCE, "DAF — Tâche / Nature", 2026, 0);
         when(lignes.imputable(choisie)).thenReturn(Optional.of(ligne));
         when(lignes.imputable(close)).thenReturn(Optional.empty());
         when(lignes.ligne(choisie)).thenReturn(Optional.of(ligne));
-        when(lignes.ligne(close)).thenReturn(Optional.of(new LigneImputable(close, "X × Y", "Ancienne", 2020)));
+        when(lignes.ligne(close)).thenReturn(Optional.of(new LigneImputable(close, "X × Y", "Ancienne", 2020, 0)));
         when(lignes.existe("ambigu")).thenReturn(true);
         when(lignes.compter("ambigu")).thenReturn(2L);
         when(lignes.existe("unique")).thenReturn(true);
@@ -113,7 +113,7 @@ class ImputationHorsCreationTest {
     void modificationLigneChoisie() {
         UUID id = expressionExistante();
         achats.modifierExpressionBesoin(id, CreerExpressionBesoinRequest.builder().motif("Renouvellement du parc")
-                .ligneBudgetaireId(choisie).ligneBudgetaireImputation("texte ignoré").build());
+                .ligneBudgetaireId(choisie).build());
 
         ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
         verify(workflow).submitChange(eq(MakerCheckerEntityName.EXPRESSION_BESOIN), eq(id.toString()), payload.capture(),
@@ -123,61 +123,49 @@ class ImputationHorsCreationTest {
     }
 
     @Test
-    @DisplayName("modification d'une expression de besoin : ligne close, texte inconnu ou ambigu refusés, rien n'est soumis")
+    @DisplayName("modification d'une expression de besoin : ligne close refusée, rien n'est soumis")
     void modificationRefusee() {
         UUID id = expressionExistante();
 
         assertThat(refus(() -> achats.modifierExpressionBesoin(id, CreerExpressionBesoinRequest.builder()
                 .ligneBudgetaireId(close).build())))
                 .containsExactly(tuple("ligneBudgetaireId", LignesImputables.INTROUVABLE));
-        assertThat(refus(() -> achats.modifierExpressionBesoin(id, CreerExpressionBesoinRequest.builder()
-                .ligneBudgetaireImputation("6011 carburant").build())))
-                .containsExactly(tuple("ligneBudgetaireImputation", LignesImputables.INTROUVABLE));
-        assertThat(refus(() -> achats.modifierExpressionBesoin(id, CreerExpressionBesoinRequest.builder()
-                .ligneBudgetaireImputation("ambigu").build())))
-                .containsExactly(tuple("ligneBudgetaireImputation", LignesImputables.AMBIGUE));
         verify(workflow, never()).submitChange(any(), anyString(), any(), any());
     }
 
     @Test
-    @DisplayName("engagement d'un dossier : ligne choisie (elle donne le code), texte ambigu refusé sous ligneBudgetaire")
+    @DisplayName("attribution d'un dossier : la ligne choisie donne le code, une ligne close est refusée")
     @SuppressWarnings("unchecked")
     void engagementBudgetaire() {
         UUID id = UUID.randomUUID();
         when(dossiers.findById(id)).thenReturn(Optional.of(MarcheDossierEntity.builder().id(id)
                 .typeProcedure(TypeProcedureAchat.BON_COMMANDE).build()));
 
-        achats.engagerBudget(id, null, choisie);
+        achats.engagerBudget(id, choisie);
         ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
         verify(workflow).submitChange(eq(MakerCheckerEntityName.MARCHE_DOSSIER), eq(id.toString()), payload.capture(),
                 eq(MakerCheckerOperationType.UPDATE));
         assertThat(payload.getValue()).containsEntry("ligneBudgetaireCode", REFERENCE)
                 .containsEntry("ligneBudgetaireId", choisie.toString());
 
-        assertThat(refus(() -> achats.engagerBudget(id, "ambigu")))
-                .containsExactly(tuple("ligneBudgetaire", LignesImputables.AMBIGUE));
-        assertThat(refus(() -> achats.engagerBudget(id, "x", close)))
+        assertThat(refus(() -> achats.engagerBudget(id, close)))
                 .containsExactly(tuple("ligneBudgetaireId", LignesImputables.INTROUVABLE));
-        // Sans ligne ni texte : rien à contrôler, comme avant.
-        achats.engagerBudget(id, null);
     }
 
     // ─── 2. Création par une étape de circuit ────────────────────────────────
 
     @Test
-    @DisplayName("formulaires d'étape : ligneBudgetaireId proposé comme REFERENCE aux lignes imputables, après le texte")
+    @DisplayName("formulaires d'étape : ligneBudgetaireId proposé comme REFERENCE aux lignes imputables, texte libre aux seules régies")
     void champDuFormulaireDEtape() {
         List<CreateurEntite<?>> createurs = List.of(createurExpression(), createurDossier(), createurDepense());
-        Map<String, String> champsTexte = Map.of("EXPRESSION_BESOIN", "ligneBudgetaireImputation",
-                "MARCHE_DOSSIER", "ligneBudgetaireCode", "REGIE_DEPENSE", "imputationBudgetaire");
         Map<String, Class<?>> entites = Map.of("EXPRESSION_BESOIN", ExpressionBesoinEntity.class,
                 "MARCHE_DOSSIER", MarcheDossierEntity.class, "REGIE_DEPENSE", TresorerieRegieDepenseEntity.class);
         for (CreateurEntite<?> c : createurs) {
             List<ChampModifiableResponse> champs = DescripteurChamps.pourFormulaire(c.formulaire(), c.references(),
                     c.champsIgnores(), entites.get(c.type()));
             List<String> cles = champs.stream().map(ChampModifiableResponse::cle).toList();
-            assertThat(cles.indexOf("ligneBudgetaireId")).as(c.type())
-                    .isEqualTo(cles.indexOf(champsTexte.get(c.type())) + 1);
+            assertThat(cles).as(c.type()).contains("ligneBudgetaireId")
+                    .doesNotContain("ligneBudgetaireImputation", "ligneBudgetaireCode");
             ChampModifiableResponse champ = champs.get(cles.indexOf("ligneBudgetaireId"));
             assertThat(champ.type()).isEqualTo(TypeChamp.REFERENCE);
             assertThat(champ.libelle()).isEqualTo("Ligne budgétaire");
@@ -191,7 +179,7 @@ class ImputationHorsCreationTest {
     @DisplayName("saisie d'étape : même contrôle qu'à la création directe (ligne close refusée sous ligneBudgetaireId)")
     void controleDeLaSaisieDEtape() {
         var dossier = new MarcheDossierCreateurCircuit.CreationMarcheDossierCircuit("Aliment bétail", null,
-                UUID.randomUUID(), null, close, null, "Tourteau", java.math.BigDecimal.TEN, null,
+                UUID.randomUUID(), close, null, "Tourteau", java.math.BigDecimal.TEN, null,
                 java.math.BigDecimal.ONE, null);
         assertThat(constats(createurDossier().regle(), dossier)).contains(tuple("ligneBudgetaireId", LignesImputables.INTROUVABLE));
 
@@ -199,7 +187,7 @@ class ImputationHorsCreationTest {
                 java.time.LocalDate.now(), "Garage", "Carburant", "ambigu", null, java.math.BigDecimal.TEN, null);
         assertThat(constats(createurDepense().regle(), depense)).contains(tuple("imputationBudgetaire", LignesImputables.AMBIGUE));
 
-        var expression = new ExpressionBesoinCreateurCircuit.CreationExpressionBesoinCircuit(UUID.randomUUID(), null,
+        var expression = new ExpressionBesoinCreateurCircuit.CreationExpressionBesoinCircuit(UUID.randomUUID(),
                 choisie, "Renouvellement du parc", "Pneus de tracteur", null, null, java.math.BigDecimal.ONE,
                 java.math.BigDecimal.TEN);
         assertThat(constats(createurExpression().regle(), expression))
@@ -227,7 +215,7 @@ class ImputationHorsCreationTest {
     @DisplayName("liste des lignes imputables d'une étape : options par identifiant ; une ligne close s'affiche encore")
     void listeDesLignes() {
         LignesImputablesReferencesCircuit liste = new LignesImputablesReferencesCircuit(lignes);
-        when(lignes.rechercher("p01")).thenReturn(List.of(new LigneImputable(choisie, REFERENCE, "DAF — Tâche / Nature", 2026)));
+        when(lignes.rechercher("p01")).thenReturn(List.of(new LigneImputable(choisie, REFERENCE, "DAF — Tâche / Nature", 2026, 0)));
 
         assertThat(liste.rechercher("p01", 10)).containsExactly(new OptionReference(choisie.toString(), REFERENCE,
                 REFERENCE + " — DAF — Tâche / Nature (exercice 2026)"));
@@ -241,7 +229,7 @@ class ImputationHorsCreationTest {
     // ─── Modification de l'entité par une étape ──────────────────────────────
 
     @Test
-    @DisplayName("modification par une étape : la ligne choisie réécrit le texte, un texte seul efface la ligne, refus levés")
+    @DisplayName("modification par une étape : la ligne choisie écrit la référence, un texte seul est écarté, refus levés")
     void modificationParUneEtape() {
         Map<String, Object> champs = new HashMap<>(Map.of("ligneBudgetaireId", choisie.toString()));
         createurExpression().controlerModification(champs);
@@ -249,7 +237,7 @@ class ImputationHorsCreationTest {
 
         Map<String, Object> texte = new HashMap<>(Map.of("ligneBudgetaireCode", "unique"));
         createurDossier().controlerModification(texte);
-        assertThat(texte).containsEntry("ligneBudgetaireCode", "unique").containsEntry("ligneBudgetaireId", null);
+        assertThat(texte).isEmpty();
 
         assertThat(refus(() -> createurDepense().controlerModification(new HashMap<>(Map.of("imputationBudgetaire", "ambigu")))))
                 .containsExactly(tuple("imputationBudgetaire", LignesImputables.AMBIGUE));

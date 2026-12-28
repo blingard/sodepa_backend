@@ -51,6 +51,13 @@ public class LignesDepense {
      * @throws RequeteInvalideException si une ligne manque, se répète ou n'existe pas
      */
     public Dossier controler(List<ImputationLigne> imputations) {
+        Dossier dossier = controlerSansPerimetre(imputations);
+        perimetre.exigerAcces(dossier.structure().getId(), "Cette ligne budgétaire");
+        return dossier;
+    }
+
+    /** Même contrôle pour la pièce d'un autre module, qui a vérifié les droits de l'utilisateur chez lui. */
+    public Dossier controlerSansPerimetre(List<ImputationLigne> imputations) {
         if (imputations == null || imputations.isEmpty()) {
             throw new RequeteInvalideException("IMPUTATION_OBLIGATOIRE", "Imputez la dépense sur au moins une ligne.");
         }
@@ -72,7 +79,6 @@ public class LignesDepense {
                     "Une dépense relève d'une seule structure : établissez une pièce par structure.");
         }
         LigneBudgetaireEntity premiere = lignes.getFirst();
-        perimetre.exigerAcces(premiere.getStructureId(), "Cette ligne budgétaire");
         return new Dossier(exercice(premiere.getExerciceId()), structure(premiere.getStructureId()));
     }
 

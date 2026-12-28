@@ -290,6 +290,7 @@ public class LiquidationAdapter {
                     l.getMontantEnAttente() > 0 && complement == null, complement == null ? null : complement.getId(),
                     complement == null ? null : complement.getNumero(), l.isDefinitive(), be.resteAPayer(),
                     noms.de(l.getProposePar()), l.getProposeLe(), noms.de(l.getPrononcePar()), l.getPrononceLe(),
+                    l.getEcriturePiece(), l.getRapprocheeLe(),
                     l.getEtat() == EtatLiquidation.PROPOSEE
                             ? manquantes(be, l).stream().map(TypePiece::libelle).toList() : List.of(),
                     descriptions.de(l.getImputations()), pieces.getOrDefault(l.getId(), List.of()).stream().map(p -> new PieceOutput(p.getId(),

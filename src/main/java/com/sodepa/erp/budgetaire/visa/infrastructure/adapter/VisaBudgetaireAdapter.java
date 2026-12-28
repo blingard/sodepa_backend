@@ -118,7 +118,7 @@ public class VisaBudgetaireAdapter implements VisasDesModules {
                     "Joignez la pièce à viser : demande, TDR ou fiche d'entretien.");
         }
         VisaBudgetaireEntity visa = creer(type, MODULE_BUDGET, null, input.referencePiece(), input.objet(),
-                input.imputations());
+                input.imputations(), moi());
         visa.setUsageVehicule(type == TypeDepense.REPARATION_VEHICULE ? input.usageVehicule() : null);
         DocumentGedEntity document = pieces.archiver(input.document(), TYPE_GED, visa.getId(), type.name(),
                 "Pièce de la demande de visa " + visa.getNumero());
@@ -134,14 +134,17 @@ public class VisaBudgetaireAdapter implements VisasDesModules {
                 .map(VisaBudgetaireEntity::getId)
                 .orElseGet(() -> enregistrerDemande(creer(TypeDepense.ACQUISITION, piece.module(), piece.pieceId(),
                         piece.reference(), piece.objet(),
-                        List.of(new ImputationLigne(piece.ligneId(), piece.montant())))).id());
+                        List.of(new ImputationLigne(piece.ligneId(), piece.montant())),
+                        piece.demandeur() == null ? moi() : piece.demandeur())).id());
     }
 
     private VisaBudgetaireEntity creer(TypeDepense type, String module, UUID pieceId, String reference, String objet,
-                                       List<ImputationLigne> imputations) {
+                                       List<ImputationLigne> imputations, String demandeur) {
         String referencePiece = texte(reference, 100, "REFERENCE_OBLIGATOIRE", "Indiquez la référence de la pièce.");
         String objetDepense = texte(objet, 500, "OBJET_OBLIGATOIRE", "Indiquez l'objet de la dépense.");
-        LignesDepense.Dossier dossier = lignes.controler(imputations);
+        // Le module a contrôlé les siens : celui qui approuve un besoin n'a pas toujours vue sur ce budget.
+        LignesDepense.Dossier dossier = pieceId == null ? lignes.controler(imputations)
+                : lignes.controlerSansPerimetre(imputations);
         if (dossier.exercice().getEtat() == EtatExercice.CLOS) {
             throw new ConflitMetierException("EXERCICE_CLOS",
                     "L'exercice " + dossier.exercice().getAnnee() + " est clos : il n'accepte plus de dépense.");
@@ -159,7 +162,7 @@ public class VisaBudgetaireAdapter implements VisasDesModules {
                 .montant(ImputationLigne.total(imputations))
                 .imputations(new ArrayList<>(imputations))
                 .etat(EtatVisa.A_VISER)
-                .demandeur(moi())
+                .demandeur(demandeur)
                 .demandeLe(horloge.instant())
                 .build();
     }
