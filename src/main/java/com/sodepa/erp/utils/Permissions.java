@@ -453,6 +453,31 @@ public enum Permissions {
     VISER_BUDGET(DomainePermission.BUDGET, "Viser les demandes, mettre le crédit de côté et le libérer."),
     /** Autorisation du Directeur Général avant d'engager une réparation ou une étude. */
     AUTORISER_BUDGET_DEPENSE(DomainePermission.BUDGET, "Autoriser une réparation de véhicule ou une étude visée."),
+    /** Lire les bons d'engagement et les bons de commande de son périmètre. */
+    GET_BUDGET_ENGAGEMENT_INFO(DomainePermission.BUDGET, "Consulter les bons d'engagement et les bons de commande."),
+    /** Établir un bon, joindre ses pièces, cocher le contrôle a priori et le transmettre : SB ou CSAFC. */
+    ETABLIR_BUDGET_ENGAGEMENT(DomainePermission.BUDGET, "Établir un bon d'engagement et le transmettre à la signature."),
+    /**
+     * Ouvre la liste des bons à viser ou à signer. Le pouvoir de l'étape s'y ajoute (les quatre
+     * permissions suivantes) : c'est lui qui dit quels bons y arrivent.
+     */
+    TRAITER_BUDGET_ENGAGEMENT(DomainePermission.BUDGET, "Viser, signer ou refuser les bons d'engagement arrivés à son étape."),
+    /** Deuxième étape du circuit de la Direction Générale (H-12). */
+    VISER_BUDGET_ENGAGEMENT_SDFBM(DomainePermission.BUDGET, "Viser les bons d'engagement en tant que SDFBM."),
+    /** Troisième étape du circuit de la Direction Générale (H-12). */
+    VISER_BUDGET_ENGAGEMENT_DAF(DomainePermission.BUDGET, "Viser les bons d'engagement en tant que DAF."),
+    /** Dernière étape du circuit de la Direction Générale : le DG, ordonnateur, engage la SODEPA. */
+    SIGNER_BUDGET_ENGAGEMENT_DG(DomainePermission.BUDGET, "Signer les bons d'engagement de la Direction Générale."),
+    /** Signature du directeur d'une unité, pour les bons de son unité (H-14). */
+    SIGNER_BUDGET_ENGAGEMENT_UNITE(DomainePermission.BUDGET, "Signer les bons d'engagement de son unité."),
+    /** Annuler ou réduire un bon avec un motif ; pour un bon signé, une autre personne que son auteur. */
+    ANNULER_BUDGET_ENGAGEMENT(DomainePermission.BUDGET, "Annuler ou réduire un bon d'engagement."),
+    /** Suivi des bons de commande par le Service des Marchés : mise en demeure, annulation (RG-BUD-036). */
+    GERER_BUDGET_BON_COMMANDE(DomainePermission.BUDGET, "Mettre en demeure et annuler les bons de commande non exécutés."),
+    /** Proposer un changement de la liste de contrôle a priori. */
+    INIT_UPDATE_BUDGET_POINT_CONTROLE(DomainePermission.BUDGET, "Demander l'ajout ou le retrait d'un point de contrôle des engagements."),
+    /** Décider des changements de la liste de contrôle a priori. */
+    VALIDATE_OR_REJECT_BUDGET_POINT_CONTROLE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les points de contrôle."),
 
     // GED : jusqu'ici ouverte par huit permissions d'autres domaines (achats,
     // comptabilité, RH, ancien budget, workflow).

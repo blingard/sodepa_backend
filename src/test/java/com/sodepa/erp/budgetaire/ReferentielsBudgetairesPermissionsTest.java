@@ -1,5 +1,17 @@
 package com.sodepa.erp.budgetaire;
 
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.AnnulationEngagementAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.BonCommandeAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.EditionEngagementAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.EngagementAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.PointControleAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.SignatureEngagementAdapter;
+import com.sodepa.erp.budgetaire.engagement.presentation.rest.BonCommandeRestController;
+import com.sodepa.erp.budgetaire.engagement.presentation.rest.EditionEngagementRestController;
+import com.sodepa.erp.budgetaire.engagement.presentation.rest.EngagementRestController;
+import com.sodepa.erp.budgetaire.engagement.presentation.rest.PointControleRestController;
+import com.sodepa.erp.budgetaire.engagement.presentation.rest.SignatureEngagementRestController;
+import com.sodepa.erp.budgetaire.engagement.presentation.rest.SuiviEngagementRestController;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
 import com.sodepa.erp.budgetaire.execution.presentation.rest.HistoriqueLigneRestController;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.DecisionExecutoireAdapter;
@@ -164,6 +176,39 @@ class ReferentielsBudgetairesPermissionsTest {
                     "refuser", VISER_BUDGET,
                     "liberer", VISER_BUDGET,
                     "autoriser", AUTORISER_BUDGET_DEPENSE)),
+            new Referentiel(EngagementRestController.class, EngagementAdapter.class, Map.ofEntries(
+                    Map.entry("etablir", ETABLIR_BUDGET_ENGAGEMENT),
+                    Map.entry("corriger", ETABLIR_BUDGET_ENGAGEMENT),
+                    Map.entry("joindrePiece", ETABLIR_BUDGET_ENGAGEMENT),
+                    Map.entry("retirerPiece", ETABLIR_BUDGET_ENGAGEMENT),
+                    Map.entry("controler", ETABLIR_BUDGET_ENGAGEMENT),
+                    Map.entry("transmettre", ETABLIR_BUDGET_ENGAGEMENT),
+                    Map.entry("lister", GET_BUDGET_ENGAGEMENT_INFO),
+                    Map.entry("consulter", GET_BUDGET_ENGAGEMENT_INFO),
+                    Map.entry("regle", GET_BUDGET_ENGAGEMENT_INFO),
+                    Map.entry("reprises", GET_BUDGET_ENGAGEMENT_INFO),
+                    Map.entry("telechargerPiece", GET_BUDGET_ENGAGEMENT_INFO))),
+            new Referentiel(SignatureEngagementRestController.class, SignatureEngagementAdapter.class, Map.of(
+                    "aSigner", TRAITER_BUDGET_ENGAGEMENT,
+                    "signer", TRAITER_BUDGET_ENGAGEMENT,
+                    "refuser", TRAITER_BUDGET_ENGAGEMENT)),
+            new Referentiel(SuiviEngagementRestController.class, AnnulationEngagementAdapter.class, Map.of(
+                    "annuler", ANNULER_BUDGET_ENGAGEMENT,
+                    "reduire", ANNULER_BUDGET_ENGAGEMENT)),
+            new Referentiel(EditionEngagementRestController.class, EditionEngagementAdapter.class, Map.of(
+                    "editer", GET_BUDGET_ENGAGEMENT_INFO,
+                    "editerCommande", GET_BUDGET_ENGAGEMENT_INFO)),
+            new Referentiel(BonCommandeRestController.class, BonCommandeAdapter.class, Map.of(
+                    "lister", GET_BUDGET_ENGAGEMENT_INFO,
+                    "mettreEnDemeure", GERER_BUDGET_BON_COMMANDE,
+                    "annuler", GERER_BUDGET_BON_COMMANDE)),
+            new Referentiel(PointControleRestController.class, PointControleAdapter.class, Map.of(
+                    "initAjouter", INIT_UPDATE_BUDGET_POINT_CONTROLE,
+                    "initRetirer", INIT_UPDATE_BUDGET_POINT_CONTROLE,
+                    "initRetablir", INIT_UPDATE_BUDGET_POINT_CONTROLE,
+                    "decider", VALIDATE_OR_REJECT_BUDGET_POINT_CONTROLE,
+                    "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_POINT_CONTROLE,
+                    "lister", GET_BUDGET_ENGAGEMENT_INFO)),
             new Referentiel(ParametreBudgetaireRestController.class, ParametreBudgetaireAdapter.class, Map.of(
                     "initProgrammer", INIT_UPDATE_BUDGET_PARAMETRE,
                     "initAnnuler", INIT_UPDATE_BUDGET_PARAMETRE,

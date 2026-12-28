@@ -630,6 +630,12 @@ app:
         path-patterns:
           - /api/budget/visas
           - /api/budget/visas/**
+          - /api/budget/engagements
+          - /api/budget/engagements/**
+          - /api/budget/bons-commande
+          - /api/budget/bons-commande/**
+          - /api/budget/points-controle
+          - /api/budget/points-controle/**
         methods:
           - POST
           - PUT
@@ -641,6 +647,9 @@ app:
       - name: sodepa-budget-depenses-documents
         path-patterns:
           - /api/budget/visas/*/document
+          - /api/budget/engagements/*/document
+          - /api/budget/engagements/*/bon_commande/document
+          - /api/budget/engagements/*/pieces/*
         methods:
           - GET
         limit: 30
@@ -651,6 +660,12 @@ app:
         path-patterns:
           - /api/budget/visas
           - /api/budget/visas/**
+          - /api/budget/engagements
+          - /api/budget/engagements/**
+          - /api/budget/bons-commande
+          - /api/budget/bons-commande/**
+          - /api/budget/points-controle
+          - /api/budget/points-controle/**
         methods:
           - GET
         limit: 120

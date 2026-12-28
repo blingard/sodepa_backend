@@ -1,0 +1,768 @@
+# Changelog 84.0 — bon d'engagement, circuit de signature, bon de commande (US-BUD-203 à 213).
+#
+# Le crédit s'engage à l'établissement du bon et le reste pendant tout le circuit ;
+# un refus renvoie le bon au service qui l'a établi. Les montants sont au journal
+# des mouvements ; le bon garde les siens (liquidé, payé, désengagé) pour dire où il
+# en est sans relire le journal.
+databaseChangeLog:
+  - changeSet:
+      id: 84.0-01-budget-engagement
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_engagement
+      changes:
+        - createTable:
+            tableName: budget_engagement
+            remarks: Bons d'engagement (F-BUD-010)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: numero
+                  type: varchar(60)
+                  remarks: Attribué par le système (RG-BUD-028)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: structure_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type_depense
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tranche
+                  type: varchar(30)
+                  remarks: Tranche d'achat à la date du bon, pour une dépense qui en relève
+              - column:
+                  name: support
+                  type: varchar(30)
+                  remarks: AUCUN, BON_ENGAGEMENT, BON_COMMANDE, LETTRE_COMMANDE ou MARCHE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: circuit
+                  type: varchar(30)
+                  remarks: DIRECTION_GENERALE, UNITE ou SIGNATURE_DG
+                  constraints:
+                    nullable: false
+              - column:
+                  name: objet
+                  type: varchar(500)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: beneficiaire
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fournisseur_id
+                  type: uuid
+                  remarks: Fournisseur du référentiel des achats
+              - column:
+                  name: reference_piece
+                  type: varchar(100)
+                  remarks: Pièce d'origine — demande, contrat, décision…
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  remarks: Montant engagé à l'établissement
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant_liquide
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant_paye
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant_desengage
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant_contrat
+                  type: bigint
+                  remarks: Montant total d'un marché, toutes années confondues (H-11)
+              - column:
+                  name: visa_id
+                  type: uuid
+              - column:
+                  name: engagement_initial_id
+                  type: uuid
+                  remarks: Bon que celui-ci complète (US-BUD-215)
+              - column:
+                  name: dossier_module
+                  type: varchar(30)
+              - column:
+                  name: dossier_id
+                  type: uuid
+                  remarks: Dossier d'achat, période de paie…
+              - column:
+                  name: periode
+                  type: varchar(20)
+                  remarks: Mois de la paie
+              - column:
+                  name: etat
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etape
+                  type: varchar(20)
+                  remarks: Signature attendue
+              - column:
+                  name: cycle
+                  type: integer
+                  defaultValueNumeric: 0
+                  remarks: Nombre de transmissions à la signature
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif_refus
+                  type: varchar(1000)
+              - column:
+                  name: etabli_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etabli_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: signe_par
+                  type: varchar(100)
+              - column:
+                  name: signe_le
+                  type: timestamp with time zone
+              - column:
+                  name: annule_par
+                  type: varchar(100)
+              - column:
+                  name: annule_le
+                  type: timestamp with time zone
+              - column:
+                  name: motif_annulation
+                  type: varchar(1000)
+              - column:
+                  name: transmis_finances_le
+                  type: timestamp with time zone
+                  remarks: Dossier transmis au Service Financier
+              - column:
+                  name: document_id
+                  type: uuid
+                  remarks: Bon signé, édité et archivé
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement
+            baseColumnNames: structure_id
+            referencedTableName: budget_structure
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_structure
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement
+            baseColumnNames: visa_id
+            referencedTableName: budget_visa
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_visa
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement
+            baseColumnNames: engagement_initial_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_initial
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement
+            baseColumnNames: document_id
+            referencedTableName: ged_documents
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_document
+        - addUniqueConstraint:
+            tableName: budget_engagement
+            columnNames: numero
+            constraintName: uk_budget_engagement_numero
+        - createIndex:
+            tableName: budget_engagement
+            indexName: ix_budget_engagement_etat
+            columns:
+              - column:
+                  name: etat
+              - column:
+                  name: etape
+        - createIndex:
+            tableName: budget_engagement
+            indexName: ix_budget_engagement_dossier
+            columns:
+              - column:
+                  name: dossier_module
+              - column:
+                  name: dossier_id
+        - createIndex:
+            tableName: budget_engagement
+            indexName: ix_budget_engagement_structure
+            columns:
+              - column:
+                  name: structure_id
+              - column:
+                  name: exercice_id
+        - sql:
+            sql: >
+              ALTER TABLE budget_engagement ADD CONSTRAINT ck_budget_engagement_montants CHECK (montant > 0 AND montant_liquide >= 0 AND montant_paye >= 0 AND montant_desengage >= 0 AND montant_paye <= montant_liquide AND montant_liquide + montant_desengage <= montant)
+        - sql:
+            sql: >
+              ALTER TABLE budget_engagement ADD CONSTRAINT ck_budget_engagement_signature CHECK (etat NOT IN ('SIGNE', 'LIQUIDE_PARTIELLEMENT', 'LIQUIDE', 'PAYE') OR signe_par IS NOT NULL)
+  - changeSet:
+      id: 84.0-02-budget-engagement-imputation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_engagement_imputation
+      changes:
+        - createTable:
+            tableName: budget_engagement_imputation
+            remarks: Lignes d'un bon d'engagement (RG-BUD-029)
+            columns:
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rang
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ligne_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_imputation
+            baseColumnNames: engagement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_imputation_be
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_imputation
+            baseColumnNames: ligne_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_imputation_ligne
+        - addUniqueConstraint:
+            tableName: budget_engagement_imputation
+            columnNames: engagement_id, ligne_id
+            constraintName: uk_budget_engagement_imputation
+        - createIndex:
+            tableName: budget_engagement_imputation
+            indexName: ix_budget_engagement_imputation_ligne
+            columns:
+              - column:
+                  name: ligne_id
+        - sql:
+            sql: >
+              ALTER TABLE budget_engagement_imputation ADD CONSTRAINT ck_budget_engagement_imputation_montant CHECK (montant > 0)
+  - changeSet:
+      id: 84.0-03-budget-engagement-signature
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_engagement_signature
+      changes:
+        - createTable:
+            tableName: budget_engagement_signature
+            remarks: Visas et signatures d'un bon, étape par étape (H-12, H-13)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cycle
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etape
+                  type: varchar(20)
+                  remarks: SERVICE, SDFBM, DAF, DG ou DUO
+                  constraints:
+                    nullable: false
+              - column:
+                  name: decision
+                  type: varchar(20)
+                  remarks: TRANSMIS, VISE, SIGNE ou REFUSE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: acteur
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif
+                  type: varchar(1000)
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_signature
+            baseColumnNames: engagement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_signature_be
+        - addUniqueConstraint:
+            tableName: budget_engagement_signature
+            columnNames: engagement_id, cycle, etape
+            constraintName: uk_budget_engagement_signature
+  - changeSet:
+      id: 84.0-04-budget-engagement-piece
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_engagement_piece
+      changes:
+        - createTable:
+            tableName: budget_engagement_piece
+            remarks: Pièces jointes d'un bon d'engagement
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: document_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nom
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: depose_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: depose_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_piece
+            baseColumnNames: engagement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_piece_be
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_piece
+            baseColumnNames: document_id
+            referencedTableName: ged_documents
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_piece_document
+        - createIndex:
+            tableName: budget_engagement_piece
+            indexName: ix_budget_engagement_piece_be
+            columns:
+              - column:
+                  name: engagement_id
+  - changeSet:
+      id: 84.0-05-budget-point-controle
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_point_controle
+      changes:
+        - createTable:
+            tableName: budget_point_controle
+            remarks: Points de la liste de contrôle a priori, par type de dépense (F-BUD-018)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: type_depense
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: libelle
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ordre
+                  type: integer
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actif
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif_desactivation
+                  type: varchar(1000)
+              - column:
+                  name: demande_creation_id
+                  type: uuid
+              - column:
+                  name: cree_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cree_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: valide_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: valide_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: modifie_par
+                  type: varchar(100)
+              - column:
+                  name: modifie_le
+                  type: timestamp with time zone
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: budget_point_controle
+            columnNames: type_depense, libelle
+            constraintName: uk_budget_point_controle
+  - changeSet:
+      id: 84.0-06-budget-engagement-controle
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_engagement_controle
+      changes:
+        - createTable:
+            tableName: budget_engagement_controle
+            remarks: Contrôle a priori d'un bon, figé à son établissement
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: point_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rang
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: libelle
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: controle_par
+                  type: varchar(100)
+              - column:
+                  name: controle_le
+                  type: timestamp with time zone
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_controle
+            baseColumnNames: engagement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_controle_be
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_controle
+            baseColumnNames: point_id
+            referencedTableName: budget_point_controle
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_controle_point
+        - addUniqueConstraint:
+            tableName: budget_engagement_controle
+            columnNames: engagement_id, point_id
+            constraintName: uk_budget_engagement_controle
+  - changeSet:
+      id: 84.0-07-budget-engagement-reprise
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_engagement_reprise
+      changes:
+        - createTable:
+            tableName: budget_engagement_reprise
+            remarks: Part d'un marché à engager sur un exercice suivant (H-11)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: annee
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: repris_par_id
+                  type: uuid
+                  remarks: Bon établi l'année venue
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_reprise
+            baseColumnNames: engagement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_reprise_be
+        - addForeignKeyConstraint:
+            baseTableName: budget_engagement_reprise
+            baseColumnNames: repris_par_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_engagement_reprise_suite
+        - addUniqueConstraint:
+            tableName: budget_engagement_reprise
+            columnNames: engagement_id, annee
+            constraintName: uk_budget_engagement_reprise
+        - sql:
+            sql: >
+              ALTER TABLE budget_engagement_reprise ADD CONSTRAINT ck_budget_engagement_reprise_montant CHECK (montant > 0)
+  - changeSet:
+      id: 84.0-08-budget-bon-commande
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_bon_commande
+      changes:
+        - createTable:
+            tableName: budget_bon_commande
+            remarks: Bons de commande générés à la signature (F-BUD-014)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: numero
+                  type: varchar(60)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  remarks: TRANSMIS, EN_DEMEURE, EXECUTE ou ANNULE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: signe_le
+                  type: date
+                  remarks: Date de signature, transmise au Service des Marchés
+                  constraints:
+                    nullable: false
+              - column:
+                  name: echeance
+                  type: date
+                  remarks: Fin du délai d'exécution
+                  constraints:
+                    nullable: false
+              - column:
+                  name: mise_en_demeure_le
+                  type: date
+              - column:
+                  name: echeance_demeure
+                  type: date
+                  remarks: Après cette date, le bon de commande s'annule (RG-BUD-036)
+              - column:
+                  name: annule_le
+                  type: date
+              - column:
+                  name: annule_par
+                  type: varchar(100)
+              - column:
+                  name: motif
+                  type: varchar(1000)
+              - column:
+                  name: document_id
+                  type: uuid
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_bon_commande
+            baseColumnNames: engagement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_bon_commande_be
+        - addForeignKeyConstraint:
+            baseTableName: budget_bon_commande
+            baseColumnNames: document_id
+            referencedTableName: ged_documents
+            referencedColumnNames: id
+            constraintName: fk_budget_bon_commande_document
+        - addUniqueConstraint:
+            tableName: budget_bon_commande
+            columnNames: numero
+            constraintName: uk_budget_bon_commande_numero
+        - addUniqueConstraint:
+            tableName: budget_bon_commande
+            columnNames: engagement_id
+            constraintName: uk_budget_bon_commande_be
+  - changeSet:
+      id: 84.0-09-points-de-controle-initiaux
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO budget_point_controle
+                (id, type_depense, libelle, ordre, actif, cree_par, cree_le, valide_par, valide_le, version)
+              VALUES
+                (gen_random_uuid(), 'ACQUISITION', 'Régularité de l''expression de besoin', 1, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'ACQUISITION', 'Régularité de l''attestation de carence', 2, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'ACQUISITION', 'Régularité des pro forma et agrément des fournisseurs', 3, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'ACQUISITION', 'Régularité du dossier fiscal', 4, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'ACQUISITION', 'Régularité de l''attestation ARMP', 5, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'ACQUISITION', 'Régularité du bon d''engagement (imputation, montant, bénéficiaire)', 6, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'MARCHE', 'Contrat signé par le Directeur Général', 1, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'MARCHE', 'Régularité du dossier fiscal', 2, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'MARCHE', 'Régularité de l''attestation ARMP', 3, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'MARCHE', 'Tranche de l''exercice conforme au contrat', 4, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'MARCHE', 'Régularité du bon d''engagement (imputation, montant, bénéficiaire)', 5, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'MISSION', 'TDR validés', 1, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'MISSION', 'Ordre de mission établi par le service du personnel', 2, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'MISSION', 'Régularité du bon d''engagement (imputation, montant, bénéficiaire)', 3, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'REPARATION_VEHICULE', 'Fiche d''entretien signée', 1, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'REPARATION_VEHICULE', 'Diagnostic de la Brigade de Maintenance', 2, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'REPARATION_VEHICULE', 'Régularité de la pro forma', 3, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'REPARATION_VEHICULE', 'Régularité du bon d''engagement (imputation, montant, bénéficiaire)', 4, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'ETUDE', 'TDR validés', 1, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'ETUDE', 'Autorisation du Directeur Général', 2, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'ETUDE', 'Régularité du bon d''engagement (imputation, montant, bénéficiaire)', 3, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'FORMATION', 'TDR de formation validés', 1, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'FORMATION', 'Régularité du bon d''engagement (imputation, montant, bénéficiaire)', 2, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'FOIRE', 'TDR signés par le Directeur Général', 1, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'FOIRE', 'Régularité du bon d''engagement (imputation, montant, bénéficiaire)', 2, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'OBSEQUES', 'Décision signée', 1, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'OBSEQUES', 'État récapitulatif des frais', 2, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'OBSEQUES', 'Régularité du bon d''engagement (imputation, montant, bénéficiaire)', 3, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'CONTRAT', 'Contrat, bail, convention ou décision en vigueur', 1, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'CONTRAT', 'Régularité du bon d''engagement (imputation, montant, bénéficiaire)', 2, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'CAISSE_B', 'Demande de réapprovisionnement signée', 1, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'CAISSE_B', 'Justification du réapprovisionnement précédent', 2, true, 'SYSTEME', now(), 'SYSTEME', now(), 0),
+                (gen_random_uuid(), 'CAISSE_B', 'Régularité du bon d''engagement (imputation, montant, bénéficiaire)', 3, true, 'SYSTEME', now(), 'SYSTEME', now(), 0)

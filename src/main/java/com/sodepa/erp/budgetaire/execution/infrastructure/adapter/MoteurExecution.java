@@ -407,6 +407,31 @@ public class MoteurExecution {
         return prevus;
     }
 
+    /** Ce qui reste à liquider sur l'engagement de cette clé, ligne par ligne ; les lignes soldées sont absentes. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> resteALiquider(String cleEngagement) {
+        return positifs(resteALiquider(engagementDe(cleEngagement)));
+    }
+
+    /** Ce qui est liquidé et pas encore payé sur l'engagement de cette clé, ligne par ligne. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> resteAPayer(String cleEngagement) {
+        OperationBudgetaireEntity engagement = engagementDe(cleEngagement);
+        Map<UUID, Long> restes = soldes(engagement.getId(), LIQUIDATIONS);
+        soldes(engagement.getId(), PAIEMENTS).forEach((id, paye) -> restes.merge(id, -paye, Long::sum));
+        return positifs(restes);
+    }
+
+    private OperationBudgetaireEntity engagementDe(String cle) {
+        return operationRepository.findByCleIdempotence(cle)
+                .orElseThrow(() -> new IllegalStateException("Engagement " + cle + " introuvable au journal"));
+    }
+
+    private static Map<UUID, Long> positifs(Map<UUID, Long> soldes) {
+        soldes.values().removeIf(s -> s <= 0);
+        return soldes;
+    }
+
     /** Engagé et pas encore liquidé, ligne par ligne. */
     private Map<UUID, Long> resteALiquider(OperationBudgetaireEntity engagement) {
         Map<UUID, Long> restes = soldes(engagement.getId(), ENGAGEMENTS);

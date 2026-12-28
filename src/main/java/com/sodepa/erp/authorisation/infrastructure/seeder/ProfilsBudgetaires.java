@@ -32,18 +32,22 @@ final class ProfilsBudgetaires {
             Permissions.GET_BUDGET_EXERCICE_INFO, Permissions.GET_BUDGET_NOMENCLATURE_INFO,
             Permissions.GET_BUDGET_STRUCTURE_INFO, Permissions.GET_BUDGET_NATURE_INFO,
             Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO, Permissions.GET_BUDGET_PARAMETRE_INFO,
-            Permissions.GET_BUDGET_LIGNE_INFO, Permissions.GET_BUDGET_VISA_INFO);
+            Permissions.GET_BUDGET_LIGNE_INFO, Permissions.GET_BUDGET_VISA_INFO,
+            Permissions.GET_BUDGET_ENGAGEMENT_INFO);
 
     /** Ce que la procédure budgétaire ajoute au profil du Directeur Général. */
     static final Set<Permissions> DIRECTION_GENERALE = EnumSet.of(
             Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.RENDRE_EXECUTOIRE_BUDGET_EXERCICE,
             Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT, Permissions.GET_BUDGET_VISA_INFO,
-            Permissions.AUTORISER_BUDGET_DEPENSE);
+            Permissions.AUTORISER_BUDGET_DEPENSE, Permissions.GET_BUDGET_ENGAGEMENT_INFO,
+            Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.SIGNER_BUDGET_ENGAGEMENT_DG,
+            Permissions.ANNULER_BUDGET_ENGAGEMENT);
 
     /** Ce que la procédure budgétaire ajoute au profil du DAF. */
     static final Set<Permissions> DAF = EnumSet.of(
             Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT,
-            Permissions.GET_BUDGET_VISA_INFO);
+            Permissions.GET_BUDGET_VISA_INFO, Permissions.GET_BUDGET_ENGAGEMENT_INFO,
+            Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.VISER_BUDGET_ENGAGEMENT_DAF);
 
     private ProfilsBudgetaires() {
     }
@@ -60,7 +64,9 @@ final class ProfilsBudgetaires {
                         Permissions.VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
                         Permissions.VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
                         Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE, Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT,
-                        Permissions.VALIDATE_OR_REJECT_BUDGET_EXERCICE),
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_EXERCICE,
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_POINT_CONTROLE,
+                        Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.VISER_BUDGET_ENGAGEMENT_SDFBM),
                 profil("PROFIL_CHEF_BUDGET", "Chef du Service du Budget",
                         "Prépare le budget et ses référentiels, suit son exécution dans toutes les structures",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES,
@@ -73,20 +79,26 @@ final class ProfilsBudgetaires {
                         Permissions.INIT_CREATE_BUDGET_SOURCE_FINANCEMENT, Permissions.INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
                         Permissions.INIT_UPDATE_BUDGET_PARAMETRE,
                         Permissions.INIT_CREATE_BUDGET_LIGNE, Permissions.INIT_UPDATE_BUDGET_LIGNE,
-                        Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.VISER_BUDGET),
+                        Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.VISER_BUDGET,
+                        Permissions.ETABLIR_BUDGET_ENGAGEMENT, Permissions.ANNULER_BUDGET_ENGAGEMENT,
+                        Permissions.INIT_UPDATE_BUDGET_POINT_CONTROLE),
                 profil("PROFIL_AGENT_BUDGET", "Agent du Service du Budget",
                         "Saisit les lignes du budget et traite les dépenses de toutes les structures",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES,
                         Permissions.INIT_CREATE_BUDGET_LIGNE, Permissions.INIT_UPDATE_BUDGET_LIGNE,
                         Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.DEMANDER_BUDGET_VISA,
-                        Permissions.VISER_BUDGET),
+                        Permissions.VISER_BUDGET, Permissions.ETABLIR_BUDGET_ENGAGEMENT),
                 profil("PROFIL_DUO", "Directeur d'Unité Opérationnelle (DUO)",
-                        "Ordonnateur de son unité : suit le budget de sa structure",
-                        true),
+                        "Ordonnateur de son unité : suit le budget de sa structure et signe ses engagements",
+                        true, Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.SIGNER_BUDGET_ENGAGEMENT_UNITE,
+                        Permissions.ANNULER_BUDGET_ENGAGEMENT),
                 profil("PROFIL_CSAFC", "Chef du Service Administratif, Financier et Comptable d'une unité (CSAFC)",
                         "Service d'engagement de son unité : suit et impute les dépenses de sa structure",
                         false, Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.DEMANDER_BUDGET_VISA,
-                        Permissions.VISER_BUDGET),
+                        Permissions.VISER_BUDGET, Permissions.ETABLIR_BUDGET_ENGAGEMENT),
+                profil("PROFIL_CHEF_MARCHES_BUDGET", "Chef du Service des Marchés — suivi des commandes",
+                        "Suit les bons de commande, met les fournisseurs en demeure et annule les bons expirés",
+                        false, Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.GERER_BUDGET_BON_COMMANDE),
                 profil("PROFIL_CHEF_PROGRAMME", "Chef de programme",
                         "Suit les crédits de son programme dans toutes les structures, en lecture",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES),

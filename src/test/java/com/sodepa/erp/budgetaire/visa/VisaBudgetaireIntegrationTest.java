@@ -194,12 +194,12 @@ class VisaBudgetaireIntegrationTest extends DepenseIntegrationTest {
         assertThatThrownBy(() -> visas.autoriser(demande.id())).satisfies(refus("ETAT_VISA"));
         connecteEnUnite(csafc);
         assertThat(visas.viser(demande.id()).autorisationRequise()).isTrue();
-        assertThatThrownBy(() -> visas.aEngager(demande.id())).satisfies(refus("AUTORISATION_DG_REQUISE"));
+        assertThatThrownBy(() -> visas.aEngager(demande.id(), id -> false)).satisfies(refus("AUTORISATION_DG_REQUISE"));
         assertThatThrownBy(() -> visas.autoriser(demande.id())).satisfies(refus("DEUX_ETAPES_MEME_PERSONNE"));
         connecte(DG);
         assertThat(visas.autoriser(demande.id()).autorisationRequise()).isFalse();
         assertThatThrownBy(() -> visas.autoriser(demande.id())).satisfies(refus("DEPENSE_DEJA_AUTORISEE"));
-        assertThat(visas.aEngager(demande.id()).getEtat()).isEqualTo(EtatVisa.VISE);
+        assertThat(visas.aEngager(demande.id(), id -> false).getEtat()).isEqualTo(EtatVisa.VISE);
     }
 
     @Test
