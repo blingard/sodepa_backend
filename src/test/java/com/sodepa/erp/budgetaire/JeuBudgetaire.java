@@ -122,7 +122,7 @@ public final class JeuBudgetaire {
         exerciceA(exercice2027, etat);
     }
 
-    private void exerciceA(UUID id, EtatExercice etat) {
+    public void exerciceA(UUID id, EtatExercice etat) {
         ExerciceBudgetaireEntity exercice = em.find(ExerciceBudgetaireEntity.class, id);
         if (etat != EtatExercice.EN_PREPARATION && exercice.getResolutionCaReference() == null) {
             approuverSansCircuit(exercice);

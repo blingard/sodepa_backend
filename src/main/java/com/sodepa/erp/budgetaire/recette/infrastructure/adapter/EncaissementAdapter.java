@@ -223,6 +223,7 @@ public class EncaissementAdapter implements EncaissementsDeLaTresorerie {
         LigneBudgetaireEntity ligne = Optional.ofNullable(input.ligneId()).flatMap(ligneRepository::findById)
                 .orElseThrow(() -> new RequeteInvalideException("LIGNE_INTROUVABLE", "Choisissez une ligne de produits."));
         perimetre.exigerAcces(ligne.getStructureId(), "Cette ligne budgétaire");
+        exigerExercice(e, ligne);
         if (e.getEtat() == EtatEncaissement.IMPUTE) {
             if (e.getLigneId().equals(ligne.getId())) {
                 throw new ConflitMetierException("DEJA_IMPUTE", "L'encaissement est déjà imputé sur cette ligne.");
@@ -231,6 +232,21 @@ public class EncaissementAdapter implements EncaissementsDeLaTresorerie {
         }
         imputer(e, ligne.getId());
         return sortie(e);
+    }
+
+    /**
+     * Une recette appartient à l'exercice de sa caisse. Seul un encaissement que
+     * son exercice ne peut plus recevoir (clos, ou jamais ouvert) passe au suivant.
+     */
+    private void exigerExercice(EncaissementEntity e, LigneBudgetaireEntity ligne) {
+        int annee = e.getDateEncaissement().getYear();
+        int choisie = exerciceRepository.findById(ligne.getExerciceId()).orElseThrow().getAnnee();
+        boolean recevable = exerciceRepository.findByAnnee(annee)
+                .filter(x -> x.getEtat() != EtatExercice.CLOS).isPresent();
+        if (choisie < annee || choisie > annee && recevable) {
+            throw new ConflitMetierException("EXERCICE_DE_LA_RECETTE", "Cet encaissement date de " + annee
+                    + " : choisissez une ligne " + (recevable ? "du budget " + annee : "d'un exercice suivant") + ".");
+        }
     }
 
     /** Annule un encaissement enregistré par erreur ; sa ligne perd le réalisé. */

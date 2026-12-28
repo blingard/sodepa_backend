@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire.recette;
 
+import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.recette.application.inputs.AnnulerEncaissementInput;
 import com.sodepa.erp.budgetaire.recette.application.inputs.ConstaterEncaissementInput;
@@ -110,6 +111,26 @@ class EncaissementIntegrationTest extends AvecBudgetEnCours {
         assertThat(realise(ventes2026)).as("retour sur la première ligne").isEqualTo(4_500_000L);
         assertThat(em.getEntityManager().createQuery("select distinct o.dateOperation from OperationBudgetaireEntity o"
                         + " where o.referencePiece = 'Q-1'").getResultList()).isEqualTo(List.of(OCTOBRE));
+    }
+
+    @Test
+    @DisplayName("Une recette reste dans l'exercice de sa caisse ; elle ne passe au suivant qu'une fois l'exercice clos")
+    void exerciceDeLaRecette() {
+        UUID exercice2025 = jeu.ajouterExercice(2025, EtatExercice.EXECUTOIRE);
+        UUID exercice2028 = jeu.ajouterExercice(2028, EtatExercice.EXECUTOIRE);
+        UUID ventes2025 = jeu.ligneDe(exercice2025, jeu.structureNdokayo, jeu.suiviSanitaire, jeu.ventesBovins, 1_000_000L);
+        UUID ventes2028 = jeu.ligneDe(exercice2028, jeu.structureNdokayo, jeu.suiviSanitaire, jeu.ventesBovins, 1_000_000L);
+        UUID id = encaissements.constater(recette("Q-7", structureFaro, jeu.ventesBovins, 800_000L, OCTOBRE)).id();
+
+        for (UUID ligne : List.of(ventes2025, ventes2028)) {
+            assertThatThrownBy(() -> encaissements.imputer(new ImputerEncaissementInput(id, ligne)))
+                    .satisfies(refus("EXERCICE_DE_LA_RECETTE")).hasMessageContaining("du budget 2026");
+        }
+        jeu.exerciceA(exercice2026, EtatExercice.CLOS);
+        assertThatThrownBy(() -> encaissements.imputer(new ImputerEncaissementInput(id, ventes2025)))
+                .satisfies(refus("EXERCICE_DE_LA_RECETTE")).hasMessageContaining("exercice suivant");
+        assertThat(encaissements.imputer(new ImputerEncaissementInput(id, ventes2028)).etat())
+                .isEqualTo(EtatEncaissement.IMPUTE);
     }
 
     @Test
