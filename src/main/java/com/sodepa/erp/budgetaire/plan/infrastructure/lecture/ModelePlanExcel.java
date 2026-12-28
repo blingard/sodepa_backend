@@ -45,7 +45,7 @@ public class ModelePlanExcel {
             "Plan de codification budgétaire — modèle d'import",
             "",
             "Ce classeur contient le plan en vigueur. Corrigez-le, puis importez-le depuis l'écran "
-                    + "Nomenclature > Plan de codification.",
+                    + "Budget > Plan de codification.",
             "Le fichier décrit le plan COMPLET : un élément absent du fichier sera retiré à la date d'effet "
                     + "(jamais supprimé).",
             "",

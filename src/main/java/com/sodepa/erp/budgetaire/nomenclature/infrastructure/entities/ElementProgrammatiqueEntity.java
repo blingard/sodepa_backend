@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities;
 
+import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -114,6 +115,7 @@ public class ElementProgrammatiqueEntity {
     private LocalDate retraitPrevuLe;
 
     /** Version du plan qui a programmé le retrait. */
+    @NonModifiableParCircuit
     @Column(name = "retrait_version_id")
     private UUID retraitVersionId;
 
