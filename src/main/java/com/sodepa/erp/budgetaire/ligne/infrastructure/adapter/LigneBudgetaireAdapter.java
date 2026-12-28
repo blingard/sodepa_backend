@@ -6,6 +6,8 @@ import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
+import com.sodepa.erp.budgetaire.commun.perimetre.Perimetre;
+import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.execution.infrastructure.entities.SituationLigneEntity;
 import com.sodepa.erp.budgetaire.execution.infrastructure.repo.SituationLigneRepository;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
@@ -123,6 +125,7 @@ public class LigneBudgetaireAdapter {
     private final Clock horloge;
     private final ControleCreation controleCreation;
     private final RegleCreationLigne regle;
+    private final PerimetreBudgetaire perimetre;
     /** Facultatif : les tranches de test qui n'importent pas l'adaptateur des lignes imputables s'en passent. */
     private final org.springframework.beans.factory.ObjectProvider<com.sodepa.erp.budgetaire.ligne.application.LignesImputables> imputables;
 
@@ -171,6 +174,7 @@ public class LigneBudgetaireAdapter {
 
         // La combinaison est une clé certaine : aucun motif ne force une seconde ligne.
         SignalementDoublon doublon = controleCreation.exiger(regle, input, null);
+        perimetre.exigerAcces(input.structureId(), "Cette ligne");
         long credit = input.creditInitial();
         Dimensions d = dimensions(input.exerciceId(), input.structureId(), input.elementId(), input.natureId(),
                 input.sourceId());
@@ -241,6 +245,7 @@ public class LigneBudgetaireAdapter {
         utilsService.hasPermission(Permissions.INIT_UPDATE_BUDGET_LIGNE);
 
         LigneBudgetaireEntity ligne = trouver(input.id());
+        exigerPerimetre(ligne);
         exigerEnPreparation(exerciceDe(ligne));
         long credit = creditValide(input.creditInitial());
         NatureBudgetaireEntity nature = natureDe(ligne);
@@ -259,6 +264,7 @@ public class LigneBudgetaireAdapter {
         utilsService.hasPermission(Permissions.INIT_UPDATE_BUDGET_LIGNE);
 
         LigneBudgetaireEntity ligne = trouver(input.id());
+        exigerPerimetre(ligne);
         exigerEnPreparation(exerciceDe(ligne));
         String libelle = libelle(ligne);
         refuserSiDemandeEnAttente(ligne.getId(), libelle);
@@ -281,7 +287,7 @@ public class LigneBudgetaireAdapter {
 
     // ─── Lectures ───────────────────────────────────────────────────────────
 
-    /** Lignes d'un exercice, triées par élément, structure puis nature. */
+    /** Lignes d'un exercice, dans le périmètre de l'utilisateur, triées par élément, structure puis nature. */
     @Transactional(readOnly = true)
     public PageRecord<LigneBudgetaireOutput> lister(ListerLignesInput input) {
         utilsService.hasPermission(Permissions.GET_BUDGET_LIGNE_INFO);
@@ -289,8 +295,10 @@ public class LigneBudgetaireAdapter {
         if (input.exerciceId() == null) {
             throw new RequeteInvalideException("EXERCICE_OBLIGATOIRE", "Indiquez l'exercice dont vous voulez les lignes.");
         }
+        Perimetre visible = perimetre.courant();
         Page<LigneBudgetaireEntity> lignes = ligneRepository.rechercher(input.exerciceId(), input.structureId(),
                 input.elementId(), input.natureId(), input.sourceId(), input.section(),
+                visible.toutes(), visible.pourRequete(),
                 CircuitReferentielBudgetaire.page(input.pageable(), Sort.unsorted()));
         List<LigneBudgetaireOutput> sorties = sorties(lignes.getContent());
         Map<UUID, LigneBudgetaireOutput> parId = sorties.stream()
@@ -312,19 +320,27 @@ public class LigneBudgetaireAdapter {
         if (input.exerciceId() == null) {
             throw new RequeteInvalideException("EXERCICE_OBLIGATOIRE", "Indiquez l'exercice dont vous voulez les lignes.");
         }
+        Perimetre visible = perimetre.courant();
         return ligneRepository.totauxParSection(input.exerciceId(), input.structureId(), input.elementId(),
-                        input.natureId(), input.sourceId(), input.section()).stream()
+                        input.natureId(), input.sourceId(), input.section(), visible.toutes(), visible.pourRequete())
+                .stream()
                 .map(r -> new TotalSectionOutput((SectionBudgetaire) r[0], (SensBudgetaire) r[1],
                         ((Number) r[2]).longValue(), ((Number) r[3]).longValue()))
                 .sorted(Comparator.comparing(TotalSectionOutput::section).thenComparing(TotalSectionOutput::sens))
                 .toList();
     }
 
-    /** Fiche d'une ligne, avec ses montants. */
+    /** Fiche d'une ligne du périmètre, avec ses montants. */
     @Transactional(readOnly = true)
     public LigneBudgetaireOutput consulter(UUID id) {
         utilsService.hasPermission(Permissions.GET_BUDGET_LIGNE_INFO);
-        return sortie(trouver(id));
+        LigneBudgetaireEntity ligne = trouver(id);
+        exigerPerimetre(ligne);
+        return sortie(ligne);
+    }
+
+    private void exigerPerimetre(LigneBudgetaireEntity ligne) {
+        perimetre.exigerAcces(ligne.getStructureId(), "La ligne " + libelle(ligne));
     }
 
     /** Demandes en attente que l'appelant peut trancher (les siennes exclues), avec leur contenu. */

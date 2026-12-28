@@ -2,6 +2,7 @@ package com.sodepa.erp.budgetaire;
 
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.export.ExportTableaux;
+import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.ExecutionBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.DecisionExecutoireAdapter;
@@ -30,6 +31,7 @@ import com.sodepa.erp.support.PostgresIntegrationTest;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
+import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,6 +83,7 @@ import static org.mockito.Mockito.when;
 @Import({
         BudgetaireIntegrationTest.HorlogeDeTest.class,
         CircuitReferentielBudgetaire.class,
+        PerimetreBudgetaire.class,
         ExerciceBudgetaireAdapter.class,
         DecisionExecutoireAdapter.class,
         BrancheNomenclature.class,
@@ -132,10 +135,13 @@ public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest 
     protected MakerCheckerRequestJpaRepo demandeRepository;
 
     private String utilisateurCourant;
+    private boolean vueGlobale;
 
     @BeforeEach
     void brancherLeMoteurDeWorkflow() {
         connecte(CHEF_BUDGET);
+        when(utilsService.detientUnePermission(Permissions.BUDGET_TOUTES_STRUCTURES)).thenAnswer(i -> vueGlobale);
+        when(utilsService.getCurrentUserIdOrNull()).thenAnswer(i -> UUID.fromString(utilisateurCourant));
         when(utilsService.getCurrentUserData()).thenAnswer(i -> utilisateur(utilisateurCourant));
 
         when(workflowService.submitChange(any(MakerCheckerEntityName.class), anyString(), anyMap(),
@@ -186,9 +192,16 @@ public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest 
         }).when(workflowService).update(any(UUID.class), any(MakerCheckerStatus.class), any(), anyString());
     }
 
-    /** Les appels suivants sont faits au nom de cet utilisateur. */
+    /** Les appels suivants sont faits au nom de cet utilisateur, qui voit toutes les structures. */
     protected void connecte(String userId) {
         utilisateurCourant = userId;
+        vueGlobale = true;
+    }
+
+    /** Comme {@link #connecte}, sans la vue globale : ses postes donnent son périmètre (US-BUD-115). */
+    protected void connecteEnUnite(String userId) {
+        utilisateurCourant = userId;
+        vueGlobale = false;
     }
 
     private static UserData utilisateur(String userId) {

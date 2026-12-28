@@ -49,7 +49,9 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
     private static final Map<String, List<String>> PROFILS_DES_POSTES_DE_DIRECTION = Map.of(
             "POSTE_DG", List.of("PROFIL_DG"),
             "POSTE_DIRECTEUR_DAF", List.of("PROFIL_DAF_VALIDATION"),
-            "POSTE_SD_RH", List.of("PROFIL_DRH"));
+            "POSTE_SD_RH", List.of("PROFIL_DRH"),
+            "POSTE_SD_FBM", List.of("PROFIL_SDFBM"),
+            "POSTE_CHEF_BUDGET", List.of("PROFIL_CHEF_BUDGET"));
 
     private final ProfilFonctionnelRepository profilRepository;
     private final RegleSodRepository regleSodRepository;
@@ -67,6 +69,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
         seedMatriceSod();
         Set<String> crees = new HashSet<>();
         crees.addAll(creerProfilsAbsents(profilsFonctionnelsSodepa(), "fonctionnel(s)"));
+        crees.addAll(creerProfilsAbsents(ProfilsBudgetaires.profils(), "budgétaire(s)"));
         rattacherProfilsAuxPostesDeDirection(crees);
     }
 
@@ -153,6 +156,17 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
     }
 
     private List<ProfilFonctionnelEntity> profilsFonctionnelsSodepa() {
+        List<ProfilFonctionnelEntity> profils = profilsDeBase();
+        completer(profils, "PROFIL_DG", ProfilsBudgetaires.DIRECTION_GENERALE);
+        completer(profils, "PROFIL_DAF_VALIDATION", ProfilsBudgetaires.DAF);
+        return profils;
+    }
+
+    private static void completer(List<ProfilFonctionnelEntity> profils, String code, Set<Permissions> permissions) {
+        profils.stream().filter(p -> p.getCode().equals(code)).forEach(p -> p.getPermissions().addAll(permissions));
+    }
+
+    private List<ProfilFonctionnelEntity> profilsDeBase() {
         return List.of(
                 ProfilFonctionnelEntity.builder().code("PROFIL_DG").libelle("Directeur Général (Ordonnateur Principal)")
                         .description("Validation stratégique, approbation finale des marchés, budgets, RH et supervision globale")

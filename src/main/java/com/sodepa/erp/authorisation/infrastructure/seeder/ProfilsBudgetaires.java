@@ -1,0 +1,99 @@
+package com.sodepa.erp.authorisation.infrastructure.seeder;
+
+import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
+import com.sodepa.erp.utils.Permissions;
+
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Profils de la procédure budgétaire (US-BUD-115, § 3 de la spécification).
+ *
+ * <p>
+ * Un profil dit ce que son porteur peut faire ; le périmètre (ses postes, ou
+ * {@link Permissions#BUDGET_TOUTES_STRUCTURES}) dit sur quelles structures.
+ * Le DUO, le CSAFC et le lecteur n'ont pas la vue globale : le même profil
+ * sert donc à toutes les unités. Le chef de programme l'a, un programme
+ * traversant les structures, mais ne fait que lire.
+ * </p>
+ *
+ * <p>
+ * Le Directeur Général et le DAF gardent leurs profils de gouvernance
+ * ({@code PROFIL_DG}, {@code PROFIL_DAF_VALIDATION}), complétés par
+ * {@link #DIRECTION_GENERALE} et {@link #DAF}.
+ * </p>
+ */
+final class ProfilsBudgetaires {
+
+    /** Lire le budget : exercices, référentiels, paramètres, lignes et montants. */
+    private static final Set<Permissions> LECTURE = EnumSet.of(
+            Permissions.GET_BUDGET_EXERCICE_INFO, Permissions.GET_BUDGET_NOMENCLATURE_INFO,
+            Permissions.GET_BUDGET_STRUCTURE_INFO, Permissions.GET_BUDGET_NATURE_INFO,
+            Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO, Permissions.GET_BUDGET_PARAMETRE_INFO,
+            Permissions.GET_BUDGET_LIGNE_INFO);
+
+    /** Ce que la procédure budgétaire ajoute au profil du Directeur Général. */
+    static final Set<Permissions> DIRECTION_GENERALE = EnumSet.of(
+            Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.RENDRE_EXECUTOIRE_BUDGET_EXERCICE);
+
+    /** Ce que la procédure budgétaire ajoute au profil du DAF. */
+    static final Set<Permissions> DAF = EnumSet.of(
+            Permissions.BUDGET_TOUTES_STRUCTURES);
+
+    private ProfilsBudgetaires() {
+    }
+
+    static List<ProfilFonctionnelEntity> profils() {
+        return List.of(
+                profil("PROFIL_SDFBM", "Sous-Directeur Finances, Budget et Matériel (SDFBM)",
+                        "Valide les référentiels et les lignes du budget, vise les engagements de la Direction Générale",
+                        true, Permissions.BUDGET_TOUTES_STRUCTURES,
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_NOMENCLATURE,
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_PLAN_CODIFICATION,
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_STRUCTURE,
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_NATURE,
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE,
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_EXERCICE),
+                profil("PROFIL_CHEF_BUDGET", "Chef du Service du Budget",
+                        "Prépare le budget et ses référentiels, suit son exécution dans toutes les structures",
+                        false, Permissions.BUDGET_TOUTES_STRUCTURES,
+                        Permissions.INIT_CREATE_BUDGET_EXERCICE, Permissions.INIT_APPROUVER_BUDGET_EXERCICE,
+                        Permissions.INIT_CREATE_BUDGET_NOMENCLATURE, Permissions.INIT_UPDATE_BUDGET_NOMENCLATURE,
+                        Permissions.INIT_IMPORT_BUDGET_PLAN_CODIFICATION,
+                        Permissions.INIT_CREATE_BUDGET_STRUCTURE, Permissions.INIT_UPDATE_BUDGET_STRUCTURE,
+                        Permissions.INIT_CREATE_BUDGET_NATURE, Permissions.INIT_UPDATE_BUDGET_NATURE,
+                        Permissions.INIT_CREATE_BUDGET_SOURCE_FINANCEMENT, Permissions.INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
+                        Permissions.INIT_UPDATE_BUDGET_PARAMETRE,
+                        Permissions.INIT_CREATE_BUDGET_LIGNE, Permissions.INIT_UPDATE_BUDGET_LIGNE,
+                        Permissions.LISTER_LIGNES_IMPUTABLES),
+                profil("PROFIL_AGENT_BUDGET", "Agent du Service du Budget",
+                        "Saisit les lignes du budget et traite les dépenses de toutes les structures",
+                        false, Permissions.BUDGET_TOUTES_STRUCTURES,
+                        Permissions.INIT_CREATE_BUDGET_LIGNE, Permissions.INIT_UPDATE_BUDGET_LIGNE,
+                        Permissions.LISTER_LIGNES_IMPUTABLES),
+                profil("PROFIL_DUO", "Directeur d'Unité Opérationnelle (DUO)",
+                        "Ordonnateur de son unité : suit le budget de sa structure",
+                        true),
+                profil("PROFIL_CSAFC", "Chef du Service Administratif, Financier et Comptable d'une unité (CSAFC)",
+                        "Service d'engagement de son unité : suit et impute les dépenses de sa structure",
+                        false, Permissions.LISTER_LIGNES_IMPUTABLES),
+                profil("PROFIL_CHEF_PROGRAMME", "Chef de programme",
+                        "Suit les crédits de son programme dans toutes les structures, en lecture",
+                        false, Permissions.BUDGET_TOUTES_STRUCTURES),
+                profil("PROFIL_LECTEUR_BUDGET", "Lecteur du budget",
+                        "Consulte le budget de sa structure, en lecture",
+                        false));
+    }
+
+    private static ProfilFonctionnelEntity profil(String code, String libelle, String description, boolean mfa,
+                                                  Permissions... propres) {
+        Set<Permissions> permissions = new HashSet<>(LECTURE);
+        permissions.addAll(List.of(propres));
+        return ProfilFonctionnelEntity.builder().code(code).libelle(libelle).description(description)
+                .mfaRequis(mfa).permissions(permissions).actif(true).build();
+    }
+}
