@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +15,8 @@ public interface ElementProgrammatiqueRepository extends JpaRepository<ElementPr
 
     /** Vrai si le code est déjà pris, par un élément actif ou désactivé. */
     boolean existsByCode(String code);
+
+    java.util.Optional<ElementProgrammatiqueEntity> findByCode(String code);
 
     /** Vrai si l'élément a encore au moins un enfant actif. */
     boolean existsByParentIdAndActifTrue(UUID parentId);
@@ -36,4 +39,7 @@ public interface ElementProgrammatiqueRepository extends JpaRepository<ElementPr
 
     /** Enfants, actifs ou non, de ces éléments : sert à parcourir une branche niveau par niveau. */
     List<ElementProgrammatiqueEntity> findByParentIdIn(Collection<UUID> parentIds);
+
+    /** Éléments encore actifs dont le retrait, programmé par un plan de codification, est échu. */
+    List<ElementProgrammatiqueEntity> findByActifTrueAndRetraitPrevuLeLessThanEqual(LocalDate date);
 }

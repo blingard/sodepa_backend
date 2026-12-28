@@ -18,6 +18,7 @@ import com.sodepa.erp.budgetaire.ligne.application.outputs.TotalSectionOutput;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.BrancheNomenclature;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.UsageReferentielsLignes;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.regles.RegleCreationLigne;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.event.DemandeLigneEvent;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
@@ -41,6 +42,9 @@ import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.Constat;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
@@ -49,10 +53,6 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
-import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.regles.RegleCreationLigne;
-import com.sodepa.erp.share.doublons.Constat;
-import com.sodepa.erp.share.doublons.CreationContesteeException;
-import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
@@ -343,6 +343,20 @@ class LigneBudgetaireAdapterTest {
 
             refus(new CreerLigneInput(EXERCICE, STRUCTURE, ACTIVITE, PRODUITS_VETO, RESSOURCES_PROPRES, DIX_MILLIONS),
                     "ELEMENT_NON_TERMINAL", "elementId");
+        }
+
+        @Test
+        @DisplayName("Un élément qu'un plan de codification retire pendant l'exercice ne reçoit pas de ligne ; "
+                + "retiré après, si")
+        void refuseUnElementRetire() {
+            elements.get(TACHE).setRetraitPrevuLe(LocalDate.of(2027, 7, 1));
+
+            refus(ndokayoVeto(DIX_MILLIONS), "ELEMENT_RETIRE", "elementId");
+
+            elements.get(TACHE).setRetraitPrevuLe(LocalDate.of(2028, 1, 1));
+            when(workflowService.submitChange(any(), anyString(), any(), any(), any(), any()))
+                    .thenReturn(UUID.randomUUID());
+            adapter.initCreer(ndokayoVeto(DIX_MILLIONS));
         }
 
         @Test

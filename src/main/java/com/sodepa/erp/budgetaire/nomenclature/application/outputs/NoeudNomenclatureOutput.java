@@ -2,6 +2,7 @@ package com.sodepa.erp.budgetaire.nomenclature.application.outputs;
 
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,6 +19,7 @@ import java.util.UUID;
  * @param responsableId  utilisateur responsable
  * @param responsableNom prénom et nom du responsable
  * @param actif          faux si l'élément a été désactivé
+ * @param retraitPrevuLe date à laquelle un plan de codification retirera l'élément ; vide sinon
  * @param enfants        éléments du niveau juste en dessous
  */
 public record NoeudNomenclatureOutput(
@@ -28,6 +30,7 @@ public record NoeudNomenclatureOutput(
         UUID responsableId,
         String responsableNom,
         boolean actif,
+        LocalDate retraitPrevuLe,
         List<NoeudNomenclatureOutput> enfants
 ) {
 }

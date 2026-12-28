@@ -6,25 +6,32 @@ import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.ExecutionBudge
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.DecisionExecutoireAdapter;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.regles.RegleCreationExercice;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.BrancheNomenclature;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
-import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.regles.RegleCreationLigne;
-import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.regles.RegleCreationExercice;
-import com.sodepa.erp.share.doublons.SignalementDoublon;
-import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.UsageReferentielsLignes;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.regles.RegleCreationLigne;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.regles.RegleCreationElement;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.HistoriquePlansAdapter;
+import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAdapter;
+import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.RetraitsPlanCodification;
+import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.LecteurPlanExcel;
+import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.ModelePlanExcel;
+import com.sodepa.erp.ged.application.GedService;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
-import com.sodepa.erp.share.UserData;
-import com.sodepa.erp.ged.application.GedService;
 import com.sodepa.erp.share.MinioService;
+import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
 import com.sodepa.erp.support.PostgresIntegrationTest;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.workflow.application.WorkflowService;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -80,6 +87,7 @@ import static org.mockito.Mockito.when;
         LigneBudgetaireAdapter.class,
         RegleCreationExercice.class,
         RegleCreationLigne.class,
+        RegleCreationElement.class,
         ControleCreation.class,
         UsageReferentielsLignes.class,
         ParametreBudgetaireAdapter.class,
@@ -87,6 +95,12 @@ import static org.mockito.Mockito.when;
         HistoriqueLigneAdapter.class,
         ExportTableaux.class,
         GedService.class,
+        NomenclatureAdapter.class,
+        PlanCodificationAdapter.class,
+        HistoriquePlansAdapter.class,
+        RetraitsPlanCodification.class,
+        LecteurPlanExcel.class,
+        ModelePlanExcel.class,
 })
 public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest {
 

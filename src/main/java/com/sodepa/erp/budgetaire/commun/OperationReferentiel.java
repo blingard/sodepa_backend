@@ -24,7 +24,9 @@ public enum OperationReferentiel {
     /** Suppression d'une ligne budgétaire d'un exercice en préparation (US-BUD-109). */
     SUPPRIMER(MakerCheckerOperationType.DELETE),
     /** Approbation du budget d'un exercice par le Conseil d'Administration (US-BUD-102). */
-    APPROUVER(MakerCheckerOperationType.UPDATE);
+    APPROUVER(MakerCheckerOperationType.UPDATE),
+    /** Import d'une version signée du plan de codification (US-BUD-106). */
+    IMPORTER(MakerCheckerOperationType.CREATE);
 
     private final MakerCheckerOperationType typeMakerChecker;
 
