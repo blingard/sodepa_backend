@@ -7,6 +7,18 @@ import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.DestinatairesBud
 import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.LignesDepense;
 import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.NumerosDepense;
 import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.PiecesDepense;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.AnnulationEngagementAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.BonCommandeAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.CircuitSignatureEngagement;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.DossierEngagement;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.EditionEngagementAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.EngagementAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.EtablissementEngagement;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.GenerationBonCommande;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.PdfEngagement;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.PointControleAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.ReglesEngagement;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.SignatureEngagementAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.ExecutionBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.MoteurExecution;
@@ -116,6 +128,18 @@ import static org.mockito.Mockito.when;
         DestinatairesBudget.class,
         PostesOccupes.class,
         VisaBudgetaireAdapter.class,
+        ReglesEngagement.class,
+        EtablissementEngagement.class,
+        DossierEngagement.class,
+        CircuitSignatureEngagement.class,
+        GenerationBonCommande.class,
+        EngagementAdapter.class,
+        SignatureEngagementAdapter.class,
+        AnnulationEngagementAdapter.class,
+        BonCommandeAdapter.class,
+        PointControleAdapter.class,
+        PdfEngagement.class,
+        EditionEngagementAdapter.class,
         HistoriqueLigneAdapter.class,
         SituationBudgetaireAdapter.class,
         ExportTableaux.class,
@@ -216,6 +240,11 @@ public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest 
             demandeRepository.save(demande);
             return null;
         }).when(workflowService).update(any(UUID.class), any(MakerCheckerStatus.class), any(), anyString());
+    }
+
+    /** Utilisateur au nom de qui se font les appels. */
+    protected String connecte() {
+        return utilisateurCourant;
     }
 
     /** Les appels suivants sont faits au nom de cet utilisateur, qui voit toutes les structures. */

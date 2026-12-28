@@ -226,7 +226,7 @@ public class ExportTableaux {
     }
 
     /** « Page n », en bas à droite de chaque page. */
-    private static final class NumeroDePage extends PdfPageEventHelper {
+    public static class NumeroDePage extends PdfPageEventHelper {
         @Override
         public void onEndPage(PdfWriter ecrivain, Document document) {
             ColumnText.showTextAligned(ecrivain.getDirectContent(), Element.ALIGN_RIGHT,
@@ -273,7 +273,7 @@ public class ExportTableaux {
     }
 
     /** Helvetica (WinAnsi) ne connaît pas les espaces fines : elles deviennent insécables. */
-    private static String pdfTexte(String texte) {
+    public static String pdfTexte(String texte) {
         return texte == null ? "" : texte.replace('\u202F', '\u00A0').replace('\u2009', ' ');
     }
 }

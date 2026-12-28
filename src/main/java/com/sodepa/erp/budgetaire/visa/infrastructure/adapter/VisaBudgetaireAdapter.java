@@ -56,6 +56,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -338,10 +339,20 @@ public class VisaBudgetaireAdapter implements VisasDesModules {
     /**
      * Visa qu'un bon d'engagement va consommer : accordé, et autorisé par le DG
      * quand la dépense l'exige.
+     *
+     * <p>
+     * Changer un montant, c'est annuler le bon et en établir un autre (H-10) :
+     * le visa dont le bon est annulé resert donc, sans nouvelle demande. Son
+     * crédit n'est plus mis de côté, le nouveau bon le prend sur le disponible.
+     * </p>
+     *
+     * @param annule dit si le bon d'engagement donné est annulé
      */
-    public VisaBudgetaireEntity aEngager(UUID visaId) {
+    public VisaBudgetaireEntity aEngager(UUID visaId, Predicate<UUID> annule) {
         VisaBudgetaireEntity visa = accessible(visaId);
-        exigerEtat(visa, EtatVisa.VISE, "n'est pas visée, ou est déjà engagée");
+        if (visa.getEtat() != EtatVisa.CONSOMME || !annule.test(visa.getEngagementId())) {
+            exigerEtat(visa, EtatVisa.VISE, "n'est pas visée, ou est déjà engagée");
+        }
         if (visa.getTypeDepense().autorisationDg() && visa.getAutorisePar() == null) {
             throw new ConflitMetierException("AUTORISATION_DG_REQUISE",
                     "Le Directeur Général doit autoriser cette dépense avant l'établissement du bon d'engagement.");

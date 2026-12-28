@@ -8,15 +8,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 
-/** Fichier relu depuis la zone d'attente, remis au module comme s'il venait d'être déposé. */
-final class FichierEnMemoire implements MultipartFile {
+/**
+ * Fichier que l'application remet à un module comme s'il venait d'être déposé :
+ * relu depuis la zone d'attente, ou produit par elle (bon d'engagement édité).
+ */
+public final class FichierEnMemoire implements MultipartFile {
 
     private final String champ;
     private final String nom;
     private final String type;
     private final byte[] contenu;
 
-    FichierEnMemoire(String champ, String nom, String type, byte[] contenu) {
+    public FichierEnMemoire(String champ, String nom, String type, byte[] contenu) {
         this.champ = champ;
         this.nom = nom;
         this.type = type;
