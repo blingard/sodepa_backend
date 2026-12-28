@@ -1,10 +1,12 @@
 package com.sodepa.erp.budgetaire.depense.infrastructure.adapter;
 
+import com.sodepa.erp.authorisation.infrastructure.repo.ProfilPosteRepository;
 import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
 import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
 import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
+import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +30,7 @@ public class DestinatairesBudget {
     public static final String POSTE_CHEF_MARCHES = "POSTE_CHEF_MARCHES";
 
     private final PosteRepository posteRepository;
+    private final ProfilPosteRepository profilPosteRepository;
     private final PostesOccupes postesOccupes;
 
     /** Comptes des occupants de ces postes ; un poste vacant ou inconnu ne donne personne. */
@@ -37,6 +40,12 @@ public class DestinatairesBudget {
             posteRepository.findByCodePoste(code).ifPresent(p -> comptes.addAll(occupants(p.getId())));
         }
         return comptes;
+    }
+
+    /** Occupants des postes dont un profil donne cette habilitation : ceux qui peuvent faire ce qui reste à faire. */
+    public Set<UUID> detenteurs(Permissions permission) {
+        return profilPosteRepository.postesHabilites(permission).stream().flatMap(p -> occupants(p).stream())
+                .collect(Collectors.toSet());
     }
 
     /** Ordonnateur de la structure : le DG ou le directeur de l'unité. */

@@ -1,17 +1,12 @@
 package com.sodepa.erp.budgetaire.etat.infrastructure.adapter;
 
-import com.sodepa.erp.budgetaire.BudgetaireConfiguration;
 import com.sodepa.erp.budgetaire.anomalie.application.inputs.ListerAnomaliesInput;
 import com.sodepa.erp.budgetaire.anomalie.application.outputs.AnomalieOutput;
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter;
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.entities.EtatAnomalie;
-import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
-import com.sodepa.erp.budgetaire.commun.export.ColonneExport;
-import com.sodepa.erp.budgetaire.commun.export.ColonneExport.NatureColonne;
-import com.sodepa.erp.budgetaire.commun.export.ExportTableaux;
+import com.sodepa.erp.budgetaire.commun.export.Colonne;
+import com.sodepa.erp.budgetaire.commun.export.ExportListe;
 import com.sodepa.erp.budgetaire.commun.export.FichierExport;
-import com.sodepa.erp.budgetaire.commun.export.FormatExport;
-import com.sodepa.erp.budgetaire.commun.export.TableauExport;
 import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.LignesDepense;
 import com.sodepa.erp.budgetaire.engagement.application.inputs.ListerBonsCommandeInput;
@@ -27,31 +22,30 @@ import com.sodepa.erp.budgetaire.liquidation.application.inputs.ListerLiquidatio
 import com.sodepa.erp.budgetaire.liquidation.application.outputs.LiquidationOutput;
 import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.LiquidationAdapter;
 import com.sodepa.erp.budgetaire.liquidation.infrastructure.entities.EtatLiquidation;
+import com.sodepa.erp.budgetaire.reallocation.application.inputs.ListerReallocationsInput;
+import com.sodepa.erp.budgetaire.reallocation.application.outputs.ReallocationOutput;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ConsultationReallocationAdapter;
 import com.sodepa.erp.budgetaire.visa.application.inputs.ListerVisasInput;
 import com.sodepa.erp.budgetaire.visa.application.outputs.VisaOutput;
 import com.sodepa.erp.budgetaire.visa.infrastructure.adapter.VisaBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.visa.infrastructure.entities.EtatVisa;
 import com.sodepa.erp.share.UtilsService;
-import com.sodepa.erp.share.erreurs.RequeteInvalideException;
-import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import static com.sodepa.erp.budgetaire.commun.export.Colonne.instant;
+import static com.sodepa.erp.budgetaire.commun.export.Colonne.jour;
+import static com.sodepa.erp.budgetaire.commun.export.Colonne.montant;
+import static com.sodepa.erp.budgetaire.commun.export.Colonne.texte;
 
 /**
  * Listes de l'exécution des dépenses en Excel et en PDF (CT-BUD-08) : visas,
@@ -66,12 +60,6 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 public class EtatsDepensesAdapter {
-
-    /** Au-delà, le fichier ne se lit plus et sa mise en page occupe le serveur : un filtre est demandé. */
-    static final int LIGNES_MAX = 5_000;
-
-    private static final int PAGE = 100;
-    private static final DateTimeFormatter EDITION = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     private static final List<Colonne<VisaOutput>> VISAS = List.of(
             texte("Numéro", 22, VisaOutput::numero),
@@ -126,6 +114,20 @@ public class EtatsDepensesAdapter {
             instant("Liquidée le", LiquidationOutput::prononceLe),
             texte("État", 12, l -> libelle(l.etat())));
 
+    private static final List<Colonne<ReallocationOutput>> REALLOCATIONS = List.of(
+            texte("Numéro", 22, ReallocationOutput::numero),
+            texte("Objet", 30, ReallocationOutput::objet),
+            texte("Ligne source", 26, r -> r.source().reference() + " — " + r.source().structure()),
+            texte("Ligne bénéficiaire", 26, r -> r.cible().reference() + " — " + r.cible().structure()),
+            montant("Montant", ReallocationOutput::montant),
+            texte("Niveau", 7, r -> String.valueOf(r.niveau())),
+            texte("Demandée par", 18, ReallocationOutput::demandeurNom),
+            instant("Demandée le", ReallocationOutput::demandeLe),
+            texte("Décision", 20, ReallocationOutput::decisionNumero),
+            texte("Résolution du CA", 16, ReallocationOutput::resolutionReference),
+            instant("Exécutée le", ReallocationOutput::executeeLe),
+            texte("État", 18, ReallocationOutput::etatLibelle));
+
     private static final List<Colonne<AnomalieOutput>> ANOMALIES = List.of(
             texte("Anomalie", 26, AnomalieOutput::typeLibelle),
             texte("Référence", 20, AnomalieOutput::reference),
@@ -141,20 +143,19 @@ public class EtatsDepensesAdapter {
     private final BonCommandeAdapter bonsCommande;
     private final LiquidationAdapter liquidations;
     private final AnomalieAdapter anomalies;
+    private final ConsultationReallocationAdapter reallocations;
     private final ExerciceBudgetaireRepository exerciceRepository;
     private final LignesDepense lignes;
     private final PerimetreBudgetaire perimetre;
-    private final CircuitReferentielBudgetaire circuit;
-    private final ExportTableaux export;
+    private final ExportListe export;
     private final UtilsService utilsService;
-    private final Clock horloge;
 
     @Transactional(readOnly = true)
     public FichierExport exporterVisas(ExporterListeInput<ListerVisasInput> input) {
         utilsService.hasPermission(Permissions.GET_BUDGET_VISA_INFO);
 
         ListerVisasInput f = input.filtres();
-        return exporter("visas", "Visas budgétaires", input.format(), VISAS, limitee(filtres(exercice(f.exerciceId()),
+        return export.exporter("visas", "Visas budgétaires", input.format(), VISAS, limitee(filtres(exercice(f.exerciceId()),
                         structure(f.structureId()), f.typeDepense() == null ? null : "type " + f.typeDepense().libelle(),
                         f.etat() == null ? null : "état " + libelle(f.etat()), f.plusDeJours() == null ? null
                                 : "crédits mis de côté depuis plus de " + f.plusDeJours() + " jours", recherche(f.texte()))),
@@ -167,7 +168,7 @@ public class EtatsDepensesAdapter {
         utilsService.hasPermission(Permissions.GET_BUDGET_ENGAGEMENT_INFO);
 
         ListerEngagementsInput f = input.filtres();
-        return exporter("bons-engagement", "Bons d'engagement", input.format(), ENGAGEMENTS,
+        return export.exporter("bons-engagement", "Bons d'engagement", input.format(), ENGAGEMENTS,
                 limitee(filtres(exercice(f.exerciceId()), structure(f.structureId()),
                         f.typeDepense() == null ? null : "type " + f.typeDepense().libelle(),
                         f.etat() == null ? null : "état " + f.etat().libelle(), recherche(f.texte()))),
@@ -180,7 +181,7 @@ public class EtatsDepensesAdapter {
         utilsService.hasPermission(Permissions.GET_BUDGET_ENGAGEMENT_INFO);
 
         ListerBonsCommandeInput f = input.filtres();
-        return exporter("bons-commande", "Bons de commande", input.format(), BONS_COMMANDE,
+        return export.exporter("bons-commande", "Bons de commande", input.format(), BONS_COMMANDE,
                 limitee(filtres(f.etat() == null ? null : "état " + libelle(f.etat()))),
                 page -> bonsCommande.lister(new ListerBonsCommandeInput(f.etat(), page)));
     }
@@ -190,7 +191,7 @@ public class EtatsDepensesAdapter {
         utilsService.hasPermission(Permissions.GET_BUDGET_ENGAGEMENT_INFO);
 
         ListerLiquidationsInput f = input.filtres();
-        return exporter("liquidations", "Factures et liquidations", input.format(), LIQUIDATIONS,
+        return export.exporter("liquidations", "Factures et liquidations", input.format(), LIQUIDATIONS,
                 limitee(filtres(f.etat() == null ? null : "état " + libelle(f.etat()),
                         f.engagementId() == null ? null : "un seul bon d'engagement", f.aPayer() ? "à payer" : null,
                         f.enAttente() ? "écart en attente" : null, recherche(f.texte()))),
@@ -204,46 +205,22 @@ public class EtatsDepensesAdapter {
         utilsService.hasPermission(Permissions.TRAITER_BUDGET_ANOMALIE);
 
         ListerAnomaliesInput f = input.filtres();
-        return exporter("anomalies", "Anomalies à régulariser", input.format(), ANOMALIES,
+        return export.exporter("anomalies", "Anomalies à régulariser", input.format(), ANOMALIES,
                 List.of(f.etat() == EtatAnomalie.TRAITEE ? "Anomalies clôturées" : "Anomalies ouvertes"),
                 page -> anomalies.lister(new ListerAnomaliesInput(f.etat(), page)));
     }
 
-    // ─── Fichier ────────────────────────────────────────────────────────────
+    @Transactional(readOnly = true)
+    public FichierExport exporterReallocations(ExporterListeInput<ListerReallocationsInput> input) {
+        utilsService.hasPermission(Permissions.GET_BUDGET_REALLOCATION_INFO);
 
-    private <T> FichierExport exporter(String nom, String titre, FormatExport format, List<Colonne<T>> colonnes,
-                                       List<String> contexte, Function<Pageable, PageRecord<T>> lecture) {
-        if (format == null) {
-            throw new RequeteInvalideException("FORMAT_OBLIGATOIRE", "Indiquez le format de l'export : XLSX ou PDF.");
-        }
-        List<List<Object>> lignesTableau = new ArrayList<>();
-        for (T ligne : toutes(lecture)) {
-            // Une cellule peut être vide : List.of la refuserait.
-            lignesTableau.add(colonnes.stream().map(c -> c.valeur().apply(ligne)).collect(Collectors.toList()));
-        }
-        LocalDateTime maintenant = LocalDateTime.ofInstant(horloge.instant(), BudgetaireConfiguration.FUSEAU_SODEPA);
-        List<String> entete = new ArrayList<>(contexte);
-        entete.add(lignesTableau.size() + " ligne(s) · Édité le " + EDITION.format(maintenant) + " par "
-                + circuit.nomDeLEditeur());
-        TableauExport tableau = new TableauExport(titre, entete, colonnes.stream().map(Colonne::entete).toList(),
-                lignesTableau);
-        return new FichierExport(nom + "-" + maintenant.toLocalDate() + "." + format.extension(), format.typeMime(),
-                export.produire(tableau, format));
-    }
-
-    private static <T> List<T> toutes(Function<Pageable, PageRecord<T>> lecture) {
-        List<T> resultat = new ArrayList<>();
-        PageRecord<T> page;
-        int numero = 0;
-        do {
-            page = lecture.apply(PageRequest.of(numero++, PAGE));
-            if (page.totalElements() > LIGNES_MAX) {
-                throw new RequeteInvalideException("EXPORT_TROP_GRAND", "Cette liste compte plus de 5 000 lignes : "
-                        + "ajoutez un filtre avant de l'exporter.");
-            }
-            resultat.addAll(page.content());
-        } while (!page.last());
-        return resultat;
+        ListerReallocationsInput f = input.filtres();
+        return export.exporter("reallocations", "Réallocations de crédits", input.format(), REALLOCATIONS,
+                limitee(filtres(exercice(f.exerciceId()), structure(f.structureId()),
+                        f.niveau() == null ? null : "niveau " + f.niveau(),
+                        f.etat() == null ? null : "état " + f.etat().libelle(), recherche(f.texte()))),
+                page -> reallocations.lister(new ListerReallocationsInput(f.exerciceId(), f.structureId(), f.niveau(),
+                        f.etat(), f.texte(), page)));
     }
 
     // ─── Filtres, écrits en clair : un export se lit loin de l'écran qui l'a produit ───
@@ -299,26 +276,5 @@ public class EtatsDepensesAdapter {
 
     private static String libelle(EtatLiquidation etat) {
         return etat == EtatLiquidation.PROPOSEE ? "À liquider" : "Liquidée";
-    }
-
-    // ─── Colonnes ───────────────────────────────────────────────────────────
-
-    private record Colonne<T>(ColonneExport entete, Function<T, Object> valeur) {
-    }
-
-    private static <T> Colonne<T> texte(String libelle, int largeur, Function<T, Object> valeur) {
-        return new Colonne<>(new ColonneExport(libelle, NatureColonne.TEXTE, largeur), valeur);
-    }
-
-    private static <T> Colonne<T> montant(String libelle, Function<T, Object> valeur) {
-        return new Colonne<>(new ColonneExport(libelle, NatureColonne.MONTANT, 14), valeur);
-    }
-
-    private static <T> Colonne<T> jour(String libelle, Function<T, Object> valeur) {
-        return new Colonne<>(new ColonneExport(libelle, NatureColonne.DATE, 12), valeur);
-    }
-
-    private static <T> Colonne<T> instant(String libelle, Function<T, Object> valeur) {
-        return new Colonne<>(new ColonneExport(libelle, NatureColonne.DATE_HEURE, 16), valeur);
     }
 }

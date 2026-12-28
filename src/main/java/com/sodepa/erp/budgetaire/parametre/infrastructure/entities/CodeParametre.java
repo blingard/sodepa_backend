@@ -47,6 +47,26 @@ public enum CodeParametre {
     /** Du crédit initial de la ligne source, cumulé sur l'exercice (H-23, à confirmer par Q-23). */
     REALLOCATION_SEUIL_SIMPLE("Seuil de réallocation simple, en part du crédit initial de la ligne source "
             + "cumulée sur l'exercice", UniteParametre.POURCENT, DomaineParametre.BUDGET, null, "[PB III 3 g], H-23"),
+    // Table de décision des réallocations (RG-BUD-018) : le plus haut niveau des critères remplis s'applique.
+    REALLOCATION_NIVEAU_DEPASSEMENT("Réallocation : niveau au-delà du seuil de réallocation simple",
+            UniteParametre.NIVEAU, DomaineParametre.BUDGET, null, "[PB III 3 g], H-22"),
+    REALLOCATION_NIVEAU_STRUCTURES("Réallocation : niveau entre deux structures", UniteParametre.NIVEAU,
+            DomaineParametre.BUDGET, null, "[PB III 3 g], H-22"),
+    REALLOCATION_NIVEAU_INVESTISSEMENT("Réallocation : niveau si une ligne d'investissement est touchée",
+            UniteParametre.NIVEAU, DomaineParametre.BUDGET, null, "[PB III 3 g], H-22"),
+    REALLOCATION_NIVEAU_DETTE("Réallocation : niveau si l'endettement est touché", UniteParametre.NIVEAU,
+            DomaineParametre.BUDGET, null, "[PB III 3 g], H-22"),
+    REALLOCATION_NIVEAU_SUBVENTION("Réallocation : niveau si une subvention ou un financement extérieur est touché",
+            UniteParametre.NIVEAU, DomaineParametre.BUDGET, null, "[PB III 3 g], H-22"),
+    REALLOCATION_NIVEAU_PERFORMANCE("Réallocation : niveau si le plan de performance (PPA) est touché",
+            UniteParametre.NIVEAU, DomaineParametre.BUDGET, null, "[PB III 3 g], H-22"),
+    REALLOCATION_NIVEAU_EQUILIBRE("Réallocation : niveau si l'équilibre général du budget est touché",
+            UniteParametre.NIVEAU, DomaineParametre.BUDGET, null, "[PB III 3 g], H-22"),
+    REALLOCATION_DELAI_COMITE("Délai d'avis du comité de réallocation", UniteParametre.JOURS_OUVRES,
+            DomaineParametre.BUDGET, null, "Proposition, H-26"),
+    /** Au-delà, l'état consolidé signale la ligne : la procédure met en garde contre les modifications répétées. */
+    REALLOCATION_ALERTE_REPETITION("Nombre de réallocations d'une même ligne au-delà duquel elle est signalée",
+            UniteParametre.NOMBRE, DomaineParametre.BUDGET, null, "[PB III 3 f] (proposition)"),
     ALERTE_CONSOMMATION_PREMIERE("Première alerte de consommation d'une ligne", UniteParametre.POURCENT,
             DomaineParametre.BUDGET, GroupeOrdonne.ALERTES_CONSOMMATION, "[JP] (proposition)"),
     ALERTE_CONSOMMATION_SECONDE("Seconde alerte de consommation d'une ligne", UniteParametre.POURCENT,

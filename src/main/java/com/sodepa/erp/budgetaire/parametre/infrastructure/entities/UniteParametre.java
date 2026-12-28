@@ -24,7 +24,12 @@ public enum UniteParametre {
     JOURS(1, null, 0, "un nombre entier de jours, d'au moins 1"),
     MOIS(1, null, 0, "un nombre entier de mois, d'au moins 1"),
     ANNEES(1, null, 0, "un nombre entier d'années, d'au moins 1"),
-    JOUR_DU_MOIS(1, new BigDecimal("28"), 0, "un jour du mois entre 1 et 28");
+    JOUR_DU_MOIS(1, new BigDecimal("28"), 0, "un jour du mois entre 1 et 28"),
+    /** Du lundi au vendredi ; l'ERP ne tient pas de calendrier des jours fériés. */
+    JOURS_OUVRES(1, null, 0, "un nombre entier de jours ouvrés, d'au moins 1"),
+    NOMBRE(1, null, 0, "un nombre entier, d'au moins 1"),
+    /** Niveau de décision d'une réallocation : 1 (DG), 2 (comité puis DG) ou 3 (Conseil d'Administration). */
+    NIVEAU(1, new BigDecimal("3"), 0, "un niveau de décision : 1, 2 ou 3");
 
     /** Plus petite valeur admise ; {@code null} : strictement positive. */
     private final Integer minimum;
@@ -70,6 +75,9 @@ public enum UniteParametre {
             case MOIS -> nombre + " mois";
             case ANNEES -> nombre + " ans";
             case JOUR_DU_MOIS -> "le " + nombre + " du mois";
+            case JOURS_OUVRES -> nombre + " jours ouvrés";
+            case NOMBRE -> nombre;
+            case NIVEAU -> "niveau " + nombre;
         };
     }
 

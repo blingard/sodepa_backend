@@ -484,6 +484,24 @@ public enum Permissions {
     TRAITER_BUDGET_ANOMALIE(DomainePermission.BUDGET, "Consulter et traiter les anomalies d'échange avec les autres modules."),
     /** Suivi des bons de commande par le Service des Marchés : mise en demeure, annulation (RG-BUD-036). */
     GERER_BUDGET_BON_COMMANDE(DomainePermission.BUDGET, "Mettre en demeure et annuler les bons de commande non exécutés."),
+    /** Lire les réallocations, leur dossier et l'état consolidé, dans son périmètre. */
+    GET_BUDGET_REALLOCATION_INFO(DomainePermission.BUDGET, "Consulter les réallocations de crédits et leur dossier."),
+    /** Demander le renforcement d'une ligne à partir d'une autre : responsable d'un service ou d'une unité. */
+    DEMANDER_BUDGET_REALLOCATION(DomainePermission.BUDGET, "Demander une réallocation de crédits."),
+    /** Analyser la demande et rédiger la note technique et financière : SB, SDFBM, DAF. */
+    ANALYSER_BUDGET_REALLOCATION(DomainePermission.BUDGET, "Analyser une réallocation, demander un complément, la classer sans suite."),
+    /** Proposer la réallocation au DG, ou la renvoyer à l'analyse : le DAF. */
+    PROPOSER_BUDGET_REALLOCATION(DomainePermission.BUDGET, "Proposer une réallocation analysée ou la renvoyer à l'analyse (DAF)."),
+    /** Enregistrer l'avis du comité de réallocation et recevoir ses relances : son président, son secrétaire. */
+    DONNER_AVIS_BUDGET_REALLOCATION(DomainePermission.BUDGET, "Enregistrer l'avis du comité de réallocation."),
+    /** Approuver, rejeter, demander un complément ou soumettre au CA : le DG (RG-BUD-016). */
+    DECIDER_BUDGET_REALLOCATION(DomainePermission.BUDGET, "Décider d'une réallocation (Directeur Général)."),
+    /** Exécuter une réallocation d'urgence avant tout avis : réservé au DG (RG-BUD-017). */
+    PRENDRE_MESURE_CONSERVATOIRE_BUDGET(DomainePermission.BUDGET, "Prendre une mesure conservatoire de réallocation (Directeur Général)."),
+    /** Verser au dossier la résolution du CA, la saisine des tutelles et leur réponse : SB, secrétariat du DG. */
+    ENREGISTRER_ACTE_BUDGET_REALLOCATION(DomainePermission.BUDGET, "Enregistrer la résolution du CA et la saisine des tutelles."),
+    /** Porter au budget une réallocation décidée : le Service du Budget. */
+    EXECUTER_BUDGET_REALLOCATION(DomainePermission.BUDGET, "Exécuter une réallocation décidée."),
     /** Proposer un changement de la liste de contrôle a priori. */
     INIT_UPDATE_BUDGET_POINT_CONTROLE(DomainePermission.BUDGET, "Demander l'ajout ou le retrait d'un point de contrôle des engagements."),
     /** Décider des changements de la liste de contrôle a priori. */
