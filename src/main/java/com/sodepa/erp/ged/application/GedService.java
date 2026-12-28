@@ -277,12 +277,8 @@ public class GedService {
             }
 
             String s3Key = String.format("ged/%s/%s/v%d_%s", typeEntite.toLowerCase(), entiteId, nouvelleVersion, originalName);
-            try {
-                if (file != null && minioService != null) {
-                    minioService.uploadFile(file, s3Key);
-                }
-            } catch (Exception e) {
-                log.warn("Stockage S3 MinIO indisponible en mode local, métadonnées et empreinte SHA-256 conservées en base : {}", e.getMessage());
+            if (file != null && !file.isEmpty()) {
+                deposer(file, originalName, s3Key);
             }
 
             int anneesConservation = (dureeConservationAnnees != null && dureeConservationAnnees > 0)
@@ -312,10 +308,27 @@ public class GedService {
                     .build();
 
             return documentGedRepository.save(doc);
-        } catch (RequeteInvalideException refus) {
+        } catch (RequeteInvalideException | ServiceIndisponibleException refus) {
             throw refus;
         } catch (Exception e) {
             throw new RuntimeException("Erreur lors de l'archivage GED du document : " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Dépose le contenu dans le stockage, ou refuse l'archivage.
+     *
+     * <p>Enregistrer la fiche sans le contenu perdrait la pièce sans le dire :
+     * une décision signée ou une facture serait « jointe » et illisible (#286).</p>
+     */
+    private void deposer(MultipartFile file, String nom, String cle) {
+        try {
+            minioService.uploadFile(file, cle);
+        } catch (Exception e) {
+            log.error("Dépôt de {} dans le stockage impossible : {}", cle, e.getMessage());
+            throw new ServiceIndisponibleException("STOCKAGE_INDISPONIBLE",
+                    "Le document « " + nom + " » n'a pas pu être enregistré : le stockage des documents ne répond pas. "
+                            + "Rien n'a été modifié. Réessayez dans quelques minutes.");
         }
     }
 
