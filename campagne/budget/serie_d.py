@@ -182,4 +182,16 @@ def _():
 def _(): controler_les_montants(); attend(un('select count(*) from (select cle_idempotence from budget_operation group by 1 having count(*)>1) x'), '0', 'opérations en double')
 
 
+# ─── US-BUD-112 — la table des seuils, lue par le module Achats ───────────────
+depart('executoire', '2027-02-26')
+
+
+@cas('TST-BUD-112-07', "Table partagée : le module Achats choisit sa procédure avec les seuils du budget, à la date du dossier")
+def _():
+    def procedure():
+        b = besoin('VACCINS', 600_000); reussi(viser(b)); return lire_dossier(dossier(b, 600_000))['typeProcedure']
+    attend(procedure(), 'BON_COMMANDE', 'avant le changement'); soumis(c('CSB').post('/budget/parametres/ACHAT_BON_COMMANDE/init_programmer', {'valeur': 750_000, 'dateEffet': '2027-03-01', 'acteReference': 'NS-DG-2027-004'}))
+    attend(procedure(), 'BON_COMMANDE', "avant la date d'effet"); horloge('2027-03-01'); attend(procedure(), 'DEMANDE_COTATION', "à la date d'effet")
+
+
 if __name__ == '__main__': jouer('D', 'Branchements avec les Achats et la Comptabilité')

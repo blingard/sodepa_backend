@@ -87,13 +87,16 @@ def _():
 @cas('TST-BUD-J-26', 'Cinquante utilisateurs pendant une minute : consultations et dépenses mêlées, aucune erreur, écrans sous 2 s pour 95 % des appels', 'CT-BUD-09')
 def _():
     ecrans = [x for x in lectures(suivi=lambda r: r in ('situation', 'lignes', 'visas', 'engagements', 'liquidations', 'engagements/a_signer', 'lignes/{id}', 'lignes/{id}/mouvements', 'engagements/{id}', 'reallocations', 'natures', 'nomenclature/arbre', 'lignes/imputables', 'bons-commande')) if x[0] != 'rapport']
-    roles = ('CSB', 'AGENT', 'DAF', 'DG', 'CSAFC', 'DUO', 'SDFBM', 'AGENT2'); [c(x).jeton() for x in roles]; fin, res = time.time() + 60, []
+    roles = ('CSB', 'AGENT', 'DAF', 'DG', 'CSAFC', 'DUO', 'SDFBM', 'AGENT2'); [c(x).jeton() for x in roles]; fin, res, demandes, refuses = time.time() + 60, [], [], []
     import random
     def personne(k):
+        nonlocal refuses
         h, role = random.Random(k), roles[k % len(roles)]
         while time.time() < fin:
-            if role in ('AGENT', 'CSAFC') and h.random() < .15:
-                t, r = chrono(lambda: visa(role, 'ACQUISITION', f'J26-{k}-{h.random():.9f}', imput(('D_MATERIEL' if role == 'AGENT' else 'VEAUX', 1_000)))); res.append(('écriture', t, r.statut))
+            if role in ('AGENT', 'CSAFC', 'CSB') and h.random() < .2:
+                v = demandes.pop() if role == 'CSB' and demandes else None; t, r = chrono(lambda: c('CSB').post(f'/budget/visas/{v}/viser') if v else visa('AGENT' if role == 'CSB' else role, 'ACQUISITION', f'J26-{k}-{h.random():.9f}', imput(('VEAUX' if role == 'CSAFC' else 'D_MATERIEL', 150_000))))
+                if r.ok and not v: demandes.append(r['id'])
+                refuses += [str(r)[:200]] if not r.ok else []; res.append(('écriture', t, r.statut))
             else:
                 g, nom, _r, b, q = h.choice(ecrans); t, r = chrono(lambda: c(role).get(b, **q)); res.append((nom, t, r.statut))
             time.sleep(h.uniform(.5, 3))  # le temps de lire l'écran
@@ -102,7 +105,7 @@ def _():
     for n, d, s in res: par.setdefault(n, []).append(d)
     print(f'   {len(res)} appels ({len(res) / 60:.0f}/s), médiane {statistics.median(t):.2f} s, 95 % {p95:.2f} s, maximum {t[-1]:.2f} s, erreurs {len(e)}', flush=True)
     for n, d in sorted(par.items(), key=lambda x: -statistics.median(x[1]))[:6]: print(f'   {statistics.median(d):6.2f} s médiane, {max(d):.2f} s max, {n} ({len(d)})', flush=True)
-    vrai(not e, f'{len(e)} erreurs : {e[:3]}'); controler_les_montants(); vrai(p95 < 2, f'95 % des appels en {p95:.1f} s')
+    vrai(not e, f'{len(e)} erreurs : {e[:3]}'); vrai(not refuses, f'{len(refuses)} dépenses refusées : {refuses[:2]}'); controler_les_montants(); vrai(p95 < 2, f'95 % des appels en {p95:.1f} s')
 
 
 if __name__ == '__main__': jouer('J2', 'Temps de réponse et charge')
