@@ -21,6 +21,7 @@ import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
+import com.sodepa.erp.utils.DomainePermission;
 import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.BanqueEntity;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.TiersEntity;
@@ -41,6 +42,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 import com.sodepa.erp.messagerie.application.BoitesMessagerie;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -750,13 +752,24 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
     }
 
     /**
+     * Le DG peut tout, sauf dans le budget : là, chaque étape revient à une
+     * personne différente, et {@code PROFIL_DG} porte les siennes. Avec toutes les
+     * habilitations, il verrait les bons dès le visa de la SDFBM et, ce visa
+     * donné, ne pourrait plus les signer (RG-BUD-035).
+     */
+    static Set<Permissions> habilitationsDuDg() {
+        return Arrays.stream(Permissions.values()).filter(p -> p.domaine() != DomainePermission.BUDGET)
+                .collect(Collectors.toCollection(HashSet::new));
+    }
+
+    /**
      * Peuple l'ensemble des postes avec leurs permissions portées.
      */
     private Map<String, PosteEntity> seedPostes(Map<String, UniteOrganisationnelleEntity> unites) {
         log.info("Création des Postes budgétés SODEPA avec habilitations...");
         Map<String, PosteEntity> map = new HashMap<>();
 
-        Set<Permissions> allPermissions = new HashSet<>(Arrays.asList(Permissions.values()));
+        Set<Permissions> allPermissions = habilitationsDuDg();
 
         // 1. Postes Gouvernance & Direction Générale
         PosteEntity posteDg = createPoste("POSTE_DG", "Directeur Général", unites.get("DG"), null,
