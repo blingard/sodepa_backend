@@ -242,9 +242,14 @@ def jouer(serie, titre):
         if etat != 'REUSSI': print(f'✗ {id_} {t}\n    {etat} {detail[:int(os.environ.get("DETAIL", 480))]}', flush=True)
     n = {e: sum(1 for r in res if r['etat'] == e) for e in ('REUSSI', 'ECHEC', 'ERREUR')}
     print(f'Série {serie} — {titre} : {len(res)} cas, {n["REUSSI"]} réussis, {n["ECHEC"]} échecs, {n["ERREUR"]} erreurs, {time.time() - debut:.0f} s')
-    if not choix:
-        with open(os.path.join(SORTIE, f'serie_{serie.lower()}.json'), 'w', encoding='utf-8') as x:
-            json.dump({'serie': serie, 'titre': titre, 'joueLe': datetime.now().isoformat(timespec='minutes'), 'cas': res}, x, ensure_ascii=False, indent=1)
+    f, t = os.path.join(SORTIE, f'serie_{serie.lower()}.json'), datetime.now().isoformat(timespec='minutes')
+    for r in res: r['joueLe'] = t
+    if choix:  # un cas rejoué seul remplace son ancien résultat, les autres restent
+        if not os.path.exists(f): return
+        with open(f, encoding='utf-8') as x: anciens = json.load(x)['cas']
+        neufs = {r['id']: r for r in res}; res = [neufs.pop(r['id'], r) for r in anciens] + list(neufs.values())
+    with open(f, 'w', encoding='utf-8') as x:
+        json.dump({'serie': serie, 'titre': titre, 'joueLe': t, 'cas': res}, x, ensure_ascii=False, indent=1)
 
 
 # ─── Circuits de validation ──────────────────────────────────────────────────
