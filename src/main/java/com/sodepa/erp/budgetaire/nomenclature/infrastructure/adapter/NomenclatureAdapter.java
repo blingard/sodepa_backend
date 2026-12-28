@@ -199,7 +199,7 @@ public class NomenclatureAdapter {
         refuserSiDemandeEnAttente(element.getId(), element.getCode());
         return soumettre(element.getId(),
                 DemandeNomenclatureEvent.modification(libelle, description, input.responsableId(), indicateurs),
-                element.getCode());
+                element.getCode(), ficheEnVigueur(element));
     }
 
     /**
@@ -226,7 +226,8 @@ public class NomenclatureAdapter {
 
         refuserSiDemandeEnAttente(element.getId(), element.getCode());
         return soumettre(element.getId(),
-                DemandeNomenclatureEvent.changementEtat(OperationReferentiel.DESACTIVER, motif), element.getCode());
+                DemandeNomenclatureEvent.changementEtat(OperationReferentiel.DESACTIVER, motif), element.getCode(),
+                Map.of("actif", true));
     }
 
     /** Soumet la réactivation d'un élément désactivé. */
@@ -244,7 +245,7 @@ public class NomenclatureAdapter {
         refuserSiDemandeEnAttente(element.getId(), element.getCode());
         return soumettre(element.getId(),
                 DemandeNomenclatureEvent.changementEtat(OperationReferentiel.REACTIVER, facultatif(input.motif())),
-                element.getCode());
+                element.getCode(), Map.of("actif", false));
     }
 
     /**
@@ -693,9 +694,18 @@ public class NomenclatureAdapter {
         }
     }
 
-    private SubmissionOutput soumettre(UUID elementId, DemandeNomenclatureEvent demande, String code) {
-        UUID demandeId = circuit.soumettre(MakerCheckerEntityName.BUDGET_NOMENCLATURE, elementId, demande.versCharge(),
-                demande.operation().typeMakerChecker());
+    /** Ce que la modification remplace : la fiche en vigueur, sous la forme d'une demande. */
+    private static Map<String, Object> ficheEnVigueur(ElementProgrammatiqueEntity element) {
+        return DemandeNomenclatureEvent.modification(element.getLibelle(), element.getDescription(),
+                element.getResponsableId(), element.getIndicateurs().stream()
+                        .map(i -> new IndicateurCible(i.getLibelle(), i.getUnite(), i.getCible())).toList())
+                .versCharge();
+    }
+
+    private SubmissionOutput soumettre(UUID elementId, DemandeNomenclatureEvent demande, String code,
+                                       Map<String, Object> avant) {
+        UUID demandeId = circuit.soumettreChangement(MakerCheckerEntityName.BUDGET_NOMENCLATURE, elementId,
+                demande.versCharge(), avant, demande.operation().typeMakerChecker());
         log.info("Nomenclature : {} de l'élément {} soumise (demande {}).", demande.operation(), code, demandeId);
         return new SubmissionOutput(demandeId, elementId);
     }

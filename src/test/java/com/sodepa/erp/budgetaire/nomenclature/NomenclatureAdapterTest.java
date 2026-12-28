@@ -596,7 +596,8 @@ class NomenclatureAdapterTest {
 
             verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_NOMENCLATURE, p01.getId().toString(),
                     Map.of("operation", "MODIFIER", "libelle", "Productions animales", "description", "Élevage",
-                            "responsableId", RESPONSABLE.toString()),
+                            "responsableId", RESPONSABLE.toString(),
+                            "avant", Map.of("libelle", "Libellé P01", "responsableId", RESPONSABLE.toString())),
                     MakerCheckerOperationType.UPDATE);
         }
 
@@ -645,7 +646,8 @@ class NomenclatureAdapterTest {
             adapter.initDesactiver(new ChangerEtatElementInput(a01.getId(), "Action fusionnée"));
 
             verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_NOMENCLATURE, a01.getId().toString(),
-                    Map.of("operation", "DESACTIVER", "motif", "Action fusionnée"), MakerCheckerOperationType.DELETE);
+                    Map.of("operation", "DESACTIVER", "motif", "Action fusionnée", "avant", Map.of("actif", true)),
+                    MakerCheckerOperationType.DELETE);
         }
 
         @Test

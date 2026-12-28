@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.sodepa.erp.budgetaire.depense.infrastructure.adapter.SaisieDepense.texte;
@@ -63,8 +64,11 @@ public class PointControleAdapter {
         }
         String libelle = texte(input.libelle(), 255, "LIBELLE_OBLIGATOIRE", "Indiquez ce qu'il faut contrôler.");
         refuserDoublon(input.typeDepense(), libelle);
-        return soumettre(UUID.randomUUID(),
-                new DemandePointControleEvent(OperationReferentiel.CREER, input.typeDepense(), libelle, null));
+        UUID id = UUID.randomUUID();
+        DemandePointControleEvent demande =
+                new DemandePointControleEvent(OperationReferentiel.CREER, input.typeDepense(), libelle, null);
+        return new SubmissionOutput(circuit.soumettre(TYPE, id, demande.versCharge(),
+                demande.operation().typeMakerChecker()), id);
     }
 
     @Transactional
@@ -85,7 +89,11 @@ public class PointControleAdapter {
         exigerChangement(point, operation);
         circuit.refuserSiDemandeEnAttente(TYPE, id, "POINT_DEMANDE_EN_ATTENTE",
                 "Une demande sur ce point de contrôle attend déjà sa validation.");
-        return soumettre(id, new DemandePointControleEvent(operation, point.getTypeDepense(), null, motif));
+        DemandePointControleEvent demande =
+                new DemandePointControleEvent(operation, point.getTypeDepense(), null, motif);
+        return new SubmissionOutput(circuit.soumettreChangement(TYPE, id, demande.versCharge(),
+                Map.of("libelle", point.getLibelle(), "actif", point.isActif()),
+                demande.operation().typeMakerChecker()), id);
     }
 
     @Transactional
@@ -177,11 +185,6 @@ public class PointControleAdapter {
     private PointControleEntity trouver(UUID id) {
         return pointRepository.findById(id)
                 .orElseThrow(() -> new RessourceIntrouvableException("Ce point de contrôle n'existe pas."));
-    }
-
-    private SubmissionOutput soumettre(UUID id, DemandePointControleEvent demande) {
-        return new SubmissionOutput(circuit.soumettre(TYPE, id, demande.versCharge(),
-                demande.operation().typeMakerChecker()), id);
     }
 
     private static PointControleOutput sortie(PointControleEntity p) {

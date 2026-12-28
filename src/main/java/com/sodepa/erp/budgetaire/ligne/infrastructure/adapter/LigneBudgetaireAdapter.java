@@ -261,7 +261,7 @@ public class LigneBudgetaireAdapter {
             throw new RequeteInvalideException("AUCUNE_MODIFICATION", "La demande ne change rien à la ligne " + libelle + ".");
         }
         refuserSiDemandeEnAttente(ligne.getId(), libelle);
-        return soumettre(ligne.getId(), libelle, DemandeLigneEvent.modification(input.sourceId(), credit));
+        return soumettre(ligne.getId(), libelle, DemandeLigneEvent.modification(input.sourceId(), credit), avant(ligne));
     }
 
     /** Soumet la suppression d'une ligne ; le motif est facultatif. */
@@ -275,7 +275,7 @@ public class LigneBudgetaireAdapter {
         String libelle = libelle(ligne);
         exigerSansMouvement(ligne, libelle);
         refuserSiDemandeEnAttente(ligne.getId(), libelle);
-        return soumettre(ligne.getId(), libelle, DemandeLigneEvent.suppression(facultatif(input.motif())));
+        return soumettre(ligne.getId(), libelle, DemandeLigneEvent.suppression(facultatif(input.motif())), avant(ligne));
     }
 
     /** Tranche une demande portant sur une ligne. */
@@ -637,8 +637,14 @@ public class LigneBudgetaireAdapter {
                 "Une demande sur la ligne " + libelle + " attend déjà sa validation.");
     }
 
-    private SubmissionOutput soumettre(UUID ligneId, String libelle, DemandeLigneEvent demande) {
-        UUID demandeId = circuit.soumettre(TYPE, ligneId, demande.versCharge(), demande.operation().typeMakerChecker());
+    /** Source et crédit en vigueur, que la demande change ou fait disparaître. */
+    private static Map<String, Object> avant(LigneBudgetaireEntity ligne) {
+        return DemandeLigneEvent.modification(ligne.getSourceId(), ligne.getCreditInitial()).versCharge();
+    }
+
+    private SubmissionOutput soumettre(UUID ligneId, String libelle, DemandeLigneEvent demande, Map<String, Object> avant) {
+        UUID demandeId = circuit.soumettreChangement(TYPE, ligneId, demande.versCharge(), avant,
+                demande.operation().typeMakerChecker());
         log.info("Lignes budgétaires : {} de {} soumise (demande {}).", demande.operation(), libelle, demandeId);
         return new SubmissionOutput(demandeId, ligneId);
     }

@@ -28,6 +28,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,6 +62,9 @@ public class CircuitReferentielBudgetaire {
 
     /** Taille de page maximale, comme partout dans l'API. */
     public static final int TAILLE_PAGE_MAX = 100;
+
+    /** Clé de la charge d'une demande sous laquelle se lisent les valeurs qu'elle remplace. */
+    public static final String AVANT = "avant";
 
     private final MakerCheckerRequestJpaRepo demandeRepository;
     private final WorkflowService workflowService;
@@ -123,6 +127,25 @@ public class CircuitReferentielBudgetaire {
     public UUID soumettre(MakerCheckerEntityName type, UUID objetId, Map<String, Object> charge,
                           MakerCheckerOperationType operation) {
         return workflowService.submitChange(type, objetId.toString(), charge, operation);
+    }
+
+    /**
+     * Soumet un changement sur un objet existant : la charge garde aussi, sous
+     * {@link #AVANT}, les valeurs qu'elle remplace.
+     *
+     * <p>Le journal d'audit reçoit la charge telle quelle. Sans ces valeurs, il
+     * disait ce qui avait été décidé, jamais ce que la décision avait changé
+     * (CT-BUD-02). Elles ne servent qu'à la trace : la validation relit l'objet.</p>
+     *
+     * @param avant valeurs en vigueur, sous les mêmes noms que dans la charge
+     */
+    public UUID soumettreChangement(MakerCheckerEntityName type, UUID objetId, Map<String, Object> charge,
+                                    Map<String, Object> avant, MakerCheckerOperationType operation) {
+        Map<String, Object> remplacees = new LinkedHashMap<>(avant);
+        remplacees.remove("operation");
+        Map<String, Object> complete = new LinkedHashMap<>(charge);
+        complete.put(AVANT, remplacees);
+        return soumettre(type, objetId, complete, operation);
     }
 
     /**

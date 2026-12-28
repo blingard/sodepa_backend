@@ -43,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -159,7 +160,8 @@ public class SourceFinancementAdapter {
                     "La demande ne change rien à la source " + source.getCode() + ".");
         }
         refuserSiDemandeEnAttente(source.getId(), source.getCode());
-        return soumettre(source.getId(), source.getCode(), DemandeSourceEvent.modification(libelle, bailleur));
+        return soumettre(source.getId(), source.getCode(), DemandeSourceEvent.modification(libelle, bailleur),
+                DemandeSourceEvent.modification(source.getLibelle(), source.getBailleur()).versCharge());
     }
 
     /** Soumet la désactivation d'une source ; le motif est obligatoire. */
@@ -176,7 +178,7 @@ public class SourceFinancementAdapter {
         controlerDesactivable(source);
         refuserSiDemandeEnAttente(source.getId(), source.getCode());
         return soumettre(source.getId(), source.getCode(),
-                DemandeSourceEvent.changementEtat(OperationReferentiel.DESACTIVER, motif));
+                DemandeSourceEvent.changementEtat(OperationReferentiel.DESACTIVER, motif), Map.of("actif", true));
     }
 
     /** Soumet la réactivation d'une source désactivée. */
@@ -188,7 +190,8 @@ public class SourceFinancementAdapter {
         exigerInactive(source);
         refuserSiDemandeEnAttente(source.getId(), source.getCode());
         return soumettre(source.getId(), source.getCode(),
-                DemandeSourceEvent.changementEtat(OperationReferentiel.REACTIVER, facultatif(input.motif())));
+                DemandeSourceEvent.changementEtat(OperationReferentiel.REACTIVER, facultatif(input.motif())),
+                Map.of("actif", false));
     }
 
     /** Tranche une demande portant sur une source. */
@@ -408,8 +411,9 @@ public class SourceFinancementAdapter {
         return new SubmissionOutput(demandeId, sourceId);
     }
 
-    private SubmissionOutput soumettre(UUID sourceId, String code, DemandeSourceEvent demande) {
-        UUID demandeId = circuit.soumettre(TYPE, sourceId, demande.versCharge(), demande.operation().typeMakerChecker());
+    private SubmissionOutput soumettre(UUID sourceId, String code, DemandeSourceEvent demande, Map<String, Object> avant) {
+        UUID demandeId = circuit.soumettreChangement(TYPE, sourceId, demande.versCharge(), avant,
+                demande.operation().typeMakerChecker());
         log.info("Sources de financement : {} de {} soumise (demande {}).", demande.operation(), code, demandeId);
         return new SubmissionOutput(demandeId, sourceId);
     }

@@ -311,6 +311,24 @@ class NatureBudgetaireAdapterTest {
         }
 
         @Test
+        @DisplayName("Le journal garde le libellé remplacé : la demande porte les valeurs avant et après")
+        void gardeLesValeursRemplacees() {
+            NatureBudgetaireEntity n = nature("VENTES-BOVINS", true);
+            when(natureRepository.findById(n.getId())).thenReturn(Optional.of(n));
+
+            adapter.initModifier(new ModifierNatureInput(n.getId(), "Ventes de zébus"));
+            adapter.initDesactiver(new ChangerEtatInput(n.getId(), "Fusion"));
+
+            verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_NATURE, n.getId().toString(),
+                    Map.of("operation", "MODIFIER", "libelle", "Ventes de zébus",
+                            "avant", Map.of("libelle", "Ventes de bovins")),
+                    MakerCheckerOperationType.UPDATE);
+            verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_NATURE, n.getId().toString(),
+                    Map.of("operation", "DESACTIVER", "motif", "Fusion", "avant", Map.of("actif", true)),
+                    MakerCheckerOperationType.DELETE);
+        }
+
+        @Test
         @DisplayName("Une nature qui qualifie des lignes d'un exercice en cours ne se désactive pas")
         void refuseUneNatureUtilisee() {
             NatureBudgetaireEntity n = nature("VENTES-BOVINS", true);

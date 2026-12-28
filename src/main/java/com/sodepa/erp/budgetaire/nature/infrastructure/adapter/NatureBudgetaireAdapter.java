@@ -175,7 +175,8 @@ public class NatureBudgetaireAdapter {
                     "La demande ne change rien à la nature " + nature.getCode() + ".");
         }
         refuserSiDemandeEnAttente(nature.getId(), nature.getCode());
-        return soumettre(nature.getId(), nature.getCode(), DemandeNatureEvent.modification(libelle));
+        return soumettre(nature.getId(), nature.getCode(), DemandeNatureEvent.modification(libelle),
+                DemandeNatureEvent.modification(nature.getLibelle()).versCharge());
     }
 
     /** Soumet la désactivation d'une nature ; le motif est obligatoire. */
@@ -192,7 +193,7 @@ public class NatureBudgetaireAdapter {
         controlerDesactivable(nature);
         refuserSiDemandeEnAttente(nature.getId(), nature.getCode());
         return soumettre(nature.getId(), nature.getCode(),
-                DemandeNatureEvent.changementEtat(OperationReferentiel.DESACTIVER, motif));
+                DemandeNatureEvent.changementEtat(OperationReferentiel.DESACTIVER, motif), Map.of("actif", true));
     }
 
     /** Soumet la réactivation d'une nature désactivée. */
@@ -204,7 +205,8 @@ public class NatureBudgetaireAdapter {
         controlerReactivable(nature);
         refuserSiDemandeEnAttente(nature.getId(), nature.getCode());
         return soumettre(nature.getId(), nature.getCode(),
-                DemandeNatureEvent.changementEtat(OperationReferentiel.REACTIVER, facultatif(input.motif())));
+                DemandeNatureEvent.changementEtat(OperationReferentiel.REACTIVER, facultatif(input.motif())),
+                Map.of("actif", false));
     }
 
     /** Tranche une demande portant sur une nature. */
@@ -439,8 +441,9 @@ public class NatureBudgetaireAdapter {
                 "Une demande sur la nature " + code + " attend déjà sa validation.");
     }
 
-    private SubmissionOutput soumettre(UUID natureId, String code, DemandeNatureEvent demande) {
-        UUID demandeId = circuit.soumettre(TYPE, natureId, demande.versCharge(), demande.operation().typeMakerChecker());
+    private SubmissionOutput soumettre(UUID natureId, String code, DemandeNatureEvent demande, Map<String, Object> avant) {
+        UUID demandeId = circuit.soumettreChangement(TYPE, natureId, demande.versCharge(), avant,
+                demande.operation().typeMakerChecker());
         log.info("Natures : {} de {} soumise (demande {}).", demande.operation(), code, demandeId);
         return new SubmissionOutput(demandeId, natureId);
     }
