@@ -22,12 +22,14 @@ import com.sodepa.erp.budgetaire.projet.application.inputs.LigneProjetInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.MotifProjetInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.ProjetInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.PropositionInput;
+import com.sodepa.erp.budgetaire.projet.application.inputs.RenvoyerPropositionInput;
 import com.sodepa.erp.budgetaire.projet.application.outputs.AnnexesOutput;
 import com.sodepa.erp.budgetaire.projet.application.outputs.ComparaisonOutput;
 import com.sodepa.erp.budgetaire.projet.application.outputs.LigneProjetDetailOutput;
 import com.sodepa.erp.budgetaire.projet.application.outputs.LigneProjetOutput;
 import com.sodepa.erp.budgetaire.projet.application.outputs.ProjetBudgetOutput;
 import com.sodepa.erp.budgetaire.projet.application.outputs.ProjetResumeOutput;
+import com.sodepa.erp.budgetaire.projet.application.outputs.PropositionBudgetOutput;
 import com.sodepa.erp.budgetaire.projet.application.outputs.VersionBudgetaireOutput;
 import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.AnnexeAdapter;
 import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.ArbitrageAdapter;
@@ -221,6 +223,36 @@ class ProjetBudgetIntegrationTest extends AvecPropositions {
         arbitrages.arbitrer(new ArbitrerInput(N, 1, ligne(1, "IT-P01-A01-02 × IT-6043").id(), 2_500_000L, "Demande du DG"));
         assertThat(ligne(1, "IT-P01-A01-02 × IT-6043").retenu()).isEqualTo(2_500_000L);
         assertThat(validations.validerParLeGroupe(projet(1)).motifRefus()).isNull();
+    }
+
+    @Test
+    @DisplayName("Projet validé par le groupe : ses propositions sont closes ; un refus du DG les rouvre")
+    void propositionsCloses() {
+        avantProjetTransmis(2_000_000L, 3_000_000L, 90_000_000L);
+        connecte(chefProgramme);
+        propositions.enregistrerLigne(depense(ppa, jeu.achatVaccins, 10_000_000L));
+        connecte(chefBudget);
+        consolidation.consoliderProjet(N);
+        connecte(president);
+        arbitrages.cloreDebats(projet(1));
+        assertThat(propositions.consulterProposition(avantProjet).aRenvoyer()).isTrue();
+        validations.validerParLeGroupe(projet(1));
+
+        assertThat(propositions.consulterProposition(avantProjet).aRenvoyer()).isFalse();
+        assertThatThrownBy(() -> propositions.renvoyerProposition(new RenvoyerPropositionInput(avantProjet,
+                "Joindre le devis"))).satisfies(refus("PROJET_VALIDE"));
+        connecte(chefProgramme);
+        PropositionBudgetOutput enRetard = propositions.consulterProposition(ppa);
+        assertThat(enRetard.aTransmettre()).isFalse();
+        assertThat(enRetard.motifBlocage()).contains("validé par le groupe de travail");
+        assertThatThrownBy(() -> propositions.enregistrerLigne(depense(ppa, jeu.suiviSanitaire, 1L)))
+                .satisfies(refus("SAISIE_FERMEE"));
+        assertThatThrownBy(() -> propositions.transmettreProposition(ppa)).satisfies(refus("SAISIE_FERMEE"));
+
+        connecte(dg);
+        validations.refuserProjet(new MotifProjetInput(N, 1, "Attendre le PPA"));
+        connecte(chefProgramme);
+        assertThat(propositions.consulterProposition(ppa).aTransmettre()).isTrue();
     }
 
     @Test

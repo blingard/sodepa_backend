@@ -82,6 +82,9 @@ import static com.sodepa.erp.budgetaire.depense.infrastructure.adapter.SaisieDep
 @Slf4j
 public class PropositionAdapter {
 
+    private static final String PROJET_VALIDE =
+            "Le projet de budget est validé par le groupe de travail : ses propositions ne changent plus.";
+
     private final PropositionRepository propositionRepository;
     private final PropositionLigneRepository ligneRepository;
     private final ProjetBudgetRepository projetRepository;
@@ -209,6 +212,7 @@ public class PropositionAdapter {
                 : Permissions.TRANSMETTRE_BUDGET_AVANT_PROJET);
         ExerciceBudgetaireEntity exercice = enCours.ouverte(input.annee());
         exigerAuteur(input);
+        exigerSaisieOuverte(exercice, input);
         PropositionEntity proposition = propositionRepository.trouver(exercice.getId(), input.type(), input.objetId())
                 .filter(p -> !ligneRepository.findByPropositionIdIn(List.of(p.getId())).isEmpty())
                 .orElseThrow(() -> new ConflitMetierException("PROPOSITION_VIDE", "Saisissez d'abord vos propositions."));
@@ -243,10 +247,8 @@ public class PropositionAdapter {
         }
         PropositionEntity proposition = propositionRepository.trouver(exercice.getId(), designee.type(),
                 designee.objetId()).orElseThrow(() -> new RessourceIntrouvableException("Cette proposition n'existe pas."));
-        if (projetRepository.findByExerciceIdOrderByNumeroDesc(exercice.getId()).stream()
-                .anyMatch(p -> p.getEtat() == EtatProjet.VALIDE_GROUPE || p.getEtat() == EtatProjet.VALIDE_DG)) {
-            throw new ConflitMetierException("PROJET_VALIDE",
-                    "Le projet de budget est validé par le groupe de travail : ses propositions ne changent plus.");
+        if (projetValide(exercice)) {
+            throw new ConflitMetierException("PROJET_VALIDE", PROJET_VALIDE);
         }
         String auteur = proposition.getCircuit().getSoumisPar();
         proposition.getCircuit().renvoyer(texte(input.motif(), 1000, "MOTIF_OBLIGATOIRE", "Indiquez le motif du renvoi."),
@@ -264,10 +266,7 @@ public class PropositionAdapter {
     private PropositionEntity aSaisir(ExerciceBudgetaireEntity exercice, PropositionInput input) {
         utilsService.hasPermission(permission(input.type()));
         exigerAuteur(input);
-        String blocage = blocage(exercice, input);
-        if (blocage != null) {
-            throw new ConflitMetierException("SAISIE_FERMEE", blocage);
-        }
+        exigerSaisieOuverte(exercice, input);
         PropositionEntity proposition = propositionRepository.trouver(exercice.getId(), input.type(), input.objetId())
                 .orElseGet(() -> propositionRepository.saveAndFlush(PropositionEntity.builder().id(UUID.randomUUID())
                         .exerciceId(exercice.getId()).type(input.type())
@@ -275,6 +274,13 @@ public class PropositionAdapter {
                         .structureId(input.type() == TypeProposition.PPA ? null : input.objetId()).build()));
         proposition.getCircuit().exigerBrouillon("Cette proposition");
         return proposition;
+    }
+
+    private void exigerSaisieOuverte(ExerciceBudgetaireEntity exercice, PropositionInput input) {
+        String blocage = blocage(exercice, input);
+        if (blocage != null) {
+            throw new ConflitMetierException("SAISIE_FERMEE", blocage);
+        }
     }
 
     private static Permissions permission(TypeProposition type) {
@@ -313,6 +319,9 @@ public class PropositionAdapter {
     private String blocage(ExerciceBudgetaireEntity exercice, PropositionInput input) {
         if (!enCours.estOuverte(exercice)) {
             return "La campagne " + exercice.getAnnee() + " ne reçoit pas de propositions.";
+        }
+        if (projetValide(exercice)) {
+            return PROJET_VALIDE;
         }
         boolean attendPerformance = input.type() == TypeProposition.PPA && performanceRepository
                 .findByExerciceIdAndProgrammeId(exercice.getId(), input.objetId())
@@ -354,6 +363,12 @@ public class PropositionAdapter {
                 .orElseThrow(() -> new RessourceIntrouvableException("Cette ligne n'existe pas."));
     }
 
+    /** Rien de ce qu'on saisirait encore n'entrerait au budget ; un refus du DG rouvre les propositions. */
+    private boolean projetValide(ExerciceBudgetaireEntity exercice) {
+        return projetRepository.existsByExerciceIdAndEtatIn(exercice.getId(),
+                List.of(EtatProjet.VALIDE_GROUPE, EtatProjet.VALIDE_DG));
+    }
+
     private boolean peutRenvoyer(ExerciceBudgetaireEntity exercice) {
         return groupe.estAuBureau(exercice.getId())
                 || utilsService.detientUnePermission(Permissions.CONSOLIDER_BUDGET_PROJET);
@@ -383,7 +398,7 @@ public class PropositionAdapter {
                 auteur && circuit.brouillon() ? blocage : null, auteur && ouverte,
                 auteur && ouverte && !lignes.isEmpty() && (programme != null
                         || utilsService.detientUnePermission(Permissions.TRANSMETTRE_BUDGET_AVANT_PROJET)),
-                enCours.estOuverte(exercice) && circuit.soumis() && peutRenvoyer(exercice));
+                circuit.soumis() && enCours.estOuverte(exercice) && !projetValide(exercice) && peutRenvoyer(exercice));
     }
 
     /** Budgétisé de chaque activité en regard de son CDMT (US-BUD-507). */
