@@ -1,0 +1,1609 @@
+# Changelog 90.0 — élaboration du budget (US-BUD-501 à 514).
+#
+# La campagne prépare le budget d'un exercice et suit les 25 étapes de la
+# procédure. Le groupe de travail, la programmation des chefs de programme et les
+# avant-projets des unités y déposent leurs travaux. Le projet de budget
+# additionne les propositions, garde ce que chaque étape a changé, puis charge les
+# lignes de l'exercice à la validation interne du Directeur Général.
+databaseChangeLog:
+  - changeSet:
+      id: 90.0-01-budget-campagne
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_campagne
+      changes:
+        - createTable:
+            tableName: budget_campagne
+            remarks: Campagne de préparation du budget d'un exercice (F-BUD-004)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  remarks: Exercice préparé
+                  constraints:
+                    nullable: false
+              - column:
+                  name: circulaire_reference
+                  type: varchar(100)
+                  remarks: Circulaire présidentielle qui lance la campagne
+                  constraints:
+                    nullable: false
+              - column:
+                  name: circulaire_recue_le
+                  type: date
+                  remarks: Départ du chronogramme
+                  constraints:
+                    nullable: false
+              - column:
+                  name: orientations
+                  type: varchar(4000)
+                  remarks: Orientations du Directeur Général
+              - column:
+                  name: lettre
+                  type: varchar(8000)
+                  remarks: Texte de la lettre-circulaire
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif_refus
+                  type: varchar(1000)
+                  remarks: Pourquoi le DG a rendu la lettre
+              - column:
+                  name: ouverte_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ouverte_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: soumise_par
+                  type: varchar(100)
+              - column:
+                  name: soumise_le
+                  type: timestamp with time zone
+              - column:
+                  name: signee_par
+                  type: varchar(100)
+              - column:
+                  name: signee_le
+                  type: timestamp with time zone
+              - column:
+                  name: lettre_document_id
+                  type: uuid
+                  remarks: Lettre signée, archivée dans la GED
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_campagne
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_campagne_exercice
+        - addUniqueConstraint:
+            tableName: budget_campagne
+            columnNames: exercice_id
+            constraintName: uq_campagne_exercice
+  - changeSet:
+      id: 90.0-02-budget-campagne-etape
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_campagne_etape
+      changes:
+        - createTable:
+            tableName: budget_campagne_etape
+            remarks: Étapes de la campagne et leurs échéances (US-BUD-502)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: campagne_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: numero
+                  type: int
+                  remarks: De 1 à 25, dans l'ordre de la procédure
+                  constraints:
+                    nullable: false
+              - column:
+                  name: delai
+                  type: int
+                  remarks: Jours ouvrés depuis l'échéance précédente
+                  constraints:
+                    nullable: false
+              - column:
+                  name: echeance
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: faite_le
+                  type: date
+              - column:
+                  name: faite_par
+                  type: varchar(100)
+              - column:
+                  name: observation
+                  type: varchar(2000)
+              - column:
+                  name: relancee_le
+                  type: date
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_campagne_etape
+            baseColumnNames: campagne_id
+            referencedTableName: budget_campagne
+            referencedColumnNames: id
+            constraintName: fk_etape_campagne
+        - addUniqueConstraint:
+            tableName: budget_campagne_etape
+            columnNames: campagne_id, numero
+            constraintName: uq_campagne_etape
+        - sql:
+            sql: >
+              ALTER TABLE budget_campagne_etape ADD CONSTRAINT ck_campagne_etape_numero CHECK (numero BETWEEN 1 AND 25 AND delai >= 0)
+  - changeSet:
+      id: 90.0-03-budget-campagne-piece
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_campagne_piece
+      changes:
+        - createTable:
+            tableName: budget_campagne_piece
+            remarks: Pièces de la campagne, archivées dans la GED
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: objet
+                  type: varchar(20)
+                  remarks: Étape, réunion, avant-projet ou annexe
+                  constraints:
+                    nullable: false
+              - column:
+                  name: objet_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nom
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: document_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deposee_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deposee_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_campagne_piece
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_campagne_piece_exercice
+        - createIndex:
+            tableName: budget_campagne_piece
+            indexName: idx_campagne_piece_objet
+            columns:
+              - column:
+                  name: objet_id
+  - changeSet:
+      id: 90.0-04-budget-groupe-travail
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_groupe_travail
+      changes:
+        - createTable:
+            tableName: budget_groupe_travail
+            remarks: Groupe de travail de la campagne (F-BUD-005)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif_refus
+                  type: varchar(1000)
+              - column:
+                  name: prepare_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: prepare_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: soumis_par
+                  type: varchar(100)
+              - column:
+                  name: soumis_le
+                  type: timestamp with time zone
+              - column:
+                  name: decision_reference
+                  type: varchar(50)
+                  remarks: Numéro de la décision du DG
+              - column:
+                  name: signe_par
+                  type: varchar(100)
+              - column:
+                  name: signe_le
+                  type: timestamp with time zone
+              - column:
+                  name: decision_document_id
+                  type: uuid
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_groupe_travail
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_groupe_exercice
+        - addUniqueConstraint:
+            tableName: budget_groupe_travail
+            columnNames: exercice_id
+            constraintName: uq_groupe_exercice
+  - changeSet:
+      id: 90.0-05-budget-groupe-membre
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_groupe_membre
+      changes:
+        - createTable:
+            tableName: budget_groupe_membre
+            remarks: Membres du groupe de travail
+            columns:
+              - column:
+                  name: groupe_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: utilisateur_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_groupe_membre
+            baseColumnNames: groupe_id
+            referencedTableName: budget_groupe_travail
+            referencedColumnNames: id
+            constraintName: fk_membre_groupe
+        - addForeignKeyConstraint:
+            baseTableName: budget_groupe_membre
+            baseColumnNames: utilisateur_id
+            referencedTableName: utilisateurs
+            referencedColumnNames: id
+            constraintName: fk_membre_utilisateur
+        - addUniqueConstraint:
+            tableName: budget_groupe_membre
+            columnNames: groupe_id, utilisateur_id
+            constraintName: uq_groupe_membre
+  - changeSet:
+      id: 90.0-06-budget-groupe-reunion
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_groupe_reunion
+      changes:
+        - createTable:
+            tableName: budget_groupe_reunion
+            remarks: Réunions du groupe de travail
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: groupe_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: objet
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: prevue_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: lieu
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ordre_du_jour
+                  type: varchar(4000)
+              - column:
+                  name: convoquee_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: convoquee_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: compte_rendu
+                  type: varchar(8000)
+              - column:
+                  name: tenue_par
+                  type: varchar(100)
+                  remarks: Auteur du compte rendu
+              - column:
+                  name: tenue_le
+                  type: timestamp with time zone
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_groupe_reunion
+            baseColumnNames: groupe_id
+            referencedTableName: budget_groupe_travail
+            referencedColumnNames: id
+            constraintName: fk_reunion_groupe
+  - changeSet:
+      id: 90.0-07-budget-groupe-presence
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_groupe_presence
+      changes:
+        - createTable:
+            tableName: budget_groupe_presence
+            remarks: Feuille de présence d'une réunion
+            columns:
+              - column:
+                  name: reunion_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: utilisateur_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: present
+                  type: boolean
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_groupe_presence
+            baseColumnNames: reunion_id
+            referencedTableName: budget_groupe_reunion
+            referencedColumnNames: id
+            constraintName: fk_presence_reunion
+        - addForeignKeyConstraint:
+            baseTableName: budget_groupe_presence
+            baseColumnNames: utilisateur_id
+            referencedTableName: utilisateurs
+            referencedColumnNames: id
+            constraintName: fk_presence_utilisateur
+        - addUniqueConstraint:
+            tableName: budget_groupe_presence
+            columnNames: reunion_id, utilisateur_id
+            constraintName: uq_groupe_presence
+  - changeSet:
+      id: 90.0-08-budget-evaluation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_evaluation
+      changes:
+        - createTable:
+            tableName: budget_evaluation
+            remarks: Rapport d'évaluation de l'exécution (US-BUD-504)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  remarks: Exercice préparé ; le rapport porte sur le précédent
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: synthese
+                  type: varchar(8000)
+              - column:
+                  name: contenu
+                  type: text
+                  remarks: Chiffres et indicateurs, figés au dépôt
+              - column:
+                  name: genere_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: genere_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: depose_par
+                  type: varchar(100)
+              - column:
+                  name: depose_le
+                  type: timestamp with time zone
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_evaluation
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_evaluation_exercice
+        - addUniqueConstraint:
+            tableName: budget_evaluation
+            columnNames: exercice_id
+            constraintName: uq_evaluation_exercice
+  - changeSet:
+      id: 90.0-09-budget-evaluation-analyse
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_evaluation_analyse
+      changes:
+        - createTable:
+            tableName: budget_evaluation_analyse
+            remarks: Analyse d'un programme dans le rapport d'évaluation
+            columns:
+              - column:
+                  name: evaluation_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: programme_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: texte
+                  type: varchar(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: redigee_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: redigee_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_evaluation_analyse
+            baseColumnNames: evaluation_id
+            referencedTableName: budget_evaluation
+            referencedColumnNames: id
+            constraintName: fk_analyse_evaluation
+        - addForeignKeyConstraint:
+            baseTableName: budget_evaluation_analyse
+            baseColumnNames: programme_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_analyse_programme
+        - addUniqueConstraint:
+            tableName: budget_evaluation_analyse
+            columnNames: evaluation_id, programme_id
+            constraintName: uq_evaluation_analyse
+  - changeSet:
+      id: 90.0-10-budget-cdmt
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_cdmt
+      changes:
+        - createTable:
+            tableName: budget_cdmt
+            remarks: Cadre de dépenses à moyen terme d'un programme (US-BUD-505)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: programme_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif_renvoi
+                  type: varchar(1000)
+              - column:
+                  name: soumis_par
+                  type: varchar(100)
+              - column:
+                  name: soumis_le
+                  type: timestamp with time zone
+              - column:
+                  name: valide_par
+                  type: varchar(100)
+              - column:
+                  name: valide_le
+                  type: timestamp with time zone
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_cdmt
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_cdmt_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_cdmt
+            baseColumnNames: programme_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_cdmt_programme
+        - addUniqueConstraint:
+            tableName: budget_cdmt
+            columnNames: exercice_id, programme_id
+            constraintName: uq_cdmt_programme
+  - changeSet:
+      id: 90.0-11-budget-performance
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_performance
+      changes:
+        - createTable:
+            tableName: budget_performance
+            remarks: Projet de performance d'un programme (US-BUD-506)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: programme_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: strategie
+                  type: varchar(4000)
+              - column:
+                  name: objectifs
+                  type: varchar(4000)
+              - column:
+                  name: moyens
+                  type: varchar(4000)
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif_renvoi
+                  type: varchar(1000)
+              - column:
+                  name: soumis_par
+                  type: varchar(100)
+              - column:
+                  name: soumis_le
+                  type: timestamp with time zone
+              - column:
+                  name: valide_par
+                  type: varchar(100)
+              - column:
+                  name: valide_le
+                  type: timestamp with time zone
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_performance
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_performance_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_performance
+            baseColumnNames: programme_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_performance_programme
+        - addUniqueConstraint:
+            tableName: budget_performance
+            columnNames: exercice_id, programme_id
+            constraintName: uq_performance_programme
+  - changeSet:
+      id: 90.0-12-budget-cdmt-montant
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_cdmt_montant
+      changes:
+        - createTable:
+            tableName: budget_cdmt_montant
+            remarks: Montant d'une activité pour une année du CDMT
+            columns:
+              - column:
+                  name: cdmt_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: activite_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: annee
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_cdmt_montant
+            baseColumnNames: cdmt_id
+            referencedTableName: budget_cdmt
+            referencedColumnNames: id
+            constraintName: fk_cdmt_montant
+        - addForeignKeyConstraint:
+            baseTableName: budget_cdmt_montant
+            baseColumnNames: activite_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_cdmt_montant_activite
+        - addUniqueConstraint:
+            tableName: budget_cdmt_montant
+            columnNames: cdmt_id, activite_id, annee
+            constraintName: uq_cdmt_montant
+  - changeSet:
+      id: 90.0-13-budget-cdmt-indicateur
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_cdmt_indicateur
+      changes:
+        - createTable:
+            tableName: budget_cdmt_indicateur
+            remarks: Indicateur d'une activité et ses trois cibles
+            columns:
+              - column:
+                  name: cdmt_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ordre
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: activite_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: libelle
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unite
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cible_1
+                  type: numeric(18, 4)
+              - column:
+                  name: cible_2
+                  type: numeric(18, 4)
+              - column:
+                  name: cible_3
+                  type: numeric(18, 4)
+        - addForeignKeyConstraint:
+            baseTableName: budget_cdmt_indicateur
+            baseColumnNames: cdmt_id
+            referencedTableName: budget_cdmt
+            referencedColumnNames: id
+            constraintName: fk_cdmt_indicateur
+        - addForeignKeyConstraint:
+            baseTableName: budget_cdmt_indicateur
+            baseColumnNames: activite_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_cdmt_indicateur_activite
+  - changeSet:
+      id: 90.0-14-budget-performance-indicateur
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_performance_indicateur
+      changes:
+        - createTable:
+            tableName: budget_performance_indicateur
+            remarks: Indicateur d'une activité pour l'année préparée
+            columns:
+              - column:
+                  name: performance_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ordre
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: activite_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: libelle
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unite
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cible
+                  type: numeric(18, 4)
+        - addForeignKeyConstraint:
+            baseTableName: budget_performance_indicateur
+            baseColumnNames: performance_id
+            referencedTableName: budget_performance
+            referencedColumnNames: id
+            constraintName: fk_performance_indicateur
+        - addForeignKeyConstraint:
+            baseTableName: budget_performance_indicateur
+            baseColumnNames: activite_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_performance_indicateur_activite
+  - changeSet:
+      id: 90.0-15-budget-proposition
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_proposition
+      changes:
+        - createTable:
+            tableName: budget_proposition
+            remarks: PPA budgétisé d'un programme ou avant-projet d'une unité (F-BUD-006, F-BUD-007)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: programme_id
+                  type: uuid
+              - column:
+                  name: structure_id
+                  type: uuid
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif_renvoi
+                  type: varchar(1000)
+              - column:
+                  name: soumis_par
+                  type: varchar(100)
+              - column:
+                  name: soumis_le
+                  type: timestamp with time zone
+              - column:
+                  name: valide_par
+                  type: varchar(100)
+              - column:
+                  name: valide_le
+                  type: timestamp with time zone
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_proposition
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_proposition_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_proposition
+            baseColumnNames: programme_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_proposition_programme
+        - addForeignKeyConstraint:
+            baseTableName: budget_proposition
+            baseColumnNames: structure_id
+            referencedTableName: budget_structure
+            referencedColumnNames: id
+            constraintName: fk_proposition_structure
+        - addUniqueConstraint:
+            tableName: budget_proposition
+            columnNames: exercice_id, programme_id
+            constraintName: uq_proposition_programme
+        - addUniqueConstraint:
+            tableName: budget_proposition
+            columnNames: exercice_id, structure_id
+            constraintName: uq_proposition_structure
+        - sql:
+            sql: >
+              ALTER TABLE budget_proposition ADD CONSTRAINT ck_proposition_objet CHECK ((type = 'PPA' AND programme_id IS NOT NULL AND structure_id IS NULL) OR (type = 'AVANT_PROJET' AND structure_id IS NOT NULL AND programme_id IS NULL))
+  - changeSet:
+      id: 90.0-16-budget-proposition-ligne
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_proposition_ligne
+      changes:
+        - createTable:
+            tableName: budget_proposition_ligne
+            remarks: Montant proposé pour l'exercice préparé
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: proposition_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: volet
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: structure_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: element_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nature_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_id
+                  type: uuid
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: justification
+                  type: varchar(1000)
+              - column:
+                  name: credit_precedent
+                  type: bigint
+                  remarks: Crédit de l'exercice en cours, à la reprise
+              - column:
+                  name: engage_precedent
+                  type: bigint
+              - column:
+                  name: realise_precedent
+                  type: bigint
+                  remarks: Liquidé, ou recettes des douze derniers mois
+              - column:
+                  name: saisie_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: saisie_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_proposition_ligne
+            baseColumnNames: proposition_id
+            referencedTableName: budget_proposition
+            referencedColumnNames: id
+            constraintName: fk_proposition_ligne
+        - addForeignKeyConstraint:
+            baseTableName: budget_proposition_ligne
+            baseColumnNames: structure_id
+            referencedTableName: budget_structure
+            referencedColumnNames: id
+            constraintName: fk_proposition_ligne_structure
+        - addForeignKeyConstraint:
+            baseTableName: budget_proposition_ligne
+            baseColumnNames: element_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_proposition_ligne_element
+        - addForeignKeyConstraint:
+            baseTableName: budget_proposition_ligne
+            baseColumnNames: nature_id
+            referencedTableName: budget_nature
+            referencedColumnNames: id
+            constraintName: fk_proposition_ligne_nature
+        - addForeignKeyConstraint:
+            baseTableName: budget_proposition_ligne
+            baseColumnNames: source_id
+            referencedTableName: budget_source_financement
+            referencedColumnNames: id
+            constraintName: fk_proposition_ligne_source
+        - addUniqueConstraint:
+            tableName: budget_proposition_ligne
+            columnNames: proposition_id, structure_id, element_id, nature_id
+            constraintName: uq_proposition_ligne
+        - sql:
+            sql: >
+              ALTER TABLE budget_proposition_ligne ADD CONSTRAINT ck_proposition_ligne_montant CHECK (montant >= 0)
+  - changeSet:
+      id: 90.0-17-budget-projet
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_projet
+      changes:
+        - createTable:
+            tableName: budget_projet
+            remarks: Projet de budget consolidé, puis arbitré et validé (US-BUD-510 à 512)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: numero
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: manquants
+                  type: varchar(4000)
+                  remarks: Propositions absentes à la consolidation, une par ligne
+              - column:
+                  name: consolide_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: consolide_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: arbitre_par
+                  type: varchar(100)
+              - column:
+                  name: arbitre_le
+                  type: timestamp with time zone
+                  remarks: Fin des débats budgétaires
+              - column:
+                  name: groupe_par
+                  type: varchar(100)
+              - column:
+                  name: groupe_le
+                  type: timestamp with time zone
+                  remarks: Validation par le groupe de travail
+              - column:
+                  name: motif_refus
+                  type: varchar(1000)
+              - column:
+                  name: valide_par
+                  type: varchar(100)
+              - column:
+                  name: valide_le
+                  type: timestamp with time zone
+                  remarks: Validation interne du DG
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_projet_exercice
+        - addUniqueConstraint:
+            tableName: budget_projet
+            columnNames: exercice_id, numero
+            constraintName: uq_projet_numero
+  - changeSet:
+      id: 90.0-18-budget-projet-ligne
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_projet_ligne
+      changes:
+        - createTable:
+            tableName: budget_projet_ligne
+            remarks: Ligne du projet de budget et ses montants successifs
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: projet_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: structure_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: element_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nature_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_id
+                  type: uuid
+              - column:
+                  name: propose
+                  type: bigint
+                  remarks: Somme des propositions
+                  constraints:
+                    nullable: false
+              - column:
+                  name: arbitre
+                  type: bigint
+                  remarks: Dernier arbitrage
+              - column:
+                  name: retenu
+                  type: bigint
+                  remarks: Montant à la fin des débats
+              - column:
+                  name: commentaire
+                  type: varchar(1000)
+              - column:
+                  name: arbitre_par
+                  type: varchar(100)
+              - column:
+                  name: arbitre_le
+                  type: timestamp with time zone
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet_ligne
+            baseColumnNames: projet_id
+            referencedTableName: budget_projet
+            referencedColumnNames: id
+            constraintName: fk_projet_ligne
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet_ligne
+            baseColumnNames: structure_id
+            referencedTableName: budget_structure
+            referencedColumnNames: id
+            constraintName: fk_projet_ligne_structure
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet_ligne
+            baseColumnNames: element_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_projet_ligne_element
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet_ligne
+            baseColumnNames: nature_id
+            referencedTableName: budget_nature
+            referencedColumnNames: id
+            constraintName: fk_projet_ligne_nature
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet_ligne
+            baseColumnNames: source_id
+            referencedTableName: budget_source_financement
+            referencedColumnNames: id
+            constraintName: fk_projet_ligne_source
+        - addUniqueConstraint:
+            tableName: budget_projet_ligne
+            columnNames: projet_id, structure_id, element_id, nature_id
+            constraintName: uq_projet_ligne
+        - sql:
+            sql: >
+              ALTER TABLE budget_projet_ligne ADD CONSTRAINT ck_projet_ligne_montants CHECK (propose >= 0 AND arbitre >= 0 AND retenu >= 0)
+  - changeSet:
+      id: 90.0-19-budget-projet-origine
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_projet_origine
+      changes:
+        - createTable:
+            tableName: budget_projet_origine
+            remarks: Propositions additionnées dans une ligne du projet
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: projet_ligne_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: proposition_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: justification
+                  type: varchar(1000)
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet_origine
+            baseColumnNames: projet_ligne_id
+            referencedTableName: budget_projet_ligne
+            referencedColumnNames: id
+            constraintName: fk_origine_ligne
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet_origine
+            baseColumnNames: proposition_id
+            referencedTableName: budget_proposition
+            referencedColumnNames: id
+            constraintName: fk_origine_proposition
+        - createIndex:
+            tableName: budget_projet_origine
+            indexName: idx_projet_origine_ligne
+            columns:
+              - column:
+                  name: projet_ligne_id
+  - changeSet:
+      id: 90.0-20-budget-projet-arbitrage
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_projet_arbitrage
+      changes:
+        - createTable:
+            tableName: budget_projet_arbitrage
+            remarks: Arbitrages successifs d'une ligne du projet
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: projet_ligne_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: avant
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: apres
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: commentaire
+                  type: varchar(1000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: arbitre_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: arbitre_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet_arbitrage
+            baseColumnNames: projet_ligne_id
+            referencedTableName: budget_projet_ligne
+            referencedColumnNames: id
+            constraintName: fk_arbitrage_ligne
+        - createIndex:
+            tableName: budget_projet_arbitrage
+            indexName: idx_projet_arbitrage_ligne
+            columns:
+              - column:
+                  name: projet_ligne_id
+  - changeSet:
+      id: 90.0-21-budget-plafond
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_plafond
+      changes:
+        - createTable:
+            tableName: budget_plafond
+            remarks: Plafond de dépenses d'un programme ou d'une unité pour les débats
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: programme_id
+                  type: uuid
+              - column:
+                  name: structure_id
+                  type: uuid
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fixe_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fixe_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_plafond
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_plafond_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_plafond
+            baseColumnNames: programme_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_plafond_programme
+        - addForeignKeyConstraint:
+            baseTableName: budget_plafond
+            baseColumnNames: structure_id
+            referencedTableName: budget_structure
+            referencedColumnNames: id
+            constraintName: fk_plafond_structure
+        - addUniqueConstraint:
+            tableName: budget_plafond
+            columnNames: exercice_id, programme_id
+            constraintName: uq_plafond_programme
+        - addUniqueConstraint:
+            tableName: budget_plafond
+            columnNames: exercice_id, structure_id
+            constraintName: uq_plafond_structure
+        - sql:
+            sql: >
+              ALTER TABLE budget_plafond ADD CONSTRAINT ck_plafond_objet CHECK (montant >= 0 AND (programme_id IS NULL) <> (structure_id IS NULL))
+  - changeSet:
+      id: 90.0-22-budget-projet-annexe
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_projet_annexe
+      changes:
+        - createTable:
+            tableName: budget_projet_annexe
+            remarks: Plan annexé au projet de budget (US-BUD-514)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: projet_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: joint_par
+                  type: varchar(100)
+              - column:
+                  name: joint_le
+                  type: timestamp with time zone
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet_annexe
+            baseColumnNames: projet_id
+            referencedTableName: budget_projet
+            referencedColumnNames: id
+            constraintName: fk_annexe_projet
+        - addUniqueConstraint:
+            tableName: budget_projet_annexe
+            columnNames: projet_id, type
+            constraintName: uq_projet_annexe
+  - changeSet:
+      id: 90.0-23-budget-projet-annexe-ligne
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_projet_annexe_ligne
+      changes:
+        - createTable:
+            tableName: budget_projet_annexe_ligne
+            remarks: Rangée d'un plan annexé
+            columns:
+              - column:
+                  name: annexe_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ordre
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: partie
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: libelle
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montants
+                  type: varchar(500)
+                  remarks: Douze mois pour la trésorerie, un montant sinon
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_projet_annexe_ligne
+            baseColumnNames: annexe_id
+            referencedTableName: budget_projet_annexe
+            referencedColumnNames: id
+            constraintName: fk_annexe_ligne
+  - changeSet:
+      id: 90.0-24-budget-ligne-colonnes
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: budget_ligne
+            columns:
+              - column:
+                  name: projet_id
+                  type: uuid
+                  remarks: Projet de budget qui a chargé la ligne (US-BUD-512)
+        - addForeignKeyConstraint:
+            baseTableName: budget_ligne
+            baseColumnNames: projet_id
+            referencedTableName: budget_projet
+            referencedColumnNames: id
+            constraintName: fk_ligne_projet

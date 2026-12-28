@@ -522,6 +522,24 @@ public enum Permissions {
     PREPARER_BUDGET_CLOTURE(DomainePermission.BUDGET, "Préparer la clôture d'un exercice, proposer les reports et demander la clôture."),
     /** Décider des reports et clore : à ne donner qu'au profil du Directeur Général. */
     CLORE_BUDGET_EXERCICE(DomainePermission.BUDGET, "Décider des reports et clore un exercice (Directeur Général)."),
+    /** Lire la campagne, la programmation et ses propres propositions (US-BUD-501 à 514) ; donnée aussi aux membres du groupe de travail. */
+    GET_BUDGET_CAMPAGNE_INFO(DomainePermission.BUDGET, "Consulter la préparation du budget : campagne, programmation et projet."),
+    /** Ouvrir la campagne, tenir son chronogramme et composer le groupe de travail (US-BUD-501 à 503). */
+    PREPARER_BUDGET_CAMPAGNE(DomainePermission.BUDGET, "Ouvrir la campagne budgétaire, tenir son chronogramme et composer le groupe de travail."),
+    /** Signer la lettre-circulaire et la décision du groupe de travail (US-BUD-501, 503). */
+    SIGNER_BUDGET_CAMPAGNE(DomainePermission.BUDGET, "Signer la lettre-circulaire et la décision du groupe de travail (Directeur Général)."),
+    /** Analyser et déposer le rapport d'évaluation (US-BUD-504). */
+    EVALUER_BUDGET_EXECUTION(DomainePermission.BUDGET, "Rédiger et déposer le rapport d'évaluation de l'exécution."),
+    /** Programmer son programme : CDMT, projet de performance, PPA budgétisé (US-BUD-505 à 507). */
+    PROGRAMMER_BUDGET(DomainePermission.BUDGET, "Préparer le CDMT, le projet de performance et le PPA de son programme."),
+    /** Saisir l'avant-projet de budget de son unité (US-BUD-508). */
+    PREPARER_BUDGET_AVANT_PROJET(DomainePermission.BUDGET, "Saisir l'avant-projet de budget de son unité."),
+    /** Transmettre l'avant-projet de son unité à la Direction Générale (US-BUD-508). */
+    TRANSMETTRE_BUDGET_AVANT_PROJET(DomainePermission.BUDGET, "Transmettre l'avant-projet de budget de son unité."),
+    /** Consolider les propositions, fixer les plafonds, clore les débats et produire les annexes (US-BUD-510 à 514). */
+    CONSOLIDER_BUDGET_PROJET(DomainePermission.BUDGET, "Consolider le projet de budget, fixer les plafonds et produire les annexes."),
+    /** Valider le projet de budget en interne ou le renvoyer en arbitrage (US-BUD-512). */
+    VALIDER_BUDGET_PROJET(DomainePermission.BUDGET, "Valider en interne le projet de budget (Directeur Général)."),
     /** Proposer un changement de la liste de contrôle a priori. */
     INIT_UPDATE_BUDGET_POINT_CONTROLE(DomainePermission.BUDGET, "Demander l'ajout ou le retrait d'un point de contrôle des engagements."),
     /** Décider des changements de la liste de contrôle a priori. */

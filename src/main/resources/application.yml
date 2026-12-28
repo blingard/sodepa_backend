@@ -629,6 +629,7 @@ app:
           - /api/budget/anomalies/export
           - /api/budget/recettes/*/export
           - /api/budget/rapports/*/export
+          - /api/budget/campagnes/**/export
         methods:
           - GET
         limit: 10
@@ -674,6 +675,8 @@ app:
           - /api/budget/indicateurs/**
           - /api/budget/rapports
           - /api/budget/rapports/**
+          - /api/budget/campagnes
+          - /api/budget/campagnes/**
         methods:
           - POST
           - PUT
@@ -690,6 +693,9 @@ app:
           - /api/budget/engagements/*/pieces/*
           - /api/budget/reallocations/*/pieces/*
           - /api/budget/ecarts/pieces/*
+          - /api/budget/campagnes/*/lettre/document
+          - /api/budget/campagnes/*/groupe/document
+          - /api/budget/campagnes/*/pieces/*
         methods:
           - GET
         limit: 30
@@ -724,6 +730,8 @@ app:
           - /api/budget/indicateurs/**
           - /api/budget/rapports
           - /api/budget/rapports/**
+          - /api/budget/campagnes
+          - /api/budget/campagnes/**
         methods:
           - GET
         limit: 120
