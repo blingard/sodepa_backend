@@ -8,13 +8,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -182,6 +188,48 @@ public class GestionnaireErreursApi {
         log.warn("Fichier trop volumineux sur {} : {}", requete.getRequestURI(), ex.getMessage());
         return reponse(HttpStatus.PAYLOAD_TOO_LARGE, "FICHIER_TROP_VOLUMINEUX",
                 "La taille du fichier dépasse la limite maximale autorisée.", null, requete);
+    }
+
+    /**
+     * Route que l'API ne sert pas.
+     *
+     * <p>Sans ce traitement, l'exception tombait dans le filet de sécurité : une
+     * faute de frappe dans une URL, ou un front en avance sur son serveur,
+     * rendait un 500 et remplissait le journal d'erreurs de fausses pannes.</p>
+     */
+    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+    public ResponseEntity<Map<String, Object>> traiterRouteInconnue(Exception ex, HttpServletRequest requete) {
+        log.warn("Route inconnue : {} {}", requete.getMethod(), requete.getRequestURI());
+        return reponse(HttpStatus.NOT_FOUND, "ROUTE_INCONNUE", "Cette adresse n'existe pas.", null, requete);
+    }
+
+    /** Route connue, appelée avec une autre méthode HTTP ; {@code Allow} dit celles qu'elle accepte. */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> traiterMethodeRefusee(
+            HttpRequestMethodNotSupportedException ex, HttpServletRequest requete) {
+        log.warn("Méthode {} refusée sur {}", ex.getMethod(), requete.getRequestURI());
+        ResponseEntity<Map<String, Object>> reponse = reponse(HttpStatus.METHOD_NOT_ALLOWED, "METHODE_NON_AUTORISEE",
+                "Cette adresse n'accepte pas la méthode " + ex.getMethod() + ".", null, requete);
+        return ResponseEntity.status(reponse.getStatusCode()).headers(ex.getHeaders()).body(reponse.getBody());
+    }
+
+    /** Corps envoyé dans un format que la route ne lit pas. */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> traiterFormatRefuse(
+            HttpMediaTypeNotSupportedException ex, HttpServletRequest requete) {
+        log.warn("Format {} refusé sur {}", ex.getContentType(), requete.getRequestURI());
+        return reponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "FORMAT_NON_PRIS_EN_CHARGE",
+                "Le format du contenu envoyé n'est pas pris en charge par cette adresse.", null, requete);
+    }
+
+    /** Pièce ou en-tête absents : c'est la requête qui est incomplète, pas le serveur qui est en panne. */
+    @ExceptionHandler({MissingServletRequestPartException.class, MissingRequestHeaderException.class})
+    public ResponseEntity<Map<String, Object>> traiterElementAbsent(Exception ex, HttpServletRequest requete) {
+        log.warn("Requête incomplète sur {} : {}", requete.getRequestURI(), ex.getMessage());
+        String message = ex instanceof MissingServletRequestPartException partie
+                ? "L'élément « " + partie.getRequestPartName() + " » est obligatoire."
+                : "L'en-tête « " + ((MissingRequestHeaderException) ex).getHeaderName() + " » est obligatoire.";
+        return reponse(HttpStatus.BAD_REQUEST, "REQUETE_INVALIDE", message, null, requete);
     }
 
     /** Navigateur parti pendant une réponse asynchrone (flux temps réel) : plus personne à qui répondre. */

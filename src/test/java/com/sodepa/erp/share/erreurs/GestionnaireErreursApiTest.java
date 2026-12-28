@@ -3,12 +3,28 @@ package com.sodepa.erp.share.erreurs;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Forme des réponses d'erreur applicatives. */
 class GestionnaireErreursApiTest {
@@ -38,5 +54,56 @@ class GestionnaireErreursApiTest {
                 new ConflitMetierException("EXERCICE_EXISTANT", "L'exercice 2027 existe déjà."), requete);
 
         assertThat(reponse.getBody()).doesNotContainKey("details").doesNotContainKey("errors");
+    }
+
+    @Test
+    @DisplayName("Une route inconnue rend 404, pas une erreur interne")
+    void routeInconnue() {
+        ResponseEntity<Map<String, Object>> reponse = gestionnaire.traiterRouteInconnue(
+                new NoResourceFoundException(org.springframework.http.HttpMethod.GET, "/api/budget/inconnue",
+                        "api/budget/inconnue"), requete);
+
+        assertThat(reponse.getStatusCode().value()).isEqualTo(404);
+        assertThat(reponse.getBody()).containsEntry("code", "ROUTE_INCONNUE");
+    }
+
+    @Test
+    @DisplayName("Une méthode HTTP refusée rend 405 et dit celles que la route accepte")
+    void methodeRefusee() throws Exception {
+        api().perform(get("/essai/json")).andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", "POST"))
+                .andExpect(jsonPath("$.code").value("METHODE_NON_AUTORISEE"));
+    }
+
+    @Test
+    @DisplayName("Un corps d'un format non lu rend 415")
+    void formatRefuse() throws Exception {
+        api().perform(post("/essai/json").contentType(MediaType.APPLICATION_XML).content("<a/>"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value("FORMAT_NON_PRIS_EN_CHARGE"));
+    }
+
+    @Test
+    @DisplayName("Une pièce absente rend 400 et nomme la pièce attendue")
+    void pieceAbsente() throws Exception {
+        api().perform(multipart("/essai/piece").file(new MockMultipartFile("autre", new byte[]{1})))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REQUETE_INVALIDE"))
+                .andExpect(jsonPath("$.message").value("L'élément « document » est obligatoire."));
+    }
+
+    private MockMvc api() {
+        return MockMvcBuilders.standaloneSetup(new RoutesEssai()).setControllerAdvice(gestionnaire).build();
+    }
+
+    @RestController
+    static class RoutesEssai {
+        @PostMapping(value = "/essai/json", consumes = MediaType.APPLICATION_JSON_VALUE)
+        void json(@RequestBody Map<String, Object> corps) {
+        }
+
+        @PostMapping(value = "/essai/piece", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        void piece(@RequestPart("document") MultipartFile document) {
+        }
     }
 }
