@@ -641,6 +641,10 @@ app:
           - /api/budget/paiements
           - /api/budget/anomalies
           - /api/budget/anomalies/**
+          - /api/budget/paie
+          - /api/budget/paie/**
+          - /api/budget/caisse-b
+          - /api/budget/caisse-b/**
         methods:
           - POST
           - PUT
@@ -676,6 +680,10 @@ app:
           - /api/budget/paiements
           - /api/budget/anomalies
           - /api/budget/anomalies/**
+          - /api/budget/paie
+          - /api/budget/paie/**
+          - /api/budget/caisse-b
+          - /api/budget/caisse-b/**
         methods:
           - GET
         limit: 120

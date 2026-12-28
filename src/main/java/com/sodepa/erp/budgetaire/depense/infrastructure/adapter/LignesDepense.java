@@ -98,6 +98,17 @@ public class LignesDepense {
         return new Descriptions(parId);
     }
 
+    /** Nom d'une ligne dans un message : « Salaires — Abattoir de Yaoundé (GA-01) ». */
+    public Map<UUID, String> nommer(Collection<UUID> ligneIds) {
+        Map<UUID, String> noms = new HashMap<>();
+        if (!ligneIds.isEmpty()) {
+            List<Object[]> rangs = ligneRepository.descriptions(ligneIds);
+            Map<UUID, String> structures = structures(rangs.stream().map(r -> (UUID) r[8]).collect(Collectors.toSet()));
+            rangs.forEach(r -> noms.put((UUID) r[0], r[4] + " — " + structures.get((UUID) r[8]) + " (" + r[1] + ")"));
+        }
+        return noms;
+    }
+
     private static long nombre(Object valeur) {
         return valeur == null ? 0 : ((Number) valeur).longValue();
     }

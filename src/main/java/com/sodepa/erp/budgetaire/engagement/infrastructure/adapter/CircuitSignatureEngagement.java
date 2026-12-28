@@ -57,7 +57,7 @@ public class CircuitSignatureEngagement {
     private final Clock horloge;
 
     /** Ouvre un nouveau cycle de signatures ; le transmetteur en franchit la première étape. */
-    void transmettre(EngagementEntity be) {
+    public void transmettre(EngagementEntity be) {
         be.setCycle(be.getCycle() + 1);
         be.setEtat(EtatEngagement.EN_SIGNATURE);
         be.setMotifRefus(null);
@@ -105,8 +105,10 @@ public class CircuitSignatureEngagement {
                     be.getNumero() + " — " + be.getTypeDepense().libelle() + ", " + be.getObjet() + " : "
                             + fcfa(be.getMontant()) + ", bénéficiaire " + be.getBeneficiaire() + ".");
         }
-        prevenir(DestinatairesBudget.compte(be.getEtabliPar()), "Bon d'engagement signé",
-                be.getNumero() + " — " + be.getObjet() + " : " + fcfa(be.getMontant()) + ".");
+        if (be.getTypeDepense() != TypeDepense.PAIE) {
+            prevenir(DestinatairesBudget.compte(be.getEtabliPar()), "Bon d'engagement signé",
+                    be.getNumero() + " — " + be.getObjet() + " : " + fcfa(be.getMontant()) + ".");
+        }
         engagementRepository.saveAndFlush(be);
         evenements.publishEvent(new EngagementSigne(be.getId(), be.getNumero(), be.getDossierModule(),
                 be.getDossierId(), signeLe, commande));
@@ -115,6 +117,9 @@ public class CircuitSignatureEngagement {
 
     private void attendre(EngagementEntity be, EtapeSignature etape) {
         be.setEtape(etape);
+        if (be.getTypeDepense() == TypeDepense.PAIE) {
+            return; // Un mois de paie fait des dizaines de bons : son écran prévient une fois pour tous.
+        }
         prevenir(signataires(be, etape), etape.libelle() + " attendu" + (etape.libelle().startsWith("Signature") ? "e" : ""),
                 be.getNumero() + " — " + be.getObjet() + " : " + fcfa(be.getMontant()) + ".");
     }

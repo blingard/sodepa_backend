@@ -298,7 +298,7 @@ public final class JeuBudgetaire {
      */
     public void effacer() {
         var base = em.getEntityManager();
-        base.createNativeQuery("TRUNCATE budget_mouvement, budget_operation, budget_ligne_situation").executeUpdate();
+        base.createNativeQuery("TRUNCATE budget_mouvement, budget_operation, budget_ligne_situation, budget_alerte").executeUpdate();
         List<UUID> exercices = new ArrayList<>(List.of(exercice2027));
         ajouts.stream().filter(a -> a.type() == ExerciceBudgetaireEntity.class).forEach(a -> exercices.add(a.id()));
         base.createQuery("delete from LigneBudgetaireEntity l where l.exerciceId in :exercices")

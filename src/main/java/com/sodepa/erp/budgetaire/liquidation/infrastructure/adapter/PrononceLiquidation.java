@@ -10,6 +10,7 @@ import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.GenerationBon
 import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.EngagementEntity;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.repo.EngagementRepository;
 import com.sodepa.erp.budgetaire.execution.application.inputs.LiquidationInput;
+import com.sodepa.erp.budgetaire.execution.application.inputs.PaiementInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.PieceOrigine;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.DemandeOperation;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.MoteurExecution;
@@ -67,17 +68,9 @@ public class PrononceLiquidation {
     public LiquidationEntity prononcer(LiquidationEntity liquidation, EngagementEntity be,
                                        List<ImputationLigne> imputations) {
         long montant = ImputationLigne.total(imputations);
-        liquidation.setNumero(numeros.suivant(Prefixe.LIQ, lignes.exercice(be.getExerciceId()), be.getStructureId()));
-        liquidation.setMontant(montant);
-        liquidation.setImputations(new ArrayList<>(imputations));
-        liquidation.setEtat(EtatLiquidation.PRONONCEE);
-        liquidation.setPrononcePar(utilsService.getCurrentUserData().userId());
-        liquidation.setPrononceLe(horloge.instant());
-        liquidationRepository.saveAndFlush(liquidation);
-
-        moteur.executer(DemandeOperation.liquidation(new LiquidationInput("LIQ:" + liquidation.getId(),
-                new PieceOrigine("BUDGET", "LIQUIDATION", liquidation.getNumero()), null, be.cle(),
-                ImputationLigne.pourLeJournal(imputations), liquidation.isDefinitive()))).exigerAcceptee();
+        numeroter(liquidation, be, imputations);
+        moteur.executer(DemandeOperation.liquidation(new LiquidationInput(cle(liquidation), piece(liquidation), null,
+                be.cle(), ImputationLigne.pourLeJournal(imputations), liquidation.isDefinitive()))).exigerAcceptee();
         be.setMontantLiquide(be.getMontantLiquide() + montant);
         if (liquidation.isDefinitive()) {
             be.setMontantDesengage(be.getMontantDesengage() + be.resteALiquider());
@@ -91,15 +84,57 @@ public class PrononceLiquidation {
         return liquidation;
     }
 
+    /**
+     * Impute les dépenses réelles de la caisse B : la ligne de caisse est
+     * désengagée d'autant, les lignes réelles portent la dépense, déjà payée.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LiquidationEntity justifier(LiquidationEntity liquidation, EngagementEntity be,
+                                       List<ImputationLigne> depenses) {
+        long montant = ImputationLigne.total(depenses);
+        numeroter(liquidation, be, depenses);
+        moteur.executer(DemandeOperation.justification(new PaiementInput(cle(liquidation), piece(liquidation), null,
+                be.cle(), ImputationLigne.pourLeJournal(depenses)))).exigerAcceptee();
+        be.setMontantLiquide(be.getMontantLiquide() + montant);
+        be.setMontantPaye(be.getMontantPaye() + montant);
+        be.suivreSesMontants();
+        engagementRepository.saveAndFlush(be);
+        annoncer(liquidation, be);
+        return liquidation;
+    }
+
+    private static String cle(LiquidationEntity liquidation) {
+        return "LIQ:" + liquidation.getId();
+    }
+
+    private static PieceOrigine piece(LiquidationEntity liquidation) {
+        return new PieceOrigine("BUDGET", "LIQUIDATION", liquidation.getNumero());
+    }
+
+    private void numeroter(LiquidationEntity liquidation, EngagementEntity be, List<ImputationLigne> imputations) {
+        liquidation.setNumero(numeros.suivant(Prefixe.LIQ, lignes.exercice(be.getExerciceId()), be.getStructureId()));
+        liquidation.setMontant(ImputationLigne.total(imputations));
+        liquidation.setImputations(new ArrayList<>(imputations));
+        liquidation.setEtat(EtatLiquidation.PRONONCEE);
+        liquidation.setPrononcePar(utilsService.getCurrentUserData().userId());
+        liquidation.setPrononceLe(horloge.instant());
+        liquidationRepository.saveAndFlush(liquidation);
+    }
+
     /** La Comptabilité et la Trésorerie prennent la suite (US-BUD-214). */
     private void transmettre(LiquidationEntity liquidation, EngagementEntity be) {
         Set<UUID> suite = destinataires.postes(DestinatairesBudget.POSTE_CHEF_COMPTABLE,
                 DestinatairesBudget.POSTE_CHEF_FINANCIER);
-        if (!suite.isEmpty()) {
+        // La paie du mois s'annonce une fois, quand tous ses bons sont signés.
+        if (!suite.isEmpty() && liquidation.getType() != TypeLiquidation.PAIE) {
             evenements.publishEvent(new MessageBudget(suite, "Dépense à payer", liquidation.getNumero() + " — "
                     + liquidation.getType().libelle() + " " + liquidation.getReferenceFacture() + " du bon "
                     + be.getNumero() + " : " + fcfa(liquidation.getMontant()) + " dus à " + be.getBeneficiaire() + "."));
         }
+        annoncer(liquidation, be);
+    }
+
+    private void annoncer(LiquidationEntity liquidation, EngagementEntity be) {
         evenements.publishEvent(new LiquidationPrononcee(liquidation.getId(), liquidation.getNumero(), be.getId(),
                 be.getNumero(), liquidation.getReferenceFacture(), liquidation.getMontant()));
         log.info("Liquidation {} : {} FCFA sur le bon {}.", liquidation.getNumero(), liquidation.getMontant(),
