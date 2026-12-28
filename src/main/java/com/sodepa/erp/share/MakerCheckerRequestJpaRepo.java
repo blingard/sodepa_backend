@@ -59,4 +59,12 @@ public interface MakerCheckerRequestJpaRepo extends JpaRepository<MakerCheckerRe
             + " AND ((entity_name = :type AND checker_operation_type = 'CREATE')"
             + " OR (entity_name = 'OPERATION' AND applied_patch ->> 'creation' = :type))", nativeQuery = true)
     List<Object[]> creationsEnAttenteAvecCle(@Param("type") String type, @Param("cle") String cle);
+
+    /**
+     * Attend la fin des créations en cours qui portent la même clé, jusqu'à la
+     * fin de la transaction. Sans cela, un double clic soumettait deux fois la
+     * même création : aucune des deux ne voyait l'autre.
+     */
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(:cle, 0))) AS tour", nativeQuery = true)
+    Integer attendreSonTour(@Param("cle") String cle);
 }

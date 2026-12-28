@@ -93,7 +93,7 @@ def _():
 
 @cas('TST-BUD-J-12', 'Caisse B : deux réapprovisionnements au même instant ne dépassent pas ensemble le plafond', 'H-16')
 def _():
-    p = next(x for x in reussi(c('CSAFC').get('/budget/caisse-b')).json if x['possible']); m = p['possible'] * 2 // 3; r = ensemble([lambda k=k: caisse('CSAFC', f'J12-{k}', [('R_PAIE', m)]) for k in range(3)]); nets(r, 1); p = next(x for x in reussi(c('CSAFC').get('/budget/caisse-b')).json if x['encours']); vrai(p['encours'] <= p['plafond'], str(p))
+    r = ensemble([lambda k=k: caisse('CSAFC', f'J12-{k}', [('R_PAIE', 5_000_000)]) for k in range(3)]); nets(r, 1); p = next(x for x in reussi(c('CSAFC').get('/budget/caisse-b')).json if x['encours']); vrai(p['encours'] <= p['plafond'], str(p))
 
 
 @cas('TST-BUD-J-13', "Recette encaissée cinq fois avec la même clé : comptée une fois")
@@ -106,7 +106,7 @@ def _():
     r = reussi(c('CSB').post(f"/budget/natures/{nature('MISSION')}/init_update", {'libelle': 'Missions J14', 'section': 'FONCTIONNEMENT', 'compteCode': NATURES['MISSION'][3]}), 202)
     t = psql("select t.id,u.username from workflows_taches t join workflows_instances i on i.id=t.workflow_instance_id join utilisateurs u on u.id=t.assigne_utilisateur_id where i.entity_name like 'BUDGET%' and t.statut='PENDING' order by t.date_creation desc limit 1")[0]
     x = ensemble([lambda: Compte(t[1]).post('/workflows/task/decision', {'workflowTaskId': t[0], 'decision': 'APPROUVED', 'commentaire': 'Vu'})] * 3); p = [str(y) for y in x if y.statut >= 500]; vrai(not p, str(p)); attend(len(ok(x)), 1, f'décisions {[str(y)[:150] for y in x]}'); decider()
-    attend(un(f"select libelle from budget_nature where id='{r['entityId']}'"), 'Missions J14'); r = ensemble([lambda: c('CSB').post('/budget/sources-financement/init_create', {'type': 'SUBVENTION', 'libelle': 'Dotation J14'})] * 3); p = [str(y) for y in r if y.statut >= 500]; vrai(not p, str(p)); decider(); attend(int(un("select count(*) from budget_source_financement where libelle='Dotation J14'")), 1, 'sources créées')
+    attend(un(f"select libelle from budget_nature where id='{r['entityId']}'"), 'Missions J14'); psql(f"update budget_nature set libelle='{NATURES['MISSION'][0]}' where id='{r['entityId']}'"); r = ensemble([lambda: c('CSB').post('/budget/sources-financement/init_create', {'type': 'SUBVENTION', 'libelle': 'Dotation J14'})] * 3); p = [str(y) for y in r if y.statut >= 500]; vrai(not p, str(p)); decider(); attend(int(un("select count(*) from budget_source_financement where libelle='Dotation J14'")), 1, 'sources créées')
 
 
 @cas('TST-BUD-J-15', 'Mêlée : 60 gestes au hasard, huit comptes, douze à la fois ; journal et situation restent égaux', 'CT-BUD-11')
@@ -142,7 +142,7 @@ depart('executoire', '2026-12-15', F.restes_de_2026)
 def _():
     horloge('2027-01-05'); a = lambda: int(un(f"select count(*) from budget_mouvement m join budget_ligne l on l.id=m.ligne_id where l.exercice_id='{exercice(2026)}'"))
     reussi(F.trancher('DG', [x['id'] for x in reussi(F.proposer('CSB', (F.BP[0], 'ENGAGEMENT'), (F.BL[0], 'PAIEMENT'))).json])); reussi(c('CSB').post(f'/budget/visas/{F.V0}/liberer', {'motif': 'Clôture'})); reussi(c('CSB').post(F.CLO + '/demander')); connecter('DG', 'AGENT', 'CSB')
-    r = ensemble([lambda: c('DG').post(F.CLO + '/valider'), lambda: c('DG').post(F.CLO + '/valider'), lambda: visa('AGENT', 'ACQUISITION', 'J17', imput(('VACCINS', 100_000), annee=2026)), lambda: direct('CSB', 'J17b', [(ligne('D_ETUDES', 2026), 100_000)])]); nets(r); attend(un('select statut from budget_exercice where annee=2026'), 'CLOS')
+    r = ensemble([lambda: c('DG').post(F.CLO + '/valider'), lambda: c('DG').post(F.CLO + '/valider'), lambda: visa('AGENT', 'ACQUISITION', 'J17', imput(('VACCINS', 100_000), annee=2026)), lambda: direct('CSB', 'J17b', [(ligne('D_ETUDES', 2026), 100_000)])]); nets(r); attend(un('select etat from budget_exercice where annee=2026'), 'CLOS')
     n = a(); refus(direct('CSB', 'J17c', [(ligne('D_ETUDES', 2026), 100_000)]), 409); attend(a(), n, 'mouvements après la clôture')
 
 

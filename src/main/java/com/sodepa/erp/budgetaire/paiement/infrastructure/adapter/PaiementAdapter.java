@@ -88,8 +88,7 @@ public class PaiementAdapter implements PaiementsDeLaTresorerie {
         if (date.isAfter(aujourdhui)) {
             throw new RequeteInvalideException("DATE_FUTURE", "Un paiement se constate une fois fait.");
         }
-        EngagementEntity be = dossiers.aModifier(engagementRepository.findByNumero(numero)
-                .map(EngagementEntity::getId)
+        EngagementEntity be = dossiers.aModifier(engagementRepository.identifiantDe(numero)
                 .orElseThrow(() -> new RessourceIntrouvableException("Aucun bon d'engagement ne porte le numéro " + numero + ".")));
 
         if (be.getTypeDepense() == TypeDepense.CAISSE_B) {

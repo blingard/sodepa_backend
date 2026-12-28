@@ -24,7 +24,9 @@ public interface EngagementRepository extends JpaRepository<EngagementEntity, UU
     @Query("select e from EngagementEntity e where e.id = :id")
     Optional<EngagementEntity> verrouiller(@Param("id") UUID id);
 
-    Optional<EngagementEntity> findByNumero(String numero);
+    /** L'identifiant seul : lire le bon avant {@link #verrouiller} en garderait une version périmée. */
+    @Query("select e.id from EngagementEntity e where e.numero = :numero")
+    Optional<UUID> identifiantDe(@Param("numero") String numero);
 
     /** Bons d'un dossier d'un autre module, hors annulés. */
     List<EngagementEntity> findByDossierModuleAndDossierIdAndEtatNot(String module, UUID dossierId,
