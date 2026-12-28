@@ -14,12 +14,23 @@ import com.sodepa.erp.budgetaire.source.infrastructure.entities.TypeSourceFinanc
 import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.CompteEntity;
 import com.sodepa.erp.ged.infrastructure.entities.DocumentGedEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.AffectationPosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.CategorieConvention;
+import com.sodepa.erp.organigramme.infrastructure.entities.DelegationPouvoirEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.StatutAffectation;
+import com.sodepa.erp.organigramme.infrastructure.entities.StatutDelegation;
+import com.sodepa.erp.organigramme.infrastructure.entities.TypeAffectation;
+import com.sodepa.erp.organigramme.infrastructure.entities.TypeDelegation;
 import com.sodepa.erp.organigramme.infrastructure.entities.TypeUniteOrganisationnelle;
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
+import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
+import com.sodepa.erp.rh.infrastructure.entities.Sexe;
+import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
+import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -66,9 +77,15 @@ public final class JeuBudgetaire {
     public final UUID ventesBovins = UUID.randomUUID();
     public final UUID ressourcesPropres = UUID.randomUUID();
 
-    private final UUID duo = UUID.randomUUID();
+    /** Poste d'ordonnateur du ranch de Ndokayo. */
+    public final UUID duo = UUID.randomUUID();
     private final List<UUID> comptes = new ArrayList<>();
     private final List<UUID> elementsAjoutes = new ArrayList<>();
+    /** Objets ajoutés au jeu, dans l'ordre d'écriture : effacés en sens inverse. */
+    private final List<Ajout> ajouts = new ArrayList<>();
+
+    private record Ajout(Class<?> type, UUID id) {
+    }
 
     private final TestEntityManager em;
 
@@ -156,8 +173,13 @@ public final class JeuBudgetaire {
      * laisserait ; sans mouvement.
      */
     public UUID ligne(UUID element, UUID nature, long creditInitial) {
-        UUID id = LigneBudgetaireAdapter.identifiantPour(exercice2027, structureNdokayo, element, nature);
-        em.persist(LigneBudgetaireEntity.builder().id(id).exerciceId(exercice2027).structureId(structureNdokayo)
+        return ligne(structureNdokayo, element, nature, creditInitial);
+    }
+
+    /** Ligne de 2027 d'une structure ajoutée au jeu. */
+    public UUID ligne(UUID structure, UUID element, UUID nature, long creditInitial) {
+        UUID id = LigneBudgetaireAdapter.identifiantPour(exercice2027, structure, element, nature);
+        em.persist(LigneBudgetaireEntity.builder().id(id).exerciceId(exercice2027).structureId(structure)
                 .elementId(element).natureId(nature)
                 .sourceId(nature.equals(produitsVeterinaires) ? ressourcesPropres : null)
                 .creditInitial(creditInitial)
@@ -165,6 +187,85 @@ public final class JeuBudgetaire {
         em.flush();
         em.clear();
         return id;
+    }
+
+    // ─── Personnes et unités ────────────────────────────────────────────────
+
+    public UUID ajouterUnite(String code, String intitule, String chemin) {
+        UUID id = UUID.randomUUID();
+        ajouter(id, UniteOrganisationnelleEntity.builder().id(id).code(code).intitule(intitule)
+                .typeUnite(TypeUniteOrganisationnelle.DIRECTION).materializedPath(chemin)
+                .dateCreation(LocalDate.of(2000, 1, 1)).build());
+        return id;
+    }
+
+    public UUID ajouterPoste(String code, UUID unite) {
+        UUID id = UUID.randomUUID();
+        ajouter(id, PosteEntity.builder().id(id).codePoste(code).intitule("Poste " + code)
+                .uniteOrganisationnelle(em.find(UniteOrganisationnelleEntity.class, unite))
+                .categorieConvention(CategorieConvention.CADRE_DIRIGEANT).build());
+        return id;
+    }
+
+    /** Structure budgétaire au sommet de l'organigramme. */
+    public UUID ajouterStructure(String code, String intitule) {
+        return ajouterStructure(code, intitule, "/" + code);
+    }
+
+    /** Structure budgétaire, avec son unité et son poste d'ordonnateur ; elle est son propre service d'engagement. */
+    public UUID ajouterStructure(String code, String intitule, String chemin) {
+        UUID unite = ajouterUnite(code, intitule, chemin);
+        UUID ordonnateur = ajouterPoste(code + "_ORDO", unite);
+        UUID id = UUID.randomUUID();
+        ajouter(id, StructureBudgetaireEntity.builder().id(id).uniteId(unite).ordonnateurPosteId(ordonnateur)
+                .serviceEngagementUniteId(unite).actif(true)
+                .creePar(CHEF_BUDGET).creeLe(MAINTENANT).validePar(VALIDATEUR).valideLe(MAINTENANT).build());
+        return id;
+    }
+
+    /** Compte d'une personne ; rend l'identifiant à passer à {@code connecteEnUnite}. */
+    public String compte(String prenom, String nom) {
+        UUID id = UUID.randomUUID();
+        String identifiant = (prenom + "." + nom + "." + id.toString().substring(0, 4)).toLowerCase(java.util.Locale.ROOT);
+        ajouter(id, UtilisateurEntity.builder().id(id).username(identifiant).prenom(prenom).nom(nom)
+                .email(identifiant + "@sodepa.test").iam(UUID.randomUUID()).actif(true)
+                .natureCompte(NatureCompte.EMPLOYE).build());
+        return id.toString();
+    }
+
+    /** Personne qui occupe ce poste depuis 2026, sans fin prévue ; rend son compte. */
+    public String titulaire(UUID poste, String prenom, String nom) {
+        return titulaire(poste, prenom, nom, LocalDate.of(2026, 1, 1), null);
+    }
+
+    public String titulaire(UUID poste, String prenom, String nom, LocalDate debut, LocalDate fin) {
+        String compte = compte(prenom, nom);
+        UUID employe = UUID.randomUUID();
+        ajouter(employe, EmployeEntity.builder().id(employe).matricule("IT-" + employe.toString().substring(0, 8))
+                .nom(nom).prenom(prenom).sexe(Sexe.values()[0]).dateNaissance(LocalDate.of(1990, 1, 1))
+                .dateEmbauche(LocalDate.of(2020, 1, 1))
+                .utilisateur(em.find(UtilisateurEntity.class, UUID.fromString(compte))).build());
+        UUID affectation = UUID.randomUUID();
+        ajouter(affectation, AffectationPosteEntity.builder().id(affectation)
+                .employe(em.find(EmployeEntity.class, employe)).poste(em.find(PosteEntity.class, poste))
+                .typeAffectation(TypeAffectation.TITULAIRE).dateDebut(debut).dateFin(fin)
+                .statut(StatutAffectation.ACTIF).build());
+        return compte;
+    }
+
+    public void delegation(String delegant, String delegataire, Instant debut, Instant fin) {
+        UUID id = UUID.randomUUID();
+        ajouter(id, DelegationPouvoirEntity.builder().id(id)
+                .delegant(em.find(UtilisateurEntity.class, UUID.fromString(delegant)))
+                .delegataire(em.find(UtilisateurEntity.class, UUID.fromString(delegataire)))
+                .typeDelegation(TypeDelegation.TOTALE).dateDebut(debut).dateFin(fin)
+                .statut(StatutDelegation.ACTIVE).build());
+    }
+
+    private void ajouter(UUID id, Object entite) {
+        em.persist(entite);
+        em.flush();
+        ajouts.add(new Ajout(entite.getClass(), id));
     }
 
     /**
@@ -189,6 +290,8 @@ public final class JeuBudgetaire {
         for (UUID id : List.of(achatVaccins, suiviSanitaire, campagneVaccination, action, programme)) {
             supprimer(ElementProgrammatiqueEntity.class, id);
         }
+        ajouts.reversed().forEach(a -> supprimer(a.type(), a.id()));
+        ajouts.clear();
         supprimer(StructureBudgetaireEntity.class, structureNdokayo);
         supprimer(PosteEntity.class, duo);
         supprimer(UniteOrganisationnelleEntity.class, serviceEngagement);
@@ -234,8 +337,8 @@ public final class JeuBudgetaire {
     }
 
     private void naturesEtSources() {
-        UUID compte6043 = compte("IT6043", "Produits vétérinaires");
-        UUID compte7011 = compte("IT7011", "Ventes de bovins");
+        UUID compte6043 = compteComptable("IT6043", "Produits vétérinaires");
+        UUID compte7011 = compteComptable("IT7011", "Ventes de bovins");
         em.persist(NatureBudgetaireEntity.builder().id(produitsVeterinaires).code("IT-6043")
                 .libelle("Produits vétérinaires").section(SectionBudgetaire.FONCTIONNEMENT).sens(SensBudgetaire.DEPENSE)
                 .compteId(compte6043).actif(true)
@@ -249,7 +352,7 @@ public final class JeuBudgetaire {
                 .creePar(CHEF_BUDGET).creeLe(MAINTENANT).validePar(VALIDATEUR).valideLe(MAINTENANT).build());
     }
 
-    private UUID compte(String code, String intitule) {
+    private UUID compteComptable(String code, String intitule) {
         UUID id = UUID.randomUUID();
         comptes.add(id);
         LocalDateTime maintenant = LocalDateTime.of(2026, 11, 30, 10, 0);

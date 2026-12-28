@@ -361,6 +361,12 @@ public enum Permissions {
     BUDGET_CLOTURE_EXERCICE(DomainePermission.BUDGET, "Clôturer un exercice budgétaire."),
 
     // Gestion budgétaire reconstruite (paquet budgetaire, US-BUD-1xx)
+    /**
+     * Voir et traiter le budget de toutes les structures (Direction Générale,
+     * Service du Budget). Sans elle, le périmètre se limite aux structures que
+     * donnent les postes occupés ({@code PerimetreBudgetaire}, US-BUD-115).
+     */
+    BUDGET_TOUTES_STRUCTURES(DomainePermission.BUDGET, "Voir et traiter le budget de toutes les structures (vue globale)."),
     /** Lire les exercices budgétaires et leur état. */
     GET_BUDGET_EXERCICE_INFO(DomainePermission.BUDGET, "Consulter les exercices budgétaires."),
     /** Demander la création d'un exercice budgétaire (chef du Service du Budget). */

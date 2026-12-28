@@ -4,6 +4,8 @@ import com.sodepa.erp.budgetaire.commun.ChangerEtatInput;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
+import com.sodepa.erp.budgetaire.commun.perimetre.Perimetre;
+import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.execution.infrastructure.entities.SituationLigneEntity;
 import com.sodepa.erp.budgetaire.execution.infrastructure.repo.SituationLigneRepository;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
@@ -86,6 +88,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -126,6 +129,7 @@ class LigneBudgetaireAdapterTest {
     @Mock private UtilsService utilsService;
     @Mock private UserRepository utilisateurRepository;
     @Mock private WorkflowOperationEnAttenteRepository saisies;
+    @Mock private PerimetreBudgetaire perimetre;
 
     private LigneBudgetaireAdapter adapter;
     private ExerciceBudgetaireEntity exercice;
@@ -138,7 +142,8 @@ class LigneBudgetaireAdapterTest {
                 elementRepository, natureRepository, compteRepository, sourceRepository, situationRepository, branche,
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE),
                 utilsService, HORLOGE, new ControleCreation(demandeRepository, saisies),
-                new RegleCreationLigne(() -> adapter, ligneRepository), null);
+                new RegleCreationLigne(() -> adapter, ligneRepository), perimetre, null);
+        lenient().when(perimetre.courant()).thenReturn(Perimetre.GLOBAL);
 
         exercice = ExerciceBudgetaireEntity.builder().id(EXERCICE).annee(2027).etat(EtatExercice.EN_PREPARATION)
                 .dateDebut(LocalDate.of(2027, 1, 1)).dateFin(LocalDate.of(2027, 12, 31)).version(0L).build();
@@ -472,7 +477,7 @@ class LigneBudgetaireAdapterTest {
         @Test
         @DisplayName("Les totaux portent le sens et suivent l'ordre des sections, dépense avant recette")
         void totaliseParSectionEtSens() {
-            when(ligneRepository.totauxParSection(EXERCICE, null, null, null, null, null)).thenReturn(List.of(
+            when(ligneRepository.totauxParSection(eq(EXERCICE), isNull(), isNull(), isNull(), isNull(), isNull(), eq(true), any())).thenReturn(List.of(
                     new Object[]{SectionBudgetaire.PRODUITS, SensBudgetaire.RECETTE, 1L, 45_000_000L},
                     new Object[]{SectionBudgetaire.INVESTISSEMENT, SensBudgetaire.RECETTE, 1L, 30_000_000L},
                     new Object[]{SectionBudgetaire.FONCTIONNEMENT, SensBudgetaire.DEPENSE, 2L, 22_000_000L},

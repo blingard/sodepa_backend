@@ -67,7 +67,8 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
 
     /**
      * Lignes d'un exercice, triées par élément, structure puis nature ; un
-     * filtre absent ne restreint rien.
+     * filtre absent ne restreint rien. Le périmètre de l'utilisateur
+     * ({@code toutes} ou {@code structures}) s'ajoute aux filtres.
      */
     @Query(value = "select l from LigneBudgetaireEntity l"
             + " join ElementProgrammatiqueEntity e on e.id = l.elementId"
@@ -80,6 +81,7 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
             + " and (:natureId is null or l.natureId = :natureId)"
             + " and (:sourceId is null or l.sourceId = :sourceId)"
             + " and (:section is null or n.section = :section)"
+            + " and (:toutes = true or l.structureId in :structures)"
             + " order by e.code, u.code, n.code",
             countQuery = "select count(l) from LigneBudgetaireEntity l"
                     + " join NatureBudgetaireEntity n on n.id = l.natureId"
@@ -88,13 +90,16 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
                     + " and (:elementId is null or l.elementId = :elementId)"
                     + " and (:natureId is null or l.natureId = :natureId)"
                     + " and (:sourceId is null or l.sourceId = :sourceId)"
-                    + " and (:section is null or n.section = :section)")
+                    + " and (:section is null or n.section = :section)"
+                    + " and (:toutes = true or l.structureId in :structures)")
     Page<LigneBudgetaireEntity> rechercher(@Param("exerciceId") UUID exerciceId,
                                            @Param("structureId") UUID structureId,
                                            @Param("elementId") UUID elementId,
                                            @Param("natureId") UUID natureId,
                                            @Param("sourceId") UUID sourceId,
                                            @Param("section") SectionBudgetaire section,
+                                           @Param("toutes") boolean toutes,
+                                           @Param("structures") Collection<UUID> structures,
                                            Pageable pageable);
 
     /**
@@ -111,13 +116,16 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
             + " and (:natureId is null or l.natureId = :natureId)"
             + " and (:sourceId is null or l.sourceId = :sourceId)"
             + " and (:section is null or n.section = :section)"
+            + " and (:toutes = true or l.structureId in :structures)"
             + " group by n.section, n.sens")
     List<Object[]> totauxParSection(@Param("exerciceId") UUID exerciceId,
                                     @Param("structureId") UUID structureId,
                                     @Param("elementId") UUID elementId,
                                     @Param("natureId") UUID natureId,
                                     @Param("sourceId") UUID sourceId,
-                                    @Param("section") SectionBudgetaire section);
+                                    @Param("section") SectionBudgetaire section,
+                                    @Param("toutes") boolean toutes,
+                                    @Param("structures") Collection<UUID> structures);
 
     /**
      * Vrai si une ligne d'un exercice dans l'un de ces états porte cette
