@@ -25,6 +25,7 @@ import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.PointControle
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.PropositionEngagementAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.ReglesEngagement;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.SignatureEngagementAdapter;
+import com.sodepa.erp.budgetaire.etat.infrastructure.adapter.EtatsDepensesAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.ExecutionBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.MoteurExecution;
@@ -170,6 +171,7 @@ import static org.mockito.Mockito.when;
         LignesImputablesAdapter.class,
         HistoriqueLigneAdapter.class,
         SituationBudgetaireAdapter.class,
+        EtatsDepensesAdapter.class,
         ExportTableaux.class,
         GedService.class,
         NomenclatureAdapter.class,

@@ -615,11 +615,17 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
-      # Situation d'exécution (US-BUD-110, US-BUD-224) : l'export met en page
-      # toutes les lignes de l'exercice, plus coûteux qu'une lecture.
+      # Situation d'exécution et listes des dépenses (US-BUD-110, US-BUD-224,
+      # CT-BUD-08) : un export met en page toutes les lignes, plus coûteux
+      # qu'une lecture.
       - name: sodepa-budget-situation-export
         path-patterns:
           - /api/budget/situation/export
+          - /api/budget/visas/export
+          - /api/budget/engagements/export
+          - /api/budget/bons-commande/export
+          - /api/budget/liquidations/export
+          - /api/budget/anomalies/export
         methods:
           - GET
         limit: 10
