@@ -58,11 +58,12 @@ public interface MouvementBudgetaireRepository extends JpaRepository<MouvementBu
             + " group by e.referencePiece order by e.referencePiece")
     List<Object[]> liquideEtPayeParEngagement(@Param("debut") LocalDate debut, @Param("fin") LocalDate fin);
 
-    /** Liquidations de la période : {@code [numéro, montant, date]}. */
-    @Query("select o.referencePiece, sum(m.montant), max(o.dateOperation) from MouvementBudgetaireEntity m"
+    /** Liquidations de la période : {@code [numéro, montant, date, écriture qui la constate]}. */
+    @Query("select o.referencePiece, sum(m.montant), max(o.dateOperation), li.ecritureId from MouvementBudgetaireEntity m"
             + " join OperationBudgetaireEntity o on o.id = m.operationId"
+            + " left join LiquidationEntity li on li.numero = o.referencePiece"
             + " where m.type = " + LIQUIDATION + " and o.dateOperation between :debut and :fin"
-            + " group by o.referencePiece order by o.referencePiece")
+            + " group by o.referencePiece, li.ecritureId order by o.referencePiece")
     List<Object[]> liquidationsDuMois(@Param("debut") LocalDate debut, @Param("fin") LocalDate fin);
 
     /**

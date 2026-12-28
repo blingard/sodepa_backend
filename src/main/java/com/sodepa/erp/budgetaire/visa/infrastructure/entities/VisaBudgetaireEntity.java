@@ -19,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -123,6 +124,8 @@ public class VisaBudgetaireEntity {
     private Long version;
 
     @Builder.Default
+    /** Lues par lots : un état de clôture parcourt des milliers de pièces. */
+    @BatchSize(size = 200)
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "budget_visa_imputation", joinColumns = @JoinColumn(name = "visa_id"))
     @OrderColumn(name = "rang")
