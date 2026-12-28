@@ -16,6 +16,8 @@ import com.sodepa.erp.budgetaire.parametre.presentation.rest.ParametreBudgetaire
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.HistoriquePlansAdapter;
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAdapter;
 import com.sodepa.erp.budgetaire.plan.presentation.rest.PlanCodificationRestController;
+import com.sodepa.erp.budgetaire.situation.infrastructure.adapter.SituationBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.situation.presentation.rest.SituationBudgetaireRestController;
 import com.sodepa.erp.budgetaire.source.infrastructure.adapter.SourceFinancementAdapter;
 import com.sodepa.erp.budgetaire.source.presentation.rest.SourceFinancementRestController;
 import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.StructureBudgetaireAdapter;
@@ -95,6 +97,9 @@ class ReferentielsBudgetairesPermissionsTest {
                     "totaliser", GET_BUDGET_LIGNE_INFO,
                     "lignesImputables", Permissions.LISTER_LIGNES_IMPUTABLES,
                     "consulter", GET_BUDGET_LIGNE_INFO)),
+            new Referentiel(SituationBudgetaireRestController.class, SituationBudgetaireAdapter.class, Map.of(
+                    "consulter", GET_BUDGET_LIGNE_INFO,
+                    "exporter", GET_BUDGET_LIGNE_INFO)),
             new Referentiel(HistoriqueLigneRestController.class, HistoriqueLigneAdapter.class, Map.of(
                     "historique", GET_BUDGET_LIGNE_INFO,
                     "exporterHistorique", GET_BUDGET_LIGNE_INFO)),

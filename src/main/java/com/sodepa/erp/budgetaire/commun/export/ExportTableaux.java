@@ -92,6 +92,9 @@ public class ExportTableaux {
             CellStyle styleMontant = classeur.createCellStyle();
             styleMontant.setDataFormat(classeur.createDataFormat().getFormat("#,##0"));
             styleMontant.setAlignment(HorizontalAlignment.RIGHT);
+            CellStyle styleTaux = classeur.createCellStyle();
+            styleTaux.setDataFormat(classeur.createDataFormat().getFormat("0.0 %"));
+            styleTaux.setAlignment(HorizontalAlignment.RIGHT);
             CellStyle styleJour = classeur.createCellStyle();
             styleJour.setDataFormat(classeur.createDataFormat().getFormat("dd/mm/yyyy"));
             CellStyle styleJourHeure = classeur.createCellStyle();
@@ -129,6 +132,10 @@ public class ExportTableaux {
                         case MONTANT -> {
                             cellule.setCellValue(((Number) valeur).doubleValue());
                             cellule.setCellStyle(styleMontant);
+                        }
+                        case TAUX -> {
+                            cellule.setCellValue(((Number) valeur).doubleValue() / 100);
+                            cellule.setCellStyle(styleTaux);
                         }
                         case DATE -> {
                             cellule.setCellValue((LocalDate) valeur);
@@ -188,7 +195,7 @@ public class ExportTableaux {
                 PdfPCell cellule = new PdfPCell(new Phrase(pdfTexte(colonne.libelle()), fontEntete));
                 cellule.setBackgroundColor(GRIS_ENTETE);
                 cellule.setPadding(4);
-                cellule.setHorizontalAlignment(colonne.nature() == ColonneExport.NatureColonne.MONTANT
+                cellule.setHorizontalAlignment(chiffre(colonne.nature())
                         ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT);
                 table.addCell(cellule);
             }
@@ -199,7 +206,7 @@ public class ExportTableaux {
                     ColonneExport colonne = colonnes.get(c);
                     PdfPCell cellule = new PdfPCell(new Phrase(pdfTexte(texte(valeur, colonne.nature())), fontCellule));
                     cellule.setPadding(3);
-                    cellule.setHorizontalAlignment(colonne.nature() == ColonneExport.NatureColonne.MONTANT
+                    cellule.setHorizontalAlignment(chiffre(colonne.nature())
                             ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT);
                     table.addCell(cellule);
                 }
@@ -237,10 +244,15 @@ public class ExportTableaux {
         }
         return switch (nature) {
             case MONTANT -> montant(((Number) valeur).longValue());
+            case TAUX -> valeur.toString().replace('.', ',') + " %";
             case DATE -> JOUR.format((LocalDate) valeur);
             case DATE_HEURE -> JOUR_HEURE.format(heureDeDouala((Instant) valeur));
             case TEXTE -> valeur.toString();
         };
+    }
+
+    private static boolean chiffre(ColonneExport.NatureColonne nature) {
+        return nature == ColonneExport.NatureColonne.MONTANT || nature == ColonneExport.NatureColonne.TAUX;
     }
 
     /** Montant en FCFA, milliers séparés par une espace insécable : « −2 400 000 ». */

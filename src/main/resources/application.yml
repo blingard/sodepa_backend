@@ -573,6 +573,26 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # Situation d'exécution (US-BUD-110, US-BUD-224) : l'export met en page
+      # toutes les lignes de l'exercice, plus coûteux qu'une lecture.
+      - name: sodepa-budget-situation-export
+        path-patterns:
+          - /api/budget/situation/export
+        methods:
+          - GET
+        limit: 10
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-situation-read
+        path-patterns:
+          - /api/budget/situation
+        methods:
+          - GET
+        limit: 120
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       # ── Comptabilité générale (write: écritures, rapprochement, clôture) ──
       - name: sodepa-compta-generale-write
         path-patterns:
