@@ -6,6 +6,7 @@ import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementPro
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,6 +24,7 @@ import java.util.UUID;
  * @param responsableNom     prénom et nom du responsable
  * @param actif              faux si l'élément a été désactivé
  * @param motifDesactivation motif de la désactivation en cours
+ * @param retraitPrevuLe     date à laquelle un plan de codification retire ou a retiré l'élément
  * @param creePar            auteur de la demande de création
  * @param creeLe             date de la demande de création
  * @param validePar          validateur de la création
@@ -46,6 +48,7 @@ public record ElementProgrammatiqueOutput(
         String responsableNom,
         boolean actif,
         String motifDesactivation,
+        LocalDate retraitPrevuLe,
         String creePar,
         Instant creeLe,
         String validePar,
@@ -63,6 +66,7 @@ public record ElementProgrammatiqueOutput(
         return new ElementProgrammatiqueOutput(
                 e.getId(), e.getCode(), e.getLibelle(), e.getDescription(), e.getNiveau(), e.getParentId(),
                 parentCode, e.getResponsableId(), responsableNom, e.isActif(), e.getMotifDesactivation(),
+                e.getRetraitPrevuLe(),
                 e.getCreePar(), e.getCreeLe(), e.getValidePar(), e.getValideLe(), e.getModifiePar(),
                 e.getModifieLe(),
                 e.getIndicateurs().stream()

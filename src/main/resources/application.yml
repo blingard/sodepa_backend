@@ -387,6 +387,57 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # ── Gestion budgétaire reconstruite : plan de codification (US-BUD-106) ──
+      # L'analyse et l'import ouvrent un classeur Excel : limites basses, l'import
+      # se fait une fois par campagne. Règles placées avant les règles générales :
+      # la première qui correspond l'emporte.
+      - name: sodepa-budget-plans-import
+        path-patterns:
+          - /api/budget/plans-codification/init_import
+        methods:
+          - POST
+        limit: 5
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-plans-analyse
+        path-patterns:
+          - /api/budget/plans-codification/analyser
+        methods:
+          - POST
+        limit: 10
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-plans-write
+        path-patterns:
+          - /api/budget/plans-codification/**
+        methods:
+          - POST
+        limit: 20
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-plans-fichiers
+        path-patterns:
+          - /api/budget/plans-codification/modele
+          - /api/budget/plans-codification/*/documents/**
+        methods:
+          - GET
+        limit: 10
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-plans-read
+        path-patterns:
+          - /api/budget/plans-codification
+          - /api/budget/plans-codification/**
+        methods:
+          - GET
+        limit: 60
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       # ── Gestion budgétaire reconstruite : nomenclature (US-BUD-104) ──
       # La saisie d'un plan de codification enchaîne les créations : la limite
       # d'écriture est plus haute que pour les exercices.

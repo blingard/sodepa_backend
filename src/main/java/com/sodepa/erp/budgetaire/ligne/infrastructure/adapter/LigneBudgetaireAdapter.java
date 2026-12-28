@@ -60,6 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -210,7 +211,10 @@ public class LigneBudgetaireAdapter {
         if (exercice != null && structure != null && element != null && nature != null) {
             Dimensions d = new Dimensions(exercice, structure,
                     uniteRepository.findById(structure.getUniteId()).orElse(null), element, nature, source);
-            constats.verifier("elementId", () -> controlerBranche(d));
+            constats.verifier("elementId", () -> {
+                refuserElementRetire(exercice, element);
+                controlerBranche(d);
+            });
         }
     }
 
@@ -471,6 +475,19 @@ public class LigneBudgetaireAdapter {
                             + "rattachez la ligne à l'un d'eux.");
         }
         return element;
+    }
+
+    /**
+     * Même critère que l'import du plan (ELEMENT_RETIRE_UTILISE) : un élément
+     * retiré pendant ou avant l'exercice ne le budgète pas (US-BUD-106).
+     */
+    private static void refuserElementRetire(ExerciceBudgetaireEntity exercice, ElementProgrammatiqueEntity element) {
+        if (element.getRetraitPrevuLe() != null && element.getRetraitPrevuLe().getYear() <= exercice.getAnnee()) {
+            throw new ConflitMetierException("ELEMENT_RETIRE",
+                    "L'élément " + element.getCode() + " sera retiré du plan de codification le "
+                            + DateTimeFormatter.ofPattern("dd/MM/yyyy").format(element.getRetraitPrevuLe())
+                            + " : il ne reçoit plus de ligne pour l'exercice " + exercice.getAnnee() + ".");
+        }
     }
 
     private NatureBudgetaireEntity natureActive(UUID natureId) {

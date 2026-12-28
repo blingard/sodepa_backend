@@ -46,6 +46,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Sort;
 
 import java.math.BigDecimal;
@@ -110,6 +112,10 @@ class NomenclatureAdapterTest {
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE), utilsService,
                 utilisateurRepository, usageReferentiels, HORLOGE, new ControleCreation(demandeRepository, saisies),
                 new RegleCreationElement(() -> adapter, elementRepository));
+        // Aucun import de plan de codification en attente (US-BUD-106), sauf dans le test qui le simule.
+        lenient().when(demandeRepository.findAllByEntityNameAndStatus(
+                        eq(MakerCheckerEntityName.BUDGET_PLAN_CODIFICATION), eq(MakerCheckerStatus.PENDING), any()))
+                .thenReturn(Page.empty());
     }
 
     /** Identifiant d'un élément du jeu d'essai, stable d'un appel à l'autre. */
@@ -273,6 +279,26 @@ class NomenclatureAdapterTest {
             verify(utilsService).hasPermission(Permissions.INIT_CREATE_BUDGET_NOMENCLATURE);
             verifyNoInteractions(workflowService);
             verify(elementRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("Tant qu'un import de plan de codification attend sa décision, la nomenclature ne se modifie pas")
+        void refuseSousUnImportDePlanEnAttente() {
+            MakerCheckerRequestEntity import_ = MakerCheckerRequestEntity.builder()
+                    .id(UUID.randomUUID())
+                    .entityName(MakerCheckerEntityName.BUDGET_PLAN_CODIFICATION)
+                    .status(MakerCheckerStatus.PENDING)
+                    .makerId(CHEF_BUDGET)
+                    .build();
+            when(demandeRepository.findAllByEntityNameAndStatus(
+                    eq(MakerCheckerEntityName.BUDGET_PLAN_CODIFICATION), eq(MakerCheckerStatus.PENDING), any()))
+                    .thenReturn(new PageImpl<>(List.of(import_)));
+
+            ConflitMetierException e = assertThrows(ConflitMetierException.class, () -> adapter.initCreer(
+                    new CreerElementInput(NiveauProgrammatique.PROGRAMME, "Production animale", null, null, RESPONSABLE)));
+
+            assertCode("PLAN_EN_ATTENTE", e);
+            verifyNoInteractions(workflowService);
         }
 
         @Test
