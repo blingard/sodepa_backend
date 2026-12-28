@@ -76,6 +76,10 @@ public class LigneBudgetaireEntity {
     @Column(name = "demande_creation_id", updatable = false)
     private UUID demandeCreationId;
 
+    /** Version importée qui a créé la ligne (US-BUD-111) ; nul si elle a été saisie. */
+    @Column(name = "version_import_id", updatable = false)
+    private UUID versionImportId;
+
     @Column(name = "cree_par", nullable = false, length = 100, updatable = false)
     private String creePar;
 

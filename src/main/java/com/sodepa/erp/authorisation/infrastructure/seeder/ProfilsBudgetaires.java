@@ -36,11 +36,12 @@ final class ProfilsBudgetaires {
 
     /** Ce que la procédure budgétaire ajoute au profil du Directeur Général. */
     static final Set<Permissions> DIRECTION_GENERALE = EnumSet.of(
-            Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.RENDRE_EXECUTOIRE_BUDGET_EXERCICE);
+            Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.RENDRE_EXECUTOIRE_BUDGET_EXERCICE,
+            Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT);
 
     /** Ce que la procédure budgétaire ajoute au profil du DAF. */
     static final Set<Permissions> DAF = EnumSet.of(
-            Permissions.BUDGET_TOUTES_STRUCTURES);
+            Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT);
 
     private ProfilsBudgetaires() {
     }
@@ -56,14 +57,14 @@ final class ProfilsBudgetaires {
                         Permissions.VALIDATE_OR_REJECT_BUDGET_NATURE,
                         Permissions.VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
                         Permissions.VALIDATE_OR_REJECT_BUDGET_PARAMETRE,
-                        Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE,
+                        Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE, Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT,
                         Permissions.VALIDATE_OR_REJECT_BUDGET_EXERCICE),
                 profil("PROFIL_CHEF_BUDGET", "Chef du Service du Budget",
                         "Prépare le budget et ses référentiels, suit son exécution dans toutes les structures",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES,
                         Permissions.INIT_CREATE_BUDGET_EXERCICE, Permissions.INIT_APPROUVER_BUDGET_EXERCICE,
                         Permissions.INIT_CREATE_BUDGET_NOMENCLATURE, Permissions.INIT_UPDATE_BUDGET_NOMENCLATURE,
-                        Permissions.INIT_IMPORT_BUDGET_PLAN_CODIFICATION,
+                        Permissions.INIT_IMPORT_BUDGET_PLAN_CODIFICATION, Permissions.INIT_IMPORT_BUDGET_LIGNES,
                         Permissions.INIT_CREATE_BUDGET_STRUCTURE, Permissions.INIT_UPDATE_BUDGET_STRUCTURE,
                         Permissions.INIT_CREATE_BUDGET_NATURE, Permissions.INIT_UPDATE_BUDGET_NATURE,
                         Permissions.INIT_CREATE_BUDGET_SOURCE_FINANCEMENT, Permissions.INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,

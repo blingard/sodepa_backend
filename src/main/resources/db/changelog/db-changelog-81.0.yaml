@@ -1,0 +1,224 @@
+# Changelog 81.0 — versions importées du budget (US-BUD-111).
+#
+# Un budget préparé hors de l'ERP se charge d'un bloc : le fichier, ses lignes
+# telles qu'importées et ses totaux forment une version, soumise à un second
+# utilisateur. Les lignes budgétaires n'apparaissent qu'à la validation, et
+# gardent la version qui les a créées. Les codes sont conservés à côté des
+# identifiants : la version se relit même si un référentiel change.
+databaseChangeLog:
+  - changeSet:
+      id: 81.0-01-budget-version
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_version
+      changes:
+        - createTable:
+            tableName: budget_version
+            remarks: Version importée du budget d'un exercice (US-BUD-111)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: numero
+                  type: int
+                  remarks: Rang de la version dans l'exercice
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  remarks: SOUMISE, VALIDEE ou REJETEE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fichier_id
+                  type: uuid
+                  remarks: Classeur importé, archivé dans la GED
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fichier_nom
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: commentaire
+                  type: varchar(1000)
+              - column:
+                  name: nb_lignes
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_fonctionnement
+                  type: bigint
+                  remarks: Charges de fonctionnement, en FCFA
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_investissement
+                  type: bigint
+                  remarks: Dépenses d'investissement, en FCFA
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_recettes
+                  type: bigint
+                  remarks: Recettes, toutes sections, en FCFA
+                  constraints:
+                    nullable: false
+              - column:
+                  name: demande_id
+                  type: uuid
+                  remarks: Demande maker-checker de l'import
+              - column:
+                  name: soumis_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: soumis_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: valide_par
+                  type: varchar(100)
+              - column:
+                  name: valide_le
+                  type: timestamp with time zone
+              - column:
+                  name: motif_rejet
+                  type: varchar(1000)
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_version
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_budget_version_exercice
+        - addUniqueConstraint:
+            tableName: budget_version
+            columnNames: exercice_id, numero
+            constraintName: uq_budget_version_numero
+        - sql:
+            sql: >
+              ALTER TABLE budget_version ADD CONSTRAINT ck_budget_version_etat CHECK (etat IN ('SOUMISE','VALIDEE','REJETEE'))
+  - changeSet:
+      id: 81.0-02-budget-version-une-seule-soumise
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: |
+              CREATE UNIQUE INDEX uq_budget_version_soumise ON budget_version (exercice_id) WHERE etat = 'SOUMISE'
+  - changeSet:
+      id: 81.0-03-budget-version-ligne
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_version_ligne
+      changes:
+        - createTable:
+            tableName: budget_version_ligne
+            remarks: Ligne d'une version importée du budget, telle que lue dans le fichier
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: version_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ligne_fichier
+                  type: int
+                  remarks: Numéro de ligne dans l'onglet Budget
+                  constraints:
+                    nullable: false
+              - column:
+                  name: structure_code
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: element_code
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nature_code
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_code
+                  type: varchar(30)
+              - column:
+                  name: section
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sens
+                  type: varchar(10)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: credit
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: commentaire
+                  type: varchar(1000)
+        - addForeignKeyConstraint:
+            baseTableName: budget_version_ligne
+            baseColumnNames: version_id
+            referencedTableName: budget_version
+            referencedColumnNames: id
+            constraintName: fk_budget_version_ligne_version
+        - addUniqueConstraint:
+            tableName: budget_version_ligne
+            columnNames: version_id, ligne_fichier
+            constraintName: uq_budget_version_ligne
+        - sql:
+            sql: >
+              ALTER TABLE budget_version_ligne ADD CONSTRAINT ck_budget_version_ligne_credit CHECK (credit >= 0)
+  - changeSet:
+      id: 81.0-04-budget-ligne-colonnes
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: budget_ligne
+            columns:
+              - column:
+                  name: version_import_id
+                  type: uuid
+                  remarks: Version importée qui a créé la ligne ; nul si elle a été saisie
+        - addForeignKeyConstraint:
+            baseTableName: budget_ligne
+            baseColumnNames: version_import_id
+            referencedTableName: budget_version
+            referencedColumnNames: id
+            constraintName: fk_budget_ligne_version_import

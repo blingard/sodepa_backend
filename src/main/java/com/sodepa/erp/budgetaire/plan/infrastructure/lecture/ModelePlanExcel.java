@@ -1,19 +1,13 @@
 package com.sodepa.erp.budgetaire.plan.infrastructure.lecture;
 
+import com.sodepa.erp.budgetaire.commun.excel.FeuillesModele;
 import com.sodepa.erp.budgetaire.nomenclature.application.IndicateurCible;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
 import com.sodepa.erp.budgetaire.plan.application.controle.ControlesPlan;
 import com.sodepa.erp.budgetaire.plan.application.controle.ElementPlan;
 import org.apache.poi.ss.usermodel.CellStyle;
-import org.apache.poi.ss.usermodel.DataValidation;
-import org.apache.poi.ss.usermodel.DataValidationConstraint;
-import org.apache.poi.ss.usermodel.DataValidationHelper;
-import org.apache.poi.ss.usermodel.FillPatternType;
-import org.apache.poi.ss.usermodel.Font;
-import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Component;
 
@@ -37,9 +31,6 @@ import java.util.List;
  */
 @Component
 public class ModelePlanExcel {
-
-    /** Lignes préparées (format texte, listes) au-delà des éléments existants. */
-    private static final int LIGNES_PREPAREES = 2_000;
 
     private static final String[] LISEZ_MOI = {
             "Plan de codification budgétaire — modèle d'import",
@@ -72,7 +63,7 @@ public class ModelePlanExcel {
      */
     public byte[] produire(List<ElementPlan> plan) {
         try (XSSFWorkbook classeur = new XSSFWorkbook(); ByteArrayOutputStream sortie = new ByteArrayOutputStream()) {
-            CellStyle entete = styleEntete(classeur);
+            CellStyle entete = FeuillesModele.styleEntete(classeur);
             CellStyle texte = classeur.createCellStyle();
             texte.setDataFormat(classeur.createDataFormat().getFormat("@"));
 
@@ -83,7 +74,7 @@ public class ModelePlanExcel {
             lisezMoi.setColumnWidth(0, 120 * 256);
 
             Sheet onglet = classeur.createSheet(ControlesPlan.ONGLET_PLAN);
-            entetes(onglet, LecteurPlanExcel.COLONNES_PLAN, entete, new int[]{14, 24, 24, 50, 60, 22});
+            FeuillesModele.entetes(onglet, LecteurPlanExcel.COLONNES_PLAN, entete, new int[]{14, 24, 24, 50, 60, 22});
             int numero = 1;
             for (ElementPlan e : plan) {
                 Row row = onglet.createRow(numero++);
@@ -94,12 +85,12 @@ public class ModelePlanExcel {
                 row.createCell(4).setCellValue(e.description() == null ? "" : e.description());
                 row.createCell(5).setCellValue(e.responsableLogin() == null ? "" : e.responsableLogin());
             }
-            formatTexte(onglet, new int[]{1, 2, 5}, texte);
-            listeDeroulante(onglet, 0, Arrays.stream(NiveauProgrammatique.values()).map(Enum::name)
+            FeuillesModele.formatTexte(onglet, new int[]{1, 2, 5}, texte);
+            FeuillesModele.listeDeroulante(onglet, 0, Arrays.stream(NiveauProgrammatique.values()).map(Enum::name)
                     .toArray(String[]::new));
 
             Sheet indicateurs = classeur.createSheet(ControlesPlan.ONGLET_INDICATEURS);
-            entetes(indicateurs, LecteurPlanExcel.COLONNES_INDICATEURS, entete, new int[]{24, 50, 14, 14});
+            FeuillesModele.entetes(indicateurs, LecteurPlanExcel.COLONNES_INDICATEURS, entete, new int[]{24, 50, 14, 14});
             numero = 1;
             for (ElementPlan e : plan) {
                 for (IndicateurCible i : e.indicateurs()) {
@@ -110,7 +101,7 @@ public class ModelePlanExcel {
                     row.createCell(3).setCellValue(i.cible().doubleValue());
                 }
             }
-            formatTexte(indicateurs, new int[]{0}, texte);
+            FeuillesModele.formatTexte(indicateurs, new int[]{0}, texte);
 
             classeur.setActiveSheet(1);
             classeur.write(sortie);
@@ -118,49 +109,5 @@ public class ModelePlanExcel {
         } catch (IOException e) {
             throw new UncheckedIOException("Le modèle du plan de codification n'a pas pu être produit.", e);
         }
-    }
-
-    private static CellStyle styleEntete(XSSFWorkbook classeur) {
-        CellStyle style = classeur.createCellStyle();
-        Font gras = classeur.createFont();
-        gras.setBold(true);
-        style.setFont(gras);
-        style.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
-        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        return style;
-    }
-
-    private static void entetes(Sheet onglet, List<String> titres, CellStyle style, int[] largeurs) {
-        Row row = onglet.createRow(0);
-        for (int i = 0; i < titres.size(); i++) {
-            row.createCell(i).setCellValue(titres.get(i));
-            row.getCell(i).setCellStyle(style);
-            onglet.setColumnWidth(i, largeurs[i] * 256);
-        }
-        onglet.createFreezePane(0, 1);
-    }
-
-    /** Format texte sur les colonnes de code, cellules existantes et lignes préparées. */
-    private static void formatTexte(Sheet onglet, int[] colonnes, CellStyle texte) {
-        for (int colonne : colonnes) {
-            onglet.setDefaultColumnStyle(colonne, texte);
-        }
-        for (int r = 1; r <= onglet.getLastRowNum(); r++) {
-            Row row = onglet.getRow(r);
-            for (int colonne : colonnes) {
-                if (row != null && row.getCell(colonne) != null) {
-                    row.getCell(colonne).setCellStyle(texte);
-                }
-            }
-        }
-    }
-
-    private static void listeDeroulante(Sheet onglet, int colonne, String[] valeurs) {
-        DataValidationHelper aide = onglet.getDataValidationHelper();
-        DataValidationConstraint liste = aide.createExplicitListConstraint(valeurs);
-        DataValidation validation = aide.createValidation(liste,
-                new CellRangeAddressList(1, LIGNES_PREPAREES, colonne, colonne));
-        validation.setShowErrorBox(true);
-        onglet.addValidationData(validation);
     }
 }

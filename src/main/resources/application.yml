@@ -573,6 +573,37 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # Import du budget (US-BUD-111) : lecture d'un classeur et contrôle de
+      # toutes ses lignes.
+      - name: sodepa-budget-versions-write
+        path-patterns:
+          - /api/budget/versions/**
+        methods:
+          - POST
+        limit: 20
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-versions-fichiers
+        path-patterns:
+          - /api/budget/versions/modele
+          - /api/budget/versions/*/fichier
+        methods:
+          - GET
+        limit: 10
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-versions-read
+        path-patterns:
+          - /api/budget/versions
+          - /api/budget/versions/**
+        methods:
+          - GET
+        limit: 120
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       # Situation d'exécution (US-BUD-110, US-BUD-224) : l'export met en page
       # toutes les lignes de l'exercice, plus coûteux qu'une lecture.
       - name: sodepa-budget-situation-export
