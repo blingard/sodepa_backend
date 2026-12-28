@@ -8,7 +8,10 @@ import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLign
 import com.sodepa.erp.budgetaire.ligne.application.inputs.ListerLignesInput;
 import com.sodepa.erp.budgetaire.ligne.application.inputs.ModifierLigneInput;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.utils.Permissions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,6 +20,8 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.data.domain.PageRequest;
 
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,6 +112,23 @@ class PerimetreBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
         assertThat(perimetre.courant().structures()).containsExactly(jeu.structureNdokayo);
         connecteEnUnite(ancien);
         assertThat(perimetre.courant().structures()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("L'intérimaire d'un CSAFC exerce ses droits dans l'unité de l'intérim, pas dans celle de son poste habituel")
+    void interim() {
+        UUID chefCsafc = jeu.ajouterPoste("IT_CHEF_CSAFC", jeu.serviceEngagement);
+        em.find(PosteEntity.class, chefCsafc).setPermissions(new HashSet<>(Set.of(Permissions.VISER_BUDGET)));
+        UUID auditeur = jeu.ajouterPoste("IT_AUDITEUR", em.find(StructureBudgetaireEntity.class, structureYaounde).getUniteId());
+        em.find(PosteEntity.class, auditeur).setPermissions(new HashSet<>(Set.of(Permissions.VIEW_ECRITURE)));
+        String interimaire = jeu.titulaire(auditeur, "Paul", "Ndi");
+        connecteEnUnite(interimaire);
+        assertThat(perimetre.courant().structures()).containsExactly(structureYaounde);
+
+        jeu.affecter(interimaire, chefCsafc);
+
+        assertThat(perimetre.courant().structures()).containsExactly(jeu.structureNdokayo);
+        assertThatThrownBy(() -> lignes.consulter(ligneYaounde)).isInstanceOf(AccesRefuseException.class);
     }
 
     @Test

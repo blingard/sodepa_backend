@@ -288,12 +288,23 @@ public final class JeuBudgetaire {
                 .nom(nom).prenom(prenom).sexe(Sexe.values()[0]).dateNaissance(LocalDate.of(1990, 1, 1))
                 .dateEmbauche(LocalDate.of(2020, 1, 1))
                 .utilisateur(em.find(UtilisateurEntity.class, UUID.fromString(compte))).build());
+        affecter(employe, poste, TypeAffectation.TITULAIRE, debut, fin);
+        return compte;
+    }
+
+    /** Confie en plus un poste, par intérim, à une personne déjà en poste. */
+    public void affecter(String compte, UUID poste) {
+        UUID employe = em.getEntityManager().createQuery("select e.id from EmployeEntity e where e.utilisateur.id = :compte",
+                UUID.class).setParameter("compte", UUID.fromString(compte)).getSingleResult();
+        affecter(employe, poste, TypeAffectation.INTERIMAIRE, LocalDate.of(2026, 1, 1), null);
+    }
+
+    private void affecter(UUID employe, UUID poste, TypeAffectation type, LocalDate debut, LocalDate fin) {
         UUID affectation = UUID.randomUUID();
         ajouter(affectation, AffectationPosteEntity.builder().id(affectation)
                 .employe(em.find(EmployeEntity.class, employe)).poste(em.find(PosteEntity.class, poste))
-                .typeAffectation(TypeAffectation.TITULAIRE).dateDebut(debut).dateFin(fin)
+                .typeAffectation(type).dateDebut(debut).dateFin(fin)
                 .statut(StatutAffectation.ACTIF).build());
-        return compte;
     }
 
     public void delegation(String delegant, String delegataire, Instant debut, Instant fin) {

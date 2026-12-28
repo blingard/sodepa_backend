@@ -1,5 +1,7 @@
 package com.sodepa.erp.budgetaire.commun.perimetre;
 
+import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
+import com.sodepa.erp.authorisation.infrastructure.repo.ProfilPosteRepository;
 import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
 import com.sodepa.erp.budgetaire.structure.infrastructure.repo.StructureBudgetaireRepository;
 import com.sodepa.erp.organigramme.infrastructure.entities.AffectationPosteEntity;
@@ -13,6 +15,7 @@ import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirReposito
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.utils.DomainePermission;
 import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -49,6 +52,13 @@ import java.util.stream.Collectors;
  * </ul>
  *
  * <p>
+ * Seuls comptent les postes qui portent un droit du budget : l'agent de la
+ * Direction Générale qui assure l'intérim d'un CSAFC exerce ces droits dans
+ * l'unité de l'intérim, pas sur le budget de la Direction Générale. Si aucun
+ * poste n'en porte (droits reçus par dérogation), tous comptent.
+ * </p>
+ *
+ * <p>
  * Une délégation en cours transmet le périmètre du délégant, comme elle
  * transmet ses droits. L'utilisateur est toujours celui du jeton : aucun
  * identifiant reçu dans une requête n'est lu ici.
@@ -64,6 +74,7 @@ public class PerimetreBudgetaire {
     private final DelegationPouvoirRepository delegations;
     private final StructureBudgetaireRepository structures;
     private final UniteOrganisationnelleRepository unites;
+    private final ProfilPosteRepository profilsDesPostes;
     private final Clock horloge;
 
     /** Périmètre de l'utilisateur connecté. */
@@ -72,7 +83,7 @@ public class PerimetreBudgetaire {
             return Perimetre.GLOBAL;
         }
         UUID utilisateur = utilsService.getCurrentUserIdOrNull();
-        return new Perimetre(false, utilisateur == null ? Set.of() : structuresDe(postes(utilisateur)));
+        return new Perimetre(false, utilisateur == null ? Set.of() : structuresDe(porteursDeDroits(postes(utilisateur))));
     }
 
     /**
@@ -109,6 +120,23 @@ public class PerimetreBudgetaire {
                 .map(AffectationPosteEntity::getPoste)
                 .filter(p -> p != null && p.getUniteOrganisationnelle() != null)
                 .toList();
+    }
+
+    /** Postes dont les permissions propres ou les profils ouvrent un droit du budget ; tous, si aucun n'en ouvre. */
+    private List<PosteEntity> porteursDeDroits(List<PosteEntity> postes) {
+        if (postes.size() < 2) {
+            return postes;
+        }
+        Set<UUID> parProfil = profilsDesPostes.findByPosteIdIn(postes.stream().map(PosteEntity::getId).toList()).stream()
+                .filter(r -> r.getProfil().isActif() && ouvreUnDroit(r.getProfil().getPermissions()))
+                .map(ProfilPosteEntity::getPosteId).collect(Collectors.toSet());
+        List<PosteEntity> porteurs = postes.stream()
+                .filter(p -> parProfil.contains(p.getId()) || ouvreUnDroit(p.getPermissions())).toList();
+        return porteurs.isEmpty() ? postes : porteurs;
+    }
+
+    private static boolean ouvreUnDroit(Set<Permissions> permissions) {
+        return permissions != null && permissions.stream().anyMatch(p -> p.domaine() == DomainePermission.BUDGET);
     }
 
     private Set<UUID> structuresDe(Collection<PosteEntity> postes) {
