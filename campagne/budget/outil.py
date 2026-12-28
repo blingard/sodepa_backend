@@ -239,7 +239,7 @@ def jouer(serie, titre):
         except Exception as e:
             etat, detail = 'ERREUR', f'{type(e).__name__}: {e} @ ' + ' < '.join(f'{x.name}:{x.lineno}' for x in reversed(traceback.extract_tb(e.__traceback__)[-3:]))
         res.append({'id': id_, 'titre': t, 'hypotheses': hyp, 'etat': etat, 'detail': detail, 'duree': round(time.time() - d, 2)})
-        if etat != 'REUSSI': print(f'✗ {id_} {t}\n    {etat} {detail[:480]}', flush=True)
+        if etat != 'REUSSI': print(f'✗ {id_} {t}\n    {etat} {detail[:int(os.environ.get("DETAIL", 480))]}', flush=True)
     n = {e: sum(1 for r in res if r['etat'] == e) for e in ('REUSSI', 'ECHEC', 'ERREUR')}
     print(f'Série {serie} — {titre} : {len(res)} cas, {n["REUSSI"]} réussis, {n["ECHEC"]} échecs, {n["ERREUR"]} erreurs, {time.time() - debut:.0f} s')
     if not choix:
