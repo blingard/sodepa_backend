@@ -1,5 +1,9 @@
 package com.sodepa.erp.budgetaire.exercice.infrastructure.adapter;
 
+import com.sodepa.erp.budgetaire.campagne.application.ActeurCampagne;
+import com.sodepa.erp.budgetaire.campagne.application.EtapeCampagne;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.ChronogrammeCampagne;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.DestinatairesCampagne;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.execution.application.ExecutionBudgetaire;
 import com.sodepa.erp.budgetaire.execution.application.inputs.Imputation;
@@ -33,6 +37,9 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+
+import static com.sodepa.erp.budgetaire.depense.infrastructure.adapter.SaisieDepense.fcfa;
 
 /**
  * Décision exécutoire du budget (US-BUD-103, RG-BUD-002, RG-BUD-038) : le
@@ -83,6 +90,8 @@ public class DecisionExecutoireAdapter {
     private final GedService ged;
     private final CircuitReferentielBudgetaire circuit;
     private final ExecutionBudgetaire execution;
+    private final ChronogrammeCampagne chronogramme;
+    private final DestinatairesCampagne destinataires;
     private final UtilsService utilsService;
     private final Clock horloge;
 
@@ -147,11 +156,23 @@ public class DecisionExecutoireAdapter {
                 .exigerAcceptee();
         exercice.setOperationOuvertureId(ouverture.operationId());
 
+        transmettre(exercice, creditOuvert);
+
         log.info("Budget {} rendu exécutoire : décision {} du {}, {} ligne(s) ouverte(s) pour {} FCFA (opération {}).",
                 exercice.getAnnee(), reference, input.dateDecision(), lignes.size(), creditOuvert,
                 ouverture.operationId());
         return new BudgetExecutoireOutput(ExerciceBudgetaireOutput.depuis(exercice,
                 circuit.noms(ExerciceBudgetaireAdapter.acteurs(exercice))), lignes.size(), creditOuvert);
+    }
+
+    /** Le budget exécutoire va aux chefs de programme et au Service du Budget ([PB] § 4.2, étape 23). */
+    private void transmettre(ExerciceBudgetaireEntity exercice, long creditOuvert) {
+        chronogramme.faite(exercice.getId(), EtapeCampagne.DECISION_EXECUTOIRE);
+        Stream.of(ActeurCampagne.CHEFS_DE_PROGRAMME, ActeurCampagne.SERVICE_DU_BUDGET).forEach(a ->
+                destinataires.prevenir(a, exercice.getId(), utilsService.getCurrentUserData().userId(),
+                        "Budget " + exercice.getAnnee() + " exécutoire", "Le budget " + exercice.getAnnee()
+                                + " est exécutoire : " + fcfa(creditOuvert) + " de crédits sont ouverts."));
+        chronogramme.faite(exercice.getId(), EtapeCampagne.TRANSMISSION);
     }
 
     /**

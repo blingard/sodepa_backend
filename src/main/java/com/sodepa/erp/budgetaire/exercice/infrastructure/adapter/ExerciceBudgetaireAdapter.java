@@ -1,5 +1,7 @@
 package com.sodepa.erp.budgetaire.exercice.infrastructure.adapter;
 
+import com.sodepa.erp.budgetaire.campagne.application.EtapeCampagne;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.ChronogrammeCampagne;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
 import com.sodepa.erp.budgetaire.commun.NomsActeurs;
@@ -109,6 +111,7 @@ public class ExerciceBudgetaireAdapter {
     private final Clock horloge;
     private final ControleCreation controleCreation;
     private final RegleCreationExercice regle;
+    private final ChronogrammeCampagne chronogramme;
 
     /**
      * Identifiant d'un exercice, déduit de son année.
@@ -376,6 +379,7 @@ public class ExerciceBudgetaireAdapter {
             throw new ConflitMetierException("EXERCICE_MODIFIE_ENTRE_TEMPS",
                     "L'exercice " + exercice.getAnnee() + " vient de changer : rechargez-le avant de décider.");
         }
+        chronogramme.faite(exercice.getId(), EtapeCampagne.APPROBATION_CA);
         log.info("Budget {} approuvé par le CA : résolution {} (demande {}).", exercice.getAnnee(),
                 exercice.getResolutionCaReference(), demande.getId());
     }
