@@ -439,6 +439,12 @@ public enum Permissions {
     INIT_IMPORT_BUDGET_LIGNES(DomainePermission.BUDGET, "Importer le budget d'un exercice depuis Excel."),
     /** Valider ou rejeter l'import d'un budget (US-BUD-111). */
     VALIDATE_OR_REJECT_BUDGET_IMPORT(DomainePermission.BUDGET, "Valider ou rejeter l'import d'un budget."),
+    /**
+     * Autoriser les dépenses obligatoires avant la décision exécutoire
+     * (US-BUD-223) : acte du chef du budget, dans la limite d'un douzième par
+     * mois du crédit de l'exercice précédent.
+     */
+    AUTORISER_BUDGET_REGIME_TRANSITOIRE(DomainePermission.BUDGET, "Autoriser les dépenses obligatoires avant la décision exécutoire."),
 
     // GED : jusqu'ici ouverte par huit permissions d'autres domaines (achats,
     // comptabilité, RH, ancien budget, workflow).

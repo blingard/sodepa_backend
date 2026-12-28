@@ -267,6 +267,7 @@ public class LigneBudgetaireAdapter {
         exigerPerimetre(ligne);
         exigerEnPreparation(exerciceDe(ligne));
         String libelle = libelle(ligne);
+        exigerSansMouvement(ligne, libelle);
         refuserSiDemandeEnAttente(ligne.getId(), libelle);
         return soumettre(ligne.getId(), libelle, DemandeLigneEvent.suppression(facultatif(input.motif())));
     }
@@ -422,9 +423,18 @@ public class LigneBudgetaireAdapter {
         LigneBudgetaireEntity ligne = trouver(ligneId);
         exigerEnPreparation(exerciceDe(ligne));
         String libelle = libelle(ligne);
+        exigerSansMouvement(ligne, libelle);
         ligneRepository.delete(ligne);
         ligneRepository.flush();
         log.info("Lignes budgétaires : {} supprimée (demande {}).", libelle, demande.getId());
+    }
+
+    /** Le régime transitoire engage avant l'ouverture des crédits (US-BUD-223) : ces lignes restent. */
+    private void exigerSansMouvement(LigneBudgetaireEntity ligne, String libelle) {
+        if (ligneRepository.aDesMouvements(ligne.getId())) {
+            throw new ConflitMetierException("LIGNE_DEJA_ENGAGEE", "La ligne " + libelle
+                    + " porte déjà des opérations du régime transitoire : elle ne se supprime plus.");
+        }
     }
 
     /** La ligne que crée la demande, avant validation ; sert aussi à l'aperçu du valideur. */

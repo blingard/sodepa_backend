@@ -1,5 +1,7 @@
 package com.sodepa.erp.budgetaire.execution;
 
+import com.sodepa.erp.budgetaire.execution.application.OperationEnregistree;
+import com.sodepa.erp.budgetaire.execution.application.RegimeTransitoire;
 import com.sodepa.erp.budgetaire.execution.application.inputs.CorrectionInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.DesengagementInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.EngagementInput;
@@ -11,6 +13,7 @@ import com.sodepa.erp.budgetaire.execution.application.outputs.LigneApresOperati
 import com.sodepa.erp.budgetaire.execution.application.outputs.ResultatOperation;
 import com.sodepa.erp.budgetaire.execution.application.outputs.ResultatOperation.Statut;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.ExecutionBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.MoteurExecution;
 import com.sodepa.erp.budgetaire.execution.infrastructure.entities.MouvementBudgetaireEntity;
 import com.sodepa.erp.budgetaire.execution.infrastructure.entities.OperationBudgetaireEntity;
 import com.sodepa.erp.budgetaire.execution.infrastructure.entities.TypeMouvement;
@@ -26,6 +29,9 @@ import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaire
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.NatureBudgetaireEntity;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
+import com.sodepa.erp.budgetaire.nature.infrastructure.repo.NatureBudgetaireRepository;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.ApiException;
@@ -40,6 +46,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -63,6 +70,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -79,6 +87,7 @@ class ExecutionBudgetaireAdapterTest {
     private static final UUID EXERCICE = UUID.randomUUID();
     private static final UUID LIGNE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID AUTRE_LIGNE = UUID.fromString("00000000-0000-0000-0000-00000000000b");
+    private static final UUID NATURE = UUID.randomUUID();
     private static final PieceOrigine DA = new PieceOrigine("ACHATS", "DEMANDE_ACQUISITION", "DA-2027-0042");
 
     @Mock private OperationBudgetaireRepository operationRepository;
@@ -86,12 +95,16 @@ class ExecutionBudgetaireAdapterTest {
     @Mock private SituationLigneRepository situationRepository;
     @Mock private LigneBudgetaireRepository ligneRepository;
     @Mock private ExerciceBudgetaireRepository exerciceRepository;
+    @Mock private NatureBudgetaireRepository natureRepository;
+    @Mock private RegimeTransitoire regimeTransitoire;
     @Mock private LigneBudgetaireAdapter lignes;
     @Mock private UtilsService utilsService;
     @Mock private EntityManager entityManager;
+    @Mock private ApplicationEventPublisher evenements;
 
     private ExecutionBudgetaireAdapter adapter;
     private ExerciceBudgetaireEntity exercice;
+    private SensBudgetaire sens = SensBudgetaire.DEPENSE;
     private final Map<UUID, Compteurs> situations = new HashMap<>();
     private final List<Object> persistes = new ArrayList<>();
 
@@ -108,8 +121,12 @@ class ExecutionBudgetaireAdapterTest {
 
     @BeforeEach
     void preparer() {
-        adapter = new ExecutionBudgetaireAdapter(operationRepository, mouvementRepository, situationRepository,
-                ligneRepository, exerciceRepository, lignes, utilsService, entityManager, HORLOGE);
+        adapter = new ExecutionBudgetaireAdapter(new MoteurExecution(operationRepository, mouvementRepository,
+                situationRepository, ligneRepository, exerciceRepository, natureRepository, regimeTransitoire, lignes,
+                utilsService, entityManager, evenements, HORLOGE), ligneRepository, situationRepository);
+        lenient().when(natureRepository.findAllById(any())).thenAnswer(i -> List.of(
+                NatureBudgetaireEntity.builder().id(NATURE).sens(sens).build()));
+        lenient().when(regimeTransitoire.plafonds(any(), anyCollection(), any())).thenReturn(Optional.empty());
         exercice = ExerciceBudgetaireEntity.builder().id(EXERCICE).annee(2027).etat(EtatExercice.EXECUTOIRE).build();
 
         lenient().when(utilsService.getCurrentUserData()).thenReturn(new UserData("agent", "Agent du budget", AGENT,
@@ -119,7 +136,8 @@ class ExecutionBudgetaireAdapterTest {
             List<LigneBudgetaireEntity> trouvees = new ArrayList<>();
             for (UUID id : i.<Collection<UUID>>getArgument(0)) {
                 if (situations.containsKey(id)) {
-                    trouvees.add(LigneBudgetaireEntity.builder().id(id).exerciceId(EXERCICE).creditInitial(0L).build());
+                    trouvees.add(LigneBudgetaireEntity.builder().id(id).exerciceId(EXERCICE).natureId(NATURE)
+                            .creditInitial(0L).build());
                 }
             }
             return trouvees;
@@ -314,14 +332,20 @@ class ExecutionBudgetaireAdapterTest {
                     .satisfies(e -> assertCode(e, "VISA_ATTENDU"));
         }
 
+        /** Soldes d'un engagement non liquidé. */
+        private void engage(OperationBudgetaireEntity be, List<SoldeLigne> soldes) {
+            when(mouvementRepository.soldes(eq(be.getId()), anyCollection())).thenAnswer(i ->
+                    i.<Collection<TypeMouvement>>getArgument(1).contains(TypeMouvement.ENGAGEMENT)
+                            ? soldes : List.of());
+        }
+
         @Test
         @DisplayName("Désengager plus que l'engagé restant : refus DESENGAGEMENT_EXCESSIF")
         void desengagementExcessif() {
             OperationBudgetaireEntity be = operation("BE-2027-NDK-0009", TypeOperation.ENGAGEMENT, "e");
             when(operationRepository.findByCleIdempotence("BE-2027-NDK-0009")).thenReturn(Optional.of(be));
             situations.put(LIGNE, Compteurs.de(LIGNE, 10_000_000L, 0L, 3_000_000L));
-            when(mouvementRepository.soldes(eq(be.getId()), anyCollection()))
-                    .thenReturn(List.of(new Solde(LIGNE, 2_000_000L)));
+            engage(be, List.of(new Solde(LIGNE, 2_000_000L)));
 
             ResultatOperation r = adapter.desengager(new DesengagementInput("ANN-1", DA, null, "BE-2027-NDK-0009",
                     List.of(new Imputation(LIGNE, 2_500_000L))));
@@ -336,8 +360,7 @@ class ExecutionBudgetaireAdapterTest {
             OperationBudgetaireEntity be = operation("BE-2027-NDK-0010", TypeOperation.ENGAGEMENT, "e");
             when(operationRepository.findByCleIdempotence("BE-2027-NDK-0010")).thenReturn(Optional.of(be));
             situations.put(LIGNE, Compteurs.de(LIGNE, 1_000_000L, 0L, 1_500_000L));
-            when(mouvementRepository.soldes(eq(be.getId()), anyCollection()))
-                    .thenReturn(List.of(new Solde(LIGNE, 1_500_000L)));
+            engage(be, List.of(new Solde(LIGNE, 1_500_000L)));
 
             ResultatOperation r = adapter.desengager(new DesengagementInput("ANN-2", DA, null, "BE-2027-NDK-0010",
                     List.of(new Imputation(LIGNE, 200_000L))));
@@ -421,6 +444,47 @@ class ExecutionBudgetaireAdapterTest {
             assertThatThrownBy(() -> adapter.mettreDeCote(visa("K", AUTRE_LIGNE, 1L)))
                     .satisfies(e -> assertCode(e, "LIGNE_INTROUVABLE"));
         }
+    }
+
+    @Test
+    @DisplayName("Une dépense ne s'impute pas sur une ligne de recette : refus SENS_DE_LIGNE_INCOMPATIBLE")
+    void mauvaisSens() {
+        sens = SensBudgetaire.RECETTE;
+        situations.put(LIGNE, Compteurs.de(LIGNE, 10_000_000L, 0L, 0L));
+
+        ResultatOperation r = adapter.mettreDeCote(visa("DA-2027-0060", LIGNE, 100_000L));
+
+        assertThat(r.refus().code()).isEqualTo("SENS_DE_LIGNE_INCOMPATIBLE");
+        assertThat(r.refus().message()).contains("est une ligne de recette : une dépense ne s'y impute pas");
+        assertThat(persistes).isEmpty();
+    }
+
+    @Test
+    @DisplayName("La paie passe en dépassement ; le même engagement sans dérogation est refusé en disant ce qui manque")
+    void depassementDeLaPaie() {
+        situations.put(LIGNE, Compteurs.de(LIGNE, 2_000_000L, 0L, 0L));
+        List<Imputation> salaires = List.of(new Imputation(LIGNE, 6_500_000L));
+
+        ResultatOperation refus = adapter.engager(new EngagementInput("PAIE-1", DA, null, null, salaires));
+        ResultatOperation paie = adapter.engager(new EngagementInput("PAIE-2", DA, null, null, salaires, true));
+
+        assertThat(refus.refus().message().replaceAll("[\\s\\u00a0\\u202f]", "")).contains("ilmanque4500000FCFA");
+        assertThat(paie.lignes()).containsExactly(new LigneApresOperation(LIGNE, -4_500_000L));
+    }
+
+    @Test
+    @DisplayName("Une opération enregistrée est annoncée une fois ; un refus et un rejeu n'annoncent rien")
+    void annonce() {
+        situations.put(LIGNE, Compteurs.de(LIGNE, 10_000_000L, 0L, 7_900_000L));
+
+        ResultatOperation r = adapter.engager(new EngagementInput("BE-2027-NDK-0012", DA, null, null,
+                List.of(new Imputation(LIGNE, 200_000L))));
+        adapter.engager(new EngagementInput("BE-2027-NDK-0013", DA, null, null,
+                List.of(new Imputation(LIGNE, 20_000_000L))));
+
+        verify(evenements, times(1)).publishEvent(any(OperationEnregistree.class));
+        verify(evenements).publishEvent(new OperationEnregistree(r.operationId(), TypeOperation.ENGAGEMENT, EXERCICE,
+                List.of(new OperationEnregistree.Ligne(LIGNE, 10_000_000L, 7_900_000L, 8_100_000L, 1_900_000L))));
     }
 
     @Test

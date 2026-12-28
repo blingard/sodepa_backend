@@ -261,4 +261,8 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
             + " where x.id = l.exerciceId and x.etat <> :etat and l.elementId in :elementIds")
     List<UUID> elementsCitesHorsEtat(@Param("elementIds") Collection<UUID> elementIds,
                                      @Param("etat") EtatExercice etat);
+
+    /** La ligne figure-t-elle au journal, même pour des montants rendus depuis ? */
+    @Query("select count(m) > 0 from MouvementBudgetaireEntity m where m.ligneId = :ligne")
+    boolean aDesMouvements(@Param("ligne") UUID ligneId);
 }

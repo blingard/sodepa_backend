@@ -80,6 +80,7 @@ public final class JeuBudgetaire {
     /** Poste d'ordonnateur du ranch de Ndokayo. */
     public final UUID duo = UUID.randomUUID();
     private final List<UUID> comptes = new ArrayList<>();
+    private final List<UUID> naturesAjoutees = new ArrayList<>();
     private final List<UUID> elementsAjoutes = new ArrayList<>();
     /** Objets ajoutés au jeu, dans l'ordre d'écriture : effacés en sens inverse. */
     private final List<Ajout> ajouts = new ArrayList<>();
@@ -112,7 +113,11 @@ public final class JeuBudgetaire {
      * exécutoire (contraintes des changelogs 53.0 et 54.0).
      */
     public void exerciceA(EtatExercice etat) {
-        ExerciceBudgetaireEntity exercice = em.find(ExerciceBudgetaireEntity.class, exercice2027);
+        exerciceA(exercice2027, etat);
+    }
+
+    private void exerciceA(UUID id, EtatExercice etat) {
+        ExerciceBudgetaireEntity exercice = em.find(ExerciceBudgetaireEntity.class, id);
         if (etat != EtatExercice.EN_PREPARATION && exercice.getResolutionCaReference() == null) {
             approuverSansCircuit(exercice);
         }
@@ -178,8 +183,26 @@ public final class JeuBudgetaire {
 
     /** Ligne de 2027 d'une structure ajoutée au jeu. */
     public UUID ligne(UUID structure, UUID element, UUID nature, long creditInitial) {
-        UUID id = LigneBudgetaireAdapter.identifiantPour(exercice2027, structure, element, nature);
-        em.persist(LigneBudgetaireEntity.builder().id(id).exerciceId(exercice2027).structureId(structure)
+        return ligneDe(exercice2027, structure, element, nature, creditInitial);
+    }
+
+    /** Autre exercice, avec sa résolution et sa décision s'il est exécutoire ; effacé avec le jeu. */
+    public UUID ajouterExercice(int annee, EtatExercice etat) {
+        UUID id = UUID.randomUUID();
+        ExerciceBudgetaireEntity modele = em.find(ExerciceBudgetaireEntity.class, exercice2027);
+        ajouter(id, ExerciceBudgetaireEntity.builder().id(id).annee(annee)
+                .dateDebut(LocalDate.of(annee, 1, 1)).dateFin(LocalDate.of(annee, 12, 31))
+                .etat(EtatExercice.EN_PREPARATION).creePar(modele.getCreePar()).creeLe(modele.getCreeLe())
+                .validePar(modele.getValidePar()).valideLe(modele.getValideLe()).build());
+        if (etat != EtatExercice.EN_PREPARATION) {
+            exerciceA(id, etat);
+        }
+        return id;
+    }
+
+    public UUID ligneDe(UUID exercice, UUID structure, UUID element, UUID nature, long creditInitial) {
+        UUID id = LigneBudgetaireAdapter.identifiantPour(exercice, structure, element, nature);
+        em.persist(LigneBudgetaireEntity.builder().id(id).exerciceId(exercice).structureId(structure)
                 .elementId(element).natureId(nature)
                 .sourceId(nature.equals(produitsVeterinaires) ? ressourcesPropres : null)
                 .creditInitial(creditInitial)
@@ -276,8 +299,10 @@ public final class JeuBudgetaire {
     public void effacer() {
         var base = em.getEntityManager();
         base.createNativeQuery("TRUNCATE budget_mouvement, budget_operation, budget_ligne_situation").executeUpdate();
-        base.createQuery("delete from LigneBudgetaireEntity l where l.exerciceId = :exercice")
-                .setParameter("exercice", exercice2027).executeUpdate();
+        List<UUID> exercices = new ArrayList<>(List.of(exercice2027));
+        ajouts.stream().filter(a -> a.type() == ExerciceBudgetaireEntity.class).forEach(a -> exercices.add(a.id()));
+        base.createQuery("delete from LigneBudgetaireEntity l where l.exerciceId in :exercices")
+                .setParameter("exercices", exercices).executeUpdate();
         supprimer(ExerciceBudgetaireEntity.class, exercice2027);
         // Les pièces écrites ici et celles qu'un test a archivées par la GED.
         base.createQuery("delete from DocumentGedEntity d where d.entiteId = :exercice")
@@ -285,6 +310,7 @@ public final class JeuBudgetaire {
         supprimer(SourceFinancementEntity.class, ressourcesPropres);
         supprimer(NatureBudgetaireEntity.class, produitsVeterinaires);
         supprimer(NatureBudgetaireEntity.class, ventesBovins);
+        naturesAjoutees.forEach(id -> supprimer(NatureBudgetaireEntity.class, id));
         comptes.forEach(id -> supprimer(CompteEntity.class, id));
         elementsAjoutes.reversed().forEach(id -> supprimer(ElementProgrammatiqueEntity.class, id));
         for (UUID id : List.of(achatVaccins, suiviSanitaire, campagneVaccination, action, programme)) {
@@ -350,6 +376,18 @@ public final class JeuBudgetaire {
         em.persist(SourceFinancementEntity.builder().id(ressourcesPropres).code("IT-RP").libelle("Ressources propres")
                 .type(TypeSourceFinancement.RESSOURCES_PROPRES).actif(true)
                 .creePar(CHEF_BUDGET).creeLe(MAINTENANT).validePar(VALIDATEUR).valideLe(MAINTENANT).build());
+    }
+
+    /** Autre nature de dépense de fonctionnement (salaires, fournitures…), sur son propre compte. */
+    public UUID ajouterNature(String code, String libelle) {
+        UUID id = UUID.randomUUID();
+        UUID compte = compteComptable("IT" + code, libelle);
+        em.persist(NatureBudgetaireEntity.builder().id(id).code("IT-" + code).libelle(libelle)
+                .section(SectionBudgetaire.FONCTIONNEMENT).sens(SensBudgetaire.DEPENSE).compteId(compte).actif(true)
+                .creePar(CHEF_BUDGET).creeLe(MAINTENANT).validePar(VALIDATEUR).valideLe(MAINTENANT).build());
+        naturesAjoutees.add(id);
+        em.flush();
+        return id;
     }
 
     private UUID compteComptable(String code, String intitule) {

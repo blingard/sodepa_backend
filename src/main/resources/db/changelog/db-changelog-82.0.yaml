@@ -1,0 +1,112 @@
+# Changelog 82.0 — régime transitoire avant la décision exécutoire (US-BUD-223).
+#
+# Tant que le budget n'est pas exécutoire, le chef du budget peut autoriser les
+# seules dépenses obligatoires, dans la limite d'un douzième par mois du crédit de
+# l'exercice précédent (H-06). L'autorisation cite les natures concernées ; les
+# engagements se font directement sur les lignes du nouvel exercice, si bien que
+# l'ouverture des crédits les y retrouve sans reprise.
+databaseChangeLog:
+  - changeSet:
+      id: 82.0-01-budget-regime-transitoire
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_regime_transitoire
+      changes:
+        - createTable:
+            tableName: budget_regime_transitoire
+            remarks: Autorisation d'engager avant la décision exécutoire (H-06)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference_acte
+                  type: varchar(100)
+                  remarks: Note ou décision qui autorise le régime transitoire
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif
+                  type: varchar(1000)
+              - column:
+                  name: autorise_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: autorise_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: leve_par
+                  type: varchar(100)
+              - column:
+                  name: leve_le
+                  type: timestamp with time zone
+                  remarks: Régime levé avant la décision exécutoire
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_regime_transitoire
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_budget_regime_transitoire_exercice
+        - addUniqueConstraint:
+            tableName: budget_regime_transitoire
+            columnNames: exercice_id
+            constraintName: uk_budget_regime_transitoire_exercice
+  - changeSet:
+      id: 82.0-02-budget-regime-transitoire-nature
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_regime_transitoire_nature
+      changes:
+        - createTable:
+            tableName: budget_regime_transitoire_nature
+            remarks: Natures de dépense obligatoires autorisées
+            columns:
+              - column:
+                  name: regime_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nature_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_regime_transitoire_nature
+            baseColumnNames: regime_id
+            referencedTableName: budget_regime_transitoire
+            referencedColumnNames: id
+            constraintName: fk_budget_regime_nature_regime
+        - addForeignKeyConstraint:
+            baseTableName: budget_regime_transitoire_nature
+            baseColumnNames: nature_id
+            referencedTableName: budget_nature
+            referencedColumnNames: id
+            constraintName: fk_budget_regime_nature_nature
+        - addUniqueConstraint:
+            tableName: budget_regime_transitoire_nature
+            columnNames: regime_id, nature_id
+            constraintName: uk_budget_regime_nature

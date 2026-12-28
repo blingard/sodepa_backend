@@ -63,6 +63,7 @@ final class ProfilsBudgetaires {
                         "Prépare le budget et ses référentiels, suit son exécution dans toutes les structures",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES,
                         Permissions.INIT_CREATE_BUDGET_EXERCICE, Permissions.INIT_APPROUVER_BUDGET_EXERCICE,
+                        Permissions.AUTORISER_BUDGET_REGIME_TRANSITOIRE,
                         Permissions.INIT_CREATE_BUDGET_NOMENCLATURE, Permissions.INIT_UPDATE_BUDGET_NOMENCLATURE,
                         Permissions.INIT_IMPORT_BUDGET_PLAN_CODIFICATION, Permissions.INIT_IMPORT_BUDGET_LIGNES,
                         Permissions.INIT_CREATE_BUDGET_STRUCTURE, Permissions.INIT_UPDATE_BUDGET_STRUCTURE,
