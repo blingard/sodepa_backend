@@ -28,9 +28,11 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * Circuit maker-checker commun aux objets du module budgétaire (exercices,
@@ -194,8 +196,8 @@ public class CircuitReferentielBudgetaire {
         Page<MakerCheckerRequestEntity> demandes = demandeRepository.findAllByEntityNameAndStatusAndMakerIdNot(
                 type, MakerCheckerStatus.PENDING, moi,
                 PageRequest.of(numero(pageable), taille(pageable), Sort.by(Sort.Direction.DESC, "createdAt")));
-        Map<String, String> auteurs = nomsDesAuteurs(demandes.getContent());
-        return versPageRecord(demandes.map(d -> enveloppe(d, projection(d, projeter), auteurs.get(d.getMakerId()))));
+        NomsActeurs auteurs = noms(demandes.getContent().stream().map(MakerCheckerRequestEntity::getMakerId));
+        return versPageRecord(demandes.map(d -> enveloppe(d, projection(d, projeter), auteurs.de(d.getMakerId()))));
     }
 
     private static <T> ProjectionDemande<T> projection(MakerCheckerRequestEntity demande,
@@ -229,25 +231,27 @@ public class CircuitReferentielBudgetaire {
     }
 
     /**
-     * Prénom et nom des auteurs, en une requête. Un auteur introuvable, ou dont
-     * l'identifiant n'est pas un UUID (compte technique), reste sans nom.
+     * Prénom et nom des utilisateurs désignés, en une seule lecture : une page
+     * de fiches les résout d'un coup, jamais ligne par ligne. Un utilisateur
+     * introuvable, ou dont l'identifiant n'est pas un UUID (compte technique),
+     * reste sans nom.
      */
-    private Map<String, String> nomsDesAuteurs(Iterable<MakerCheckerRequestEntity> demandes) {
+    public NomsActeurs noms(Stream<String> identifiants) {
         Set<UUID> ids = new HashSet<>();
-        for (MakerCheckerRequestEntity d : demandes) {
+        identifiants.filter(Objects::nonNull).forEach(identifiant -> {
             try {
-                ids.add(UUID.fromString(d.getMakerId()));
-            } catch (IllegalArgumentException | NullPointerException e) {
+                ids.add(UUID.fromString(identifiant));
+            } catch (IllegalArgumentException e) {
                 // Pas un utilisateur de l'ERP : on garde l'identifiant brut.
             }
-        }
+        });
         Map<String, String> noms = new HashMap<>();
         if (!ids.isEmpty()) {
             for (UtilisateurEntity u : utilisateurRepository.findAllById(ids)) {
                 noms.put(u.getId().toString(), nomComplet(u));
             }
         }
-        return noms;
+        return new NomsActeurs(noms);
     }
 
     /** « Prénom Nom », sans « null » si l'un des deux manque. */

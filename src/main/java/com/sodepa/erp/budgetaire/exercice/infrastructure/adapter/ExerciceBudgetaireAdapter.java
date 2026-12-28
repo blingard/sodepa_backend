@@ -2,6 +2,7 @@ package com.sodepa.erp.budgetaire.exercice.infrastructure.adapter;
 
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
+import com.sodepa.erp.budgetaire.commun.NomsActeurs;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
 import com.sodepa.erp.budgetaire.commun.export.FichierExport;
@@ -37,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -46,8 +48,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Règles de l'exercice budgétaire : droits, doublons, maker-checker
@@ -284,8 +287,10 @@ public class ExerciceBudgetaireAdapter {
         utilsService.hasPermission(Permissions.GET_BUDGET_EXERCICE_INFO);
 
         Pageable parAnnee = CircuitReferentielBudgetaire.page(pageable, Sort.by(Sort.Direction.DESC, "annee"));
+        Page<ExerciceBudgetaireEntity> exercices = exerciceRepository.findAll(parAnnee);
+        NomsActeurs noms = circuit.noms(exercices.stream().flatMap(ExerciceBudgetaireAdapter::acteurs));
         return CircuitReferentielBudgetaire.versPageRecord(
-                exerciceRepository.findAll(parAnnee).map(ExerciceBudgetaireOutput::depuis));
+                exercices.map(e -> ExerciceBudgetaireOutput.depuis(e, noms)));
     }
 
     /** Un exercice, désigné par son année. */
@@ -293,7 +298,12 @@ public class ExerciceBudgetaireAdapter {
     public ExerciceBudgetaireOutput consulter(int annee) {
         utilsService.hasPermission(Permissions.GET_BUDGET_EXERCICE_INFO);
 
-        return ExerciceBudgetaireOutput.depuis(trouver(annee));
+        ExerciceBudgetaireEntity exercice = trouver(annee);
+        return ExerciceBudgetaireOutput.depuis(exercice, circuit.noms(acteurs(exercice)));
+    }
+
+    static Stream<String> acteurs(ExerciceBudgetaireEntity e) {
+        return Stream.of(e.getCreePar(), e.getValidePar()).filter(Objects::nonNull);
     }
 
     /**
@@ -320,10 +330,12 @@ public class ExerciceBudgetaireAdapter {
             ExerciceBudgetaireEntity approuve = actuel.toBuilder().build();
             reporterApprobation(approuve, demande, ApprobationCaEvent.depuisCharge(demande.getPayload()));
             return new ProjectionDemande<>(OperationReferentiel.APPROUVER, null,
-                    ExerciceBudgetaireOutput.depuis(approuve), ExerciceBudgetaireOutput.depuis(actuel));
+                    ExerciceBudgetaireOutput.depuis(approuve, NomsActeurs.AUCUN),
+                    ExerciceBudgetaireOutput.depuis(actuel, NomsActeurs.AUCUN));
         }
         int annee = CreationExerciceEvent.depuisCharge(demande.getPayload()).annee();
-        return ProjectionDemande.creation(ExerciceBudgetaireOutput.depuis(nouvelExercice(demande, annee)));
+        return ProjectionDemande.creation(ExerciceBudgetaireOutput.depuis(nouvelExercice(demande, annee),
+                NomsActeurs.AUCUN));
     }
 
     // ─── Règles internes ────────────────────────────────────────────────────

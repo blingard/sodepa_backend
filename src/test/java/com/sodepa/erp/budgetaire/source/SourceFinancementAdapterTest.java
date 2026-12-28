@@ -6,6 +6,7 @@ import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
 import com.sodepa.erp.budgetaire.source.application.inputs.CreerSourceInput;
+import com.sodepa.erp.budgetaire.source.application.inputs.ListerSourcesInput;
 import com.sodepa.erp.budgetaire.source.application.inputs.ModifierSourceInput;
 import com.sodepa.erp.budgetaire.source.infrastructure.adapter.SourceFinancementAdapter;
 import com.sodepa.erp.budgetaire.source.infrastructure.adapter.regles.RegleCreationSource;
@@ -18,16 +19,17 @@ import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
 import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
-import com.sodepa.erp.share.doublons.CreationContesteeException;
-import com.sodepa.erp.share.doublons.GenerateurDeCodes;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
@@ -38,6 +40,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -49,15 +53,18 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -293,5 +300,45 @@ class SourceFinancementAdapterTest {
 
         verifyNoInteractions(sourceRepository);
         verify(workflowService).update(demande.getId(), MakerCheckerStatus.REJECTED, "Doublon", VALIDATEUR);
+    }
+
+    // ─── Noms des acteurs (#169) ────────────────────────────────────────────
+
+    @Test
+    @DisplayName("Liste de 25 sources : les noms de leurs auteurs et validateurs sont lus en une seule fois")
+    void nomsParLot() {
+        when(utilisateurRepository.findAllById(Set.of(UUID.fromString(CHEF_BUDGET), UUID.fromString(VALIDATEUR))))
+                .thenReturn(List.of(
+                        UtilisateurEntity.builder().id(UUID.fromString(CHEF_BUDGET)).prenom("Awa").nom("Mbarga").build(),
+                        UtilisateurEntity.builder().id(UUID.fromString(VALIDATEUR)).prenom("Paul").nom("Ndzana").build()));
+        List<SourceFinancementEntity> page = java.util.stream.IntStream.range(0, 25)
+                .mapToObj(i -> source("SF-" + i, TypeSourceFinancement.SUBVENTION, null, true)).toList();
+        when(sourceRepository.rechercher(any(), anyBoolean(), any()))
+                .thenReturn(new PageImpl<>(page, PageRequest.of(0, 25), 25));
+
+        var sources = adapter.lister(new ListerSourcesInput(PageRequest.of(0, 25), null, false)).content();
+
+        assertThat(sources).hasSize(25).allSatisfy(s -> {
+            assertThat(s.creePar()).isEqualTo(CHEF_BUDGET);
+            assertThat(s.creeParNom()).isEqualTo("Awa Mbarga");
+            assertThat(s.valideParNom()).isEqualTo("Paul Ndzana");
+            assertThat(s.modifieParNom()).isNull();
+        });
+        verify(utilisateurRepository, times(1)).findAllById(any());
+    }
+
+    @Test
+    @DisplayName("Un auteur introuvable ou technique reste sans nom, sans erreur")
+    void auteurIntrouvable() {
+        SourceFinancementEntity s = source("RP", TypeSourceFinancement.RESSOURCES_PROPRES, null, true)
+                .toBuilder().creePar("SYSTEME").modifiePar(CHEF_BUDGET).build();
+        when(sourceRepository.findById(s.getId())).thenReturn(Optional.of(s));
+        when(utilisateurRepository.findAllById(any())).thenReturn(List.of());
+
+        var fiche = adapter.consulter(s.getId());
+
+        assertThat(fiche.creePar()).isEqualTo("SYSTEME");
+        assertThat(fiche.creeParNom()).isNull();
+        assertThat(fiche.modifieParNom()).isNull();
     }
 }

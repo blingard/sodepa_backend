@@ -13,8 +13,6 @@ import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.NatureBudgetaireA
 import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.regles.RegleCreationNature;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.NatureBudgetaireEntity;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.RegleCompteNature;
-import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
-import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
 import com.sodepa.erp.budgetaire.nature.infrastructure.event.DemandeNatureEvent;
 import com.sodepa.erp.budgetaire.nature.infrastructure.repo.NatureBudgetaireRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.CompteEntity;
@@ -24,6 +22,10 @@ import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.Constat;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
@@ -35,10 +37,6 @@ import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
-import com.sodepa.erp.share.doublons.Constat;
-import com.sodepa.erp.share.doublons.CreationContesteeException;
-import com.sodepa.erp.share.doublons.GenerateurDeCodes;
-import com.sodepa.erp.share.doublons.SignalementDoublon;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
@@ -500,5 +498,24 @@ class NatureBudgetaireAdapterTest {
             assertNull(demandes.get(0).proposition());
             assertEquals(OperationReferentiel.CREER, demandes.get(1).operation());
         }
+    }
+
+    @Test
+    @DisplayName("Fiche d'une nature : auteur et validateur par leur nom (#169)")
+    void nomsDesActeurs() {
+        NatureBudgetaireEntity n = NatureBudgetaireEntity.builder().id(id("6043")).code("6043").libelle("Vaccins")
+                .section(FONCTIONNEMENT).sens(DEPENSE).compteId(ventes.getId()).actif(true)
+                .creePar(CHEF_BUDGET).creeLe(HORLOGE.instant()).validePar(VALIDATEUR).valideLe(HORLOGE.instant())
+                .version(0L).build();
+        when(natureRepository.findById(n.getId())).thenReturn(Optional.of(n));
+        when(utilisateurRepository.findAllById(Set.of(UUID.fromString(CHEF_BUDGET), UUID.fromString(VALIDATEUR))))
+                .thenReturn(List.of(
+                        UtilisateurEntity.builder().id(UUID.fromString(CHEF_BUDGET)).prenom("Awa").nom("Mbarga").build(),
+                        UtilisateurEntity.builder().id(UUID.fromString(VALIDATEUR)).prenom("Paul").nom("Ndzana").build()));
+
+        var fiche = adapter.consulter(n.getId());
+
+        assertEquals("Awa Mbarga", fiche.creeParNom());
+        assertEquals("Paul Ndzana", fiche.valideParNom());
     }
 }

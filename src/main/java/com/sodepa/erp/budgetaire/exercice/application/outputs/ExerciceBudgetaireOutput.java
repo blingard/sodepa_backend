@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire.exercice.application.outputs;
 
+import com.sodepa.erp.budgetaire.commun.NomsActeurs;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 
@@ -23,6 +24,8 @@ import java.util.UUID;
  *                     tant que l'exercice est en préparation (US-BUD-102)
  * @param decisionExecutoire décision du DG qui a ouvert les crédits, {@code null}
  *                           tant que le budget n'est pas exécutoire (US-BUD-103)
+ * @param creeParNom   prénom et nom de l'auteur, {@code null} s'il est introuvable
+ * @param valideParNom prénom et nom du validateur
  */
 public record ExerciceBudgetaireOutput(
         UUID id,
@@ -35,13 +38,15 @@ public record ExerciceBudgetaireOutput(
         String validePar,
         Instant valideLe,
         ResolutionCaOutput resolutionCa,
-        DecisionExecutoireOutput decisionExecutoire
+        DecisionExecutoireOutput decisionExecutoire,
+        String creeParNom,
+        String valideParNom
 ) {
 
-    public static ExerciceBudgetaireOutput depuis(ExerciceBudgetaireEntity e) {
+    public static ExerciceBudgetaireOutput depuis(ExerciceBudgetaireEntity e, NomsActeurs noms) {
         return new ExerciceBudgetaireOutput(
                 e.getId(), e.getAnnee(), e.getEtat(), e.getDateDebut(), e.getDateFin(),
                 e.getCreePar(), e.getCreeLe(), e.getValidePar(), e.getValideLe(), ResolutionCaOutput.depuis(e),
-                DecisionExecutoireOutput.depuis(e));
+                DecisionExecutoireOutput.depuis(e), noms.de(e.getCreePar()), noms.de(e.getValidePar()));
     }
 }

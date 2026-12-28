@@ -3,6 +3,7 @@ package com.sodepa.erp.budgetaire.nomenclature;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
+import com.sodepa.erp.budgetaire.nomenclature.application.IndicateurCible;
 import com.sodepa.erp.budgetaire.nomenclature.application.inputs.ChangerEtatElementInput;
 import com.sodepa.erp.budgetaire.nomenclature.application.inputs.CreerElementInput;
 import com.sodepa.erp.budgetaire.nomenclature.application.inputs.DeciderDemandeNomenclatureInput;
@@ -11,6 +12,7 @@ import com.sodepa.erp.budgetaire.nomenclature.application.outputs.NoeudNomenclat
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.regles.RegleCreationElement;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.IndicateurElement;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.event.DemandeNomenclatureEvent;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.repo.ElementProgrammatiqueRepository;
@@ -19,6 +21,10 @@ import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.Constat;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
@@ -29,10 +35,6 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
-import com.sodepa.erp.share.doublons.Constat;
-import com.sodepa.erp.share.doublons.CreationContesteeException;
-import com.sodepa.erp.share.doublons.SignalementDoublon;
-import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
@@ -46,8 +48,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Sort;
 
-import com.sodepa.erp.budgetaire.nomenclature.application.IndicateurCible;
-import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.IndicateurElement;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -69,8 +69,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -826,11 +826,17 @@ class NomenclatureAdapterTest {
         when(elementRepository.findById(a01.getId())).thenReturn(Optional.of(a01));
         when(elementRepository.findById(p01.getId())).thenReturn(Optional.of(p01));
 
+        when(utilisateurRepository.findAllById(Set.of(UUID.fromString(CHEF_BUDGET), UUID.fromString(VALIDATEUR))))
+                .thenReturn(List.of(
+                        UtilisateurEntity.builder().id(UUID.fromString(CHEF_BUDGET)).prenom("Awa").nom("Mbarga").build(),
+                        UtilisateurEntity.builder().id(UUID.fromString(VALIDATEUR)).prenom("Paul").nom("Ndzana").build()));
+
         var fiche = adapter.consulter(a01.getId());
 
         assertEquals("P01", fiche.parentCode());
         assertNull(fiche.responsableNom());
-        verifyNoInteractions(utilisateurRepository);
+        assertEquals("Awa Mbarga", fiche.creeParNom());
+        assertEquals("Paul Ndzana", fiche.valideParNom());
     }
 
     @Test

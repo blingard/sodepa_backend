@@ -3,6 +3,7 @@ package com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.CodeReferentiel;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
+import com.sodepa.erp.budgetaire.commun.NomsActeurs;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
 import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
@@ -31,7 +32,6 @@ import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
-import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.application.creation.ControleCreation;
@@ -50,14 +50,15 @@ import java.time.Year;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Règles de la nomenclature budgétaire : programmes et actions (US-BUD-104),
@@ -307,15 +308,17 @@ public class NomenclatureAdapter {
     public ElementProgrammatiqueOutput consulter(UUID id) {
         utilsService.hasPermission(Permissions.GET_BUDGET_NOMENCLATURE_INFO);
 
-        return fiche(trouver(id));
+        ElementProgrammatiqueEntity element = trouver(id);
+        return fiche(element, circuit.noms(Stream.of(element.getCreePar(), element.getValidePar(),
+                element.getModifiePar()).filter(Objects::nonNull)));
     }
 
     /** Fiche d'un élément, avec le code de son parent et le nom de son responsable. */
-    private ElementProgrammatiqueOutput fiche(ElementProgrammatiqueEntity element) {
+    private ElementProgrammatiqueOutput fiche(ElementProgrammatiqueEntity element, NomsActeurs noms) {
         String parentCode = element.getParentId() == null ? null
                 : elementRepository.findById(element.getParentId()).map(ElementProgrammatiqueEntity::getCode).orElse(null);
         return ElementProgrammatiqueOutput.depuis(element, parentCode,
-                nomDuResponsable(nomsDesResponsables(List.of(element)), element.getResponsableId()));
+                nomDuResponsable(nomsDesResponsables(List.of(element)), element.getResponsableId()), noms);
     }
 
     /**
@@ -339,12 +342,14 @@ public class NomenclatureAdapter {
         DemandeNomenclatureEvent charge = DemandeNomenclatureEvent.depuisCharge(demande.getPayload());
         UUID elementId = UUID.fromString(demande.getEntityPk());
         if (charge.operation() == OperationReferentiel.CREER) {
-            return ProjectionDemande.creation(fiche(nouvelElement(demande, charge, elementId)));
+            return ProjectionDemande.creation(
+                    fiche(nouvelElement(demande, charge, elementId), NomsActeurs.AUCUN));
         }
         ElementProgrammatiqueEntity element = trouver(elementId);
         ElementProgrammatiqueEntity projete = element.toBuilder().build();
         reporter(projete, charge);
-        return new ProjectionDemande<>(charge.operation(), charge.motif(), fiche(projete), fiche(element));
+        return new ProjectionDemande<>(charge.operation(), charge.motif(), fiche(projete, NomsActeurs.AUCUN),
+                fiche(element, NomsActeurs.AUCUN));
     }
 
     // ─── Application d'une demande validée ──────────────────────────────────

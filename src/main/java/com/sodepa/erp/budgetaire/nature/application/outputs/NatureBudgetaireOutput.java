@@ -25,6 +25,9 @@ import java.util.UUID;
  * @param valideLe           date de validation
  * @param modifiePar         auteur de la dernière modification validée
  * @param modifieLe          date de validation de la dernière modification
+ * @param creeParNom         prénom et nom de l'auteur, {@code null} s'il est introuvable
+ * @param valideParNom       prénom et nom du validateur
+ * @param modifieParNom      prénom et nom de l'auteur de la dernière modification
  */
 public record NatureBudgetaireOutput(
         UUID id,
@@ -42,6 +45,9 @@ public record NatureBudgetaireOutput(
         String validePar,
         Instant valideLe,
         String modifiePar,
-        Instant modifieLe
+        Instant modifieLe,
+        String creeParNom,
+        String valideParNom,
+        String modifieParNom
 ) {
 }

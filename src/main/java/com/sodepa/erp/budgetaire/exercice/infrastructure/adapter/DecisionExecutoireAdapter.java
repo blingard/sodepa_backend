@@ -150,7 +150,8 @@ public class DecisionExecutoireAdapter {
         log.info("Budget {} rendu exécutoire : décision {} du {}, {} ligne(s) ouverte(s) pour {} FCFA (opération {}).",
                 exercice.getAnnee(), reference, input.dateDecision(), lignes.size(), creditOuvert,
                 ouverture.operationId());
-        return new BudgetExecutoireOutput(ExerciceBudgetaireOutput.depuis(exercice), lignes.size(), creditOuvert);
+        return new BudgetExecutoireOutput(ExerciceBudgetaireOutput.depuis(exercice,
+                circuit.noms(ExerciceBudgetaireAdapter.acteurs(exercice))), lignes.size(), creditOuvert);
     }
 
     /**
