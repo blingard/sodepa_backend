@@ -20,6 +20,9 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.ContextAnnotationAutowireCandidateResolver;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.core.type.classreading.MetadataReader;
+import org.springframework.core.type.classreading.MetadataReaderFactory;
+import org.springframework.core.type.filter.TypeFilter;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -70,7 +74,8 @@ class ExportContratApiTest {
     @ComponentScan(basePackages = "com.sodepa.erp", useDefaultFilters = false, includeFilters = {
             @ComponentScan.Filter(RestController.class),
             @ComponentScan.Filter(RestControllerAdvice.class),
-            @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = OpenApiConfig.class)})
+            @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = OpenApiConfig.class)},
+            excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = ClassesDeTest.class))
     @ImportAutoConfiguration({
             org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration.class,
             org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration.class,
@@ -84,6 +89,18 @@ class ExportContratApiTest {
             org.springdoc.webmvc.core.configuration.SpringDocWebMvcConfiguration.class,
     })
     static class CoucheWeb {
+    }
+
+    /**
+     * Écarte les contrôleurs déclarés dans les tests (ceux qui éprouvent la
+     * lecture d'un corps JSON, par exemple) : le balayage les voit comme les
+     * autres, et leurs routes partaient dans le contrat du frontend.
+     */
+    static class ClassesDeTest implements TypeFilter {
+        @Override
+        public boolean match(MetadataReader lecteur, MetadataReaderFactory fabrique) throws IOException {
+            return lecteur.getResource().getURL().getPath().contains("/test-classes/");
+        }
     }
 
     /**
@@ -140,6 +157,8 @@ class ExportContratApiTest {
         JsonNode contrat = json.readTree(brut);
         assertThat(contrat.path("openapi").asText()).as(brut.length() > 500 ? brut.substring(0, 500) : brut).startsWith("3.");
         assertThat(contrat.path("paths").size()).as("routes du contrat").isGreaterThan(300);
+        assertThat(contrat.path("paths").properties()).as("routes des contrôleurs de test")
+                .noneMatch(route -> route.getKey().startsWith("/essai/"));
 
         DefaultIndenter indentation = new DefaultIndenter("  ", "\n");
         DefaultPrettyPrinter mise = new DefaultPrettyPrinter()
