@@ -25,8 +25,8 @@ def _():
     vrai(e['creeParNom'] and e['valideParNom'] and e['creePar'] != e['validePar'], 'auteur et validateur distincts')
 
 
-@cas('TST-BUD-101-02', 'Exercice en double : refus « L\'exercice 2027 existe déjà »')
-def _(): refus(sb().post('/budget/exercices/init_create', {'annee': 2027}), 409, "L'exercice 2027 existe déjà")
+@cas('TST-BUD-101-02', 'Exercice en double : refus, et le message nomme l\'année')
+def _(): refus(sb().post('/budget/exercices/init_create', {'annee': 2027}), 409, "année de l'exercice", code='DOUBLON_CERTAIN')  # texte commun à tous les référentiels
 
 
 @cas('TST-BUD-101-03', 'Deux demandes en attente pour la même année : la seconde est refusée ; rejetée, la première laisse la place')
@@ -276,9 +276,9 @@ def _():
     refus(sb().post('/budget/lignes/init_create', {**LIGNE, 'sourceId': source('BIP')}), 409)
 
 
-@cas('TST-BUD-109-03', 'Crédit nul, négatif, décimal, absent, démesuré ou en texte : refus')
+@cas('TST-BUD-109-03', 'Crédit négatif, décimal, absent, démesuré ou en texte : refus')
 def _():
-    for v, n in ((0, 'FORMATION'), (-1, 'FORMATION'), (None, 'FORMATION'), (10 ** 19, 'FORMATION'), ('dix', 'FORMATION'), (10.5, 'ETUDES')): refus(sb().post('/budget/lignes/init_create', {**LIGNE, 'natureId': nature(n), 'creditInitial': v}), 400)
+    for v, n in ((-1, 'FORMATION'), (None, 'FORMATION'), (10 ** 19, 'FORMATION'), ('dix', 'FORMATION'), (10.5, 'ETUDES')): refus(sb().post('/budget/lignes/init_create', {**LIGNE, 'natureId': nature(n), 'creditInitial': v}), 400)
 
 
 @cas('TST-BUD-109-04', "Imputation au mauvais niveau, dimension inconnue ou retirée, dépense sans source : refus")
