@@ -143,7 +143,7 @@ class LiquidationIntegrationTest extends AvecEngagements {
         }
 
         @Test
-        @DisplayName("Bon non signé, pièce manquante nommée, auteur du bon : refus")
+        @DisplayName("Bon non signé, pièce manquante nommée, facture datée de demain, auteur du bon : refus")
         void refusMetier() {
             connecteEnUnite(directeur);
             assertThatThrownBy(() -> facture("F-1", 1_000L, false)).satisfies(refus("ENGAGEMENT_NON_LIQUIDABLE"))
@@ -153,6 +153,8 @@ class LiquidationIntegrationTest extends AvecEngagements {
                     pieces(TypePiece.FACTURE, TypePiece.SERVICE_FAIT))))
                     .satisfies(refus("PIECES_DE_LIQUIDATION_MANQUANTES")).hasMessageContaining("rocès-verbal")
                     .hasMessageNotContaining("Facture");
+            assertThatThrownBy(() -> liquidations.liquider(new LiquiderInput(bon, null, "F-1", LocalDate.of(2026, 12, 1),
+                    1_000L, false, null, dossier()))).satisfies(refus("DATE_FUTURE"));
             connecteEnUnite(csafc);
             assertThatThrownBy(() -> facture("F-1", 1_000L, false)).satisfies(refus("LIQUIDATION_PAR_SON_AUTEUR"));
         }
