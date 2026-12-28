@@ -160,4 +160,16 @@ class PropositionIntegrationTest extends AvecPropositions {
                 .satisfies(l -> assertThat(l.montant()).as("du 01/12/2025 au 30/11/2026").isEqualTo(57_000_000L));
         assertThat(propositions.reprendreExecution(avantProjet).reprises()).as("lignes déjà saisies").isZero();
     }
+
+    @Test
+    @DisplayName("Un PPA reprend ses tâches ; une activité sans tâche est signalée, et non passée sous silence")
+    void repriseDuPpa() {
+        ligneExecutee(exercice2026, jeu.suiviSanitaire, jeu.produitsVeterinaires, 4_000_000L, JANVIER);
+        connecte(chefProgramme);
+
+        RepriseExecutionOutput r = propositions.reprendreExecution(ppa);
+
+        assertThat(r.proposition().lignes()).allSatisfy(l -> assertThat(l.elementId()).isEqualTo(jeu.achatVaccins));
+        assertThat(r.ignorees()).containsExactly("IT-P01-A01-02 : activité à décliner d'abord en tâches");
+    }
 }

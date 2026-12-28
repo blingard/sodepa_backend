@@ -10,6 +10,7 @@ import com.sodepa.erp.budgetaire.ligne.application.inputs.CreerLigneInput;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
+import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
 import com.sodepa.erp.budgetaire.projet.application.TypeProposition;
 import com.sodepa.erp.budgetaire.projet.application.VoletBudget;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -75,10 +77,15 @@ public class RepriseExecution {
                 .collect(Collectors.toSet());
         Map<UUID, Periode> periodes = compteurs.lire(enCours.getId(), enCours.getDateDebut(), jour);
         List<PropositionLigneEntity> reprises = new ArrayList<>();
-        List<String> ignorees = new ArrayList<>();
+        Set<String> ignorees = new TreeSet<>();
         for (LigneBudgetaireEntity l : ligneRepository.findByExerciceId(enCours.getId())) {
             Combinaison combinaison = new Combinaison(l.getStructureId(), l.getElementId(), l.getNatureId());
             if (!concerne(l, proposition, noms) || saisies.contains(combinaison)) {
+                continue;
+            }
+            ElementProgrammatiqueEntity element = noms.element(l.getElementId());
+            if (proposition.getType() == TypeProposition.PPA && element.getNiveau() != NiveauProgrammatique.TACHE) {
+                ignorees.add(element.getCode() + " : activité à décliner d'abord en tâches");
                 continue;
             }
             boolean depense = noms.depense(l.getNatureId());
@@ -101,15 +108,15 @@ public class RepriseExecution {
                     .engagePrecedent(depense ? p.solde(Compteur.ENGAGE) : null).realisePrecedent(realise)
                     .saisiePar(auteur).saisieLe(horloge.instant()).build());
         }
-        return new Reprise(reprises, ignorees);
+        return new Reprise(reprises, List.copyOf(ignorees));
     }
 
-    /** Un PPA reprend les tâches de son programme ; un avant-projet, tout ce que porte la structure. */
+    /** Un PPA reprend les dépenses de son programme ; un avant-projet, tout ce que porte la structure. */
     private static boolean concerne(LigneBudgetaireEntity l, PropositionEntity proposition, Noms noms) {
         if (proposition.getType() == TypeProposition.AVANT_PROJET) {
             return l.getStructureId().equals(proposition.getStructureId());
         }
-        return noms.depense(l.getNatureId()) && noms.element(l.getElementId()).getNiveau() == NiveauProgrammatique.TACHE
+        return noms.depense(l.getNatureId())
                 && proposition.getProgrammeId().equals(noms.nomenclature().programmeDe(l.getElementId()));
     }
 
