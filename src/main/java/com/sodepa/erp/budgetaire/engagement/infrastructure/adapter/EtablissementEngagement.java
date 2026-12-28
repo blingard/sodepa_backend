@@ -136,6 +136,50 @@ public class EtablissementEngagement {
         return be;
     }
 
+    /**
+     * Reprend sur un autre exercice ce qu'un bon signé n'a pas liquidé
+     * (US-BUD-408) : même dépense, même circuit, signée par qui décide du
+     * report. Sa pièce de référence est le bon d'origine, dont il garde le dossier.
+     *
+     * @param auteur qui a proposé le report
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public EngagementEntity reporter(EngagementEntity origine, List<ImputationLigne> imputations, String auteur) {
+        LignesDepense.Dossier dossier = lignes.controlerSansPerimetre(imputations);
+        EngagementEntity be = engagementRepository.saveAndFlush(EngagementEntity.builder()
+                .id(UUID.randomUUID())
+                .numero(numeros.suivant(Prefixe.BE, dossier.exercice(), dossier.structure().getId()))
+                .exerciceId(dossier.exercice().getId())
+                .structureId(dossier.structure().getId())
+                .typeDepense(origine.getTypeDepense())
+                .tranche(origine.getTranche())
+                .support(origine.getSupport())
+                .circuit(origine.getCircuit())
+                .objet(origine.getObjet())
+                .beneficiaire(origine.getBeneficiaire())
+                .fournisseurId(origine.getFournisseurId())
+                .referencePiece(origine.getNumero())
+                .montant(ImputationLigne.total(imputations)).montantLiquide(0L).montantPaye(0L).montantDesengage(0L)
+                .montantContrat(origine.getMontantContrat())
+                .dossierModule(origine.getDossierModule())
+                .dossierId(origine.getDossierId())
+                .imputations(new ArrayList<>(imputations))
+                .etat(EtatEngagement.SIGNE)
+                .cycle(0)
+                .etabliPar(auteur)
+                .etabliLe(horloge.instant())
+                .signePar(moi())
+                .signeLe(horloge.instant())
+                .transmisFinancesLe(horloge.instant())
+                .build());
+        moteur.executer(DemandeOperation.engagement(new EngagementInput(be.cle(), piece(be), null, null,
+                ImputationLigne.pourLeJournal(be.getImputations()), false))).exigerAcceptee();
+        pieceRepository.findByEngagementIdOrderByDeposeLe(origine.getId()).stream()
+                .filter(p -> p.getLiquidationId() == null)
+                .forEach(p -> joindre(be, p.getType(), p.getDocumentId(), p.getNom()));
+        return be;
+    }
+
     /** Copie la liste de contrôle du moment : la changer ensuite ne touche pas les bons établis (US-BUD-206). */
     private void figerLeControle(EngagementEntity be) {
         int rang = 0;

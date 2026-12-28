@@ -16,7 +16,8 @@ import java.util.Set;
  * {@link Permissions#BUDGET_TOUTES_STRUCTURES}) dit sur quelles structures.
  * Le DUO, le CSAFC et le lecteur n'ont pas la vue globale : le même profil
  * sert donc à toutes les unités. Le chef de programme l'a, un programme
- * traversant les structures, mais ne fait que lire.
+ * traversant les structures ; il lit, explique les écarts et renseigne ses
+ * indicateurs.
  * </p>
  *
  * <p>
@@ -39,7 +40,8 @@ final class ProfilsBudgetaires {
             Permissions.GET_BUDGET_STRUCTURE_INFO, Permissions.GET_BUDGET_NATURE_INFO,
             Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO, Permissions.GET_BUDGET_PARAMETRE_INFO,
             Permissions.GET_BUDGET_LIGNE_INFO, Permissions.GET_BUDGET_VISA_INFO,
-            Permissions.GET_BUDGET_ENGAGEMENT_INFO, Permissions.GET_BUDGET_REALLOCATION_INFO);
+            Permissions.GET_BUDGET_ENGAGEMENT_INFO, Permissions.GET_BUDGET_REALLOCATION_INFO,
+            Permissions.GET_BUDGET_RECETTE_INFO, Permissions.GET_BUDGET_RAPPORT_INFO);
 
     /** Ce que la procédure budgétaire ajoute au profil du Directeur Général. */
     static final Set<Permissions> DIRECTION_GENERALE = EnumSet.of(
@@ -49,7 +51,9 @@ final class ProfilsBudgetaires {
             Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.SIGNER_BUDGET_ENGAGEMENT_DG,
             Permissions.ANNULER_BUDGET_ENGAGEMENT, Permissions.LIQUIDER_BUDGET_ENGAGEMENT,
             Permissions.GET_BUDGET_REALLOCATION_INFO, Permissions.DECIDER_BUDGET_REALLOCATION,
-            Permissions.PRENDRE_MESURE_CONSERVATOIRE_BUDGET);
+            Permissions.PRENDRE_MESURE_CONSERVATOIRE_BUDGET, Permissions.GET_BUDGET_RECETTE_INFO,
+            Permissions.GET_BUDGET_RAPPROCHEMENT, Permissions.GET_BUDGET_RAPPORT_INFO,
+            Permissions.CLORE_BUDGET_EXERCICE);
 
     /** Ce que la procédure budgétaire ajoute au profil du DAF. */
     static final Set<Permissions> DAF = EnumSet.of(
@@ -57,7 +61,8 @@ final class ProfilsBudgetaires {
             Permissions.GET_BUDGET_VISA_INFO, Permissions.GET_BUDGET_ENGAGEMENT_INFO,
             Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.VISER_BUDGET_ENGAGEMENT_DAF,
             Permissions.GET_BUDGET_REALLOCATION_INFO, Permissions.ANALYSER_BUDGET_REALLOCATION,
-            Permissions.PROPOSER_BUDGET_REALLOCATION);
+            Permissions.PROPOSER_BUDGET_REALLOCATION, Permissions.GET_BUDGET_RECETTE_INFO,
+            Permissions.GET_BUDGET_RAPPROCHEMENT, Permissions.GET_BUDGET_RAPPORT_INFO);
 
     private ProfilsBudgetaires() {
     }
@@ -77,7 +82,7 @@ final class ProfilsBudgetaires {
                         Permissions.VALIDATE_OR_REJECT_BUDGET_EXERCICE,
                         Permissions.VALIDATE_OR_REJECT_BUDGET_POINT_CONTROLE,
                         Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.VISER_BUDGET_ENGAGEMENT_SDFBM,
-                        Permissions.ANALYSER_BUDGET_REALLOCATION),
+                        Permissions.ANALYSER_BUDGET_REALLOCATION, Permissions.GET_BUDGET_RAPPROCHEMENT),
                 profil("PROFIL_CHEF_BUDGET", "Chef du Service du Budget",
                         "Prépare le budget et ses référentiels, suit son exécution dans toutes les structures",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES,
@@ -95,7 +100,11 @@ final class ProfilsBudgetaires {
                         Permissions.INIT_UPDATE_BUDGET_POINT_CONTROLE, Permissions.TRAITER_BUDGET_ANOMALIE,
                         Permissions.ENGAGER_BUDGET_PAIE, Permissions.GERER_BUDGET_CAISSE_B,
                         Permissions.DEMANDER_BUDGET_REALLOCATION, Permissions.ANALYSER_BUDGET_REALLOCATION,
-                        Permissions.ENREGISTRER_ACTE_BUDGET_REALLOCATION, Permissions.EXECUTER_BUDGET_REALLOCATION),
+                        Permissions.ENREGISTRER_ACTE_BUDGET_REALLOCATION, Permissions.EXECUTER_BUDGET_REALLOCATION,
+                        Permissions.CONSTATER_BUDGET_ENCAISSEMENT, Permissions.IMPUTER_BUDGET_ENCAISSEMENT,
+                        Permissions.GET_BUDGET_RAPPROCHEMENT, Permissions.EXPLIQUER_BUDGET_ECART,
+                        Permissions.SAISIR_BUDGET_INDICATEUR, Permissions.ETABLIR_BUDGET_RAPPORT,
+                        Permissions.PREPARER_BUDGET_CLOTURE),
                 profil("PROFIL_AGENT_BUDGET", "Agent du Service du Budget",
                         "Saisit les lignes du budget et traite les dépenses de toutes les structures",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES,
@@ -104,23 +113,29 @@ final class ProfilsBudgetaires {
                         Permissions.VISER_BUDGET, Permissions.ETABLIR_BUDGET_ENGAGEMENT,
                         Permissions.ENGAGER_BUDGET_PAIE, Permissions.GERER_BUDGET_CAISSE_B,
                         Permissions.DEMANDER_BUDGET_REALLOCATION, Permissions.ANALYSER_BUDGET_REALLOCATION,
-                        Permissions.ENREGISTRER_ACTE_BUDGET_REALLOCATION, Permissions.EXECUTER_BUDGET_REALLOCATION),
+                        Permissions.ENREGISTRER_ACTE_BUDGET_REALLOCATION, Permissions.EXECUTER_BUDGET_REALLOCATION,
+                        Permissions.CONSTATER_BUDGET_ENCAISSEMENT, Permissions.IMPUTER_BUDGET_ENCAISSEMENT,
+                        Permissions.GET_BUDGET_RAPPROCHEMENT, Permissions.EXPLIQUER_BUDGET_ECART,
+                        Permissions.SAISIR_BUDGET_INDICATEUR, Permissions.ETABLIR_BUDGET_RAPPORT),
                 profil("PROFIL_DUO", "Directeur d'Unité Opérationnelle (DUO)",
                         "Ordonnateur de son unité : suit le budget de sa structure et signe ses engagements",
                         true, Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.SIGNER_BUDGET_ENGAGEMENT_UNITE,
                         Permissions.ANNULER_BUDGET_ENGAGEMENT, Permissions.LIQUIDER_BUDGET_ENGAGEMENT,
-                        Permissions.DEMANDER_BUDGET_REALLOCATION),
+                        Permissions.DEMANDER_BUDGET_REALLOCATION, Permissions.ETABLIR_BUDGET_RAPPORT),
                 profil("PROFIL_CSAFC", "Chef du Service Administratif, Financier et Comptable d'une unité (CSAFC)",
                         "Service d'engagement de son unité : suit et impute les dépenses de sa structure",
                         false, Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.DEMANDER_BUDGET_VISA,
                         Permissions.VISER_BUDGET, Permissions.ETABLIR_BUDGET_ENGAGEMENT,
-                        Permissions.GERER_BUDGET_CAISSE_B, Permissions.DEMANDER_BUDGET_REALLOCATION),
+                        Permissions.GERER_BUDGET_CAISSE_B, Permissions.DEMANDER_BUDGET_REALLOCATION,
+                        Permissions.CONSTATER_BUDGET_ENCAISSEMENT, Permissions.IMPUTER_BUDGET_ENCAISSEMENT,
+                        Permissions.EXPLIQUER_BUDGET_ECART, Permissions.ETABLIR_BUDGET_RAPPORT),
                 profil("PROFIL_CHEF_MARCHES_BUDGET", "Chef du Service des Marchés — suivi des commandes",
                         "Suit les bons de commande, met les fournisseurs en demeure et annule les bons expirés",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.GERER_BUDGET_BON_COMMANDE),
-                profil("PROFIL_TRESORERIE_BUDGET", "Trésorerie — paiement des engagements",
-                        "Voit les dépenses liquidées et constate leur paiement",
-                        false, Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.CONSTATER_BUDGET_PAIEMENT),
+                profil("PROFIL_TRESORERIE_BUDGET", "Trésorerie — paiements et encaissements",
+                        "Constate le paiement des dépenses liquidées et l'encaissement des recettes",
+                        false, Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.CONSTATER_BUDGET_PAIEMENT,
+                        Permissions.CONSTATER_BUDGET_ENCAISSEMENT),
                 profil("PROFIL_COMITE_REALLOCATION", "Comité de réallocation budgétaire — président et secrétaire",
                         "Enregistre l'avis du comité et reçoit les relances quand le délai est dépassé",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.DONNER_AVIS_BUDGET_REALLOCATION),
@@ -128,8 +143,9 @@ final class ProfilsBudgetaires {
                         "Enregistre la saisine des tutelles, leur réponse et les résolutions du CA",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.ENREGISTRER_ACTE_BUDGET_REALLOCATION),
                 profil("PROFIL_CHEF_PROGRAMME", "Chef de programme",
-                        "Suit les crédits de son programme dans toutes les structures, en lecture",
-                        false, Permissions.BUDGET_TOUTES_STRUCTURES),
+                        "Suit les crédits de son programme, explique ses écarts et renseigne ses indicateurs",
+                        false, Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.EXPLIQUER_BUDGET_ECART,
+                        Permissions.SAISIR_BUDGET_INDICATEUR),
                 profil("PROFIL_LECTEUR_BUDGET", "Lecteur du budget",
                         "Consulte le budget de sa structure, en lecture",
                         false));

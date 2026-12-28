@@ -153,6 +153,9 @@ public class MoteurExecution {
         Map<UUID, LigneBudgetaireEntity> lignesTouchees = lignesExistantes(ids);
         UUID exerciceId = exerciceDesLignes(lignesTouchees.values());
 
+        // Avant les lignes, dans l'ordre de la paie et de la réallocation. La clôture attend les opérations
+        // en cours ; une opération qui a attendu la clôture lit l'état qu'elle a posé (US-BUD-407).
+        exerciceRepository.partager(exerciceId);
         Map<UUID, Compteurs> avant = verrouiller(ids);
         deja = operationRepository.findByCleIdempotence(d.cle());
         if (deja.isPresent()) {
@@ -161,6 +164,7 @@ public class MoteurExecution {
 
         ExerciceBudgetaireEntity exercice = exerciceRepository.findById(exerciceId)
                 .orElseThrow(() -> new IllegalStateException("Exercice " + exerciceId + " introuvable"));
+        entityManager.refresh(exercice);
         try {
             Map<UUID, PlafondLigne> plafonds = exigerOuvert(d, exercice, lignesTouchees.values());
             exigerSens(d, lignesTouchees);
@@ -237,6 +241,9 @@ public class MoteurExecution {
      */
     private Map<UUID, PlafondLigne> exigerOuvert(DemandeOperation d, ExerciceBudgetaireEntity exercice,
                                                  Collection<LigneBudgetaireEntity> lignesTouchees) {
+        if (exercice.getEtat() == EtatExercice.CLOS && d.resteReporte()) {
+            return null;
+        }
         if (exercice.getEtat() == EtatExercice.CLOS) {
             throw new Refus(RefusOperation.simple("EXERCICE_CLOS",
                     "L'exercice " + exercice.getAnnee() + " est clos : il n'accepte plus d'opération."));

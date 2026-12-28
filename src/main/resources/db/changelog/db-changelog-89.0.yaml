@@ -1,0 +1,669 @@
+# Changelog 89.0 — recettes, rapports et clôture (US-BUD-401 à 408).
+#
+# Un encaissement garde la clé de la Trésorerie, donc ne compte qu'une fois ; son
+# montant va au journal des mouvements quand sa ligne est connue. Un rapport est
+# recalculé jusqu'à sa remise, qui fige son contenu. La clôture se porte sur
+# l'exercice, et chaque report relie le bon d'origine à celui qui le reprend.
+databaseChangeLog:
+  - changeSet:
+      id: 89.0-01-budget-encaissement
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_encaissement
+      changes:
+        - createTable:
+            tableName: budget_encaissement
+            remarks: Encaissements de la Trésorerie et leur imputation (F-BUD-017)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: cle
+                  type: varchar(150)
+                  remarks: Clé donnée par la Trésorerie (RG-BUD-031)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_encaissement
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: lieu
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: payeur
+                  type: varchar(255)
+              - column:
+                  name: structure_id
+                  type: uuid
+              - column:
+                  name: nature_id
+                  type: uuid
+              - column:
+                  name: unite_indiquee
+                  type: varchar(255)
+                  remarks: Unité telle que la Trésorerie l'a écrite
+              - column:
+                  name: nature_indiquee
+                  type: varchar(255)
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: motif_attente
+                  type: varchar(500)
+                  remarks: Pourquoi aucune ligne n'a été trouvée
+              - column:
+                  name: ligne_id
+                  type: uuid
+              - column:
+                  name: imputations
+                  type: int
+                  remarks: Nombre d'imputations, qui distingue leurs clés au journal
+                  constraints:
+                    nullable: false
+              - column:
+                  name: impute_par
+                  type: varchar(100)
+              - column:
+                  name: impute_le
+                  type: timestamp with time zone
+              - column:
+                  name: motif_annulation
+                  type: varchar(1000)
+              - column:
+                  name: annule_par
+                  type: varchar(100)
+              - column:
+                  name: annule_le
+                  type: timestamp with time zone
+              - column:
+                  name: constate_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: constate_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_encaissement
+            baseColumnNames: structure_id
+            referencedTableName: budget_structure
+            referencedColumnNames: id
+            constraintName: fk_encaissement_structure
+        - addForeignKeyConstraint:
+            baseTableName: budget_encaissement
+            baseColumnNames: nature_id
+            referencedTableName: budget_nature
+            referencedColumnNames: id
+            constraintName: fk_encaissement_nature
+        - addForeignKeyConstraint:
+            baseTableName: budget_encaissement
+            baseColumnNames: ligne_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_encaissement_ligne
+        - addUniqueConstraint:
+            tableName: budget_encaissement
+            columnNames: cle
+            constraintName: uq_encaissement_cle
+        - createIndex:
+            indexName: ix_encaissement_date
+            tableName: budget_encaissement
+            columns:
+              - column:
+                  name: date_encaissement
+              - column:
+                  name: etat
+        - createIndex:
+            indexName: ix_encaissement_ligne
+            tableName: budget_encaissement
+            columns:
+              - column:
+                  name: ligne_id
+        - sql:
+            sql: ALTER TABLE budget_encaissement ADD CONSTRAINT ck_encaissement_montant CHECK (montant > 0)
+        - sql:
+            sql: ALTER TABLE budget_encaissement ADD CONSTRAINT ck_encaissement_etat CHECK (etat IN ('A_IMPUTER', 'IMPUTE', 'ANNULE'))
+        - sql:
+            sql: ALTER TABLE budget_encaissement ADD CONSTRAINT ck_encaissement_ligne CHECK (etat <> 'IMPUTE' OR ligne_id IS NOT NULL)
+  - changeSet:
+      id: 89.0-02-budget-ecart-explication
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_ecart_explication
+      changes:
+        - createTable:
+            tableName: budget_ecart_explication
+            remarks: Causes des dépassements et des économies (US-BUD-403)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: ligne_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: mois
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nature
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cause
+                  type: varchar(2000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: saisie_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: saisie_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_ecart_explication
+            baseColumnNames: ligne_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_ecart_explication_ligne
+        - addUniqueConstraint:
+            tableName: budget_ecart_explication
+            columnNames: ligne_id, mois
+            constraintName: uq_ecart_explication_ligne_mois
+        - sql:
+            sql: ALTER TABLE budget_ecart_explication ADD CONSTRAINT ck_ecart_explication_mois CHECK (mois BETWEEN 1 AND 12)
+  - changeSet:
+      id: 89.0-03-budget-ecart-piece
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_ecart_piece
+      changes:
+        - createTable:
+            tableName: budget_ecart_piece
+            remarks: Justificatifs des écarts, archivés dans la GED
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: explication_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: document_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nom
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: depose_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: depose_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_ecart_piece
+            baseColumnNames: explication_id
+            referencedTableName: budget_ecart_explication
+            referencedColumnNames: id
+            constraintName: fk_ecart_piece_explication
+        - createIndex:
+            indexName: ix_ecart_piece_explication
+            tableName: budget_ecart_piece
+            columns:
+              - column:
+                  name: explication_id
+  - changeSet:
+      id: 89.0-04-budget-indicateur-valeur
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_indicateur_valeur
+      changes:
+        - createTable:
+            tableName: budget_indicateur_valeur
+            remarks: Valeurs atteintes des indicateurs par trimestre (US-BUD-406)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: element_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: indicateur
+                  type: varchar(255)
+                  remarks: Libellé de l'indicateur dans la fiche de l'élément
+                  constraints:
+                    nullable: false
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: trimestre
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: valeur
+                  type: numeric(18,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: commentaire
+                  type: varchar(1000)
+              - column:
+                  name: saisie_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: saisie_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_indicateur_valeur
+            baseColumnNames: element_id
+            referencedTableName: budget_element_programmatique
+            referencedColumnNames: id
+            constraintName: fk_indicateur_valeur_element
+        - addForeignKeyConstraint:
+            baseTableName: budget_indicateur_valeur
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_indicateur_valeur_exercice
+        - addUniqueConstraint:
+            tableName: budget_indicateur_valeur
+            columnNames: element_id, indicateur, exercice_id, trimestre
+            constraintName: uq_indicateur_valeur
+        - sql:
+            sql: ALTER TABLE budget_indicateur_valeur ADD CONSTRAINT ck_indicateur_valeur_trimestre CHECK (trimestre BETWEEN 1 AND 4)
+        - sql:
+            sql: ALTER TABLE budget_indicateur_valeur ADD CONSTRAINT ck_indicateur_valeur_positive CHECK (valeur >= 0)
+  - changeSet:
+      id: 89.0-05-budget-rapport
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_rapport
+      changes:
+        - createTable:
+            tableName: budget_rapport
+            remarks: Rapports mensuels et trimestriels (F-BUD-020)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: type
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: periode
+                  type: int
+                  remarks: Mois, ou trimestre
+                  constraints:
+                    nullable: false
+              - column:
+                  name: structure_id
+                  type: uuid
+                  remarks: Nulle pour toute la SODEPA
+              - column:
+                  name: echeance
+                  type: date
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: genere_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: genere_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rappel_le
+                  type: timestamp with time zone
+              - column:
+                  name: remis_par
+                  type: varchar(100)
+              - column:
+                  name: remis_le
+                  type: timestamp with time zone
+              - column:
+                  name: contenu
+                  type: text
+                  remarks: Contenu figé à la remise, en JSON
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_rapport
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_rapport_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_rapport
+            baseColumnNames: structure_id
+            referencedTableName: budget_structure
+            referencedColumnNames: id
+            constraintName: fk_rapport_structure
+        - sql:
+            sql: ALTER TABLE budget_rapport ADD CONSTRAINT ck_rapport_structure CHECK ((type = 'MENSUEL_UNITE') = (structure_id IS NOT NULL))
+        - sql:
+            sql: ALTER TABLE budget_rapport ADD CONSTRAINT ck_rapport_remis CHECK (etat <> 'REMIS' OR (remis_le IS NOT NULL AND contenu IS NOT NULL))
+        # Deux nuls sont distincts pour une contrainte d'unicité : le rapport de la SODEPA passe par une valeur.
+        - sql:
+            sql: >
+              CREATE UNIQUE INDEX uq_budget_rapport_periode ON budget_rapport
+              (exercice_id, type, periode, (coalesce(structure_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+  - changeSet:
+      id: 89.0-06-budget-report
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_report
+      changes:
+        - createTable:
+            tableName: budget_report
+            remarks: Reports de restes sur l'exercice suivant (US-BUD-408)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nature
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: propose_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: propose_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: decide_par
+                  type: varchar(100)
+              - column:
+                  name: decide_le
+                  type: timestamp with time zone
+              - column:
+                  name: motif_refus
+                  type: varchar(1000)
+              - column:
+                  name: engagement_reporte_id
+                  type: uuid
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_report
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_report_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_report
+            baseColumnNames: engagement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_report_engagement
+        - addForeignKeyConstraint:
+            baseTableName: budget_report
+            baseColumnNames: engagement_reporte_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_report_engagement_reporte
+        - createIndex:
+            indexName: ix_report_exercice
+            tableName: budget_report
+            columns:
+              - column:
+                  name: exercice_id
+        - sql:
+            sql: ALTER TABLE budget_report ADD CONSTRAINT ck_report_montant CHECK (montant > 0)
+        - sql:
+            sql: >
+              CREATE UNIQUE INDEX uq_budget_report_en_cours ON budget_report (engagement_id, nature) WHERE etat <> 'REFUSE'
+  - changeSet:
+      id: 89.0-07-budget-report-ligne
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_report_ligne
+      changes:
+        - createTable:
+            tableName: budget_report_ligne
+            remarks: Lignes d'un report, d'un exercice à l'autre
+            columns:
+              - column:
+                  name: report_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rang
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ligne_source_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ligne_cible_id
+                  type: uuid
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: budget_report_ligne
+            columnNames: report_id, rang
+            constraintName: pk_budget_report_ligne
+        - addForeignKeyConstraint:
+            baseTableName: budget_report_ligne
+            baseColumnNames: report_id
+            referencedTableName: budget_report
+            referencedColumnNames: id
+            constraintName: fk_report_ligne_report
+        - addForeignKeyConstraint:
+            baseTableName: budget_report_ligne
+            baseColumnNames: ligne_source_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_report_ligne_ligne_source
+        - addForeignKeyConstraint:
+            baseTableName: budget_report_ligne
+            baseColumnNames: ligne_cible_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_report_ligne_ligne_cible
+  - changeSet:
+      id: 89.0-08-budget-exercice-cloture
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: budget_exercice
+                columnName: clos_le
+      changes:
+        - addColumn:
+            tableName: budget_exercice
+            columns:
+              - column:
+                  name: cloture_demandee_par
+                  type: varchar(100)
+              - column:
+                  name: cloture_demandee_le
+                  type: timestamp with time zone
+              - column:
+                  name: cloture_motif_refus
+                  type: varchar(1000)
+              - column:
+                  name: clos_par
+                  type: varchar(100)
+              - column:
+                  name: clos_le
+                  type: timestamp with time zone
+              - column:
+                  name: credits_annules
+                  type: bigint
+        - sql:
+            sql: >
+              ALTER TABLE budget_exercice ADD CONSTRAINT ck_budget_exercice_clos
+              CHECK (etat <> 'CLOS' OR (clos_le IS NOT NULL AND clos_par IS NOT NULL AND credits_annules IS NOT NULL))
+  - changeSet:
+      id: 89.0-09-parametre-ecart-economie
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 0
+            sql: SELECT count(*) FROM budget_parametre_valeur WHERE code = 'ECART_SEUIL_ECONOMIE'
+      changes:
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 6c0c6b9a-2f0e-5d0e-9d0b-3b8f4c1a7e52 }
+              - column: { name: code, value: ECART_SEUIL_ECONOMIE }
+              - column: { name: valeur, valueNumeric: 50 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 2], proposition" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }

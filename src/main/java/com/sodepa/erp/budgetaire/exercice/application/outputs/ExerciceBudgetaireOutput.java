@@ -24,6 +24,8 @@ import java.util.UUID;
  *                     tant que l'exercice est en préparation (US-BUD-102)
  * @param decisionExecutoire décision du DG qui a ouvert les crédits, {@code null}
  *                           tant que le budget n'est pas exécutoire (US-BUD-103)
+ * @param closLe     instant de la clôture, {@code null} tant que l'exercice est ouvert (US-BUD-407)
+ * @param creditsAnnules crédits de dépense non consommés à la clôture
  * @param creeParNom   prénom et nom de l'auteur, {@code null} s'il est introuvable
  * @param valideParNom prénom et nom du validateur
  */
@@ -39,6 +41,8 @@ public record ExerciceBudgetaireOutput(
         Instant valideLe,
         ResolutionCaOutput resolutionCa,
         DecisionExecutoireOutput decisionExecutoire,
+        Instant closLe,
+        Long creditsAnnules,
         String creeParNom,
         String valideParNom
 ) {
@@ -47,6 +51,6 @@ public record ExerciceBudgetaireOutput(
         return new ExerciceBudgetaireOutput(
                 e.getId(), e.getAnnee(), e.getEtat(), e.getDateDebut(), e.getDateFin(),
                 e.getCreePar(), e.getCreeLe(), e.getValidePar(), e.getValideLe(), ResolutionCaOutput.depuis(e),
-                DecisionExecutoireOutput.depuis(e), noms.de(e.getCreePar()), noms.de(e.getValidePar()));
+                DecisionExecutoireOutput.depuis(e), e.getClosLe(), e.getCreditsAnnules(), noms.de(e.getCreePar()), noms.de(e.getValidePar()));
     }
 }

@@ -31,7 +31,7 @@ public final class MotsAccentues {
             catégorie célibataire chèque clé clôture comptabilité concerné conformité contrôle coût créance
             crédit cumulé
             début débit déblocage décès décision déductible définitif définitive délai délégant délégataire
-            délégation délégué département dépense dépôt dernière désactivation désignation détail diplôme
+            délégation délégué demandée département dépense dépôt dernière désactivation désignation détail diplôme
             données durée
             échéance échéancier échelle échelon école écart écornage écriture effectué élément élevage
             électronique éligibilité émetteur employé engagé entrée équipe espèce estimé établi établie

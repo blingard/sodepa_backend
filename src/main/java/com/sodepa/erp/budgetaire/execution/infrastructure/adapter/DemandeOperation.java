@@ -22,15 +22,17 @@ import java.util.UUID;
  *                          payé, ou de l'opération corrigée
  * @param definitive        liquidation définitive : le reliquat de l'engagement est rendu
  * @param depassementPermis la paie : une ligne insuffisante alerte sans bloquer (RG-BUD-027)
+ * @param resteReporte      paiement d'une dette que le DG a reportée à la clôture : seul mouvement
+ *                          qu'un exercice clos accepte encore (US-BUD-407)
  */
 public record DemandeOperation(TypeOperation type, String cle, PieceOrigine piece, LocalDate date, String cleOrigine,
                                String motif, List<Imputation> imputations, boolean definitive,
-                               boolean depassementPermis) {
+                               boolean depassementPermis, boolean resteReporte) {
 
     private static DemandeOperation de(TypeOperation type, String cle, PieceOrigine piece, LocalDate date,
                                        String cleOrigine, String motif, List<Imputation> imputations) {
         return new DemandeOperation(type, cle, piece, date, cleOrigine, facultatif(motif),
-                imputations == null ? List.of() : imputations, false, false);
+                imputations == null ? List.of() : imputations, false, false, false);
     }
 
     public static DemandeOperation ouverture(OperationInput o) {
@@ -49,7 +51,7 @@ public record DemandeOperation(TypeOperation type, String cle, PieceOrigine piec
         DemandeOperation d = de(TypeOperation.ENGAGEMENT, o.cle(), o.piece(), o.dateOperation(),
                 facultatif(o.cleVisa()), null, o.imputations());
         return new DemandeOperation(d.type, d.cle, d.piece, d.date, d.cleOrigine, d.motif, d.imputations, false,
-                o.depassementPermis());
+                o.depassementPermis(), false);
     }
 
     public static DemandeOperation desengagement(DesengagementInput o) {
@@ -61,12 +63,19 @@ public record DemandeOperation(TypeOperation type, String cle, PieceOrigine piec
         DemandeOperation d = de(TypeOperation.LIQUIDATION, o.cle(), o.piece(), o.dateOperation(), o.cleEngagement(),
                 null, o.imputations());
         return new DemandeOperation(d.type, d.cle, d.piece, d.date, d.cleOrigine, d.motif, d.imputations,
-                o.definitive(), false);
+                o.definitive(), false, false);
     }
 
     public static DemandeOperation paiement(PaiementInput o) {
         return de(TypeOperation.PAIEMENT, o.cle(), o.piece(), o.dateOperation(), o.cleEngagement(), null,
                 o.imputations());
+    }
+
+    /** Paiement d'un reste à payer reporté : la dette est de l'exercice clos, son crédit déjà consommé. */
+    public static DemandeOperation paiementReporte(PaiementInput o) {
+        DemandeOperation d = paiement(o);
+        return new DemandeOperation(d.type, d.cle, d.piece, d.date, d.cleOrigine, d.motif, d.imputations, false, false,
+                true);
     }
 
     /** Justification d'une caisse : mêmes données qu'un paiement, sur les lignes des dépenses réelles. */

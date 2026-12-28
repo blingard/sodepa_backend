@@ -502,6 +502,26 @@ public enum Permissions {
     ENREGISTRER_ACTE_BUDGET_REALLOCATION(DomainePermission.BUDGET, "Enregistrer la résolution du CA et la saisine des tutelles."),
     /** Porter au budget une réallocation décidée : le Service du Budget. */
     EXECUTER_BUDGET_REALLOCATION(DomainePermission.BUDGET, "Exécuter une réallocation décidée."),
+    /** Voir les recettes de son périmètre. */
+    GET_BUDGET_RECETTE_INFO(DomainePermission.BUDGET, "Consulter les encaissements et la fiche mensuelle des recettes."),
+    /** Saisir ce que la caisse A ou la banque a reçu : Trésorerie, CSAFC, Service du Budget. */
+    CONSTATER_BUDGET_ENCAISSEMENT(DomainePermission.BUDGET, "Enregistrer un encaissement et l'imputer sur sa ligne de produits."),
+    /** Vider la file « à imputer » : CSAFC pour son unité, Service du Budget. */
+    IMPUTER_BUDGET_ENCAISSEMENT(DomainePermission.BUDGET, "Imputer les encaissements en attente, changer leur ligne ou les annuler."),
+    /** Comparer budget, trésorerie et comptabilité, toutes structures : Service du Budget, SDFBM, DAF. */
+    GET_BUDGET_RAPPROCHEMENT(DomainePermission.BUDGET, "Éditer le rapprochement du budget avec la trésorerie et la comptabilité."),
+    /** Donner la cause d'un écart et ses justificatifs : CSAFC, chef de programme, Service du Budget. */
+    EXPLIQUER_BUDGET_ECART(DomainePermission.BUDGET, "Expliquer les dépassements et les économies du mois."),
+    /** Renseigner les indicateurs du PPA : le chef de programme, pour les siens. */
+    SAISIR_BUDGET_INDICATEUR(DomainePermission.BUDGET, "Saisir la valeur atteinte des indicateurs de performance."),
+    /** Lire les rapports de son périmètre. */
+    GET_BUDGET_RAPPORT_INFO(DomainePermission.BUDGET, "Consulter les rapports budgétaires, les écarts et les indicateurs."),
+    /** Établir et remettre un rapport : DUO et CSAFC pour l'unité, Service du Budget pour la SODEPA. */
+    ETABLIR_BUDGET_RAPPORT(DomainePermission.BUDGET, "Générer et remettre les rapports budgétaires de son périmètre."),
+    /** Préparer la fin d'exercice : le chef du Service du Budget. */
+    PREPARER_BUDGET_CLOTURE(DomainePermission.BUDGET, "Préparer la clôture d'un exercice, proposer les reports et demander la clôture."),
+    /** Décider des reports et clore : à ne donner qu'au profil du Directeur Général. */
+    CLORE_BUDGET_EXERCICE(DomainePermission.BUDGET, "Décider des reports et clore un exercice (Directeur Général)."),
     /** Proposer un changement de la liste de contrôle a priori. */
     INIT_UPDATE_BUDGET_POINT_CONTROLE(DomainePermission.BUDGET, "Demander l'ajout ou le retrait d'un point de contrôle des engagements."),
     /** Décider des changements de la liste de contrôle a priori. */
