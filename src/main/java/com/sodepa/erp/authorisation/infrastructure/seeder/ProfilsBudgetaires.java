@@ -24,6 +24,12 @@ import java.util.Set;
  * ({@code PROFIL_DG}, {@code PROFIL_DAF_VALIDATION}), complétés par
  * {@link #DIRECTION_GENERALE} et {@link #DAF}.
  * </p>
+ *
+ * <p>
+ * Le chef et l'agent du Service du Budget peuvent tous deux analyser et exécuter
+ * une réallocation. Une même personne ne franchissant pas deux étapes d'un
+ * dossier, réserver l'exécution au chef bloquerait toute demande qu'il a analysée.
+ * </p>
  */
 final class ProfilsBudgetaires {
 
@@ -98,7 +104,7 @@ final class ProfilsBudgetaires {
                         Permissions.VISER_BUDGET, Permissions.ETABLIR_BUDGET_ENGAGEMENT,
                         Permissions.ENGAGER_BUDGET_PAIE, Permissions.GERER_BUDGET_CAISSE_B,
                         Permissions.DEMANDER_BUDGET_REALLOCATION, Permissions.ANALYSER_BUDGET_REALLOCATION,
-                        Permissions.ENREGISTRER_ACTE_BUDGET_REALLOCATION),
+                        Permissions.ENREGISTRER_ACTE_BUDGET_REALLOCATION, Permissions.EXECUTER_BUDGET_REALLOCATION),
                 profil("PROFIL_DUO", "Directeur d'Unité Opérationnelle (DUO)",
                         "Ordonnateur de son unité : suit le budget de sa structure et signe ses engagements",
                         true, Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.SIGNER_BUDGET_ENGAGEMENT_UNITE,
