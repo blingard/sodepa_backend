@@ -13,6 +13,9 @@ import java.util.List;
 @ConfigurationProperties(prefix = "app.interceptor-throttle")
 public class EndpointThrottleProperties {
 
+    static final String CODE = "RATE_LIMIT_EXCEEDED";
+    static final String MESSAGE = "Trop de demandes en peu de temps. Patientez une minute, puis réessayez.";
+
     private boolean enabled;
     private List<Rule> rules = new ArrayList<>();
     private Rule defaultRule;
@@ -55,8 +58,8 @@ public class EndpointThrottleProperties {
         private ThrottleKeyType keyType = ThrottleKeyType.PUBLIC_ENDPOINT;
         private boolean includePathInKey = true;
         private ThrottleFailurePolicy failurePolicy = ThrottleFailurePolicy.FAIL_CLOSED;
-        private String errorCode = "RATE_LIMIT_EXCEEDED";
-        private String message = "Too many requests. Please try again later.";
+        private String errorCode = CODE;
+        private String message = MESSAGE;
 
         public String getName() { return name; }
         public void setName(String name) { this.name = name; }

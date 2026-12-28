@@ -8,11 +8,14 @@ import org.springframework.stereotype.Component;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Composant applicatif `ThrottleResponseWriter` du système ERP SODEPA.
+ * Réponse d'un appel de trop : la même forme que {@code GestionnaireErreursApi},
+ * que le front lit ({@code code}, {@code message}), et un message en français.
  */
 @Component
 public class ThrottleResponseWriter {
@@ -38,11 +41,13 @@ public class ThrottleResponseWriter {
 
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 
         Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", Instant.now().toString());
         body.put("status", HttpStatus.TOO_MANY_REQUESTS.value());
-        body.put("error", hasText(errorCode) ? errorCode : "RATE_LIMIT_EXCEEDED");
-        body.put("message", hasText(message) ? message : "Too many requests. Please try again later.");
+        body.put("code", hasText(errorCode) ? errorCode : EndpointThrottleProperties.CODE);
+        body.put("message", hasText(message) ? message : EndpointThrottleProperties.MESSAGE);
         body.put("path", request.getRequestURI());
 
         objectMapper.writeValue(response.getWriter(), body);
