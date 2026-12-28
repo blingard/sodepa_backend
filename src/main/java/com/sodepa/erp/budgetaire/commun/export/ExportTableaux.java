@@ -63,19 +63,21 @@ public class ExportTableaux {
     private static final Color GRIS_ENTETE = new Color(0xE8, 0xEC, 0xF1);
 
     public byte[] produire(TableauExport tableau, FormatExport format) {
+        return produire(List.of(tableau), format);
+    }
+
+    /** Plusieurs tableaux dans un fichier : une feuille chacun en Excel, à la suite en PDF. */
+    public byte[] produire(List<TableauExport> tableaux, FormatExport format) {
         return switch (format) {
-            case XLSX -> excel(tableau);
-            case PDF -> pdf(tableau);
+            case XLSX -> excel(tableaux);
+            case PDF -> pdf(tableaux);
         };
     }
 
     // ─── Excel ──────────────────────────────────────────────────────────────
 
-    private byte[] excel(TableauExport tableau) {
+    private byte[] excel(List<TableauExport> tableaux) {
         try (XSSFWorkbook classeur = new XSSFWorkbook(); ByteArrayOutputStream sortie = new ByteArrayOutputStream()) {
-            Sheet feuille = classeur.createSheet(WorkbookUtil.createSafeSheetName(tableau.titre()));
-            int nbColonnes = tableau.colonnes().size();
-
             XSSFFont gras = classeur.createFont();
             gras.setBold(true);
             XSSFFont grand = classeur.createFont();
@@ -93,66 +95,70 @@ public class ExportTableaux {
             styleMontant.setDataFormat(classeur.createDataFormat().getFormat("#,##0"));
             styleMontant.setAlignment(HorizontalAlignment.RIGHT);
             CellStyle styleTaux = classeur.createCellStyle();
-            styleTaux.setDataFormat(classeur.createDataFormat().getFormat("0.0 %"));
+            styleTaux.setDataFormat(classeur.createDataFormat().getFormat("0.0# %"));
             styleTaux.setAlignment(HorizontalAlignment.RIGHT);
             CellStyle styleJour = classeur.createCellStyle();
             styleJour.setDataFormat(classeur.createDataFormat().getFormat("dd/mm/yyyy"));
             CellStyle styleJourHeure = classeur.createCellStyle();
             styleJourHeure.setDataFormat(classeur.createDataFormat().getFormat("dd/mm/yyyy hh:mm"));
 
-            int numero = 0;
-            Row titre = feuille.createRow(numero++);
-            Cell celluleTitre = titre.createCell(0);
-            celluleTitre.setCellValue(tableau.titre());
-            celluleTitre.setCellStyle(styleTitre);
-            for (String ligne : tableau.contexte()) {
-                feuille.createRow(numero++).createCell(0).setCellValue(ligne);
-            }
-            numero++;
+            for (TableauExport tableau : tableaux) {
+                Sheet feuille = classeur.createSheet(WorkbookUtil.createSafeSheetName(tableau.titre()));
+                int nbColonnes = tableau.colonnes().size();
+                int numero = 0;
+                Row titre = feuille.createRow(numero++);
+                Cell celluleTitre = titre.createCell(0);
+                celluleTitre.setCellValue(tableau.titre());
+                celluleTitre.setCellStyle(styleTitre);
+                for (String ligne : tableau.contexte()) {
+                    feuille.createRow(numero++).createCell(0).setCellValue(ligne);
+                }
+                numero++;
 
-            int ligneEntete = numero;
-            Row entete = feuille.createRow(numero++);
-            for (int c = 0; c < nbColonnes; c++) {
-                ColonneExport colonne = tableau.colonnes().get(c);
-                Cell cellule = entete.createCell(c);
-                cellule.setCellValue(colonne.libelle());
-                cellule.setCellStyle(styleEntete);
-                feuille.setColumnWidth(c, Math.min(255, colonne.largeur() + 2) * 256);
-            }
-
-            for (List<Object> valeurs : tableau.lignes()) {
-                Row ligne = feuille.createRow(numero++);
+                int ligneEntete = numero;
+                Row entete = feuille.createRow(numero++);
                 for (int c = 0; c < nbColonnes; c++) {
-                    Object valeur = c < valeurs.size() ? valeurs.get(c) : null;
-                    if (valeur == null) {
-                        continue;
-                    }
-                    Cell cellule = ligne.createCell(c);
-                    switch (tableau.colonnes().get(c).nature()) {
-                        case MONTANT -> {
-                            cellule.setCellValue(((Number) valeur).doubleValue());
-                            cellule.setCellStyle(styleMontant);
+                    ColonneExport colonne = tableau.colonnes().get(c);
+                    Cell cellule = entete.createCell(c);
+                    cellule.setCellValue(colonne.libelle());
+                    cellule.setCellStyle(styleEntete);
+                    feuille.setColumnWidth(c, Math.min(255, colonne.largeur() + 2) * 256);
+                }
+
+                for (List<Object> valeurs : tableau.lignes()) {
+                    Row ligne = feuille.createRow(numero++);
+                    for (int c = 0; c < nbColonnes; c++) {
+                        Object valeur = c < valeurs.size() ? valeurs.get(c) : null;
+                        if (valeur == null) {
+                            continue;
                         }
-                        case TAUX -> {
-                            cellule.setCellValue(((Number) valeur).doubleValue() / 100);
-                            cellule.setCellStyle(styleTaux);
+                        Cell cellule = ligne.createCell(c);
+                        switch (tableau.colonnes().get(c).nature()) {
+                            case MONTANT -> {
+                                cellule.setCellValue(((Number) valeur).doubleValue());
+                                cellule.setCellStyle(styleMontant);
+                            }
+                            case TAUX -> {
+                                cellule.setCellValue(((Number) valeur).doubleValue() / 100);
+                                cellule.setCellStyle(styleTaux);
+                            }
+                            case DATE -> {
+                                cellule.setCellValue((LocalDate) valeur);
+                                cellule.setCellStyle(styleJour);
+                            }
+                            case DATE_HEURE -> {
+                                cellule.setCellValue(heureDeDouala((Instant) valeur));
+                                cellule.setCellStyle(styleJourHeure);
+                            }
+                            case TEXTE -> cellule.setCellValue(valeur.toString());
                         }
-                        case DATE -> {
-                            cellule.setCellValue((LocalDate) valeur);
-                            cellule.setCellStyle(styleJour);
-                        }
-                        case DATE_HEURE -> {
-                            cellule.setCellValue(heureDeDouala((Instant) valeur));
-                            cellule.setCellStyle(styleJourHeure);
-                        }
-                        case TEXTE -> cellule.setCellValue(valeur.toString());
                     }
                 }
-            }
 
-            feuille.createFreezePane(0, ligneEntete + 1);
-            if (!tableau.lignes().isEmpty()) {
-                feuille.setAutoFilter(new CellRangeAddress(ligneEntete, numero - 1, 0, nbColonnes - 1));
+                feuille.createFreezePane(0, ligneEntete + 1);
+                if (!tableau.lignes().isEmpty()) {
+                    feuille.setAutoFilter(new CellRangeAddress(ligneEntete, numero - 1, 0, nbColonnes - 1));
+                }
             }
             classeur.write(sortie);
             return sortie.toByteArray();
@@ -163,66 +169,74 @@ public class ExportTableaux {
 
     // ─── PDF ────────────────────────────────────────────────────────────────
 
-    private byte[] pdf(TableauExport tableau) {
+    private byte[] pdf(List<TableauExport> tableaux) {
         ByteArrayOutputStream sortie = new ByteArrayOutputStream();
         Document document = new Document(PageSize.A4.rotate(), 28, 28, 28, 36);
         try {
             PdfWriter ecrivain = PdfWriter.getInstance(document, sortie);
             ecrivain.setPageEvent(new NumeroDePage());
-            document.addTitle(pdfTexte(tableau.titre()));
+            document.addTitle(pdfTexte(tableaux.getFirst().titre()));
             document.addCreator("ERP SODEPA");
             document.open();
 
-            document.add(new Paragraph(pdfTexte(tableau.titre()), new Font(Font.HELVETICA, 14, Font.BOLD)));
-            Font contexte = new Font(Font.HELVETICA, 9, Font.NORMAL, Color.DARK_GRAY);
-            for (String ligne : tableau.contexte()) {
-                document.add(new Paragraph(pdfTexte(ligne), contexte));
+            for (TableauExport tableau : tableaux) {
+                ajouter(document, tableau, tableau == tableaux.getFirst() ? 14 : 11);
             }
-            document.add(new Paragraph(" "));
-
-            List<ColonneExport> colonnes = tableau.colonnes();
-            PdfPTable table = new PdfPTable(colonnes.size());
-            table.setWidthPercentage(100);
-            float[] largeurs = new float[colonnes.size()];
-            for (int c = 0; c < colonnes.size(); c++) {
-                largeurs[c] = colonnes.get(c).largeur();
-            }
-            table.setWidths(largeurs);
-            table.setHeaderRows(1);
-
-            Font fontEntete = new Font(Font.HELVETICA, 8, Font.BOLD);
-            for (ColonneExport colonne : colonnes) {
-                PdfPCell cellule = new PdfPCell(new Phrase(pdfTexte(colonne.libelle()), fontEntete));
-                cellule.setBackgroundColor(GRIS_ENTETE);
-                cellule.setPadding(4);
-                cellule.setHorizontalAlignment(chiffre(colonne.nature())
-                        ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT);
-                table.addCell(cellule);
-            }
-            Font fontCellule = new Font(Font.HELVETICA, 8, Font.NORMAL);
-            for (List<Object> valeurs : tableau.lignes()) {
-                for (int c = 0; c < colonnes.size(); c++) {
-                    Object valeur = c < valeurs.size() ? valeurs.get(c) : null;
-                    ColonneExport colonne = colonnes.get(c);
-                    PdfPCell cellule = new PdfPCell(new Phrase(pdfTexte(texte(valeur, colonne.nature())), fontCellule));
-                    cellule.setPadding(3);
-                    cellule.setHorizontalAlignment(chiffre(colonne.nature())
-                            ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT);
-                    table.addCell(cellule);
-                }
-            }
-            if (tableau.lignes().isEmpty()) {
-                PdfPCell vide = new PdfPCell(new Phrase("Aucune ligne.", fontCellule));
-                vide.setColspan(colonnes.size());
-                vide.setPadding(4);
-                table.addCell(vide);
-            }
-            document.add(table);
             document.close();
             return sortie.toByteArray();
         } catch (DocumentException e) {
             throw new IllegalStateException("PDF non produit", e);
         }
+    }
+
+    private static void ajouter(Document document, TableauExport tableau, int tailleDuTitre) throws DocumentException {
+        Paragraph titre = new Paragraph(pdfTexte(tableau.titre()), new Font(Font.HELVETICA, tailleDuTitre, Font.BOLD));
+        titre.setSpacingBefore(tailleDuTitre == 14 ? 0 : 14);
+        document.add(titre);
+        Font contexte = new Font(Font.HELVETICA, 9, Font.NORMAL, Color.DARK_GRAY);
+        for (String ligne : tableau.contexte()) {
+            document.add(new Paragraph(pdfTexte(ligne), contexte));
+        }
+        document.add(new Paragraph(" "));
+
+        List<ColonneExport> colonnes = tableau.colonnes();
+        PdfPTable table = new PdfPTable(colonnes.size());
+        table.setWidthPercentage(100);
+        float[] largeurs = new float[colonnes.size()];
+        for (int c = 0; c < colonnes.size(); c++) {
+            largeurs[c] = colonnes.get(c).largeur();
+        }
+        table.setWidths(largeurs);
+        table.setHeaderRows(1);
+
+        Font fontEntete = new Font(Font.HELVETICA, 8, Font.BOLD);
+        for (ColonneExport colonne : colonnes) {
+            PdfPCell cellule = new PdfPCell(new Phrase(pdfTexte(colonne.libelle()), fontEntete));
+            cellule.setBackgroundColor(GRIS_ENTETE);
+            cellule.setPadding(4);
+            cellule.setHorizontalAlignment(chiffre(colonne.nature())
+                    ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT);
+            table.addCell(cellule);
+        }
+        Font fontCellule = new Font(Font.HELVETICA, 8, Font.NORMAL);
+        for (List<Object> valeurs : tableau.lignes()) {
+            for (int c = 0; c < colonnes.size(); c++) {
+                Object valeur = c < valeurs.size() ? valeurs.get(c) : null;
+                ColonneExport colonne = colonnes.get(c);
+                PdfPCell cellule = new PdfPCell(new Phrase(pdfTexte(texte(valeur, colonne.nature())), fontCellule));
+                cellule.setPadding(3);
+                cellule.setHorizontalAlignment(chiffre(colonne.nature())
+                        ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT);
+                table.addCell(cellule);
+            }
+        }
+        if (tableau.lignes().isEmpty()) {
+            PdfPCell vide = new PdfPCell(new Phrase("Aucune ligne.", fontCellule));
+            vide.setColspan(colonnes.size());
+            vide.setPadding(4);
+            table.addCell(vide);
+        }
+        document.add(table);
     }
 
     /** « Page n », en bas à droite de chaque page. */
