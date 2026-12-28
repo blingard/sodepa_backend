@@ -362,6 +362,7 @@ app:
       - name: sodepa-budget-exercices-documents
         path-patterns:
           - /api/budget/exercices/*/documents/**
+          - /api/budget/exercices/*/cloture/export
         methods:
           - GET
         limit: 20
@@ -626,6 +627,8 @@ app:
           - /api/budget/bons-commande/export
           - /api/budget/liquidations/export
           - /api/budget/anomalies/export
+          - /api/budget/recettes/*/export
+          - /api/budget/rapports/*/export
         methods:
           - GET
         limit: 10
@@ -664,6 +667,13 @@ app:
           - /api/budget/caisse-b/**
           - /api/budget/reallocations
           - /api/budget/reallocations/**
+          - /api/budget/recettes/**
+          - /api/budget/ecarts
+          - /api/budget/ecarts/**
+          - /api/budget/indicateurs
+          - /api/budget/indicateurs/**
+          - /api/budget/rapports
+          - /api/budget/rapports/**
         methods:
           - POST
           - PUT
@@ -679,6 +689,7 @@ app:
           - /api/budget/engagements/*/bon_commande/document
           - /api/budget/engagements/*/pieces/*
           - /api/budget/reallocations/*/pieces/*
+          - /api/budget/ecarts/pieces/*
         methods:
           - GET
         limit: 30
@@ -706,6 +717,13 @@ app:
           - /api/budget/caisse-b/**
           - /api/budget/reallocations
           - /api/budget/reallocations/**
+          - /api/budget/recettes/**
+          - /api/budget/ecarts
+          - /api/budget/ecarts/**
+          - /api/budget/indicateurs
+          - /api/budget/indicateurs/**
+          - /api/budget/rapports
+          - /api/budget/rapports/**
         methods:
           - GET
         limit: 120

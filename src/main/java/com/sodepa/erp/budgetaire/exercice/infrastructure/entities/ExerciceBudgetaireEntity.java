@@ -155,6 +155,28 @@ public class ExerciceBudgetaireEntity {
     @Column(name = "operation_ouverture_id")
     private UUID operationOuvertureId;
 
+    // ─── Clôture (US-BUD-407, changelog 89.0) ───────────────────────────────
+
+    @Column(name = "cloture_demandee_par", length = 100)
+    private String clotureDemandeePar;
+
+    /** Nulle sans demande en cours : un refus l'efface. */
+    @Column(name = "cloture_demandee_le")
+    private Instant clotureDemandeeLe;
+
+    @Column(name = "cloture_motif_refus", length = 1000)
+    private String clotureMotifRefus;
+
+    @Column(name = "clos_par", length = 100)
+    private String closPar;
+
+    @Column(name = "clos_le")
+    private Instant closLe;
+
+    /** Crédits de dépense que l'exercice n'a pas consommés, perdus pour le suivant (US-BUD-408). */
+    @Column(name = "credits_annules")
+    private Long creditsAnnules;
+
     /**
      * Verrou optimiste : deux transitions d'état concurrentes (approbation,
      * décision exécutoire) ne peuvent pas s'écraser.

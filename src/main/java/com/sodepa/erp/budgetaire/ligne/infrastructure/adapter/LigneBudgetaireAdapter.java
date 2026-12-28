@@ -6,6 +6,7 @@ import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
+import com.sodepa.erp.budgetaire.commun.Taux;
 import com.sodepa.erp.budgetaire.commun.perimetre.Perimetre;
 import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.execution.infrastructure.entities.SituationLigneEntity;
@@ -730,6 +731,8 @@ public class LigneBudgetaireAdapter {
             SituationLigneEntity situation = situations.get(l.getId());
             SituationLigne m = situation == null ? SituationLigne.sansMouvement(l.getCreditInitial())
                     : situation.versSituation(l.getCreditInitial());
+            boolean recette = n != null && n.getSens() == SensBudgetaire.RECETTE;
+            long realise = situation == null ? 0 : situation.getRealise();
             return new LigneBudgetaireOutput(
                     l.getId(),
                     l.getExerciceId(), x == null ? null : x.getAnnee(), etat, etat == EtatExercice.EN_PREPARATION,
@@ -741,6 +744,8 @@ public class LigneBudgetaireAdapter {
                     n == null ? null : n.getCompteId(), c == null ? null : c.getCode(), c == null ? null : c.getIntitule(),
                     l.getSourceId(), src == null ? null : src.getCode(), src == null ? null : src.getLibelle(),
                     m.creditInitial(), m.creditOuvert(), m.misDeCote(), m.engage(), m.liquide(), m.paye(), m.disponible(),
+                    realise, recette ? Taux.precis(realise, m.creditInitial()) : null,
+                    recette && realise > m.creditInitial(),
                     l.getCreePar(), l.getCreeLe(), l.getValidePar(), l.getValideLe(), l.getModifiePar(), l.getModifieLe());
         }).toList();
     }

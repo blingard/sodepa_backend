@@ -55,19 +55,35 @@ public class ExportListe {
     public <T> FichierExport exporter(String nom, String titre, FormatExport format, List<Colonne<T>> colonnes,
                                       List<String> contexte, List<T> elements) {
         exigerFormat(format);
+        List<String> entete = new ArrayList<>(contexte);
+        entete.add(elements.size() + " ligne(s) · " + edition());
+        return exporter(nom, format, List.of(tableau(titre, entete, colonnes, elements)));
+    }
+
+    /** Un seul fichier pour plusieurs tableaux : une feuille chacun en Excel, à la suite en PDF. */
+    public FichierExport exporter(String nom, FormatExport format, List<TableauExport> tableaux) {
+        exigerFormat(format);
+        return new FichierExport(nom + "-" + maintenant().toLocalDate() + "." + format.extension(), format.typeMime(),
+                export.produire(tableaux, format));
+    }
+
+    public static <T> TableauExport tableau(String titre, List<String> contexte, List<Colonne<T>> colonnes,
+                                            List<T> elements) {
         List<List<Object>> lignes = new ArrayList<>();
         for (T element : elements) {
             // Une cellule peut être vide : List.of la refuserait.
             lignes.add(colonnes.stream().map(c -> c.valeur().apply(element)).collect(Collectors.toList()));
         }
-        LocalDateTime maintenant = LocalDateTime.ofInstant(horloge.instant(), BudgetaireConfiguration.FUSEAU_SODEPA);
-        List<String> entete = new ArrayList<>(contexte);
-        entete.add(lignes.size() + " ligne(s) · Édité le " + EDITION.format(maintenant) + " par "
-                + circuit.nomDeLEditeur());
-        TableauExport tableau = new TableauExport(titre, entete, colonnes.stream().map(Colonne::entete).toList(),
-                lignes);
-        return new FichierExport(nom + "-" + maintenant.toLocalDate() + "." + format.extension(), format.typeMime(),
-                export.produire(tableau, format));
+        return new TableauExport(titre, contexte, colonnes.stream().map(Colonne::entete).toList(), lignes);
+    }
+
+    /** « Édité le 30/11/2026 10:00 par Aline Mbarga ». */
+    public String edition() {
+        return "Édité le " + EDITION.format(maintenant()) + " par " + circuit.nomDeLEditeur();
+    }
+
+    private LocalDateTime maintenant() {
+        return LocalDateTime.ofInstant(horloge.instant(), BudgetaireConfiguration.FUSEAU_SODEPA);
     }
 
     private static void exigerFormat(FormatExport format) {

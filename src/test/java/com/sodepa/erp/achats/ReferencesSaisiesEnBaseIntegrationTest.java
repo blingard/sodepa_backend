@@ -187,6 +187,7 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
 
     private UUID exercice(int annee, EtatExercice etat) {
         UUID id = UUID.randomUUID();
+        boolean clos = etat == EtatExercice.CLOS;
         exercices.saveAndFlush(ExerciceBudgetaireEntity.builder().id(id).annee(annee).etat(etat)
                 .dateDebut(LocalDate.of(annee, 1, 1)).dateFin(LocalDate.of(annee, 12, 31)).creePar("maker")
                 .creeLe(MAINTENANT).validePar("checker").valideLe(MAINTENANT)
@@ -194,7 +195,8 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
                 .resolutionCaReference("RES-" + annee).resolutionCaDate(LocalDate.of(annee - 1, 12, 1))
                 .resolutionCaDocumentId(UUID.randomUUID())
                 .decisionExecutoireReference("DEC-" + annee).decisionExecutoireDate(LocalDate.of(annee - 1, 12, 15))
-                .decisionExecutoireDocumentId(UUID.randomUUID()).build());
+                .decisionExecutoireDocumentId(UUID.randomUUID())
+                .closPar(clos ? "dg" : null).closLe(clos ? MAINTENANT : null).creditsAnnules(clos ? 0L : null).build());
         return id;
     }
 

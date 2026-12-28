@@ -5,6 +5,7 @@ import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetair
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -47,6 +48,10 @@ import java.util.UUID;
  * @param liquide            liquidé (inclus dans l'engagé)
  * @param paye               payé (inclus dans le liquidé)
  * @param disponible         crédit ouvert − mis de côté − engagé
+ * @param realise            recettes imputées, zéro pour une ligne de dépense (US-BUD-401)
+ * @param tauxRealisation    réalisé / crédit voté, en pourcentage à deux décimales ; {@code null} pour une dépense
+ *                           ou sans prévision
+ * @param auDelaDesPrevisions vrai si le réalisé dépasse la prévision : signalé, jamais bloqué (RG-BUD-026)
  * @param creePar            auteur de la demande de création
  * @param creeLe             date de la demande
  * @param validePar          validateur de la création
@@ -85,6 +90,9 @@ public record LigneBudgetaireOutput(
         long liquide,
         long paye,
         long disponible,
+        long realise,
+        BigDecimal tauxRealisation,
+        boolean auDelaDesPrevisions,
         String creePar,
         Instant creeLe,
         String validePar,

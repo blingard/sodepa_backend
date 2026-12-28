@@ -175,3 +175,5 @@ databaseChangeLog:
       file: db/changelog/db-changelog-87.0.yaml
   - include:
       file: db/changelog/db-changelog-88.0.yaml
+  - include:
+      file: db/changelog/db-changelog-89.0.yaml

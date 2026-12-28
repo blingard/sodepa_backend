@@ -3,6 +3,7 @@ package com.sodepa.erp.budgetaire.execution;
 import com.sodepa.erp.budgetaire.commun.export.ExportTableaux;
 import com.sodepa.erp.budgetaire.commun.export.FichierExport;
 import com.sodepa.erp.budgetaire.commun.export.FormatExport;
+import com.sodepa.erp.budgetaire.commun.export.TableauExport;
 import com.sodepa.erp.budgetaire.execution.application.inputs.ExporterHistoriqueInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.HistoriqueLigneInput;
 import com.sodepa.erp.budgetaire.execution.application.outputs.MouvementLigneOutput;
@@ -157,7 +158,7 @@ class HistoriqueLigneAdapterTest {
         when(mouvementRepository.historique(eq(LIGNE), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
         when(utilsService.getCurrentUserData()).thenReturn(new UserData("awa.bello", "", AWA.toString(), Set.of(),
                 "awa@sodepa.cm", Set.of(), "session", "jwt", "iam", Set.of(), false));
-        when(export.produire(any(), eq(FormatExport.PDF))).thenReturn(new byte[]{1});
+        when(export.produire(any(TableauExport.class), eq(FormatExport.PDF))).thenReturn(new byte[]{1});
 
         FichierExport fichier = adapter.exporterHistorique(new ExporterHistoriqueInput(LIGNE, FormatExport.PDF));
 

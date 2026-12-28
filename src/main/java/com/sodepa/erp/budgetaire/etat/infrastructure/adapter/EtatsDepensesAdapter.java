@@ -4,6 +4,7 @@ import com.sodepa.erp.budgetaire.anomalie.application.inputs.ListerAnomaliesInpu
 import com.sodepa.erp.budgetaire.anomalie.application.outputs.AnomalieOutput;
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter;
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.entities.EtatAnomalie;
+import com.sodepa.erp.budgetaire.commun.Periodes;
 import com.sodepa.erp.budgetaire.commun.export.Colonne;
 import com.sodepa.erp.budgetaire.commun.export.ExportListe;
 import com.sodepa.erp.budgetaire.commun.export.FichierExport;
@@ -25,6 +26,9 @@ import com.sodepa.erp.budgetaire.liquidation.infrastructure.entities.EtatLiquida
 import com.sodepa.erp.budgetaire.reallocation.application.inputs.ListerReallocationsInput;
 import com.sodepa.erp.budgetaire.reallocation.application.outputs.ReallocationOutput;
 import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ConsultationReallocationAdapter;
+import com.sodepa.erp.budgetaire.recette.application.inputs.ListerEncaissementsInput;
+import com.sodepa.erp.budgetaire.recette.application.outputs.EncaissementOutput;
+import com.sodepa.erp.budgetaire.recette.infrastructure.adapter.EncaissementAdapter;
 import com.sodepa.erp.budgetaire.visa.application.inputs.ListerVisasInput;
 import com.sodepa.erp.budgetaire.visa.application.outputs.VisaOutput;
 import com.sodepa.erp.budgetaire.visa.infrastructure.adapter.VisaBudgetaireAdapter;
@@ -46,6 +50,7 @@ import static com.sodepa.erp.budgetaire.commun.export.Colonne.instant;
 import static com.sodepa.erp.budgetaire.commun.export.Colonne.jour;
 import static com.sodepa.erp.budgetaire.commun.export.Colonne.montant;
 import static com.sodepa.erp.budgetaire.commun.export.Colonne.texte;
+import static com.sodepa.erp.budgetaire.depense.infrastructure.adapter.SaisieDepense.texte;
 
 /**
  * Listes de l'exécution des dépenses en Excel et en PDF (CT-BUD-08) : visas,
@@ -128,6 +133,18 @@ public class EtatsDepensesAdapter {
             instant("Exécutée le", ReallocationOutput::executeeLe),
             texte("État", 18, ReallocationOutput::etatLibelle));
 
+    private static final List<Colonne<EncaissementOutput>> ENCAISSEMENTS = List.of(
+            texte("Référence", 18, EncaissementOutput::reference),
+            Colonne.jour("Date", EncaissementOutput::dateEncaissement),
+            texte("Lieu", 10, EncaissementOutput::lieuLibelle),
+            texte("Payeur", 24, EncaissementOutput::payeur),
+            texte("Structure", 24, EncaissementOutput::structure),
+            texte("Nature", 24, EncaissementOutput::nature),
+            montant("Montant", EncaissementOutput::montant),
+            texte("Ligne", 24, EncaissementOutput::ligneReference),
+            texte("État", 12, EncaissementOutput::etatLibelle),
+            texte("Motif", 34, e -> e.motifAttente() == null ? e.motifAnnulation() : e.motifAttente()));
+
     private static final List<Colonne<AnomalieOutput>> ANOMALIES = List.of(
             texte("Anomalie", 26, AnomalieOutput::typeLibelle),
             texte("Référence", 20, AnomalieOutput::reference),
@@ -144,6 +161,7 @@ public class EtatsDepensesAdapter {
     private final LiquidationAdapter liquidations;
     private final AnomalieAdapter anomalies;
     private final ConsultationReallocationAdapter reallocations;
+    private final EncaissementAdapter encaissements;
     private final ExerciceBudgetaireRepository exerciceRepository;
     private final LignesDepense lignes;
     private final PerimetreBudgetaire perimetre;
@@ -221,6 +239,19 @@ public class EtatsDepensesAdapter {
                         f.etat() == null ? null : "état " + f.etat().libelle(), recherche(f.texte()))),
                 page -> reallocations.lister(new ListerReallocationsInput(f.exerciceId(), f.structureId(), f.niveau(),
                         f.etat(), f.texte(), page)));
+    }
+
+    @Transactional(readOnly = true)
+    public FichierExport exporterEncaissements(ExporterListeInput<ListerEncaissementsInput> input) {
+        utilsService.hasPermission(Permissions.GET_BUDGET_RECETTE_INFO);
+
+        ListerEncaissementsInput f = input.filtres();
+        return export.exporter("encaissements", "Encaissements", input.format(), ENCAISSEMENTS,
+                limitee(filtres(f.annee() == null ? null : f.mois() == null ? "année " + f.annee()
+                                : Periodes.libelle(Periodes.mois(f.annee(), f.mois())), structure(f.structureId()),
+                        f.etat() == null ? null : "état " + f.etat().libelle(), recherche(f.texte()))),
+                page -> encaissements.lister(new ListerEncaissementsInput(f.annee(), f.mois(), f.structureId(), f.etat(),
+                        f.texte(), page)));
     }
 
     // ─── Filtres, écrits en clair : un export se lit loin de l'écran qui l'a produit ───

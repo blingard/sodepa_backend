@@ -2,6 +2,9 @@ package com.sodepa.erp.budgetaire.paiement.infrastructure.adapter;
 
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter;
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.entities.TypeAnomalie;
+import com.sodepa.erp.budgetaire.cloture.infrastructure.entities.EtatReport;
+import com.sodepa.erp.budgetaire.cloture.infrastructure.entities.NatureReport;
+import com.sodepa.erp.budgetaire.cloture.infrastructure.repo.ReportRepository;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.NomsActeurs;
 import com.sodepa.erp.budgetaire.depense.application.TypeDepense;
@@ -51,6 +54,7 @@ public class PaiementAdapter implements PaiementsDeLaTresorerie {
 
     private final PaiementRepository paiementRepository;
     private final EngagementRepository engagementRepository;
+    private final ReportRepository reportRepository;
     private final DossierEngagement dossiers;
     private final AnomalieAdapter anomalies;
     private final MoteurExecution moteur;
@@ -109,10 +113,14 @@ public class PaiementAdapter implements PaiementsDeLaTresorerie {
                 .cle(cle).engagementId(be.getId()).montant(input.montant()).datePaiement(date).mode(input.mode())
                 .reference(reference).constatePar(utilsService.getCurrentUserData().userId())
                 .constateLe(horloge.instant()).build());
-        moteur.executer(DemandeOperation.paiement(new PaiementInput("PAIEMENT:" + paiement.getId(),
+        PaiementInput operation = new PaiementInput("PAIEMENT:" + paiement.getId(),
                 new PieceOrigine("TRESORERIE", input.mode().name(), reference), date, be.cle(),
                 ImputationLigne.pourLeJournal(ImputationLigne.repartir(input.montant(), be.getImputations(),
-                        moteur.resteAPayer(be.cle())))))).exigerAcceptee();
+                        moteur.resteAPayer(be.cle()))));
+        boolean reporte = reportRepository.existsByEngagementIdAndNatureAndEtat(be.getId(), NatureReport.PAIEMENT,
+                EtatReport.DECIDE);
+        moteur.executer(reporte ? DemandeOperation.paiementReporte(operation) : DemandeOperation.paiement(operation))
+                .exigerAcceptee();
         be.setMontantPaye(be.getMontantPaye() + input.montant());
         be.suivreSesMontants();
         engagementRepository.saveAndFlush(be);

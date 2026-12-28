@@ -16,8 +16,9 @@ public record Perimetre(boolean toutes, Set<UUID> structures) {
     /** Identifiant qu'aucune structure ne porte : une clause « in » vide n'est pas du SQL valable partout. */
     private static final Set<UUID> AUCUNE = Set.of(new UUID(0L, 0L));
 
+    /** Un objet sans structure connue ne se voit qu'avec la vue globale. */
     public boolean couvre(UUID structureId) {
-        return toutes || structures.contains(structureId);
+        return toutes || (structureId != null && structures.contains(structureId));
     }
 
     /** Les structures, pour une clause « in » : jamais vide. */

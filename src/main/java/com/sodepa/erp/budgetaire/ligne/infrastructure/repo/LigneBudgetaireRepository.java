@@ -1,8 +1,10 @@
 package com.sodepa.erp.budgetaire.ligne.infrastructure.repo;
 
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
+import com.sodepa.erp.budgetaire.ligne.application.LigneSuivie;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SectionBudgetaire;
+import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -150,6 +152,25 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
                               @Param("natureId") UUID natureId, @Param("sourceId") UUID sourceId,
                               @Param("section") SectionBudgetaire section, @Param("toutes") boolean toutes,
                               @Param("structures") Collection<UUID> structures);
+
+    /** Colonnes de {@link LigneSuivie}. */
+    String SUIVIE = "select new com.sodepa.erp.budgetaire.ligne.application.LigneSuivie(l.id, l.structureId, u.intitule,"
+            + " e.id, e.code, e.libelle, n.id, n.code, n.libelle, n.sens, l.creditInitial) from LigneBudgetaireEntity l"
+            + " join ElementProgrammatiqueEntity e on e.id = l.elementId"
+            + " join NatureBudgetaireEntity n on n.id = l.natureId"
+            + " join StructureBudgetaireEntity s on s.id = l.structureId"
+            + " join UniteOrganisationnelleEntity u on u.id = s.uniteId";
+
+    /** Lignes d'un exercice pour un état, dans le périmètre ; un filtre nul ne restreint rien. */
+    @Query(SUIVIE + " where l.exerciceId = :exerciceId and (:structureId is null or l.structureId = :structureId)"
+            + " and (:sens is null or n.sens = :sens) and (:toutes = true or l.structureId in :structures)"
+            + " order by u.intitule, e.code, n.code")
+    List<LigneSuivie> suivies(@Param("exerciceId") UUID exerciceId, @Param("structureId") UUID structureId,
+                              @Param("sens") SensBudgetaire sens, @Param("toutes") boolean toutes,
+                              @Param("structures") Collection<UUID> structures);
+
+    @Query(SUIVIE + " where l.id in :ids")
+    List<LigneSuivie> suivies(@Param("ids") Collection<UUID> ids);
 
     /**
      * Vrai si une ligne d'un exercice dans l'un de ces états porte cette

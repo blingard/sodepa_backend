@@ -107,8 +107,26 @@ public class AnnulationEngagementAdapter {
 
     /** Rend tout le reliquat : un bon jamais liquidé est annulé, un autre s'arrête à ce qui est liquidé. */
     void restituer(EngagementEntity be, String motif) {
+        long reste = solder(be, "ANNULATION:" + be.getId(), motif);
+        if (be.getEtat() == EtatEngagement.ANNULE && be.getDossierId() != null) {
+            evenements.publishEvent(new EngagementAnnule(be.getDossierModule(), be.getDossierId(), be.getId(),
+                    be.getNumero()));
+        }
+        informer(be, "Bon d'engagement annulé", fcfa(reste) + " rendus. " + motif);
+        log.info("Bon {} : {} FCFA désengagés.", be.getNumero(), reste);
+    }
+
+    /**
+     * Rend le reliquat qu'un bon de l'exercice suivant reprend (US-BUD-408). Le
+     * module d'origine n'en sait rien : pour lui, la commande continue.
+     */
+    public void solderPourReport(EngagementEntity be, String motif) {
+        solder(be, "REPORT:" + be.getId(), motif);
+    }
+
+    private long solder(EngagementEntity be, String cle, String motif) {
         long reste = be.resteALiquider();
-        desengager(be, "ANNULATION:" + be.getId(), moteur.resteALiquider(be.cle()).entrySet().stream()
+        desengager(be, cle, moteur.resteALiquider(be.cle()).entrySet().stream()
                 .map(e -> new ImputationLigne(e.getKey(), e.getValue())).toList());
         be.setMotifAnnulation(motif);
         if (be.getMontantLiquide() == 0) {
@@ -116,16 +134,11 @@ public class AnnulationEngagementAdapter {
             be.setEtape(null);
             be.setAnnulePar(utilsService.getCurrentUserData().userId());
             be.setAnnuleLe(horloge.instant());
-            if (be.getDossierId() != null) {
-                evenements.publishEvent(new EngagementAnnule(be.getDossierModule(), be.getDossierId(), be.getId(),
-                        be.getNumero()));
-            }
         } else {
             be.suivreSesMontants();
         }
         engagementRepository.saveAndFlush(be);
-        informer(be, "Bon d'engagement annulé", fcfa(reste) + " rendus. " + motif);
-        log.info("Bon {} : {} FCFA désengagés.", be.getNumero(), reste);
+        return reste;
     }
 
     void annuler(BonCommandeEntity commande, String motif) {

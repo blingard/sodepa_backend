@@ -7,8 +7,8 @@ package com.sodepa.erp.budgetaire.exercice.infrastructure.entities;
  * L'ordre est imposé par la procédure : le budget est préparé, approuvé par le
  * Conseil d'Administration, rendu exécutoire par le DG, puis clos. Seul un
  * exercice {@link #EXECUTOIRE} accepte visas et engagements (RG-BUD-002).
- * L'approbation arrive avec US-BUD-102 ; la décision exécutoire et la
- * clôture viendront avec US-BUD-103 et 407.
+ * Approbation : US-BUD-102 ; décision exécutoire : US-BUD-103 ; clôture :
+ * US-BUD-407.
  * </p>
  */
 public enum EtatExercice {
@@ -18,6 +18,6 @@ public enum EtatExercice {
     APPROUVE_CA,
     /** Décision exécutoire signée : les crédits sont ouverts. */
     EXECUTOIRE,
-    /** Exercice arrêté : plus aucune opération. */
+    /** Exercice arrêté : plus aucune opération, hors paiement d'une dette reportée. */
     CLOS
 }

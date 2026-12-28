@@ -115,13 +115,14 @@ public final class JeuBudgetaire {
      * Passe l'exercice 2027 dans l'état donné, sans circuit ni ouverture des
      * crédits : chaque test exerce l'étape qu'il vise. Hors préparation, il
      * reçoit une résolution du CA ; exécutoire ou clos, une décision
-     * exécutoire (contraintes des changelogs 53.0 et 54.0).
+     * exécutoire ; clos, l'auteur de la clôture (contraintes
+     * des changelogs 53.0, 54.0 et 89.0).
      */
     public void exerciceA(EtatExercice etat) {
         exerciceA(exercice2027, etat);
     }
 
-    private void exerciceA(UUID id, EtatExercice etat) {
+    public void exerciceA(UUID id, EtatExercice etat) {
         ExerciceBudgetaireEntity exercice = em.find(ExerciceBudgetaireEntity.class, id);
         if (etat != EtatExercice.EN_PREPARATION && exercice.getResolutionCaReference() == null) {
             approuverSansCircuit(exercice);
@@ -129,6 +130,11 @@ public final class JeuBudgetaire {
         if ((etat == EtatExercice.EXECUTOIRE || etat == EtatExercice.CLOS)
                 && exercice.getDecisionExecutoireReference() == null) {
             rendreExecutoireSansOuverture(exercice);
+        }
+        if (etat == EtatExercice.CLOS) {
+            exercice.setClosPar(VALIDATEUR);
+            exercice.setClosLe(MAINTENANT);
+            exercice.setCreditsAnnules(0L);
         }
         exercice.setEtat(etat);
         em.flush();
@@ -314,13 +320,14 @@ public final class JeuBudgetaire {
         var base = em.getEntityManager();
         // CASCADE : les avis, pièces, étapes et versions d'une réallocation partent avec elle.
         base.createNativeQuery("TRUNCATE budget_mouvement, budget_operation, budget_ligne_situation, budget_alerte,"
-                + " budget_reallocation, budget_compteur_numero CASCADE").executeUpdate();
+                + " budget_reallocation, budget_encaissement, budget_ecart_explication, budget_indicateur_valeur,"
+                + " budget_rapport, budget_report, budget_compteur_numero CASCADE").executeUpdate();
         base.createQuery("delete from DocumentGedEntity d where d.typeEntite = 'BUDGET_REALLOCATION'").executeUpdate();
         List<UUID> exercices = new ArrayList<>(List.of(exercice2027));
         ajouts.stream().filter(a -> a.type() == ExerciceBudgetaireEntity.class).forEach(a -> exercices.add(a.id()));
         base.createQuery("delete from LigneBudgetaireEntity l where l.exerciceId in :exercices")
                 .setParameter("exercices", exercices).executeUpdate();
-        supprimer(ExerciceBudgetaireEntity.class, exercice2027);
+        exercices.forEach(id -> supprimer(ExerciceBudgetaireEntity.class, id));
         // Les pièces écrites ici et celles qu'un test a archivées par la GED.
         base.createQuery("delete from DocumentGedEntity d where d.entiteId = :exercice")
                 .setParameter("exercice", exercice2027).executeUpdate();

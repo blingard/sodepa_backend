@@ -4,6 +4,11 @@ import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter
 import com.sodepa.erp.budgetaire.anomalie.presentation.rest.AnomalieRestController;
 import com.sodepa.erp.budgetaire.caisse.infrastructure.adapter.CaisseBAdapter;
 import com.sodepa.erp.budgetaire.caisse.presentation.rest.CaisseBRestController;
+import com.sodepa.erp.budgetaire.cloture.infrastructure.adapter.ClotureAdapter;
+import com.sodepa.erp.budgetaire.cloture.infrastructure.adapter.ReportAdapter;
+import com.sodepa.erp.budgetaire.cloture.presentation.rest.ClotureBudgetaireRestController;
+import com.sodepa.erp.budgetaire.ecart.infrastructure.adapter.EcartAdapter;
+import com.sodepa.erp.budgetaire.ecart.presentation.rest.EcartRestController;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.AnnulationEngagementAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.BonCommandeAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.EditionEngagementAdapter;
@@ -26,6 +31,8 @@ import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgeta
 import com.sodepa.erp.budgetaire.exercice.presentation.rest.ExerciceBudgetaireRestController;
 import com.sodepa.erp.budgetaire.importation.infrastructure.adapter.ImportBudgetAdapter;
 import com.sodepa.erp.budgetaire.importation.presentation.rest.ImportBudgetRestController;
+import com.sodepa.erp.budgetaire.indicateur.infrastructure.adapter.IndicateurAdapter;
+import com.sodepa.erp.budgetaire.indicateur.presentation.rest.IndicateurRestController;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.presentation.rest.LigneBudgetaireRestController;
 import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.LiquidationAdapter;
@@ -43,6 +50,8 @@ import com.sodepa.erp.budgetaire.parametre.presentation.rest.ParametreBudgetaire
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.HistoriquePlansAdapter;
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAdapter;
 import com.sodepa.erp.budgetaire.plan.presentation.rest.PlanCodificationRestController;
+import com.sodepa.erp.budgetaire.rapport.infrastructure.adapter.RapportAdapter;
+import com.sodepa.erp.budgetaire.rapport.presentation.rest.RapportRestController;
 import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ActesReallocationAdapter;
 import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.AnalyseReallocationAdapter;
 import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ConsultationReallocationAdapter;
@@ -53,6 +62,10 @@ import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.VersionsBud
 import com.sodepa.erp.budgetaire.reallocation.presentation.rest.CircuitReallocationRestController;
 import com.sodepa.erp.budgetaire.reallocation.presentation.rest.ReallocationRestController;
 import com.sodepa.erp.budgetaire.reallocation.presentation.rest.VersionsBudgetRestController;
+import com.sodepa.erp.budgetaire.recette.infrastructure.adapter.EncaissementAdapter;
+import com.sodepa.erp.budgetaire.recette.infrastructure.adapter.FicheRecettesAdapter;
+import com.sodepa.erp.budgetaire.recette.infrastructure.adapter.RapprochementMensuelAdapter;
+import com.sodepa.erp.budgetaire.recette.presentation.rest.RecetteRestController;
 import com.sodepa.erp.budgetaire.situation.infrastructure.adapter.SituationBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.situation.presentation.rest.SituationBudgetaireRestController;
 import com.sodepa.erp.budgetaire.source.infrastructure.adapter.SourceFinancementAdapter;
@@ -89,6 +102,16 @@ import java.util.Map;
 import java.util.TreeSet;
 
 import static com.sodepa.erp.utils.Permissions.*;
+import static com.sodepa.erp.utils.Permissions.CLORE_BUDGET_EXERCICE;
+import static com.sodepa.erp.utils.Permissions.CONSTATER_BUDGET_ENCAISSEMENT;
+import static com.sodepa.erp.utils.Permissions.ETABLIR_BUDGET_RAPPORT;
+import static com.sodepa.erp.utils.Permissions.EXPLIQUER_BUDGET_ECART;
+import static com.sodepa.erp.utils.Permissions.GET_BUDGET_RAPPORT_INFO;
+import static com.sodepa.erp.utils.Permissions.GET_BUDGET_RAPPROCHEMENT;
+import static com.sodepa.erp.utils.Permissions.GET_BUDGET_RECETTE_INFO;
+import static com.sodepa.erp.utils.Permissions.IMPUTER_BUDGET_ENCAISSEMENT;
+import static com.sodepa.erp.utils.Permissions.PREPARER_BUDGET_CLOTURE;
+import static com.sodepa.erp.utils.Permissions.SAISIR_BUDGET_INDICATEUR;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
@@ -317,6 +340,42 @@ class ReferentielsBudgetairesPermissionsTest {
                     "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_SOURCE_FINANCEMENT,
                     "lister", GET_BUDGET_SOURCE_FINANCEMENT_INFO,
                     "consulter", GET_BUDGET_SOURCE_FINANCEMENT_INFO)),
+            new Referentiel(RecetteRestController.class, EncaissementAdapter.class, Map.of(
+                    "lister", GET_BUDGET_RECETTE_INFO,
+                    "constater", CONSTATER_BUDGET_ENCAISSEMENT,
+                    "imputer", IMPUTER_BUDGET_ENCAISSEMENT,
+                    "annuler", IMPUTER_BUDGET_ENCAISSEMENT)),
+            new Referentiel(RecetteRestController.class, EtatsDepensesAdapter.class, Map.of(
+                    "exporterEncaissements", GET_BUDGET_RECETTE_INFO)),
+            new Referentiel(RecetteRestController.class, FicheRecettesAdapter.class, Map.of(
+                    "consulterFiche", GET_BUDGET_RECETTE_INFO,
+                    "exporterFiche", GET_BUDGET_RECETTE_INFO)),
+            new Referentiel(RecetteRestController.class, RapprochementMensuelAdapter.class, Map.of(
+                    "consulterRapprochement", GET_BUDGET_RAPPROCHEMENT,
+                    "exporterRapprochement", GET_BUDGET_RAPPROCHEMENT)),
+            new Referentiel(EcartRestController.class, EcartAdapter.class, Map.of(
+                    "listerEcarts", GET_BUDGET_RAPPORT_INFO,
+                    "expliquer", EXPLIQUER_BUDGET_ECART,
+                    "piece", GET_BUDGET_RAPPORT_INFO)),
+            new Referentiel(IndicateurRestController.class, IndicateurAdapter.class, Map.of(
+                    "listerIndicateurs", GET_BUDGET_RAPPORT_INFO,
+                    "saisirValeur", SAISIR_BUDGET_INDICATEUR)),
+            new Referentiel(RapportRestController.class, RapportAdapter.class, Map.of(
+                    "listerRapports", GET_BUDGET_RAPPORT_INFO,
+                    "consulterRapport", GET_BUDGET_RAPPORT_INFO,
+                    "exporterRapport", GET_BUDGET_RAPPORT_INFO,
+                    "genererRapports", ETABLIR_BUDGET_RAPPORT,
+                    "remettreRapport", ETABLIR_BUDGET_RAPPORT)),
+            new Referentiel(ClotureBudgetaireRestController.class, ClotureAdapter.class, Map.of(
+                    "etatCloture", GET_BUDGET_RAPPORT_INFO,
+                    "exporterCloture", GET_BUDGET_RAPPORT_INFO,
+                    "demanderCloture", PREPARER_BUDGET_CLOTURE,
+                    "validerCloture", CLORE_BUDGET_EXERCICE,
+                    "refuserCloture", CLORE_BUDGET_EXERCICE)),
+            new Referentiel(ClotureBudgetaireRestController.class, ReportAdapter.class, Map.of(
+                    "proposerReports", PREPARER_BUDGET_CLOTURE,
+                    "designerLigne", PREPARER_BUDGET_CLOTURE,
+                    "deciderReports", CLORE_BUDGET_EXERCICE)),
             new Referentiel(StructureBudgetaireRestController.class, StructureBudgetaireAdapter.class, Map.of(
                     "initCreer", INIT_CREATE_BUDGET_STRUCTURE,
                     "verifierCreation", INIT_CREATE_BUDGET_STRUCTURE,

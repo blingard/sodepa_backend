@@ -71,6 +71,9 @@ public enum CodeParametre {
             DomaineParametre.BUDGET, GroupeOrdonne.ALERTES_CONSOMMATION, "[JP] (proposition)"),
     ALERTE_CONSOMMATION_SECONDE("Seconde alerte de consommation d'une ligne", UniteParametre.POURCENT,
             DomaineParametre.BUDGET, GroupeOrdonne.ALERTES_CONSOMMATION, "[JP] (proposition)"),
+    /** Une ligne qui a engagé moins que cette part de son crédit au prorata des mois écoulés est à expliquer. */
+    ECART_SEUIL_ECONOMIE("Seuil d'économie à expliquer, en part du crédit au prorata des mois écoulés",
+            UniteParametre.POURCENT, DomaineParametre.BUDGET, null, "[PB III 2] (proposition)"),
     RAPPORT_MENSUEL_UNITES_JOUR("Jour de remise du rapport mensuel des unités", UniteParametre.JOUR_DU_MOIS,
             DomaineParametre.BUDGET, GroupeOrdonne.RAPPORTS_MENSUELS, "[PB III 2]"),
     RAPPORT_MENSUEL_SODEPA_JOUR("Jour de remise du rapport mensuel de la SODEPA", UniteParametre.JOUR_DU_MOIS,
