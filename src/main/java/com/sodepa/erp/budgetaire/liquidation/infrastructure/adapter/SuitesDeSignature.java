@@ -24,8 +24,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Ce que la signature d'un bon rend dû aussitôt : l'avance d'une mission, le
- * solde d'une facture que le bon complète. Dans la transaction de la
+ * Ce que la signature d'un bon rend dû aussitôt : l'avance d'une mission, la
+ * paie du mois, le solde d'une facture que le bon complète. Dans la transaction de la
  * signature : l'un ne va pas sans l'autre.
  */
 @Component
@@ -45,6 +45,9 @@ public class SuitesDeSignature {
             solderLaFacture(be);
         } else if (be.getTypeDepense() == TypeDepense.MISSION) {
             avancer(be, signature.signeLe());
+        } else if (be.getTypeDepense() == TypeDepense.PAIE) {
+            // Le DG signe le bon avec les titres de paiement : tout est dû (US-BUD-221).
+            liquider(be, TypeLiquidation.PAIE, be.getReferencePiece(), be.getMontant());
         }
     }
 

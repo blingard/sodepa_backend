@@ -258,7 +258,7 @@ public class LiquidationAdapter {
                 .orElseThrow(() -> new RessourceIntrouvableException("Cette liquidation n'existe pas."));
     }
 
-    LiquidationOutput sortie(LiquidationEntity liquidation) {
+    public LiquidationOutput sortie(LiquidationEntity liquidation) {
         return sorties(List.of(liquidation)).getFirst();
     }
 

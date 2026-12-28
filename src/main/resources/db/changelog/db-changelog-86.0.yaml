@@ -1,0 +1,54 @@
+# Changelog 86.0 — alertes de consommation (US-BUD-225).
+#
+# Une ligne n'alerte qu'une fois par seuil : la table garde ce qui est déjà parti.
+databaseChangeLog:
+  - changeSet:
+      id: 86.0-01-budget-alerte
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_alerte
+      changes:
+        - createTable:
+            tableName: budget_alerte
+            remarks: Alertes de consommation déjà envoyées (US-BUD-225)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: ligne_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: seuil
+                  type: integer
+                  remarks: Seuil franchi, en pour cent du crédit ouvert
+                  constraints:
+                    nullable: false
+              - column:
+                  name: taux
+                  type: integer
+                  remarks: Taux d'engagement au moment de l'alerte
+                  constraints:
+                    nullable: false
+              - column:
+                  name: signalee_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_alerte
+            baseColumnNames: ligne_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_budget_alerte_ligne
+        - addUniqueConstraint:
+            tableName: budget_alerte
+            columnNames: ligne_id, seuil
+            constraintName: uk_budget_alerte_ligne_seuil

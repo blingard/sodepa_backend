@@ -135,6 +135,23 @@ class ExecutionBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
     }
 
     @Test
+    @DisplayName("Une opération validée qui franchit 80 % laisse son alerte en base (US-BUD-225)")
+    void alerteApresValidation() {
+        ouvrir(vaccins, DIX_MILLIONS).exigerAcceptee();
+        viser("DA-80", vaccins, 9_000_000L).exigerAcceptee();
+        assertThat(alertesDe(vaccins)).as("une mise de côté n'est pas une consommation").isZero();
+        execution.engager(new EngagementInput("BE-80", piece("BE", "BE-80"), null, "DA-80",
+                List.of(new Imputation(vaccins, 8_500_000L)))).exigerAcceptee();
+        assertThat(alertesDe(vaccins)).isEqualTo(1L);
+    }
+
+    private long alertesDe(UUID ligne) {
+        return enTransaction(() -> ((Number) em.getEntityManager().createNativeQuery(
+                "SELECT count(*) FROM budget_alerte WHERE ligne_id = :ligne").setParameter("ligne", ligne)
+                .getSingleResult()).longValue());
+    }
+
+    @Test
     @DisplayName("Montants issus des mouvements : ouverture 10 M, visa 2,4 M, engagement 2,3 M → mis de côté 0, engagé 2,3 M, disponible 7,7 M")
     void montantsIssusDesMouvements() {
         ouvrir(vaccins, DIX_MILLIONS).exigerAcceptee();

@@ -2,6 +2,8 @@ package com.sodepa.erp.budgetaire;
 
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter;
 import com.sodepa.erp.budgetaire.anomalie.presentation.rest.AnomalieRestController;
+import com.sodepa.erp.budgetaire.caisse.infrastructure.adapter.CaisseBAdapter;
+import com.sodepa.erp.budgetaire.caisse.presentation.rest.CaisseBRestController;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.AnnulationEngagementAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.BonCommandeAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.EditionEngagementAdapter;
@@ -29,6 +31,8 @@ import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.NatureBudgetaireA
 import com.sodepa.erp.budgetaire.nature.presentation.rest.NatureBudgetaireRestController;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.presentation.rest.NomenclatureRestController;
+import com.sodepa.erp.budgetaire.paie.infrastructure.adapter.PaieBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.paie.presentation.rest.PaieBudgetaireRestController;
 import com.sodepa.erp.budgetaire.paiement.infrastructure.adapter.PaiementAdapter;
 import com.sodepa.erp.budgetaire.paiement.presentation.rest.PaiementRestController;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudgetaireAdapter;
@@ -210,6 +214,14 @@ class ReferentielsBudgetairesPermissionsTest {
                     "lister", GET_BUDGET_ENGAGEMENT_INFO)),
             new Referentiel(PaiementRestController.class, PaiementAdapter.class, Map.of(
                     "constater", CONSTATER_BUDGET_PAIEMENT,
+                    "lister", GET_BUDGET_ENGAGEMENT_INFO)),
+            new Referentiel(PaieBudgetaireRestController.class, PaieBudgetaireAdapter.class, Map.of(
+                    "engager", ENGAGER_BUDGET_PAIE,
+                    "signer", TRAITER_BUDGET_ENGAGEMENT,
+                    "lister", GET_BUDGET_ENGAGEMENT_INFO)),
+            new Referentiel(CaisseBRestController.class, CaisseBAdapter.class, Map.of(
+                    "reapprovisionner", GERER_BUDGET_CAISSE_B,
+                    "justifier", GERER_BUDGET_CAISSE_B,
                     "lister", GET_BUDGET_ENGAGEMENT_INFO)),
             new Referentiel(AnomalieRestController.class, AnomalieAdapter.class, Map.of(
                     "lister", TRAITER_BUDGET_ANOMALIE,

@@ -472,6 +472,10 @@ public enum Permissions {
     SIGNER_BUDGET_ENGAGEMENT_UNITE(DomainePermission.BUDGET, "Signer les bons d'engagement de son unité."),
     /** Annuler ou réduire un bon avec un motif ; pour un bon signé, une autre personne que son auteur. */
     ANNULER_BUDGET_ENGAGEMENT(DomainePermission.BUDGET, "Annuler ou réduire un bon d'engagement."),
+    /** Engager la masse salariale du mois, une fois les états signés (RG-BUD-027). */
+    ENGAGER_BUDGET_PAIE(DomainePermission.BUDGET, "Engager la paie du mois sur le budget."),
+    /** Réapprovisionner la caisse B et imputer ses dépenses réelles (RG-BUD-030). */
+    GERER_BUDGET_CAISSE_B(DomainePermission.BUDGET, "Réapprovisionner la caisse B et justifier ses dépenses."),
     /** Constater ce que la SODEPA doit sur un bon signé : l'ordonnateur, DG ou directeur d'unité (RG-BUD-025). */
     LIQUIDER_BUDGET_ENGAGEMENT(DomainePermission.BUDGET, "Liquider un bon d'engagement sur facture et service fait."),
     /** Passer une dépense liquidée en « payé » : la Trésorerie (F-BUD-034). */

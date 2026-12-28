@@ -1,6 +1,9 @@
 package com.sodepa.erp.budgetaire;
 
+import com.sodepa.erp.budgetaire.alerte.infrastructure.adapter.AlerteConsommation;
+import com.sodepa.erp.budgetaire.alerte.infrastructure.adapter.EcouteConsommation;
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter;
+import com.sodepa.erp.budgetaire.caisse.infrastructure.adapter.CaisseBAdapter;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.export.ExportTableaux;
 import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
@@ -39,6 +42,7 @@ import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.PrononceLiqu
 import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.SuitesDeSignature;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.regles.RegleCreationElement;
+import com.sodepa.erp.budgetaire.paie.infrastructure.adapter.PaieBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.paiement.infrastructure.adapter.PaiementAdapter;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.HistoriquePlansAdapter;
@@ -150,6 +154,10 @@ import static org.mockito.Mockito.when;
         SuitesDeSignature.class,
         AnomalieAdapter.class,
         PaiementAdapter.class,
+        PaieBudgetaireAdapter.class,
+        CaisseBAdapter.class,
+        AlerteConsommation.class,
+        EcouteConsommation.class,
         HistoriqueLigneAdapter.class,
         SituationBudgetaireAdapter.class,
         ExportTableaux.class,

@@ -4,6 +4,7 @@ import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.entities.TypeAnomalie;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.NomsActeurs;
+import com.sodepa.erp.budgetaire.depense.application.TypeDepense;
 import com.sodepa.erp.budgetaire.depense.infrastructure.entities.ImputationLigne;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.DossierEngagement;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.EngagementEntity;
@@ -71,6 +72,11 @@ public class PaiementAdapter {
         EngagementEntity be = dossiers.aModifier(engagementRepository.findByNumero(numero)
                 .map(EngagementEntity::getId)
                 .orElseThrow(() -> new RessourceIntrouvableException("Aucun bon d'engagement ne porte le numéro " + numero + ".")));
+
+        if (be.getTypeDepense() == TypeDepense.CAISSE_B) {
+            return ResultatPaiement.refuse("CAISSE_B_A_JUSTIFIER", "Le bon " + be.getNumero()
+                    + " réapprovisionne la caisse B : ses dépenses sont payées à leur justification.", Map.of());
+        }
 
         // Après le verrou du bon : deux envois simultanés du même paiement passent l'un après l'autre.
         Optional<PaiementEntity> connu = paiementRepository.findByCle(cle);

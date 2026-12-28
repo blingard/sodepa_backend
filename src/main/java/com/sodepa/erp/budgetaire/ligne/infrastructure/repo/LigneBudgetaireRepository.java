@@ -269,9 +269,10 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
     /**
      * Ce qu'affiche une dépense de ses lignes : chaque rang est {@code [ligne,
      * code élément, libellé élément, code nature, libellé nature, crédit
-     * ouvert, mis de côté, engagé]}, les compteurs {@code null} sans mouvement.
+     * ouvert, mis de côté, engagé, structure]}, les compteurs {@code null} sans
+     * mouvement.
      */
-    @Query("select l.id, e.code, e.libelle, n.code, n.libelle, s.creditOuvert, s.misDeCote, s.engage"
+    @Query("select l.id, e.code, e.libelle, n.code, n.libelle, s.creditOuvert, s.misDeCote, s.engage, l.structureId"
             + " from LigneBudgetaireEntity l"
             + " join ElementProgrammatiqueEntity e on e.id = l.elementId"
             + " join NatureBudgetaireEntity n on n.id = l.natureId"

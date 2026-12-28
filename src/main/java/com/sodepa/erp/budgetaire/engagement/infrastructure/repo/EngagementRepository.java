@@ -30,8 +30,13 @@ public interface EngagementRepository extends JpaRepository<EngagementEntity, UU
     List<EngagementEntity> findByDossierModuleAndDossierIdAndEtatNot(String module, UUID dossierId,
                                                                     EtatEngagement etat);
 
-    List<EngagementEntity> findByExerciceIdAndTypeDepenseAndPeriode(UUID exerciceId, TypeDepense typeDepense,
-                                                                    String periode);
+    List<EngagementEntity> findByExerciceIdAndTypeDepenseAndEtatNot(UUID exerciceId, TypeDepense typeDepense,
+                                                                    EtatEngagement etat);
+
+    List<EngagementEntity> findByExerciceIdAndTypeDepenseAndPeriodeAndEtatNot(UUID exerciceId, TypeDepense typeDepense,
+                                                                              String periode, EtatEngagement etat);
+
+    List<EngagementEntity> findByTypeDepenseAndEtatNot(TypeDepense typeDepense, EtatEngagement etat);
 
     List<EngagementEntity> findByEngagementInitialId(UUID engagementInitialId);
 
