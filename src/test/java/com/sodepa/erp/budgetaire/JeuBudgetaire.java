@@ -1,5 +1,7 @@
 package com.sodepa.erp.budgetaire;
 
+import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
+import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
@@ -28,13 +30,16 @@ import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.rh.infrastructure.entities.Sexe;
 import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
+import com.sodepa.erp.utils.Permissions;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.sodepa.erp.budgetaire.BudgetaireIntegrationTest.CHEF_BUDGET;
@@ -181,6 +186,15 @@ public final class JeuBudgetaire {
         return ligne(structureNdokayo, element, nature, creditInitial);
     }
 
+    /** Ligne du ranch de Ndokayo sur une autre source que les ressources propres. */
+    public UUID ligneFinancee(UUID element, UUID nature, UUID source, long creditInitial) {
+        UUID id = ligne(structureNdokayo, element, nature, creditInitial);
+        em.find(LigneBudgetaireEntity.class, id).setSourceId(source);
+        em.flush();
+        em.clear();
+        return id;
+    }
+
     /** Ligne de 2027 d'une structure ajoutée au jeu. */
     public UUID ligne(UUID structure, UUID element, UUID nature, long creditInitial) {
         return ligneDe(exercice2027, structure, element, nature, creditInitial);
@@ -298,7 +312,10 @@ public final class JeuBudgetaire {
      */
     public void effacer() {
         var base = em.getEntityManager();
-        base.createNativeQuery("TRUNCATE budget_mouvement, budget_operation, budget_ligne_situation, budget_alerte").executeUpdate();
+        // CASCADE : les avis, pièces, étapes et versions d'une réallocation partent avec elle.
+        base.createNativeQuery("TRUNCATE budget_mouvement, budget_operation, budget_ligne_situation, budget_alerte,"
+                + " budget_reallocation, budget_compteur_numero CASCADE").executeUpdate();
+        base.createQuery("delete from DocumentGedEntity d where d.typeEntite = 'BUDGET_REALLOCATION'").executeUpdate();
         List<UUID> exercices = new ArrayList<>(List.of(exercice2027));
         ajouts.stream().filter(a -> a.type() == ExerciceBudgetaireEntity.class).forEach(a -> exercices.add(a.id()));
         base.createQuery("delete from LigneBudgetaireEntity l where l.exerciceId in :exercices")
@@ -380,14 +397,37 @@ public final class JeuBudgetaire {
 
     /** Autre nature de dépense de fonctionnement (salaires, fournitures…), sur son propre compte. */
     public UUID ajouterNature(String code, String libelle) {
+        return ajouterNature(code, libelle, SectionBudgetaire.FONCTIONNEMENT);
+    }
+
+    public UUID ajouterNature(String code, String libelle, SectionBudgetaire section) {
         UUID id = UUID.randomUUID();
         UUID compte = compteComptable("IT" + code, libelle);
         em.persist(NatureBudgetaireEntity.builder().id(id).code("IT-" + code).libelle(libelle)
-                .section(SectionBudgetaire.FONCTIONNEMENT).sens(SensBudgetaire.DEPENSE).compteId(compte).actif(true)
+                .section(section).sens(SensBudgetaire.DEPENSE).compteId(compte).actif(true)
                 .creePar(CHEF_BUDGET).creeLe(MAINTENANT).validePar(VALIDATEUR).valideLe(MAINTENANT).build());
         naturesAjoutees.add(id);
         em.flush();
         return id;
+    }
+
+    public UUID ajouterSource(String code, TypeSourceFinancement type) {
+        UUID id = UUID.randomUUID();
+        ajouter(id, SourceFinancementEntity.builder().id(id).code(code).libelle("Source " + code).type(type).actif(true)
+                .creePar(CHEF_BUDGET).creeLe(MAINTENANT).validePar(VALIDATEUR).valideLe(MAINTENANT).build());
+        return id;
+    }
+
+    /** Rattache au poste un profil qui donne ces habilitations : ses titulaires reçoivent les messages correspondants. */
+    public void habiliter(UUID poste, Permissions... permissions) {
+        // Ces identifiants sont tirés à l'écriture : une entité qui a déjà le sien serait prise pour détachée.
+        ProfilFonctionnelEntity profil = em.persistAndFlush(ProfilFonctionnelEntity.builder()
+                .code("IT_PROFIL_" + ajouts.size()).libelle("Profil de test " + ajouts.size())
+                .permissions(new HashSet<>(Set.of(permissions))).actif(true).build());
+        ajouts.add(new Ajout(ProfilFonctionnelEntity.class, profil.getId()));
+        ProfilPosteEntity rattachement = em.persistAndFlush(ProfilPosteEntity.builder().posteId(poste).profil(profil)
+                .dateRattachement(MAINTENANT).build());
+        ajouts.add(new Ajout(ProfilPosteEntity.class, rattachement.getId()));
     }
 
     private UUID compteComptable(String code, String intitule) {

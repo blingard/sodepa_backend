@@ -662,6 +662,8 @@ app:
           - /api/budget/paie/**
           - /api/budget/caisse-b
           - /api/budget/caisse-b/**
+          - /api/budget/reallocations
+          - /api/budget/reallocations/**
         methods:
           - POST
           - PUT
@@ -676,6 +678,7 @@ app:
           - /api/budget/engagements/*/document
           - /api/budget/engagements/*/bon_commande/document
           - /api/budget/engagements/*/pieces/*
+          - /api/budget/reallocations/*/pieces/*
         methods:
           - GET
         limit: 30
@@ -701,6 +704,8 @@ app:
           - /api/budget/paie/**
           - /api/budget/caisse-b
           - /api/budget/caisse-b/**
+          - /api/budget/reallocations
+          - /api/budget/reallocations/**
         methods:
           - GET
         limit: 120

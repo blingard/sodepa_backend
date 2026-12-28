@@ -43,6 +43,16 @@ import com.sodepa.erp.budgetaire.parametre.presentation.rest.ParametreBudgetaire
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.HistoriquePlansAdapter;
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAdapter;
 import com.sodepa.erp.budgetaire.plan.presentation.rest.PlanCodificationRestController;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ActesReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.AnalyseReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ConsultationReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.DecisionReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.DemandeReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ExecutionReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.VersionsBudgetAdapter;
+import com.sodepa.erp.budgetaire.reallocation.presentation.rest.CircuitReallocationRestController;
+import com.sodepa.erp.budgetaire.reallocation.presentation.rest.ReallocationRestController;
+import com.sodepa.erp.budgetaire.reallocation.presentation.rest.VersionsBudgetRestController;
 import com.sodepa.erp.budgetaire.situation.infrastructure.adapter.SituationBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.situation.presentation.rest.SituationBudgetaireRestController;
 import com.sodepa.erp.budgetaire.source.infrastructure.adapter.SourceFinancementAdapter;
@@ -252,6 +262,42 @@ class ReferentielsBudgetairesPermissionsTest {
                     "decider", VALIDATE_OR_REJECT_BUDGET_POINT_CONTROLE,
                     "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_POINT_CONTROLE,
                     "lister", GET_BUDGET_ENGAGEMENT_INFO)),
+            new Referentiel(ReallocationRestController.class, ConsultationReallocationAdapter.class, Map.of(
+                    "lister", GET_BUDGET_REALLOCATION_INFO,
+                    "aTraiter", GET_BUDGET_REALLOCATION_INFO,
+                    "etatConsolide", GET_BUDGET_REALLOCATION_INFO,
+                    "exporterEtat", GET_BUDGET_REALLOCATION_INFO,
+                    "consulter", GET_BUDGET_REALLOCATION_INFO,
+                    "telechargerPiece", GET_BUDGET_REALLOCATION_INFO,
+                    "exporterTableau", GET_BUDGET_REALLOCATION_INFO)),
+            new Referentiel(ReallocationRestController.class, EtatsDepensesAdapter.class, Map.of(
+                    "exporterReallocations", GET_BUDGET_REALLOCATION_INFO)),
+            new Referentiel(ReallocationRestController.class, DemandeReallocationAdapter.class, Map.of(
+                    "demander", DEMANDER_BUDGET_REALLOCATION,
+                    "completer", DEMANDER_BUDGET_REALLOCATION,
+                    "abandonner", DEMANDER_BUDGET_REALLOCATION,
+                    "chercherLignes", DEMANDER_BUDGET_REALLOCATION,
+                    "classer", DEMANDER_BUDGET_REALLOCATION)),
+            new Referentiel(CircuitReallocationRestController.class, AnalyseReallocationAdapter.class, Map.of(
+                    "analyser", ANALYSER_BUDGET_REALLOCATION,
+                    "demanderComplement", ANALYSER_BUDGET_REALLOCATION,
+                    "classerSansSuite", ANALYSER_BUDGET_REALLOCATION,
+                    "proposer", PROPOSER_BUDGET_REALLOCATION,
+                    "renvoyer", PROPOSER_BUDGET_REALLOCATION)),
+            new Referentiel(CircuitReallocationRestController.class, DecisionReallocationAdapter.class, Map.of(
+                    "donnerAvis", DONNER_AVIS_BUDGET_REALLOCATION,
+                    "decider", DECIDER_BUDGET_REALLOCATION,
+                    "prendreMesure", PRENDRE_MESURE_CONSERVATOIRE_BUDGET)),
+            new Referentiel(CircuitReallocationRestController.class, ActesReallocationAdapter.class, Map.of(
+                    "enregistrerResolution", ENREGISTRER_ACTE_BUDGET_REALLOCATION,
+                    "saisirTutelle", ENREGISTRER_ACTE_BUDGET_REALLOCATION,
+                    "enregistrerReponse", ENREGISTRER_ACTE_BUDGET_REALLOCATION)),
+            new Referentiel(CircuitReallocationRestController.class, ExecutionReallocationAdapter.class, Map.of(
+                    "executer", EXECUTER_BUDGET_REALLOCATION)),
+            new Referentiel(VersionsBudgetRestController.class, VersionsBudgetAdapter.class, Map.of(
+                    "listerVersions", GET_BUDGET_LIGNE_INFO,
+                    "listerLignesVersion", GET_BUDGET_LIGNE_INFO,
+                    "exporterLignesVersion", GET_BUDGET_LIGNE_INFO)),
             new Referentiel(ParametreBudgetaireRestController.class, ParametreBudgetaireAdapter.class, Map.of(
                     "initProgrammer", INIT_UPDATE_BUDGET_PARAMETRE,
                     "initAnnuler", INIT_UPDATE_BUDGET_PARAMETRE,

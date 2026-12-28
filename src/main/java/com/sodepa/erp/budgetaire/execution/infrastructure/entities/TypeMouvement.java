@@ -5,10 +5,9 @@ package com.sodepa.erp.budgetaire.execution.infrastructure.entities;
  * spécification), chacun rattaché au compteur qu'il fait varier.
  *
  * <p>
- * Tous s'écrivent par le moteur d'exécution, sauf la réallocation, qui arrive
- * avec sa story (307). Le montant d'un
- * mouvement est signé : une libération ou un désengagement est négatif, et un
- * mouvement inverse a le signe opposé de celui qu'il corrige.
+ * Tous s'écrivent par le moteur d'exécution. Le montant d'un mouvement est
+ * signé : une libération ou un désengagement est négatif, et un mouvement
+ * inverse a le signe opposé de celui qu'il corrige.
  * </p>
  */
 public enum TypeMouvement {

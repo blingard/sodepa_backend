@@ -246,7 +246,9 @@ public class MoteurExecution {
         }
         LocalDate aujourdhui = LocalDate.now(horloge);
         LocalDate date = d.date() == null || d.date().isAfter(aujourdhui) ? aujourdhui : d.date();
-        return (d.type() == TypeOperation.OUVERTURE ? Optional.<Map<UUID, PlafondLigne>>empty()
+        // Le régime transitoire autorise des dépenses, il n'ouvre ni ne déplace de crédit.
+        boolean surLeCredit = d.type() == TypeOperation.OUVERTURE || d.type() == TypeOperation.REALLOCATION;
+        return (surLeCredit ? Optional.<Map<UUID, PlafondLigne>>empty()
                 : regimeTransitoire.plafonds(exercice, lignesTouchees, date))
                 .orElseThrow(() -> new Refus(RefusOperation.simple("BUDGET_NON_EXECUTOIRE",
                         "Le budget " + exercice.getAnnee() + " n'est pas encore exécutoire.")));
@@ -297,6 +299,11 @@ public class MoteurExecution {
             case JUSTIFICATION -> justification(d, origine);
             case RECETTE -> d.imputations().stream()
                     .map(i -> new Prevu(i.ligneId(), TypeMouvement.RECETTE, i.montant(), operationId)).toList();
+            case REALLOCATION -> List.of(
+                    new Prevu(d.imputations().getFirst().ligneId(), TypeMouvement.REALLOCATION,
+                            -d.imputations().getFirst().montant(), null),
+                    new Prevu(d.imputations().getLast().ligneId(), TypeMouvement.REALLOCATION,
+                            d.imputations().getLast().montant(), null));
             case CORRECTION -> correction(d, origine, mouvementsOrigine);
         };
     }

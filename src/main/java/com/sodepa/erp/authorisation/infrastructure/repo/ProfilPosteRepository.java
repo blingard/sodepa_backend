@@ -1,9 +1,10 @@
 package com.sodepa.erp.authorisation.infrastructure.repo;
 
-import org.springframework.data.repository.query.Param;
-import org.springframework.data.jpa.repository.Query;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilPosteEntity;
+import com.sodepa.erp.utils.Permissions;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -26,6 +27,11 @@ public interface ProfilPosteRepository extends JpaRepository<ProfilPosteEntity, 
 
     /** Postes auxquels ce profil est rattaché (contrôle SoD croisé et invalidation de cache). */
     List<ProfilPosteEntity> findByProfilId(UUID profilId);
+
+    /** Postes dont un profil actif donne cette permission : ceux qu'une tâche prévient. */
+    @Query("select distinct r.posteId from ProfilPosteEntity r join r.profil p join p.permissions x"
+            + " where p.actif = true and x = :permission")
+    List<UUID> postesHabilites(@Param("permission") Permissions permission);
 
     /** Rattachement du même profil au même poste (contrainte unique) : [id, code du profil]. */
     @Query(value = "SELECT CAST(r.id AS varchar), p.code || ' déjà rattaché au poste' FROM iam_profils_postes r"

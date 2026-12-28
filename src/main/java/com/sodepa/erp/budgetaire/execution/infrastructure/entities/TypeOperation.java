@@ -26,6 +26,8 @@ public enum TypeOperation {
     JUSTIFICATION("Justification de caisse"),
     /** Encaissement imputé sur une ligne de produits (RG-BUD-026). */
     RECETTE("Recette"),
+    /** Crédit déplacé d'une ligne à une autre par une réallocation décidée (US-BUD-307). */
+    REALLOCATION("Réallocation"),
     /** Mouvements inverses d'une opération erronée (RG-BUD-032). */
     CORRECTION("Correction");
 
@@ -43,7 +45,7 @@ public enum TypeOperation {
     /** Sens que doivent avoir les lignes imputées ; nul si l'opération accepte les deux. */
     public SensBudgetaire sensAttendu() {
         return switch (this) {
-            case MISE_DE_COTE, ENGAGEMENT, JUSTIFICATION -> SensBudgetaire.DEPENSE;
+            case MISE_DE_COTE, ENGAGEMENT, JUSTIFICATION, REALLOCATION -> SensBudgetaire.DEPENSE;
             case RECETTE -> SensBudgetaire.RECETTE;
             default -> null;
         };

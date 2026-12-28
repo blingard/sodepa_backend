@@ -13,6 +13,7 @@ import com.sodepa.erp.budgetaire.execution.infrastructure.entities.TypeOperation
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Ce que l'appelant demande au budget, quel que soit le type d'opération.
@@ -76,6 +77,12 @@ public record DemandeOperation(TypeOperation type, String cle, PieceOrigine piec
 
     public static DemandeOperation recette(OperationInput o) {
         return de(TypeOperation.RECETTE, o.cle(), o.piece(), o.dateOperation(), null, null, o.imputations());
+    }
+
+    /** Réallocation : la première ligne cède le montant, la seconde le reçoit. */
+    public static DemandeOperation reallocation(String cle, PieceOrigine piece, UUID source, UUID cible, long montant) {
+        return de(TypeOperation.REALLOCATION, cle, piece, null, null, null,
+                List.of(new Imputation(source, montant), new Imputation(cible, montant)));
     }
 
     public static DemandeOperation correction(CorrectionInput o) {

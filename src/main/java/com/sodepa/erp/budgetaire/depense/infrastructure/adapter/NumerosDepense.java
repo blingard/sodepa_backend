@@ -34,7 +34,11 @@ public class NumerosDepense {
         /** Visa budgétaire. */
         VB,
         /** Liquidation. */
-        LIQ
+        LIQ,
+        /** Demande de réallocation. */
+        REA,
+        /** Décision interne de réallocation. */
+        DR
     }
 
     private final EntityManager entityManager;

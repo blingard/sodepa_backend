@@ -21,10 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
-
-import static org.mockito.Mockito.when;
 
 /** Outils des tests qui partent d'un bon d'engagement : le viser, l'établir, compléter son dossier, le signer. */
 public abstract class AvecEngagements extends DepenseIntegrationTest {
@@ -40,10 +37,6 @@ public abstract class AvecEngagements extends DepenseIntegrationTest {
         pouvoir(Permissions.VISER_BUDGET_ENGAGEMENT_DAF, () -> DAF);
         pouvoir(Permissions.SIGNER_BUDGET_ENGAGEMENT_DG, () -> DG);
         pouvoir(Permissions.SIGNER_BUDGET_ENGAGEMENT_UNITE, () -> directeur);
-    }
-
-    protected void pouvoir(Permissions permission, Supplier<String> titulaire) {
-        when(utilsService.detientUnePermission(permission)).thenAnswer(i -> connecte().equals(titulaire.get()));
     }
 
     /** Demande du directeur, visée par le CSAFC. */

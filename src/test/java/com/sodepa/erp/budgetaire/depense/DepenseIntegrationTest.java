@@ -11,6 +11,7 @@ import com.sodepa.erp.budgetaire.execution.application.inputs.PieceOrigine;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.ligne.application.SituationLigne;
 import com.sodepa.erp.share.erreurs.ApiException;
+import com.sodepa.erp.utils.Permissions;
 import org.assertj.core.api.ThrowingConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,8 +23,10 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 /**
  * Socle des tests de dépenses : budget 2027 du ranch de Ndokayo exécutoire,
@@ -72,6 +75,11 @@ public abstract class DepenseIntegrationTest extends BudgetaireIntegrationTest {
     protected void ouvrir(UUID ligne, long montant) {
         execution.ouvrir(new OperationInput("ouverture-" + ligne, new PieceOrigine("BUDGET", "DECISION_EXECUTOIRE",
                 "DG-2026-087"), null, List.of(new Imputation(ligne, montant)))).exigerAcceptee();
+    }
+
+    /** Seul ce titulaire détient l'habilitation, quand un adaptateur demande qui peut agir. */
+    protected void pouvoir(Permissions permission, Supplier<String> titulaire) {
+        when(utilsService.detientUnePermission(permission)).thenAnswer(i -> connecte().equals(titulaire.get()));
     }
 
     /** Montants relus en base : les compteurs s'écrivent hors du contexte de persistance. */

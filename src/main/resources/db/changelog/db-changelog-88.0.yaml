@@ -1,0 +1,828 @@
+# Changelog 88.0 — réallocation des crédits (US-BUD-301 à 309).
+#
+# Une demande déplace un crédit d'une ligne vers une autre. Elle porte son
+# classement, son avancement et les montants des deux lignes figés à
+# l'exécution ; le crédit déplacé est au journal des mouvements. Chaque
+# exécution établit une version rectifiée de l'exercice, qui désigne la dernière
+# opération qu'elle comprend : le journal étant immuable, il en redonne les crédits.
+#
+# La table de décision (RG-BUD-018) est faite de paramètres datés : un seuil et
+# un niveau par critère, semés ici avec la recommandation de la procédure (H-22).
+databaseChangeLog:
+  - changeSet:
+      id: 88.0-01-budget-reallocation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_reallocation
+      changes:
+        - createTable:
+            tableName: budget_reallocation
+            remarks: Demandes de réallocation de crédits (F-BUD-021)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: numero
+                  type: varchar(60)
+                  remarks: Attribué par le système (RG-BUD-028)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ligne_source_id
+                  type: uuid
+                  remarks: Ligne qui cède le crédit
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ligne_cible_id
+                  type: uuid
+                  remarks: Ligne qui le reçoit
+                  constraints:
+                    nullable: false
+              - column:
+                  name: structure_source_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: structure_cible_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  remarks: FCFA
+                  constraints:
+                    nullable: false
+              - column:
+                  name: objet
+                  type: varchar(500)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: justification
+                  type: varchar(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: urgence
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: impact
+                  type: varchar(2000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: risques
+                  type: varchar(2000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: demandeur
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: demande_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: niveau
+                  type: varchar(20)
+                  remarks: NIVEAU_1 (DG), NIVEAU_2 (comité puis DG) ou NIVEAU_3 (Conseil d'Administration)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: taux
+                  type: numeric(20,2)
+                  remarks: Part du crédit initial de la ligne source, cumul compris
+              - column:
+                  name: deja_realloue
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: seuil
+                  type: numeric(5,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: criteres
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat_reprise
+                  type: varchar(30)
+              - column:
+                  name: cycle
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: complement_question
+                  type: varchar(2000)
+              - column:
+                  name: note_synthese
+                  type: varchar(4000)
+              - column:
+                  name: analysee_par
+                  type: varchar(100)
+              - column:
+                  name: analysee_le
+                  type: timestamp with time zone
+              - column:
+                  name: echeance_avis
+                  type: date
+                  remarks: Dernier jour laissé au comité
+              - column:
+                  name: relance_le
+                  type: timestamp with time zone
+              - column:
+                  name: decision_numero
+                  type: varchar(60)
+              - column:
+                  name: decidee_par
+                  type: varchar(100)
+              - column:
+                  name: decidee_le
+                  type: timestamp with time zone
+              - column:
+                  name: mesure_conservatoire
+                  type: boolean
+                  constraints:
+                    nullable: false
+              - column:
+                  name: mesure_justification
+                  type: varchar(2000)
+              - column:
+                  name: resolution_reference
+                  type: varchar(50)
+              - column:
+                  name: resolution_date
+                  type: date
+              - column:
+                  name: operation_id
+                  type: uuid
+                  remarks: Opération du journal qui a déplacé le crédit
+              - column:
+                  name: executee_par
+                  type: varchar(100)
+              - column:
+                  name: executee_le
+                  type: timestamp with time zone
+              - column:
+                  name: source_credit_ouvert
+                  type: bigint
+                  remarks: Montants juste avant l'exécution, figés pour le tableau rectifié
+              - column:
+                  name: source_consomme
+                  type: bigint
+              - column:
+                  name: cible_credit_ouvert
+                  type: bigint
+              - column:
+                  name: motif_retour
+                  type: varchar(1000)
+              - column:
+                  name: motif_cloture
+                  type: varchar(1000)
+              - column:
+                  name: version
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_reallocation_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation
+            baseColumnNames: ligne_source_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_reallocation_ligne_source
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation
+            baseColumnNames: ligne_cible_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_reallocation_ligne_cible
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation
+            baseColumnNames: operation_id
+            referencedTableName: budget_operation
+            referencedColumnNames: id
+            constraintName: fk_reallocation_operation
+        - addUniqueConstraint:
+            tableName: budget_reallocation
+            columnNames: numero
+            constraintName: uk_reallocation_numero
+        - addUniqueConstraint:
+            tableName: budget_reallocation
+            columnNames: operation_id
+            constraintName: uk_reallocation_operation
+        - addUniqueConstraint:
+            tableName: budget_reallocation
+            columnNames: decision_numero
+            constraintName: uk_reallocation_decision_numero
+        - createIndex:
+            tableName: budget_reallocation
+            indexName: idx_reallocation_exercice
+            columns:
+              - column:
+                  name: exercice_id
+        - createIndex:
+            tableName: budget_reallocation
+            indexName: idx_reallocation_ligne_source
+            columns:
+              - column:
+                  name: ligne_source_id
+        - createIndex:
+            tableName: budget_reallocation
+            indexName: idx_reallocation_ligne_cible
+            columns:
+              - column:
+                  name: ligne_cible_id
+        - sql:
+            sql: ALTER TABLE budget_reallocation ADD CONSTRAINT ck_reallocation_montant CHECK (montant > 0)
+        - sql:
+            sql: ALTER TABLE budget_reallocation ADD CONSTRAINT ck_reallocation_lignes CHECK (ligne_source_id <> ligne_cible_id)
+        - sql:
+            sql: ALTER TABLE budget_reallocation ADD CONSTRAINT ck_reallocation_execution CHECK ((etat IN ('EXECUTEE','A_REGULARISER_CA')) = (operation_id IS NOT NULL))
+  - changeSet:
+      id: 88.0-02-budget-reallocation-point
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_reallocation_point
+      changes:
+        - createTable:
+            tableName: budget_reallocation_point
+            remarks: Réponses de la note technique, point par point
+            columns:
+              - column:
+                  name: reallocation_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rang
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: point
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: satisfait
+                  type: boolean
+                  constraints:
+                    nullable: false
+              - column:
+                  name: observation
+                  type: varchar(1000)
+        - addPrimaryKey:
+            tableName: budget_reallocation_point
+            columnNames: reallocation_id, rang
+            constraintName: pk_budget_reallocation_point
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation_point
+            baseColumnNames: reallocation_id
+            referencedTableName: budget_reallocation
+            referencedColumnNames: id
+            constraintName: fk_reallocation_point_reallocation
+  - changeSet:
+      id: 88.0-03-budget-reallocation-etape
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_reallocation_etape
+      changes:
+        - createTable:
+            tableName: budget_reallocation_etape
+            remarks: Historique d'une demande ; une étape ne se modifie pas
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: reallocation_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rang
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cycle
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: action
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: acteur
+                  type: varchar(100)
+                  remarks: Nul pour une relance de l'ERP
+              - column:
+                  name: le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: commentaire
+                  type: varchar(4000)
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation_etape
+            baseColumnNames: reallocation_id
+            referencedTableName: budget_reallocation
+            referencedColumnNames: id
+            constraintName: fk_reallocation_etape_reallocation
+        - addUniqueConstraint:
+            tableName: budget_reallocation_etape
+            columnNames: reallocation_id, rang
+            constraintName: uk_reallocation_etape_rang
+  - changeSet:
+      id: 88.0-04-budget-reallocation-piece
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_reallocation_piece
+      changes:
+        - createTable:
+            tableName: budget_reallocation_piece
+            remarks: Pièces du dossier, archivées dans la GED
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: reallocation_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: document_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nom
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: depose_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: depose_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation_piece
+            baseColumnNames: reallocation_id
+            referencedTableName: budget_reallocation
+            referencedColumnNames: id
+            constraintName: fk_reallocation_piece_reallocation
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation_piece
+            baseColumnNames: document_id
+            referencedTableName: ged_documents
+            referencedColumnNames: id
+            constraintName: fk_reallocation_piece_document
+        - createIndex:
+            tableName: budget_reallocation_piece
+            indexName: idx_reallocation_piece_reallocation
+            columns:
+              - column:
+                  name: reallocation_id
+  - changeSet:
+      id: 88.0-05-budget-reallocation-avis
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_reallocation_avis
+      changes:
+        - createTable:
+            tableName: budget_reallocation_avis
+            remarks: Avis motivé du comité de réallocation
+            columns:
+              - column:
+                  name: reallocation_id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: seance_le
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sens
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: opportunite
+                  type: varchar(1000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: regularite
+                  type: varchar(1000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: soutenabilite
+                  type: varchar(1000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: priorite
+                  type: varchar(1000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: financement
+                  type: varchar(1000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: enregistre_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: enregistre_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation_avis
+            baseColumnNames: reallocation_id
+            referencedTableName: budget_reallocation
+            referencedColumnNames: id
+            constraintName: fk_reallocation_avis_reallocation
+  - changeSet:
+      id: 88.0-06-budget-reallocation-membre
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_reallocation_membre
+      changes:
+        - createTable:
+            tableName: budget_reallocation_membre
+            remarks: Membres du comité présents
+            columns:
+              - column:
+                  name: reallocation_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rang
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: membre
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: budget_reallocation_membre
+            columnNames: reallocation_id, rang
+            constraintName: pk_budget_reallocation_membre
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation_membre
+            baseColumnNames: reallocation_id
+            referencedTableName: budget_reallocation_avis
+            referencedColumnNames: reallocation_id
+            constraintName: fk_reallocation_membre_reallocation
+  - changeSet:
+      id: 88.0-07-budget-reallocation-saisine
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_reallocation_saisine
+      changes:
+        - createTable:
+            tableName: budget_reallocation_saisine
+            remarks: Saisines des tutelles et leurs réponses (H-27)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: reallocation_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tutelle
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: saisie_le
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference_courrier
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: enregistree_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: repondue_le
+                  type: date
+              - column:
+                  name: reference_reponse
+                  type: varchar(100)
+              - column:
+                  name: reponse_enregistree_par
+                  type: varchar(100)
+        - addForeignKeyConstraint:
+            baseTableName: budget_reallocation_saisine
+            baseColumnNames: reallocation_id
+            referencedTableName: budget_reallocation
+            referencedColumnNames: id
+            constraintName: fk_reallocation_saisine_reallocation
+        - createIndex:
+            tableName: budget_reallocation_saisine
+            indexName: idx_reallocation_saisine_reallocation
+            columns:
+              - column:
+                  name: reallocation_id
+  - changeSet:
+      id: 88.0-08-budget-version-rectifiee
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_version_rectifiee
+      changes:
+        - createTable:
+            tableName: budget_version_rectifiee
+            remarks: Versions rectifiées d'un exercice (RG-BUD-033)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rang
+                  type: int
+                  remarks: 1 pour le premier budget rectifié ; 0 désigne le budget initial
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reallocation_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: operation_id
+                  type: uuid
+                  remarks: Dernière opération comprise dans cette version
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etablie_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etablie_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_version_rectifiee
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_version_rectifiee_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_version_rectifiee
+            baseColumnNames: reallocation_id
+            referencedTableName: budget_reallocation
+            referencedColumnNames: id
+            constraintName: fk_version_rectifiee_reallocation
+        - addForeignKeyConstraint:
+            baseTableName: budget_version_rectifiee
+            baseColumnNames: operation_id
+            referencedTableName: budget_operation
+            referencedColumnNames: id
+            constraintName: fk_version_rectifiee_operation
+        - addUniqueConstraint:
+            tableName: budget_version_rectifiee
+            columnNames: exercice_id, rang
+            constraintName: uk_version_rectifiee_rang
+        - addUniqueConstraint:
+            tableName: budget_version_rectifiee
+            columnNames: reallocation_id
+            constraintName: uk_version_rectifiee_reallocation
+  - changeSet:
+      id: 88.0-09-table-de-decision
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 0
+            sql: SELECT count(*) FROM budget_parametre_valeur WHERE code LIKE 'REALLOCATION_NIVEAU%'
+      changes:
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: d8feec49-84eb-5d07-b9a7-4ba01110faa4 }
+              - column: { name: code, value: REALLOCATION_NIVEAU_DEPASSEMENT }
+              - column: { name: valeur, valueNumeric: 2 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 3 g]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 09a6fbf3-0b83-5f3d-90cb-36fd0099a9ed }
+              - column: { name: code, value: REALLOCATION_NIVEAU_STRUCTURES }
+              - column: { name: valeur, valueNumeric: 2 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 3 g]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 538a8753-d0d6-5167-ade8-8d9c041a50b4 }
+              - column: { name: code, value: REALLOCATION_NIVEAU_INVESTISSEMENT }
+              - column: { name: valeur, valueNumeric: 3 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 3 g]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 62976f21-e8eb-5e78-8de5-1499ab55fad8 }
+              - column: { name: code, value: REALLOCATION_NIVEAU_DETTE }
+              - column: { name: valeur, valueNumeric: 3 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 3 g]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 0cde16d4-4187-5d3d-af50-dc1d609f7d71 }
+              - column: { name: code, value: REALLOCATION_NIVEAU_SUBVENTION }
+              - column: { name: valeur, valueNumeric: 3 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 3 g]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 205d8e19-db91-55ec-a9aa-ebbc25bc48ce }
+              - column: { name: code, value: REALLOCATION_NIVEAU_PERFORMANCE }
+              - column: { name: valeur, valueNumeric: 3 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 3 g]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 136ba8a7-fd83-5bfe-b257-231c814688bc }
+              - column: { name: code, value: REALLOCATION_NIVEAU_EQUILIBRE }
+              - column: { name: valeur, valueNumeric: 3 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 3 g]" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 8fff3dd0-3119-5354-beaf-262a5036af11 }
+              - column: { name: code, value: REALLOCATION_DELAI_COMITE }
+              - column: { name: valeur, valueNumeric: 5 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : proposition H-26" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
+        - insert:
+            tableName: budget_parametre_valeur
+            columns:
+              - column: { name: id, value: 15d89a4d-e974-5c54-b9ac-44efb5adfae5 }
+              - column: { name: code, value: REALLOCATION_ALERTE_REPETITION }
+              - column: { name: valeur, valueNumeric: 3 }
+              - column: { name: date_effet, valueDate: "2026-01-01" }
+              - column: { name: acte_reference, value: "Valeur initiale, spécification budgétaire § 8 : [PB III 3 f], proposition" }
+              - column: { name: annulee, valueBoolean: false }
+              - column: { name: cree_par, value: SYSTEME }
+              - column: { name: cree_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: valide_par, value: SYSTEME }
+              - column: { name: valide_le, valueDate: "2026-12-28T00:00:00" }
+              - column: { name: version, valueNumeric: 0 }
