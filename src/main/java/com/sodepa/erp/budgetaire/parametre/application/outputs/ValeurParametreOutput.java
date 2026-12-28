@@ -15,6 +15,8 @@ import java.util.UUID;
  *
  * @param id              identifiant, à passer à {@code init_annuler}
  * @param code            paramètre
+ * @param libelle         libellé du paramètre
+ * @param unite           unité de la valeur, sans laquelle une demande en attente ne se lit pas
  * @param valeur          valeur, sans zéros superflus
  * @param dateEffet       date à partir de laquelle elle s'applique
  * @param acteReference   note de service ou texte qui la fonde
@@ -33,6 +35,8 @@ import java.util.UUID;
 public record ValeurParametreOutput(
         UUID id,
         CodeParametre code,
+        String libelle,
+        UniteParametre unite,
         BigDecimal valeur,
         LocalDate dateEffet,
         String acteReference,
@@ -50,9 +54,10 @@ public record ValeurParametreOutput(
 ) {
 
     public static ValeurParametreOutput depuis(ValeurParametreEntity v, EtatValeurParametre etat, NomsActeurs noms) {
-        return new ValeurParametreOutput(v.getId(), v.getCode(), UniteParametre.affichable(v.getValeur()),
-                v.getDateEffet(), v.getActeReference(), etat, v.getMotifAnnulation(), v.getCreePar(), v.getCreeLe(),
-                v.getValidePar(), v.getValideLe(), v.getAnnuleePar(), v.getAnnuleeLe(),
+        return new ValeurParametreOutput(v.getId(), v.getCode(), v.getCode().libelle(), v.getCode().unite(),
+                UniteParametre.affichable(v.getValeur()), v.getDateEffet(), v.getActeReference(), etat,
+                v.getMotifAnnulation(), v.getCreePar(), v.getCreeLe(), v.getValidePar(), v.getValideLe(),
+                v.getAnnuleePar(), v.getAnnuleeLe(),
                 noms.de(v.getCreePar()), noms.de(v.getValidePar()), noms.de(v.getAnnuleePar()));
     }
 }

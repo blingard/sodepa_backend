@@ -369,6 +369,8 @@ class ParametreBudgetaireAdapterTest {
 
         var valeurs = adapter.consulter("ACHAT_BON_COMMANDE").valeurs();
 
+        assertEquals(CodeParametre.ACHAT_BON_COMMANDE.libelle(), valeurs.get(0).libelle());
+        assertEquals(CodeParametre.ACHAT_BON_COMMANDE.unite(), valeurs.get(0).unite());
         assertEquals("Awa Mbarga", valeurs.get(0).creeParNom());
         assertEquals("Paul Ndzana", valeurs.get(0).valideParNom());
         assertEquals("Awa Mbarga", valeurs.get(0).annuleeParNom());
