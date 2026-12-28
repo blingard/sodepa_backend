@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire.engagement.presentation.rest;
 
+import com.sodepa.erp.budgetaire.commun.export.FormatExport;
 import com.sodepa.erp.budgetaire.depense.presentation.requests.MotifRequest;
 import com.sodepa.erp.budgetaire.engagement.application.inputs.ListerBonsCommandeInput;
 import com.sodepa.erp.budgetaire.engagement.application.inputs.MotifEngagementInput;
@@ -8,12 +9,15 @@ import com.sodepa.erp.budgetaire.engagement.application.usecase.AnnulerBonComman
 import com.sodepa.erp.budgetaire.engagement.application.usecase.ListerBonsCommandeUseCase;
 import com.sodepa.erp.budgetaire.engagement.application.usecase.MettreEnDemeureUseCase;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.EtatBonCommande;
+import com.sodepa.erp.budgetaire.etat.application.inputs.ExporterListeInput;
+import com.sodepa.erp.budgetaire.etat.application.usecase.ExporterBonsCommandeUseCase;
 import com.sodepa.erp.utils.PageRecord;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,6 +37,7 @@ import java.util.UUID;
 public class BonCommandeRestController {
 
     private final ListerBonsCommandeUseCase listerBonsCommandeUseCase;
+    private final ExporterBonsCommandeUseCase exporterBonsCommandeUseCase;
     private final MettreEnDemeureUseCase mettreEnDemeureUseCase;
     private final AnnulerBonCommandeUseCase annulerBonCommandeUseCase;
 
@@ -41,6 +46,16 @@ public class BonCommandeRestController {
     @GetMapping
     public PageRecord<BonCommandeOutput> lister(@RequestParam(required = false) EtatBonCommande etat, Pageable pageable) {
         return listerBonsCommandeUseCase.execute(new ListerBonsCommandeInput(etat, pageable));
+    }
+
+    /** Toutes les lignes de la liste filtrée, sans pagination. */
+    @Operation(summary = "Exporter les bons de commande (XLSX ou PDF)")
+    @PreAuthorize("hasAuthority('GET_BUDGET_ENGAGEMENT_INFO')")
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> exporterBonsCommande(@RequestParam(required = false) EtatBonCommande etat,
+                                                       @RequestParam(required = false) FormatExport format) {
+        return exporterBonsCommandeUseCase.execute(new ExporterListeInput<>(
+                new ListerBonsCommandeInput(etat, Pageable.unpaged()), format)).enReponse();
     }
 
     @Operation(summary = "Mettre un fournisseur en demeure")

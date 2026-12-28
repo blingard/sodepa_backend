@@ -1,8 +1,11 @@
 package com.sodepa.erp.budgetaire.liquidation.presentation.rest;
 
+import com.sodepa.erp.budgetaire.commun.export.FormatExport;
 import com.sodepa.erp.budgetaire.depense.presentation.requests.ImputationRequest;
 import com.sodepa.erp.budgetaire.engagement.application.TypePiece;
 import com.sodepa.erp.budgetaire.engagement.application.outputs.EngagementDetailOutput;
+import com.sodepa.erp.budgetaire.etat.application.inputs.ExporterListeInput;
+import com.sodepa.erp.budgetaire.etat.application.usecase.ExporterLiquidationsUseCase;
 import com.sodepa.erp.budgetaire.liquidation.application.inputs.ComplementInput;
 import com.sodepa.erp.budgetaire.liquidation.application.inputs.LiquiderInput;
 import com.sodepa.erp.budgetaire.liquidation.application.inputs.ListerLiquidationsInput;
@@ -21,6 +24,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,6 +51,7 @@ public class LiquidationRestController {
     private final LiquiderEngagementUseCase liquiderEngagementUseCase;
     private final CompleterEngagementUseCase completerEngagementUseCase;
     private final ListerLiquidationsUseCase listerLiquidationsUseCase;
+    private final ExporterLiquidationsUseCase exporterLiquidationsUseCase;
 
     /**
      * Formulaire multipart : la partie {@code liquidation} (JSON) et les pièces
@@ -94,5 +99,20 @@ public class LiquidationRestController {
                                                 @RequestParam(required = false) String texte, Pageable pageable) {
         return listerLiquidationsUseCase.execute(new ListerLiquidationsInput(etat, engagementId, aPayer, enAttente,
                 texte, pageable));
+    }
+
+    /** Toutes les lignes de la liste filtrée, sans pagination. */
+    @Operation(summary = "Exporter les liquidations (XLSX ou PDF)")
+    @PreAuthorize("hasAuthority('GET_BUDGET_ENGAGEMENT_INFO')")
+    @GetMapping("/liquidations/export")
+    public ResponseEntity<byte[]> exporterLiquidations(@RequestParam(required = false) EtatLiquidation etat,
+                                                       @RequestParam(required = false) UUID engagementId,
+                                                       @RequestParam(defaultValue = "false") boolean aPayer,
+                                                       @RequestParam(defaultValue = "false") boolean enAttente,
+                                                       @RequestParam(required = false) String texte,
+                                                       @RequestParam(required = false) FormatExport format) {
+        return exporterLiquidationsUseCase.execute(new ExporterListeInput<>(
+                new ListerLiquidationsInput(etat, engagementId, aPayer, enAttente, texte, Pageable.unpaged()), format))
+                .enReponse();
     }
 }

@@ -18,6 +18,7 @@ import com.sodepa.erp.budgetaire.engagement.presentation.rest.PointControleRestC
 import com.sodepa.erp.budgetaire.engagement.presentation.rest.PropositionEngagementRestController;
 import com.sodepa.erp.budgetaire.engagement.presentation.rest.SignatureEngagementRestController;
 import com.sodepa.erp.budgetaire.engagement.presentation.rest.SuiviEngagementRestController;
+import com.sodepa.erp.budgetaire.etat.infrastructure.adapter.EtatsDepensesAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
 import com.sodepa.erp.budgetaire.execution.presentation.rest.HistoriqueLigneRestController;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.DecisionExecutoireAdapter;
@@ -178,6 +179,8 @@ class ReferentielsBudgetairesPermissionsTest {
                     "autoriser", AUTORISER_BUDGET_REGIME_TRANSITOIRE,
                     "lever", AUTORISER_BUDGET_REGIME_TRANSITOIRE,
                     "consulter", GET_BUDGET_EXERCICE_INFO)),
+            new Referentiel(VisaBudgetaireRestController.class, EtatsDepensesAdapter.class, Map.of(
+                    "exporterVisas", GET_BUDGET_VISA_INFO)),
             new Referentiel(VisaBudgetaireRestController.class, VisaBudgetaireAdapter.class, Map.of(
                     "demander", DEMANDER_BUDGET_VISA,
                     "abandonner", DEMANDER_BUDGET_VISA,
@@ -188,6 +191,8 @@ class ReferentielsBudgetairesPermissionsTest {
                     "refuser", VISER_BUDGET,
                     "liberer", VISER_BUDGET,
                     "autoriser", AUTORISER_BUDGET_DEPENSE)),
+            new Referentiel(EngagementRestController.class, EtatsDepensesAdapter.class, Map.of(
+                    "exporterEngagements", GET_BUDGET_ENGAGEMENT_INFO)),
             new Referentiel(EngagementRestController.class, EngagementAdapter.class, Map.ofEntries(
                     Map.entry("etablir", ETABLIR_BUDGET_ENGAGEMENT),
                     Map.entry("corriger", ETABLIR_BUDGET_ENGAGEMENT),
@@ -210,6 +215,8 @@ class ReferentielsBudgetairesPermissionsTest {
             new Referentiel(EditionEngagementRestController.class, EditionEngagementAdapter.class, Map.of(
                     "editer", GET_BUDGET_ENGAGEMENT_INFO,
                     "editerCommande", GET_BUDGET_ENGAGEMENT_INFO)),
+            new Referentiel(LiquidationRestController.class, EtatsDepensesAdapter.class, Map.of(
+                    "exporterLiquidations", GET_BUDGET_ENGAGEMENT_INFO)),
             new Referentiel(LiquidationRestController.class, LiquidationAdapter.class, Map.of(
                     "liquider", LIQUIDER_BUDGET_ENGAGEMENT,
                     "completer", ETABLIR_BUDGET_ENGAGEMENT,
@@ -225,11 +232,15 @@ class ReferentielsBudgetairesPermissionsTest {
                     "reapprovisionner", GERER_BUDGET_CAISSE_B,
                     "justifier", GERER_BUDGET_CAISSE_B,
                     "lister", GET_BUDGET_ENGAGEMENT_INFO)),
+            new Referentiel(AnomalieRestController.class, EtatsDepensesAdapter.class, Map.of(
+                    "exporterAnomalies", TRAITER_BUDGET_ANOMALIE)),
             new Referentiel(AnomalieRestController.class, AnomalieAdapter.class, Map.of(
                     "lister", TRAITER_BUDGET_ANOMALIE,
                     "traiter", TRAITER_BUDGET_ANOMALIE)),
             new Referentiel(PropositionEngagementRestController.class, PropositionEngagementAdapter.class, Map.of(
                     "propositions", ETABLIR_BUDGET_ENGAGEMENT)),
+            new Referentiel(BonCommandeRestController.class, EtatsDepensesAdapter.class, Map.of(
+                    "exporterBonsCommande", GET_BUDGET_ENGAGEMENT_INFO)),
             new Referentiel(BonCommandeRestController.class, BonCommandeAdapter.class, Map.of(
                     "lister", GET_BUDGET_ENGAGEMENT_INFO,
                     "mettreEnDemeure", GERER_BUDGET_BON_COMMANDE,

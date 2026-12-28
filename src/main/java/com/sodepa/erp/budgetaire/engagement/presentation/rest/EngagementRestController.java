@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire.engagement.presentation.rest;
 
+import com.sodepa.erp.budgetaire.commun.export.FormatExport;
 import com.sodepa.erp.budgetaire.depense.application.TypeDepense;
 import com.sodepa.erp.budgetaire.depense.presentation.requests.ImputationRequest;
 import com.sodepa.erp.budgetaire.engagement.application.TypePiece;
@@ -30,6 +31,8 @@ import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.EtatEngageme
 import com.sodepa.erp.budgetaire.engagement.presentation.requests.ControlerEngagementRequest;
 import com.sodepa.erp.budgetaire.engagement.presentation.requests.CorrigerEngagementRequest;
 import com.sodepa.erp.budgetaire.engagement.presentation.requests.EtablirEngagementRequest;
+import com.sodepa.erp.budgetaire.etat.application.inputs.ExporterListeInput;
+import com.sodepa.erp.budgetaire.etat.application.usecase.ExporterEngagementsUseCase;
 import com.sodepa.erp.utils.PageRecord;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -69,6 +72,7 @@ public class EngagementRestController {
     private final ControlerEngagementUseCase controlerEngagementUseCase;
     private final TransmettreEngagementUseCase transmettreEngagementUseCase;
     private final ListerEngagementsUseCase listerEngagementsUseCase;
+    private final ExporterEngagementsUseCase exporterEngagementsUseCase;
     private final ConsulterEngagementUseCase consulterEngagementUseCase;
     private final ConsulterRegleEngagementUseCase consulterRegleEngagementUseCase;
     private final ListerReprisesUseCase listerReprisesUseCase;
@@ -97,6 +101,21 @@ public class EngagementRestController {
                                                @RequestParam(required = false) String texte, Pageable pageable) {
         return listerEngagementsUseCase.execute(new ListerEngagementsInput(exerciceId, structureId, typeDepense, etat,
                 texte, pageable));
+    }
+
+    /** Toutes les lignes de la liste filtrée, sans pagination. */
+    @Operation(summary = "Exporter les bons d'engagement (XLSX ou PDF)")
+    @PreAuthorize("hasAuthority('GET_BUDGET_ENGAGEMENT_INFO')")
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> exporterEngagements(@RequestParam(required = false) UUID exerciceId,
+                                                      @RequestParam(required = false) UUID structureId,
+                                                      @RequestParam(required = false) TypeDepense typeDepense,
+                                                      @RequestParam(required = false) EtatEngagement etat,
+                                                      @RequestParam(required = false) String texte,
+                                                      @RequestParam(required = false) FormatExport format) {
+        return exporterEngagementsUseCase.execute(new ExporterListeInput<>(
+                new ListerEngagementsInput(exerciceId, structureId, typeDepense, etat, texte, Pageable.unpaged()), format))
+                .enReponse();
     }
 
     @Operation(summary = "Connaître le support, le circuit et les pièces d'une dépense")

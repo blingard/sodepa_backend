@@ -1,8 +1,11 @@
 package com.sodepa.erp.budgetaire.visa.presentation.rest;
 
+import com.sodepa.erp.budgetaire.commun.export.FormatExport;
 import com.sodepa.erp.budgetaire.depense.application.TypeDepense;
 import com.sodepa.erp.budgetaire.depense.presentation.requests.ImputationRequest;
 import com.sodepa.erp.budgetaire.depense.presentation.requests.MotifRequest;
+import com.sodepa.erp.budgetaire.etat.application.inputs.ExporterListeInput;
+import com.sodepa.erp.budgetaire.etat.application.usecase.ExporterVisasUseCase;
 import com.sodepa.erp.budgetaire.visa.application.inputs.DecisionVisaInput;
 import com.sodepa.erp.budgetaire.visa.application.inputs.DemanderVisaInput;
 import com.sodepa.erp.budgetaire.visa.application.inputs.ListerVisasInput;
@@ -54,6 +57,7 @@ public class VisaBudgetaireRestController {
     private final LibererVisaUseCase libererVisaUseCase;
     private final AbandonnerVisaUseCase abandonnerVisaUseCase;
     private final ListerVisasUseCase listerVisasUseCase;
+    private final ExporterVisasUseCase exporterVisasUseCase;
     private final ConsulterVisaUseCase consulterVisaUseCase;
     private final TelechargerPieceVisaUseCase telechargerPieceVisaUseCase;
 
@@ -86,6 +90,22 @@ public class VisaBudgetaireRestController {
                                          @RequestParam(required = false) String texte, Pageable pageable) {
         return listerVisasUseCase.execute(new ListerVisasInput(exerciceId, structureId, typeDepense, etat,
                 plusDeJours, texte, pageable));
+    }
+
+    /** Toutes les lignes de la liste filtrée, sans pagination. */
+    @Operation(summary = "Exporter les visas (XLSX ou PDF)")
+    @PreAuthorize("hasAuthority('GET_BUDGET_VISA_INFO')")
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> exporterVisas(@RequestParam(required = false) UUID exerciceId,
+                                                @RequestParam(required = false) UUID structureId,
+                                                @RequestParam(required = false) TypeDepense typeDepense,
+                                                @RequestParam(required = false) EtatVisa etat,
+                                                @RequestParam(required = false) Integer plusDeJours,
+                                                @RequestParam(required = false) String texte,
+                                                @RequestParam(required = false) FormatExport format) {
+        return exporterVisasUseCase.execute(new ExporterListeInput<>(
+                new ListerVisasInput(exerciceId, structureId, typeDepense, etat, plusDeJours, texte,
+                        Pageable.unpaged()), format)).enReponse();
     }
 
     @Operation(summary = "Consulter un visa")
