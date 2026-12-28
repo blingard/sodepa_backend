@@ -20,4 +20,15 @@ public final class JoursOuvres {
         }
         return date;
     }
+
+    /** Jours ouvrés après {@code debut}, {@code fin} comprise : l'inverse de {@link #apres}. */
+    public static int entre(LocalDate debut, LocalDate fin) {
+        int jours = 0;
+        for (LocalDate date = debut.plusDays(1); !date.isAfter(fin); date = date.plusDays(1)) {
+            if (date.getDayOfWeek() != DayOfWeek.SATURDAY && date.getDayOfWeek() != DayOfWeek.SUNDAY) {
+                jours++;
+            }
+        }
+        return jours;
+    }
 }
