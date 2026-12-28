@@ -3,6 +3,7 @@ package com.sodepa.erp.budgetaire.parametre.infrastructure.adapter;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
+import com.sodepa.erp.budgetaire.commun.NomsActeurs;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
 import com.sodepa.erp.budgetaire.parametre.application.ParametresEnVigueur;
@@ -48,6 +49,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Seuils et paramètres datés (US-BUD-112, F-BUD-028, RG-BUD-034).
@@ -150,7 +152,7 @@ public class ParametreBudgetaireAdapter implements ParametresEnVigueur {
         return Arrays.stream(CodeParametre.values()).map(c -> sortie(c, jour, historique)).toList();
     }
 
-    /** Un paramètre et tout son historique. */
+    /** Un paramètre et tout son historique, avec le nom de qui a demandé, validé ou annulé chaque valeur. */
     @Transactional(readOnly = true)
     public FicheParametreOutput consulter(String codeSaisi) {
         utilsService.hasPermission(Permissions.GET_BUDGET_PARAMETRE_INFO);
@@ -158,8 +160,11 @@ public class ParametreBudgetaireAdapter implements ParametresEnVigueur {
         CodeParametre code = parametre(codeSaisi);
         LocalDate jour = aujourdhui();
         HistoriqueParametres historique = historique();
-        List<ValeurParametreOutput> valeurs = valeurRepository.findByCodeOrderByDateEffetDescCreeLeDesc(code).stream()
-                .map(v -> ValeurParametreOutput.depuis(v, etat(v, historique, jour)))
+        List<ValeurParametreEntity> datees = valeurRepository.findByCodeOrderByDateEffetDescCreeLeDesc(code);
+        NomsActeurs noms = circuit.noms(datees.stream()
+                .flatMap(v -> Stream.of(v.getCreePar(), v.getValidePar(), v.getAnnuleePar())));
+        List<ValeurParametreOutput> valeurs = datees.stream()
+                .map(v -> ValeurParametreOutput.depuis(v, etat(v, historique, jour), noms))
                 .toList();
         return new FicheParametreOutput(sortie(code, jour, historique), valeurs);
     }
@@ -292,9 +297,9 @@ public class ParametreBudgetaireAdapter implements ParametresEnVigueur {
         LocalDate jour = aujourdhui();
         if (charge.operation() == OperationReferentiel.PROGRAMMER) {
             ValeurParametreOutput proposee = ValeurParametreOutput.depuis(nouvelleValeur(demande, charge),
-                    EtatValeurParametre.PROGRAMMEE);
+                    EtatValeurParametre.PROGRAMMEE, NomsActeurs.AUCUN);
             ValeurParametreOutput remplacee = historique.enVigueur(charge.code(), charge.dateEffet())
-                    .map(v -> ValeurParametreOutput.depuis(v, etat(v, historique, jour)))
+                    .map(v -> ValeurParametreOutput.depuis(v, etat(v, historique, jour), NomsActeurs.AUCUN))
                     .orElse(null);
             return new ProjectionDemande<>(OperationReferentiel.PROGRAMMER, null, proposee, remplacee);
         }
@@ -302,8 +307,8 @@ public class ParametreBudgetaireAdapter implements ParametresEnVigueur {
         ValeurParametreEntity annulee = valeur.toBuilder().annulee(true).motifAnnulation(charge.motif())
                 .annuleePar(demande.getMakerId()).build();
         return new ProjectionDemande<>(OperationReferentiel.ANNULER, charge.motif(),
-                ValeurParametreOutput.depuis(annulee, EtatValeurParametre.ANNULEE),
-                ValeurParametreOutput.depuis(valeur, etat(valeur, historique, jour)));
+                ValeurParametreOutput.depuis(annulee, EtatValeurParametre.ANNULEE, NomsActeurs.AUCUN),
+                ValeurParametreOutput.depuis(valeur, etat(valeur, historique, jour), NomsActeurs.AUCUN));
     }
 
     // ─── Règles ─────────────────────────────────────────────────────────────

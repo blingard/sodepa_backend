@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire.parametre.application.outputs;
 
+import com.sodepa.erp.budgetaire.commun.NomsActeurs;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.entities.CodeParametre;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.entities.UniteParametre;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.entities.ValeurParametreEntity;
@@ -25,6 +26,9 @@ import java.util.UUID;
  * @param valideLe        date de validation
  * @param annuleePar      auteur de la demande d'annulation
  * @param annuleeLe       date de l'annulation
+ * @param creeParNom      prénom et nom de l'auteur, {@code null} s'il est introuvable ou technique
+ * @param valideParNom    prénom et nom du validateur
+ * @param annuleeParNom   prénom et nom de l'auteur de l'annulation
  */
 public record ValeurParametreOutput(
         UUID id,
@@ -39,12 +43,16 @@ public record ValeurParametreOutput(
         String validePar,
         Instant valideLe,
         String annuleePar,
-        Instant annuleeLe
+        Instant annuleeLe,
+        String creeParNom,
+        String valideParNom,
+        String annuleeParNom
 ) {
 
-    public static ValeurParametreOutput depuis(ValeurParametreEntity v, EtatValeurParametre etat) {
+    public static ValeurParametreOutput depuis(ValeurParametreEntity v, EtatValeurParametre etat, NomsActeurs noms) {
         return new ValeurParametreOutput(v.getId(), v.getCode(), UniteParametre.affichable(v.getValeur()),
                 v.getDateEffet(), v.getActeReference(), etat, v.getMotifAnnulation(), v.getCreePar(), v.getCreeLe(),
-                v.getValidePar(), v.getValideLe(), v.getAnnuleePar(), v.getAnnuleeLe());
+                v.getValidePar(), v.getValideLe(), v.getAnnuleePar(), v.getAnnuleeLe(),
+                noms.de(v.getCreePar()), noms.de(v.getValidePar()), noms.de(v.getAnnuleePar()));
     }
 }

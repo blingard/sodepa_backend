@@ -24,6 +24,7 @@ import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
+import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
@@ -60,6 +61,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -344,6 +346,36 @@ class ParametreBudgetaireAdapterTest {
 
         assertCode("DATE_EFFET_ATTEINTE", e);
         verify(valeurRepository, never()).saveAndFlush(any());
+    }
+
+    // ─── Noms des acteurs (#169) ────────────────────────────────────────────
+
+    @Test
+    @DisplayName("Historique : les auteurs et validateurs de toutes les valeurs sont nommés en une seule lecture")
+    void nommeLesActeursDeLHistorique() {
+        ValeurParametreEntity initiale = table.stream()
+                .filter(v -> v.getCode() == CodeParametre.ACHAT_BON_COMMANDE).findFirst().orElseThrow();
+        ValeurParametreEntity annulee = ajouter(CodeParametre.ACHAT_BON_COMMANDE, "750000", PREMIER_MARS);
+        annulee.setCreePar(CHEF_BUDGET);
+        annulee.setValidePar(VALIDATEUR);
+        annulee.setAnnulee(true);
+        annulee.setAnnuleePar(CHEF_BUDGET);
+        when(valeurRepository.findByCodeOrderByDateEffetDescCreeLeDesc(CodeParametre.ACHAT_BON_COMMANDE))
+                .thenReturn(List.of(annulee, initiale));
+        when(utilisateurRepository.findAllById(Set.of(UUID.fromString(CHEF_BUDGET), UUID.fromString(VALIDATEUR))))
+                .thenReturn(List.of(
+                        UtilisateurEntity.builder().id(UUID.fromString(CHEF_BUDGET)).prenom("Awa").nom("Mbarga").build(),
+                        UtilisateurEntity.builder().id(UUID.fromString(VALIDATEUR)).prenom("Paul").nom("Ndzana").build()));
+
+        var valeurs = adapter.consulter("ACHAT_BON_COMMANDE").valeurs();
+
+        assertEquals("Awa Mbarga", valeurs.get(0).creeParNom());
+        assertEquals("Paul Ndzana", valeurs.get(0).valideParNom());
+        assertEquals("Awa Mbarga", valeurs.get(0).annuleeParNom());
+        assertEquals("SYSTEME", valeurs.get(1).creePar());
+        assertNull(valeurs.get(1).creeParNom(), "une valeur initiale n'a pas d'auteur à nommer");
+        assertNull(valeurs.get(1).annuleeParNom());
+        verify(utilisateurRepository, times(1)).findAllById(any());
     }
 
     // ─── Annulation ─────────────────────────────────────────────────────────
