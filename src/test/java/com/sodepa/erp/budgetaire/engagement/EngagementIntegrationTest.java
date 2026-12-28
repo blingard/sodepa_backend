@@ -116,7 +116,7 @@ class EngagementIntegrationTest extends AvecEngagements {
 
             connecteEnUnite(directeur);
             VisaOutput demande = visas.demander(new DemanderVisaInput(TypeDepense.ACQUISITION, "DA-9", "Seringues",
-                    null, sur(vaccins, 1_000L), pdf("da")));
+                    null, sur(vaccins, 100_000L), pdf("da")));
             connecteEnUnite(csafc);
             assertThatThrownBy(() -> depuisVisa(demande.id(), vaccins, 1_000L)).satisfies(refus("ETAT_VISA"));
         }
@@ -154,6 +154,26 @@ class EngagementIntegrationTest extends AvecEngagements {
             assertThatThrownBy(() -> direct(TypeDepense.CONTRAT, List.of(new ImputationLigne(vaccins, 1_000_000L),
                     new ImputationLigne(suivi, 600_000L)))).satisfies(refus("CREDIT_INSUFFISANT"));
             assertThat(situation(vaccins).engage()).as("aucune ligne n'est engagée").isEqualTo(4_000_000L);
+        }
+
+        @Test
+        @DisplayName("Même pièce et même montant : double saisie refusée ; une autre échéance ou un bon annulé laisse passer")
+        void pieceEngageeDeuxFois() {
+            connecteEnUnite(csafc);
+            UUID premier = bail("BAIL-2027-01", 400_000L);
+
+            assertThatThrownBy(() -> bail("bail-2027-01", 400_000L)).satisfies(refus("PIECE_DEJA_ENGAGEE"));
+            assertThat(situation(vaccins).engage()).isEqualTo(400_000L);
+
+            bail("BAIL-2027-01 / mars", 400_000L);
+            annulations.annuler(new MotifEngagementInput(premier, "Erreur"));
+            bail("BAIL-2027-01", 400_000L);
+            assertThat(situation(vaccins).engage()).isEqualTo(800_000L);
+        }
+
+        private UUID bail(String reference, long montant) {
+            return engagements.etablir(new EtablirEngagementInput(null, TypeDepense.CONTRAT, reference, "Loyer",
+                    "Bailleur", null, sur(vaccins, montant), null, null, null, null, pdf("bail"))).engagement().id();
         }
 
         @Test
