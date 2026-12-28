@@ -57,6 +57,13 @@ class ProfilsBudgetairesTest {
         }
     }
 
+    /** L'écran « Nouvelle nature » cherche le compte dans le plan comptable. */
+    @Test
+    @DisplayName("Qui crée une nature peut chercher son compte dans le plan comptable")
+    void laSaisieDesNaturesLitLePlanComptable() {
+        assertThat(porteurs(Permissions.LIST_ALL_COMPTE)).containsAll(porteurs(Permissions.INIT_CREATE_BUDGET_NATURE));
+    }
+
     private static Set<Permissions> permissionsSemees(String profil) {
         return Ref05Ref06Ref07Seeder.profilsFonctionnelsSodepa().stream().filter(p -> p.getCode().equals(profil))
                 .findFirst().orElseThrow().getPermissions();

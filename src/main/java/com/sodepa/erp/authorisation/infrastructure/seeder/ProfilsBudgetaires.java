@@ -96,6 +96,8 @@ final class ProfilsBudgetaires {
                         Permissions.INIT_IMPORT_BUDGET_PLAN_CODIFICATION, Permissions.INIT_IMPORT_BUDGET_LIGNES,
                         Permissions.INIT_CREATE_BUDGET_STRUCTURE, Permissions.INIT_UPDATE_BUDGET_STRUCTURE,
                         Permissions.INIT_CREATE_BUDGET_NATURE, Permissions.INIT_UPDATE_BUDGET_NATURE,
+                        // Une nature se rattache à un compte du plan : il faut pouvoir le chercher.
+                        Permissions.LIST_ALL_COMPTE,
                         Permissions.INIT_CREATE_BUDGET_SOURCE_FINANCEMENT, Permissions.INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
                         Permissions.INIT_UPDATE_BUDGET_PARAMETRE,
                         Permissions.INIT_CREATE_BUDGET_LIGNE, Permissions.INIT_UPDATE_BUDGET_LIGNE,
