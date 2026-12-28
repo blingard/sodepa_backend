@@ -41,7 +41,7 @@ final class ProfilsBudgetaires {
             Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT, Permissions.GET_BUDGET_VISA_INFO,
             Permissions.AUTORISER_BUDGET_DEPENSE, Permissions.GET_BUDGET_ENGAGEMENT_INFO,
             Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.SIGNER_BUDGET_ENGAGEMENT_DG,
-            Permissions.ANNULER_BUDGET_ENGAGEMENT);
+            Permissions.ANNULER_BUDGET_ENGAGEMENT, Permissions.LIQUIDER_BUDGET_ENGAGEMENT);
 
     /** Ce que la procédure budgétaire ajoute au profil du DAF. */
     static final Set<Permissions> DAF = EnumSet.of(
@@ -81,7 +81,7 @@ final class ProfilsBudgetaires {
                         Permissions.INIT_CREATE_BUDGET_LIGNE, Permissions.INIT_UPDATE_BUDGET_LIGNE,
                         Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.VISER_BUDGET,
                         Permissions.ETABLIR_BUDGET_ENGAGEMENT, Permissions.ANNULER_BUDGET_ENGAGEMENT,
-                        Permissions.INIT_UPDATE_BUDGET_POINT_CONTROLE),
+                        Permissions.INIT_UPDATE_BUDGET_POINT_CONTROLE, Permissions.TRAITER_BUDGET_ANOMALIE),
                 profil("PROFIL_AGENT_BUDGET", "Agent du Service du Budget",
                         "Saisit les lignes du budget et traite les dépenses de toutes les structures",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES,
@@ -91,7 +91,7 @@ final class ProfilsBudgetaires {
                 profil("PROFIL_DUO", "Directeur d'Unité Opérationnelle (DUO)",
                         "Ordonnateur de son unité : suit le budget de sa structure et signe ses engagements",
                         true, Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.SIGNER_BUDGET_ENGAGEMENT_UNITE,
-                        Permissions.ANNULER_BUDGET_ENGAGEMENT),
+                        Permissions.ANNULER_BUDGET_ENGAGEMENT, Permissions.LIQUIDER_BUDGET_ENGAGEMENT),
                 profil("PROFIL_CSAFC", "Chef du Service Administratif, Financier et Comptable d'une unité (CSAFC)",
                         "Service d'engagement de son unité : suit et impute les dépenses de sa structure",
                         false, Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.DEMANDER_BUDGET_VISA,
@@ -99,6 +99,9 @@ final class ProfilsBudgetaires {
                 profil("PROFIL_CHEF_MARCHES_BUDGET", "Chef du Service des Marchés — suivi des commandes",
                         "Suit les bons de commande, met les fournisseurs en demeure et annule les bons expirés",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.GERER_BUDGET_BON_COMMANDE),
+                profil("PROFIL_TRESORERIE_BUDGET", "Trésorerie — paiement des engagements",
+                        "Voit les dépenses liquidées et constate leur paiement",
+                        false, Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.CONSTATER_BUDGET_PAIEMENT),
                 profil("PROFIL_CHEF_PROGRAMME", "Chef de programme",
                         "Suit les crédits de son programme dans toutes les structures, en lecture",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES),

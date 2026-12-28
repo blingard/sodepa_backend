@@ -1,0 +1,350 @@
+# Changelog 85.0 — liquidation, engagement complémentaire, paiement constaté, anomalies (US-BUD-214 à 216).
+#
+# Une facture plus élevée que le bon est liquidée à hauteur de l'engagé ; l'écart
+# attend un bon complémentaire. Un paiement garde la clé que donne la Trésorerie :
+# renvoyé, il n'est pris en compte qu'une fois.
+databaseChangeLog:
+  - changeSet:
+      id: 85.0-01-budget-liquidation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_liquidation
+      changes:
+        - createTable:
+            tableName: budget_liquidation
+            remarks: Liquidations d'un bon d'engagement (F-BUD-033)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: numero
+                  type: varchar(60)
+                  remarks: Attribué quand la liquidation est prononcée
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(20)
+                  remarks: FACTURE, AVANCE, COMPLEMENT, PAIE ou JUSTIFICATION
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  remarks: PROPOSEE ou PRONONCEE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference_facture
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_facture
+                  type: date
+              - column:
+                  name: montant_facture
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  defaultValueNumeric: 0
+                  remarks: Montant liquidé, dans la limite de l'engagé
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant_en_attente
+                  type: bigint
+                  defaultValueNumeric: 0
+                  remarks: Écart de la facture, jusqu'à la signature du complément
+                  constraints:
+                    nullable: false
+              - column:
+                  name: definitive
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: complement_id
+                  type: uuid
+                  remarks: Bon établi pour couvrir l'écart
+              - column:
+                  name: propose_par
+                  type: varchar(100)
+              - column:
+                  name: propose_le
+                  type: timestamp with time zone
+              - column:
+                  name: prononce_par
+                  type: varchar(100)
+              - column:
+                  name: prononce_le
+                  type: timestamp with time zone
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_liquidation
+            baseColumnNames: engagement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_liquidation_be
+        - addForeignKeyConstraint:
+            baseTableName: budget_liquidation
+            baseColumnNames: complement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_liquidation_complement
+        - addUniqueConstraint:
+            tableName: budget_liquidation
+            columnNames: numero
+            constraintName: uk_budget_liquidation_numero
+        - createIndex:
+            tableName: budget_liquidation
+            indexName: ix_budget_liquidation_be
+            columns:
+              - column:
+                  name: engagement_id
+        - createIndex:
+            tableName: budget_liquidation
+            indexName: ix_budget_liquidation_complement
+            columns:
+              - column:
+                  name: complement_id
+        - sql:
+            sql: >
+              ALTER TABLE budget_liquidation ADD CONSTRAINT ck_budget_liquidation_montants CHECK (montant_facture > 0 AND montant >= 0 AND montant_en_attente >= 0 AND montant + montant_en_attente <= montant_facture)
+        - sql:
+            sql: >
+              ALTER TABLE budget_liquidation ADD CONSTRAINT ck_budget_liquidation_prononcee CHECK (etat <> 'PRONONCEE' OR (numero IS NOT NULL AND prononce_par IS NOT NULL))
+  - changeSet:
+      id: 85.0-02-budget-liquidation-imputation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_liquidation_imputation
+      changes:
+        - createTable:
+            tableName: budget_liquidation_imputation
+            remarks: Lignes d'une liquidation, ou lignes réelles d'une dépense de caisse
+            columns:
+              - column:
+                  name: liquidation_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rang
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ligne_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_liquidation_imputation
+            baseColumnNames: liquidation_id
+            referencedTableName: budget_liquidation
+            referencedColumnNames: id
+            constraintName: fk_budget_liquidation_imputation_liq
+        - addForeignKeyConstraint:
+            baseTableName: budget_liquidation_imputation
+            baseColumnNames: ligne_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_budget_liquidation_imputation_ligne
+        - addUniqueConstraint:
+            tableName: budget_liquidation_imputation
+            columnNames: liquidation_id, ligne_id
+            constraintName: uk_budget_liquidation_imputation
+        - createIndex:
+            tableName: budget_liquidation_imputation
+            indexName: ix_budget_liquidation_imputation_ligne
+            columns:
+              - column:
+                  name: ligne_id
+        - sql:
+            sql: >
+              ALTER TABLE budget_liquidation_imputation ADD CONSTRAINT ck_budget_liquidation_imputation_montant CHECK (montant > 0)
+  - changeSet:
+      id: 85.0-03-budget-paiement
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_paiement
+      changes:
+        - createTable:
+            tableName: budget_paiement
+            remarks: Paiements constatés par la Trésorerie (F-BUD-034)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: cle
+                  type: varchar(150)
+                  remarks: Clé donnée par la Trésorerie  — un paiement renvoyé ne compte qu'une fois
+                  constraints:
+                    nullable: false
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_paiement
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: mode
+                  type: varchar(20)
+                  remarks: VIREMENT, CHEQUE ou ESPECES
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: constate_par
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: constate_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_paiement
+            baseColumnNames: engagement_id
+            referencedTableName: budget_engagement
+            referencedColumnNames: id
+            constraintName: fk_budget_paiement_be
+        - addUniqueConstraint:
+            tableName: budget_paiement
+            columnNames: cle
+            constraintName: uk_budget_paiement_cle
+        - createIndex:
+            tableName: budget_paiement
+            indexName: ix_budget_paiement_be
+            columns:
+              - column:
+                  name: engagement_id
+        - sql:
+            sql: >
+              ALTER TABLE budget_paiement ADD CONSTRAINT ck_budget_paiement_montant CHECK (montant > 0)
+  - changeSet:
+      id: 85.0-04-budget-anomalie
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_anomalie
+      changes:
+        - createTable:
+            tableName: budget_anomalie
+            remarks: Échanges avec les autres modules à régulariser par le chef du budget (RG-BUD-039)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: type
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference
+                  type: varchar(150)
+                  remarks: Pièce en cause
+                  constraints:
+                    nullable: false
+              - column:
+                  name: message
+                  type: varchar(1000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  remarks: OUVERTE ou TRAITEE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: signalee_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: occurrences
+                  type: integer
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: traitee_par
+                  type: varchar(100)
+              - column:
+                  name: traitee_le
+                  type: timestamp with time zone
+              - column:
+                  name: commentaire
+                  type: varchar(1000)
+        - createIndex:
+            tableName: budget_anomalie
+            indexName: ix_budget_anomalie_etat
+            columns:
+              - column:
+                  name: etat
+              - column:
+                  name: signalee_le
+  - changeSet:
+      id: 85.0-05-budget-engagement-piece-colonnes
+      author: sodepa-erp
+      changes:
+        - addColumn:
+            tableName: budget_engagement_piece
+            columns:
+              - column:
+                  name: liquidation_id
+                  type: uuid
+                  remarks: Liquidation que la pièce justifie

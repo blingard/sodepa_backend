@@ -42,6 +42,10 @@ public class PieceEngagementEntity {
     @Column(name = "nom", nullable = false, length = 255, updatable = false)
     private String nom;
 
+    /** Liquidation que la pièce justifie ; nulle pour une pièce de l'engagement. */
+    @Column(name = "liquidation_id")
+    private UUID liquidationId;
+
     @Column(name = "depose_par", nullable = false, length = 100, updatable = false)
     private String deposePar;
 

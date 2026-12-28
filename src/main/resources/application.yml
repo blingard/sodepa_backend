@@ -636,6 +636,11 @@ app:
           - /api/budget/bons-commande/**
           - /api/budget/points-controle
           - /api/budget/points-controle/**
+          - /api/budget/liquidations
+          - /api/budget/liquidations/**
+          - /api/budget/paiements
+          - /api/budget/anomalies
+          - /api/budget/anomalies/**
         methods:
           - POST
           - PUT
@@ -666,6 +671,11 @@ app:
           - /api/budget/bons-commande/**
           - /api/budget/points-controle
           - /api/budget/points-controle/**
+          - /api/budget/liquidations
+          - /api/budget/liquidations/**
+          - /api/budget/paiements
+          - /api/budget/anomalies
+          - /api/budget/anomalies/**
         methods:
           - GET
         limit: 120

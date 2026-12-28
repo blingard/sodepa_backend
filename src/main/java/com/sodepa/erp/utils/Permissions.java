@@ -472,6 +472,12 @@ public enum Permissions {
     SIGNER_BUDGET_ENGAGEMENT_UNITE(DomainePermission.BUDGET, "Signer les bons d'engagement de son unité."),
     /** Annuler ou réduire un bon avec un motif ; pour un bon signé, une autre personne que son auteur. */
     ANNULER_BUDGET_ENGAGEMENT(DomainePermission.BUDGET, "Annuler ou réduire un bon d'engagement."),
+    /** Constater ce que la SODEPA doit sur un bon signé : l'ordonnateur, DG ou directeur d'unité (RG-BUD-025). */
+    LIQUIDER_BUDGET_ENGAGEMENT(DomainePermission.BUDGET, "Liquider un bon d'engagement sur facture et service fait."),
+    /** Passer une dépense liquidée en « payé » : la Trésorerie (F-BUD-034). */
+    CONSTATER_BUDGET_PAIEMENT(DomainePermission.BUDGET, "Constater le paiement d'un bon d'engagement."),
+    /** Lire et clore les écarts signalés par les autres modules (RG-BUD-039). */
+    TRAITER_BUDGET_ANOMALIE(DomainePermission.BUDGET, "Consulter et traiter les anomalies d'échange avec les autres modules."),
     /** Suivi des bons de commande par le Service des Marchés : mise en demeure, annulation (RG-BUD-036). */
     GERER_BUDGET_BON_COMMANDE(DomainePermission.BUDGET, "Mettre en demeure et annuler les bons de commande non exécutés."),
     /** Proposer un changement de la liste de contrôle a priori. */

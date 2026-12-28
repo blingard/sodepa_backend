@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire;
 
+import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.export.ExportTableaux;
 import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
@@ -33,8 +34,12 @@ import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.BrancheNomenclatur
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.UsageReferentielsLignes;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.regles.RegleCreationLigne;
+import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.LiquidationAdapter;
+import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.PrononceLiquidation;
+import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.SuitesDeSignature;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.regles.RegleCreationElement;
+import com.sodepa.erp.budgetaire.paiement.infrastructure.adapter.PaiementAdapter;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.HistoriquePlansAdapter;
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAdapter;
@@ -140,6 +145,11 @@ import static org.mockito.Mockito.when;
         PointControleAdapter.class,
         PdfEngagement.class,
         EditionEngagementAdapter.class,
+        PrononceLiquidation.class,
+        LiquidationAdapter.class,
+        SuitesDeSignature.class,
+        AnomalieAdapter.class,
+        PaiementAdapter.class,
         HistoriqueLigneAdapter.class,
         SituationBudgetaireAdapter.class,
         ExportTableaux.class,

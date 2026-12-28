@@ -1,5 +1,7 @@
 package com.sodepa.erp.budgetaire;
 
+import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter;
+import com.sodepa.erp.budgetaire.anomalie.presentation.rest.AnomalieRestController;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.AnnulationEngagementAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.BonCommandeAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.EditionEngagementAdapter;
@@ -21,10 +23,14 @@ import com.sodepa.erp.budgetaire.importation.infrastructure.adapter.ImportBudget
 import com.sodepa.erp.budgetaire.importation.presentation.rest.ImportBudgetRestController;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.presentation.rest.LigneBudgetaireRestController;
+import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.LiquidationAdapter;
+import com.sodepa.erp.budgetaire.liquidation.presentation.rest.LiquidationRestController;
 import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.NatureBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.nature.presentation.rest.NatureBudgetaireRestController;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.presentation.rest.NomenclatureRestController;
+import com.sodepa.erp.budgetaire.paiement.infrastructure.adapter.PaiementAdapter;
+import com.sodepa.erp.budgetaire.paiement.presentation.rest.PaiementRestController;
 import com.sodepa.erp.budgetaire.parametre.infrastructure.adapter.ParametreBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.parametre.presentation.rest.ParametreBudgetaireRestController;
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.HistoriquePlansAdapter;
@@ -198,6 +204,16 @@ class ReferentielsBudgetairesPermissionsTest {
             new Referentiel(EditionEngagementRestController.class, EditionEngagementAdapter.class, Map.of(
                     "editer", GET_BUDGET_ENGAGEMENT_INFO,
                     "editerCommande", GET_BUDGET_ENGAGEMENT_INFO)),
+            new Referentiel(LiquidationRestController.class, LiquidationAdapter.class, Map.of(
+                    "liquider", LIQUIDER_BUDGET_ENGAGEMENT,
+                    "completer", ETABLIR_BUDGET_ENGAGEMENT,
+                    "lister", GET_BUDGET_ENGAGEMENT_INFO)),
+            new Referentiel(PaiementRestController.class, PaiementAdapter.class, Map.of(
+                    "constater", CONSTATER_BUDGET_PAIEMENT,
+                    "lister", GET_BUDGET_ENGAGEMENT_INFO)),
+            new Referentiel(AnomalieRestController.class, AnomalieAdapter.class, Map.of(
+                    "lister", TRAITER_BUDGET_ANOMALIE,
+                    "traiter", TRAITER_BUDGET_ANOMALIE)),
             new Referentiel(BonCommandeRestController.class, BonCommandeAdapter.class, Map.of(
                     "lister", GET_BUDGET_ENGAGEMENT_INFO,
                     "mettreEnDemeure", GERER_BUDGET_BON_COMMANDE,
