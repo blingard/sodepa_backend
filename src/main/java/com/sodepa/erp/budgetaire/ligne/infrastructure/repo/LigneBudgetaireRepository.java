@@ -157,11 +157,12 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
      * éventuellement précédés du code de l'unité de la structure. La
      * référence arrive compactée ({@code [a-z0-9]} seulement, voir
      * {@code LignesImputablesAdapter}) ; les codes le sont de même en base.
+     * Une ligne de recette n'impute aucune dépense : elle n'est jamais rendue.
      */
     @Query(value = "SELECT count(*) > 0 FROM budget_ligne l"
             + " JOIN budget_exercice x ON x.id = l.exercice_id"
             + " JOIN budget_element_programmatique e ON e.id = l.element_id"
-            + " JOIN budget_nature n ON n.id = l.nature_id"
+            + " JOIN budget_nature n ON n.id = l.nature_id AND n.sens = 'DEPENSE'"
             + " LEFT JOIN budget_structure s ON s.id = l.structure_id"
             + " LEFT JOIN unites_organisationnelles u ON u.id = s.unite_id"
             + " WHERE (x.etat IN (:etats) OR (x.etat <> 'CLOS' AND EXISTS (SELECT 1 FROM budget_regime_transitoire r"
@@ -181,7 +182,7 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
     @Query(value = "SELECT count(DISTINCT l.id) FROM budget_ligne l"
             + " JOIN budget_exercice x ON x.id = l.exercice_id"
             + " JOIN budget_element_programmatique e ON e.id = l.element_id"
-            + " JOIN budget_nature n ON n.id = l.nature_id"
+            + " JOIN budget_nature n ON n.id = l.nature_id AND n.sens = 'DEPENSE'"
             + " LEFT JOIN budget_structure s ON s.id = l.structure_id"
             + " LEFT JOIN unites_organisationnelles u ON u.id = s.unite_id"
             + " WHERE (x.etat IN (:etats) OR (x.etat <> 'CLOS' AND EXISTS (SELECT 1 FROM budget_regime_transitoire r"
@@ -203,7 +204,7 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
             + " FROM budget_ligne l"
             + " JOIN budget_exercice x ON x.id = l.exercice_id"
             + " JOIN budget_element_programmatique e ON e.id = l.element_id"
-            + " JOIN budget_nature n ON n.id = l.nature_id"
+            + " JOIN budget_nature n ON n.id = l.nature_id AND n.sens = 'DEPENSE'"
             + " LEFT JOIN budget_structure s ON s.id = l.structure_id"
             + " LEFT JOIN unites_organisationnelles u ON u.id = s.unite_id"
             + " LEFT JOIN budget_ligne_situation q ON q.ligne_id = l.id"
@@ -217,7 +218,8 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
      * (unité, élément, nature) contiennent {@code compacte}, ou dont les
      * libellés normalisés contiennent {@code normalisee} ; toutes si
      * {@code compacte} est vide. Colonnes : identifiant, référence
-     * « élément × nature », libellé, année de l'exercice, disponible.
+     * « élément × nature », libellé, année de l'exercice, disponible. Une
+     * ligne de recette n'impute aucune dépense : elle n'est pas proposée.
      */
     @Query(value = "SELECT CAST(l.id AS varchar), e.code || ' × ' || n.code,"
             + " coalesce(u.code || ' — ', '') || e.libelle || ' / ' || n.libelle, x.annee,"
@@ -225,7 +227,7 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
             + " FROM budget_ligne l"
             + " JOIN budget_exercice x ON x.id = l.exercice_id"
             + " JOIN budget_element_programmatique e ON e.id = l.element_id"
-            + " JOIN budget_nature n ON n.id = l.nature_id"
+            + " JOIN budget_nature n ON n.id = l.nature_id AND n.sens = 'DEPENSE'"
             + " LEFT JOIN budget_structure s ON s.id = l.structure_id"
             + " LEFT JOIN unites_organisationnelles u ON u.id = s.unite_id"
             + " LEFT JOIN budget_ligne_situation q ON q.ligne_id = l.id"

@@ -1,11 +1,9 @@
 package com.sodepa.erp.workflow;
 
-import com.sodepa.erp.share.erreurs.RequeteInvalideException;
-import com.sodepa.erp.workflow.infrastructure.entities.ValidationStepActionMode;
-import com.sodepa.erp.workflow.presentation.responses.ChampModifiableResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.circuit.LignesImputablesReferencesCircuit;
 import com.sodepa.erp.notification.application.NotificationService;
 import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
 import com.sodepa.erp.share.MakerCheckerMapper;
@@ -14,6 +12,7 @@ import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.support.PostgresIntegrationTest;
 import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
@@ -35,6 +34,7 @@ import com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowInstance;
 import com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowTache;
 import com.sodepa.erp.workflow.infrastructure.entities.StrategieAssignation;
 import com.sodepa.erp.workflow.infrastructure.entities.TypeEtapeWorkflow;
+import com.sodepa.erp.workflow.infrastructure.entities.ValidationStepActionMode;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDecision;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowDomaine;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowMetierEntity;
@@ -43,6 +43,7 @@ import com.sodepa.erp.workflow.presentation.requests.CreerWorkflowDefinitionRequ
 import com.sodepa.erp.workflow.presentation.requests.CreerWorkflowDefinitionRequest.CreerEtapeDefinitionRequest;
 import com.sodepa.erp.workflow.presentation.requests.ModifierWorkflowDefinitionRequest;
 import com.sodepa.erp.workflow.presentation.requests.TraitTaskWorkflowRequest;
+import com.sodepa.erp.workflow.presentation.responses.ChampModifiableResponse;
 import com.sodepa.erp.workflow.presentation.responses.SyntheseInstancesResponse;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowDefinitionResponse;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowInstanceResponse;
@@ -50,6 +51,7 @@ import com.sodepa.erp.workflow.presentation.responses.WorkflowInstanceResponse.E
 import com.sodepa.erp.workflow.presentation.responses.WorkflowInstanceResumeResponse;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowTacheResponse;
 import jakarta.persistence.EntityManager;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,7 +65,10 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
+import org.yaml.snakeyaml.Yaml;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
@@ -392,6 +397,50 @@ class CycleDeVieCircuitIntegrationTest extends PostgresIntegrationTest {
         assertThat(supervision.lister(new SupervisionInstancesService.Filtre(null, null, version2.getId(), null, null,
                 null, true), PageRequest.of(0, 20)).getContent()).extracting(WorkflowInstanceResumeResponse::id)
                 .containsExactly(instanceId);
+    }
+
+    @Test
+    @DisplayName("Le circuit semé d'un besoin fait choisir la ligne budgétaire, sans l'imposer ni ressaisir l'imputation")
+    void circuitDUnBesoin() {
+        // Aucun poste n'est semé ici : le circuit est créé, puis son démarrage refusé faute de valideur.
+        assertThatThrownBy(() -> workflows.demarrerWorkflowPourEntite("EXPRESSION_BESOIN", UUID.randomUUID().toString(),
+                Map.of(), null)).isInstanceOf(ConflitMetierException.class);
+        UUID circuit = em.createQuery(
+                "select d.id from WorkflowDefinitionEntity d where d.code = 'WF-EXPRESSION_BESOIN'", UUID.class)
+                .getSingleResult();
+
+        ligneChoisieDansLaListe(circuit);
+
+        // Une base semée avant porte l'ancien texte libre : le changelog 87.0 la met au même état.
+        em.flush();
+        em.createNativeQuery("update workflows_etapes_acteurs_definitions set mode_action_validation = 'SET_ATTRIBUTE',"
+                + " donnees_json = cast('{\"montantEstimeTotal\": \"number\", \"ligneBudgetaireImputation\": \"string\"}' as jsonb)"
+                + " where donnees_json is not null").executeUpdate();
+        assertThat(em.createNativeQuery(sqlDuChangeSet("87.0-06-circuit-besoin-ligne-choisie")).executeUpdate()).isEqualTo(1);
+        em.clear();
+        ligneChoisieDansLaListe(circuit);
+    }
+
+    private void ligneChoisieDansLaListe(UUID circuit) {
+        var controle = workflows.getDefinition(circuit).getEtapes().getFirst().getActeurs().getFirst();
+        assertThat(controle.getModeActionValidation()).isEqualTo("OPTIONAL_FILE_OR_ATTRIBUTE");
+        assertThat(controle.getFields()).containsOnlyKeys("ligneBudgetaireId");
+        assertThat(controle.getFields().get("ligneBudgetaireId")).asInstanceOf(InstanceOfAssertFactories.MAP)
+                .containsEntry("type", "REFERENCE")
+                .containsEntry("reference", LignesImputablesReferencesCircuit.TYPE);
+    }
+
+    /** Liquibase saute ce changeSet dans la tranche de test : la table du moteur n'y naît qu'après lui, par Hibernate. */
+    @SuppressWarnings("unchecked")
+    private String sqlDuChangeSet(String id) {
+        try (var flux = getClass().getResourceAsStream("/db/changelog/db-changelog-87.0.yaml")) {
+            Map<String, List<Map<String, Map<String, Object>>>> journal = new Yaml().load(flux);
+            var changeSet = journal.get("databaseChangeLog").stream().map(c -> c.get("changeSet"))
+                    .filter(c -> c != null && id.equals(c.get("id"))).findFirst().orElseThrow();
+            return ((List<Map<String, Map<String, String>>>) changeSet.get("changes")).getFirst().get("sql").get("sql");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test

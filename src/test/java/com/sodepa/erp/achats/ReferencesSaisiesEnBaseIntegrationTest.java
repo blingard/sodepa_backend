@@ -90,6 +90,7 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
         UUID natureClose = nature("NAT-2090-0001");
         UUID ligne = ligne(ouvert, structure, element, nature);
         ligne(clos, structure, element, natureClose);
+        UUID recette = ligne(ouvert, structure, element, nature("NAT-2091-0070", SensBudgetaire.RECETTE));
 
         assertThat(imputables.existe("P91-A01-01-T01 × NAT-2091-0001")).isTrue();
         assertThat(imputables.existe(" p91a01 01 t01 / nat 2091 0001 ")).as("casse, espaces, ponctuation").isTrue();
@@ -98,6 +99,9 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
         assertThat(imputables.existe("P91-A01-01-T01 × NAT-2090-0001")).as("exercice clos").isFalse();
         assertThat(imputables.existe("P91-A01-01-T01")).as("élément seul").isFalse();
         assertThat(imputables.existe("6011 carburant")).isFalse();
+        assertThat(imputables.existe("P91-A01-01-T01 × NAT-2091-0070")).as("recette").isFalse();
+        assertThat(imputables.compter(recette.toString())).as("recette").isZero();
+        assertThat(imputables.imputable(recette)).as("recette").isEmpty();
 
         assertThat(imputables.rechercher(" p91 a01 ")).extracting(l -> l.id()).as("codes compactés").containsExactly(ligne);
         assertThat(imputables.rechercher("TACHE essai")).extracting(l -> l.id()).as("libellés normalisés").containsExactly(ligne);
@@ -195,9 +199,13 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
     }
 
     private UUID nature(String code) {
+        return nature(code, SensBudgetaire.DEPENSE);
+    }
+
+    private UUID nature(String code, SensBudgetaire sens) {
         UUID id = UUID.randomUUID();
         natures.saveAndFlush(NatureBudgetaireEntity.builder().id(id).code(code).libelle("Nature " + code)
-                .section(SectionBudgetaire.FONCTIONNEMENT).sens(SensBudgetaire.DEPENSE).compteId(UUID.randomUUID())
+                .section(SectionBudgetaire.FONCTIONNEMENT).sens(sens).compteId(UUID.randomUUID())
                 .actif(true).creePar("maker").creeLe(MAINTENANT).validePar("checker").valideLe(MAINTENANT).build());
         return id;
     }

@@ -185,3 +185,22 @@ databaseChangeLog:
               - column:
                   name: rapprochee_le
                   type: timestamp with time zone
+  - changeSet:
+      id: 87.0-06-circuit-besoin-ligne-choisie
+      author: sodepa-erp
+      comment: >
+        Le circuit semé des expressions de besoin demandait l'imputation en texte libre : elle se
+        choisit dans la liste des lignes imputables. Un circuit retouché depuis n'est pas modifié.
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: workflows_etapes_acteurs_definitions
+            columnName: donnees_json
+      changes:
+        - sql:
+            sql: >
+              UPDATE workflows_etapes_acteurs_definitions
+              SET donnees_json = '{"ligneBudgetaireId": {"type": "REFERENCE", "reference": "BUDGET_LIGNE_IMPUTABLE", "libelle": "Ligne budgétaire"}}'::jsonb,
+                  mode_action_validation = 'OPTIONAL_FILE_OR_ATTRIBUTE',
+                  intitule_action = 'Contrôle de l''imputation budgétaire'
+              WHERE donnees_json = '{"ligneBudgetaireImputation": "string", "montantEstimeTotal": "number"}'::jsonb
