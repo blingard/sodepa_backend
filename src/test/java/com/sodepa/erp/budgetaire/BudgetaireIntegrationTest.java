@@ -3,6 +3,10 @@ package com.sodepa.erp.budgetaire;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.export.ExportTableaux;
 import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
+import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.DestinatairesBudget;
+import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.LignesDepense;
+import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.NumerosDepense;
+import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.PiecesDepense;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.ExecutionBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.HistoriqueLigneAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.MoteurExecution;
@@ -27,7 +31,9 @@ import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.LecteurPlanExcel;
 import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.ModelePlanExcel;
 import com.sodepa.erp.budgetaire.situation.infrastructure.adapter.SituationBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.transitoire.infrastructure.adapter.RegimeTransitoireAdapter;
+import com.sodepa.erp.budgetaire.visa.infrastructure.adapter.VisaBudgetaireAdapter;
 import com.sodepa.erp.ged.application.GedService;
+import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.MinioService;
@@ -104,6 +110,12 @@ import static org.mockito.Mockito.when;
         ExecutionBudgetaireAdapter.class,
         MoteurExecution.class,
         RegimeTransitoireAdapter.class,
+        LignesDepense.class,
+        NumerosDepense.class,
+        PiecesDepense.class,
+        DestinatairesBudget.class,
+        PostesOccupes.class,
+        VisaBudgetaireAdapter.class,
         HistoriqueLigneAdapter.class,
         SituationBudgetaireAdapter.class,
         ExportTableaux.class,

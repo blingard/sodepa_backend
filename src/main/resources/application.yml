@@ -624,6 +624,39 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # Exécution des dépenses (lot B2) : une écriture touche le journal des
+      # mouvements sous verrou ; les pièces jointes et les PDF pèsent plus lourd.
+      - name: sodepa-budget-depenses-write
+        path-patterns:
+          - /api/budget/visas
+          - /api/budget/visas/**
+        methods:
+          - POST
+          - PUT
+          - DELETE
+        limit: 60
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-depenses-documents
+        path-patterns:
+          - /api/budget/visas/*/document
+        methods:
+          - GET
+        limit: 30
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
+      - name: sodepa-budget-depenses-read
+        path-patterns:
+          - /api/budget/visas
+          - /api/budget/visas/**
+        methods:
+          - GET
+        limit: 120
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       # ── Comptabilité générale (write: écritures, rapprochement, clôture) ──
       - name: sodepa-compta-generale-write
         path-patterns:

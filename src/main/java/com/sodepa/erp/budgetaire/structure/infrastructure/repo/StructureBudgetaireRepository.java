@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,4 +27,9 @@ public interface StructureBudgetaireRepository extends JpaRepository<StructureBu
             + " FROM budget_structure s LEFT JOIN unites_organisationnelles u ON u.id = s.unite_id"
             + " WHERE CAST(s.unite_id AS varchar) = :cle", nativeQuery = true)
     List<Object[]> memeUnite(@Param("cle") String cle);
+
+    /** Unité de chaque structure : {@code [structure, code de l'unité, intitulé]}. */
+    @Query("select s.id, u.code, u.intitule from StructureBudgetaireEntity s"
+            + " join UniteOrganisationnelleEntity u on u.id = s.uniteId where s.id in :ids")
+    List<Object[]> intitules(@Param("ids") Collection<UUID> ids);
 }

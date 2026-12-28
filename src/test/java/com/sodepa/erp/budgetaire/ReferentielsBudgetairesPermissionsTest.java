@@ -26,6 +26,8 @@ import com.sodepa.erp.budgetaire.structure.infrastructure.adapter.StructureBudge
 import com.sodepa.erp.budgetaire.structure.presentation.rest.StructureBudgetaireRestController;
 import com.sodepa.erp.budgetaire.transitoire.infrastructure.adapter.RegimeTransitoireAdapter;
 import com.sodepa.erp.budgetaire.transitoire.presentation.rest.RegimeTransitoireRestController;
+import com.sodepa.erp.budgetaire.visa.infrastructure.adapter.VisaBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.visa.presentation.rest.VisaBudgetaireRestController;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.utils.Permissions;
@@ -152,6 +154,16 @@ class ReferentielsBudgetairesPermissionsTest {
                     "autoriser", AUTORISER_BUDGET_REGIME_TRANSITOIRE,
                     "lever", AUTORISER_BUDGET_REGIME_TRANSITOIRE,
                     "consulter", GET_BUDGET_EXERCICE_INFO)),
+            new Referentiel(VisaBudgetaireRestController.class, VisaBudgetaireAdapter.class, Map.of(
+                    "demander", DEMANDER_BUDGET_VISA,
+                    "abandonner", DEMANDER_BUDGET_VISA,
+                    "lister", GET_BUDGET_VISA_INFO,
+                    "consulter", GET_BUDGET_VISA_INFO,
+                    "document", GET_BUDGET_VISA_INFO,
+                    "viser", VISER_BUDGET,
+                    "refuser", VISER_BUDGET,
+                    "liberer", VISER_BUDGET,
+                    "autoriser", AUTORISER_BUDGET_DEPENSE)),
             new Referentiel(ParametreBudgetaireRestController.class, ParametreBudgetaireAdapter.class, Map.of(
                     "initProgrammer", INIT_UPDATE_BUDGET_PARAMETRE,
                     "initAnnuler", INIT_UPDATE_BUDGET_PARAMETRE,

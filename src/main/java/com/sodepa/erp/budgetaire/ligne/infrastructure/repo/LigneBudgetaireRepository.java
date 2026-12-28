@@ -265,4 +265,16 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
     /** La ligne figure-t-elle au journal, même pour des montants rendus depuis ? */
     @Query("select count(m) > 0 from MouvementBudgetaireEntity m where m.ligneId = :ligne")
     boolean aDesMouvements(@Param("ligne") UUID ligneId);
+
+    /**
+     * Ce qu'affiche une dépense de ses lignes : chaque rang est {@code [ligne,
+     * code élément, libellé élément, code nature, libellé nature, crédit
+     * ouvert, mis de côté, engagé]}, les compteurs {@code null} sans mouvement.
+     */
+    @Query("select l.id, e.code, e.libelle, n.code, n.libelle, s.creditOuvert, s.misDeCote, s.engage"
+            + " from LigneBudgetaireEntity l"
+            + " join ElementProgrammatiqueEntity e on e.id = l.elementId"
+            + " join NatureBudgetaireEntity n on n.id = l.natureId"
+            + " left join SituationLigneEntity s on s.ligneId = l.id where l.id in :ids")
+    List<Object[]> descriptions(@Param("ids") Collection<UUID> ids);
 }

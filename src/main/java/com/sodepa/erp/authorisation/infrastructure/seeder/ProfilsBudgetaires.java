@@ -32,16 +32,18 @@ final class ProfilsBudgetaires {
             Permissions.GET_BUDGET_EXERCICE_INFO, Permissions.GET_BUDGET_NOMENCLATURE_INFO,
             Permissions.GET_BUDGET_STRUCTURE_INFO, Permissions.GET_BUDGET_NATURE_INFO,
             Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO, Permissions.GET_BUDGET_PARAMETRE_INFO,
-            Permissions.GET_BUDGET_LIGNE_INFO);
+            Permissions.GET_BUDGET_LIGNE_INFO, Permissions.GET_BUDGET_VISA_INFO);
 
     /** Ce que la procédure budgétaire ajoute au profil du Directeur Général. */
     static final Set<Permissions> DIRECTION_GENERALE = EnumSet.of(
             Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.RENDRE_EXECUTOIRE_BUDGET_EXERCICE,
-            Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT);
+            Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT, Permissions.GET_BUDGET_VISA_INFO,
+            Permissions.AUTORISER_BUDGET_DEPENSE);
 
     /** Ce que la procédure budgétaire ajoute au profil du DAF. */
     static final Set<Permissions> DAF = EnumSet.of(
-            Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT);
+            Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT,
+            Permissions.GET_BUDGET_VISA_INFO);
 
     private ProfilsBudgetaires() {
     }
@@ -71,18 +73,20 @@ final class ProfilsBudgetaires {
                         Permissions.INIT_CREATE_BUDGET_SOURCE_FINANCEMENT, Permissions.INIT_UPDATE_BUDGET_SOURCE_FINANCEMENT,
                         Permissions.INIT_UPDATE_BUDGET_PARAMETRE,
                         Permissions.INIT_CREATE_BUDGET_LIGNE, Permissions.INIT_UPDATE_BUDGET_LIGNE,
-                        Permissions.LISTER_LIGNES_IMPUTABLES),
+                        Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.VISER_BUDGET),
                 profil("PROFIL_AGENT_BUDGET", "Agent du Service du Budget",
                         "Saisit les lignes du budget et traite les dépenses de toutes les structures",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES,
                         Permissions.INIT_CREATE_BUDGET_LIGNE, Permissions.INIT_UPDATE_BUDGET_LIGNE,
-                        Permissions.LISTER_LIGNES_IMPUTABLES),
+                        Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.DEMANDER_BUDGET_VISA,
+                        Permissions.VISER_BUDGET),
                 profil("PROFIL_DUO", "Directeur d'Unité Opérationnelle (DUO)",
                         "Ordonnateur de son unité : suit le budget de sa structure",
                         true),
                 profil("PROFIL_CSAFC", "Chef du Service Administratif, Financier et Comptable d'une unité (CSAFC)",
                         "Service d'engagement de son unité : suit et impute les dépenses de sa structure",
-                        false, Permissions.LISTER_LIGNES_IMPUTABLES),
+                        false, Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.DEMANDER_BUDGET_VISA,
+                        Permissions.VISER_BUDGET),
                 profil("PROFIL_CHEF_PROGRAMME", "Chef de programme",
                         "Suit les crédits de son programme dans toutes les structures, en lecture",
                         false, Permissions.BUDGET_TOUTES_STRUCTURES),
