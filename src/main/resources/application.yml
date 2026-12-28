@@ -519,6 +519,17 @@ app:
         duration-seconds: 60
         key-type: AUTHENTICATED_ENDPOINT
         failure-policy: FAIL_CLOSED
+      # Visa budgétaire d'une demande d'achat (US-BUD-241).
+      - name: sodepa-achats-demander-visa
+        path-patterns:
+          - /api/achats/expressions-besoin/*/demander-visa
+          - /api/v1/achats/expressions-besoin/*/demander-visa
+        methods:
+          - POST
+        limit: 20
+        duration-seconds: 60
+        key-type: AUTHENTICATED_ENDPOINT
+        failure-policy: FAIL_CLOSED
       # Seuils et paramètres (US-BUD-112) : écriture rare, lecture par les écrans
       # du budget et des achats.
       - name: sodepa-budget-parametres-write

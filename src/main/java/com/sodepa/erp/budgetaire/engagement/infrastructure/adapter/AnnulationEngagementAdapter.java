@@ -3,6 +3,7 @@ package com.sodepa.erp.budgetaire.engagement.infrastructure.adapter;
 import com.sodepa.erp.budgetaire.depense.application.MessageBudget;
 import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.DestinatairesBudget;
 import com.sodepa.erp.budgetaire.depense.infrastructure.entities.ImputationLigne;
+import com.sodepa.erp.budgetaire.engagement.application.EngagementsDesModules.EngagementAnnule;
 import com.sodepa.erp.budgetaire.engagement.application.inputs.MotifEngagementInput;
 import com.sodepa.erp.budgetaire.engagement.application.inputs.ReduireEngagementInput;
 import com.sodepa.erp.budgetaire.engagement.application.outputs.EngagementDetailOutput;
@@ -115,6 +116,10 @@ public class AnnulationEngagementAdapter {
             be.setEtape(null);
             be.setAnnulePar(utilsService.getCurrentUserData().userId());
             be.setAnnuleLe(horloge.instant());
+            if (be.getDossierId() != null) {
+                evenements.publishEvent(new EngagementAnnule(be.getDossierModule(), be.getDossierId(), be.getId(),
+                        be.getNumero()));
+            }
         } else {
             be.suivreSesMontants();
         }

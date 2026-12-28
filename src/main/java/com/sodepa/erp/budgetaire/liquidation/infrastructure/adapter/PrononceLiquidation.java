@@ -136,7 +136,8 @@ public class PrononceLiquidation {
 
     private void annoncer(LiquidationEntity liquidation, EngagementEntity be) {
         evenements.publishEvent(new LiquidationPrononcee(liquidation.getId(), liquidation.getNumero(), be.getId(),
-                be.getNumero(), liquidation.getReferenceFacture(), liquidation.getMontant()));
+                be.getNumero(), be.getDossierModule(), be.getDossierId(), liquidation.getReferenceFacture(),
+                liquidation.getMontant()));
         log.info("Liquidation {} : {} FCFA sur le bon {}.", liquidation.getNumero(), liquidation.getMontant(),
                 be.getNumero());
     }

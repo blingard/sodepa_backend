@@ -1,10 +1,12 @@
 package com.sodepa.erp.achats.infrastructure.adapter.regles;
 
+import com.sodepa.erp.achats.infrastructure.entities.EtatVisaBesoin;
 import com.sodepa.erp.achats.infrastructure.entities.StatutExpressionBesoin;
 import com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository;
 import com.sodepa.erp.achats.infrastructure.repo.FournisseurRepository;
 import com.sodepa.erp.achats.infrastructure.repo.MarcheDossierRepository;
 import com.sodepa.erp.achats.presentation.requests.CreerMarcheDossierRequest;
+import com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie;
 import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
 import com.sodepa.erp.share.doublons.CleDoublon;
 import com.sodepa.erp.share.doublons.CleMetier;
@@ -15,14 +17,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Dossier de commande : fournisseur existant et actif, expression de besoin
- * existante et non rejetée, ligne budgétaire, facultative, désignant une ligne
- * d'un exercice non clos, et une seule ({@link LignesImputables}) — ou choisie
- * par son identifiant ({@code ligneBudgetaireId}), qui donne alors le code —
- * (refus sous leur champ). Un dossier non annulé du
+ * existante, non rejetée et visée par le service du budget (US-BUD-241), ligne
+ * budgétaire d'un exercice ouvert à la dépense (refus sous leur champ). Un dossier non annulé du
  * même fournisseur pour la même expression de besoin — ou, sans expression,
  * de même objet — est un doublon probable. Le numéro (préfixe de la procédure,
  * {@code BC-AAAA-NNNN}…) est attribué à la création réelle.
@@ -58,31 +61,25 @@ public class RegleCreationMarcheDossier implements RegleDeCreation<CreerMarcheDo
                 if (eb.getStatut() == StatutExpressionBesoin.REJETEE) {
                     constats.refuser("expressionBesoinId", "EXPRESSION_BESOIN_REJETEE",
                             "L'expression de besoin " + eb.getNumero() + " a été rejetée.");
+                } else if (eb.etatDuVisa() != EtatVisaBesoin.VISE) {
+                    constats.refuser("expressionBesoinId", "BESOIN_NON_VISE", "L'expression de besoin " + eb.getNumero()
+                            + " n'est pas visée par le service du budget : aucun crédit ne lui est réservé.");
                 }
             }, () -> constats.refuser("expressionBesoinId", "EXPRESSION_BESOIN_INTROUVABLE",
                     "L'expression de besoin désignée n'existe pas."));
         }
-        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.controler(lignes, constats, f.getLigneBudgetaireId(),
-                f.getLigneBudgetaireCode(), "ligneBudgetaireCode", "La ligne", f::setLigneBudgetaireCode);
+        ImputationSaisie.controler(lignes, constats, f.getLigneBudgetaireId(), null, "ligneBudgetaireCode", "La ligne",
+                f::setLigneBudgetaireCode);
     }
 
-    /**
-     * Imputation seule, hors création : modification, engagement, création au
-     * terme d'un circuit. Même contrôle qu'à la création ; la ligne choisie
-     * réécrit le texte ({@code fixerTexte}).
-     *
-     * @param champTexte nom du champ texte dans les refus
-     */
-    public void exigerImputation(java.util.UUID ligneId, String texte, String champTexte,
-                                 java.util.function.Consumer<String> fixerTexte) {
-        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.exiger(lignes, ligneId, texte, champTexte,
-                "La ligne", fixerTexte);
+    /** Ligne choisie hors création (modification, attribution, terme d'un circuit) : même contrôle. */
+    public void exigerLigne(UUID ligneId, Consumer<String> fixerReference) {
+        ImputationSaisie.exiger(lignes, ligneId, null, "ligneBudgetaireCode", "La ligne", fixerReference);
     }
 
-    /** Champs modifiés par une étape de circuit sur l'entité : ligne choisie et texte ({@code ligneBudgetaireCode}). */
-    public void exigerImputationModifiee(java.util.Map<String, Object> champs) {
-        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.exigerDansChamps(lignes, champs,
-                "ligneBudgetaireCode", "La ligne");
+    /** Champs modifiés par une étape de circuit : la ligne choisie écrit la référence, qui ne se saisit pas. */
+    public void exigerImputationModifiee(Map<String, Object> champs) {
+        ImputationSaisie.choisieDansChamps(lignes, champs, "ligneBudgetaireCode", "La ligne");
     }
 
     /** Fournisseur, expression de besoin (vide sans elle), objet (vide quand l'expression départage). */

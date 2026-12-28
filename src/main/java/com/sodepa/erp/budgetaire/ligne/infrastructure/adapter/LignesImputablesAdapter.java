@@ -1,7 +1,10 @@
 package com.sodepa.erp.budgetaire.ligne.infrastructure.adapter;
 
+import com.sodepa.erp.budgetaire.commun.perimetre.Perimetre;
+import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
+import com.sodepa.erp.budgetaire.ligne.application.LignesImputables.LigneImputable;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
 import com.sodepa.erp.share.doublons.CleMetier;
 import lombok.RequiredArgsConstructor;
@@ -21,12 +24,13 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class LignesImputablesAdapter implements LignesImputables {
 
-    static final List<String> ETATS_IMPUTABLES = List.of(EtatExercice.EN_PREPARATION.name(),
-            EtatExercice.APPROUVE_CA.name(), EtatExercice.EXECUTOIRE.name());
+    /** Un exercice en régime transitoire s'y ajoute en base : ses dépenses obligatoires s'imputent aussi. */
+    static final List<String> ETATS_IMPUTABLES = List.of(EtatExercice.EXECUTOIRE.name());
 
     static final List<String> TOUS_ETATS = java.util.Arrays.stream(EtatExercice.values()).map(Enum::name).toList();
 
     private final LigneBudgetaireRepository repository;
+    private final PerimetreBudgetaire perimetre;
 
     @Override
     public boolean existe(String reference) {
@@ -65,14 +69,16 @@ public class LignesImputablesAdapter implements LignesImputables {
 
     private static LigneImputable ligne(Object[] l) {
         return new LigneImputable(java.util.UUID.fromString((String) l[0]), (String) l[1], (String) l[2],
-                ((Number) l[3]).intValue());
+                ((Number) l[3]).intValue(), ((Number) l[4]).longValue());
     }
 
     @Override
     public java.util.List<LigneImputable> rechercher(String recherche) {
         String normalisee = CleMetier.normaliser(recherche);
         String compacte = compacter(recherche);
-        return repository.lignesImputables(compacte, normalisee.isEmpty() ? compacte : normalisee, ETATS_IMPUTABLES, LIMITE)
+        Perimetre portee = perimetre.courant();
+        return repository.lignesImputables(compacte, normalisee.isEmpty() ? compacte : normalisee, ETATS_IMPUTABLES,
+                        portee.toutes(), portee.pourRequete(), LIMITE)
                 .stream()
                 .map(LignesImputablesAdapter::ligne)
                 .toList();

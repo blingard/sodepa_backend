@@ -4,9 +4,25 @@ import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnell
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.workflow.application.creation.NonModifiableParCircuit;
 import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -113,12 +129,34 @@ public class ExpressionBesoinEntity {
     @Builder.Default
     private boolean attestationCarenceEtablie = true;
 
-    /**
-     * Champ budgetDisponible : budget disponible utilisé pour le pilotage et le suivi dans ExpressionBesoinEntity.
-     */
-    @Column(name = "budget_disponible", nullable = false)
+    /** Dernier état rendu par le budget ; lire {@link #etatDuVisa()}, qui tient compte des changements depuis. */
+    @NonModifiableParCircuit
+    @Enumerated(EnumType.STRING)
+    @Column(name = "visa_budgetaire", nullable = false, length = 20)
     @Builder.Default
-    private boolean budgetDisponible = true;
+    private EtatVisaBesoin visaBudgetaire = EtatVisaBesoin.NON_DEMANDE;
+
+    @NonModifiableParCircuit
+    @Column(name = "visa_id")
+    private UUID visaId;
+
+    @NonModifiableParCircuit
+    @Column(name = "visa_numero", length = 60)
+    private String visaNumero;
+
+    /** Motif du refus, ou raison pour laquelle aucun visa n'est demandé. */
+    @NonModifiableParCircuit
+    @Column(name = "visa_motif", length = 1000)
+    private String visaMotif;
+
+    /** Ligne et montant soumis au visa : il ne vaut que pour eux. */
+    @NonModifiableParCircuit
+    @Column(name = "visa_ligne_id")
+    private UUID visaLigneId;
+
+    @NonModifiableParCircuit
+    @Column(name = "visa_montant")
+    private Long visaMontant;
 
     /**
      * Champ ligneBudgetaireImputation : ligne budgetaire imputation utilisé pour le pilotage et le suivi dans ExpressionBesoinEntity.
@@ -126,7 +164,7 @@ public class ExpressionBesoinEntity {
     @Column(name = "ligne_budgetaire_imputation", length = 100)
     private String ligneBudgetaireImputation;
 
-    /** Ligne budgétaire choisie par son identifiant à la saisie ; vide pour une imputation saisie en texte. */
+    /** Ligne budgétaire choisie dans le budget ; la référence ci-dessus en découle. */
     @Column(name = "ligne_budgetaire_id")
     private UUID ligneBudgetaireId;
 
@@ -156,4 +194,16 @@ public class ExpressionBesoinEntity {
     @Column(name = "optimistic_version", nullable = false)
     @Builder.Default
     private Long optimisticVersion = 0L;
+
+    /** Montant estimé en FCFA entiers, l'unité du budget ; arrondi au franc supérieur. */
+    public long montantAViser() {
+        return montantEstimeTotal == null ? 0 : montantEstimeTotal.setScale(0, RoundingMode.CEILING).longValueExact();
+    }
+
+    /** Un visa rendu pour une autre ligne ou un autre montant ne vaut plus rien. */
+    public EtatVisaBesoin etatDuVisa() {
+        boolean memeDemande = java.util.Objects.equals(visaLigneId, ligneBudgetaireId)
+                && visaMontant != null && visaMontant == montantAViser();
+        return memeDemande ? visaBudgetaire : EtatVisaBesoin.NON_DEMANDE;
+    }
 }

@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface LiquidationRepository extends JpaRepository<LiquidationEntity, UUID> {
@@ -18,6 +19,12 @@ public interface LiquidationRepository extends JpaRepository<LiquidationEntity, 
 
     /** Factures dont le solde attend la signature de ce bon complémentaire. */
     List<LiquidationEntity> findByComplementIdAndMontantEnAttenteGreaterThan(UUID complementId, long montant);
+
+    boolean existsByEngagementIdAndReferenceFactureIgnoreCase(UUID engagementId, String referenceFacture);
+
+    Optional<LiquidationEntity> findByNumero(String numero);
+
+    List<LiquidationEntity> findByReferenceFactureIgnoreCaseAndEtat(String referenceFacture, EtatLiquidation etat);
 
     boolean existsByEngagementIdAndReferenceFactureIgnoreCaseAndEtat(UUID engagementId, String referenceFacture,
                                                                      EtatLiquidation etat);

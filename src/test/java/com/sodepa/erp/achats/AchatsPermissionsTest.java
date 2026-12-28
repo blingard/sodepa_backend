@@ -82,8 +82,8 @@ class AchatsPermissionsTest {
             cas.put("nouveau dossier", new Cas(() -> service.creerDossier(null), CREATE_FOLDER));
             cas.put("décision sur un dossier", new Cas(() -> service.validateOrRejectMarcheDossier(null), VALIDATE_FOLDER));
             cas.put("proformas", new Cas(() -> service.enregistrerProformas(id, 3, null), UPDATE_FOLDER));
-            cas.put("engagement budgétaire", new Cas(() -> service.engagerBudget(id, "60110"), ENGAGE_BUDGET));
-            cas.put("engagement sur une ligne choisie", new Cas(() -> service.engagerBudget(id, null, id), ENGAGE_BUDGET));
+            cas.put("demande de visa budgétaire", new Cas(() -> service.demanderVisa(id, id), UPDATE_EXPRESSION));
+            cas.put("attribution de la commande", new Cas(() -> service.engagerBudget(id, id), ENGAGE_BUDGET));
             cas.put("notification", new Cas(() -> service.notifierFournisseur(id, null, null), NOTIFY_PROVIDER));
             cas.put("réceptions", new Cas(() -> service.listerReceptions(), LIST_RECEPTIONS));
             cas.put("procès-verbal de réception", new Cas(() -> service.enregistrerPvReception(null), CREATE_RECEPTION));
@@ -196,7 +196,7 @@ class AchatsPermissionsTest {
             AchatsSecurityService securite = org.mockito.Mockito.mock(AchatsSecurityService.class);
             when(securite.perimetre()).thenReturn(new AchatsSecurityService.Perimetre(false, null));
             AchatsService service = new AchatsService(securite, null, null, null, dossiers, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
             assertEquals(List.of(), service.listerDossiers());
             verifyNoInteractions(dossiers);

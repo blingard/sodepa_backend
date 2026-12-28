@@ -161,7 +161,7 @@ class EngagementIntegrationTest extends AvecEngagements {
         void refus() {
             connecteEnUnite(csafc);
             assertThatThrownBy(() -> engagements.etablir(new EtablirEngagementInput(null, TypeDepense.CONTRAT, "BAIL-3",
-                    "Loyer", "Bailleur", null, sur(vaccins, 1_000L), null, null, null, null)))
+                    "Loyer", "Bailleur", null, sur(vaccins, 1_000L), null, null, null, null, null)))
                     .satisfies(refus("PIECE_OBLIGATOIRE"));
             assertThatThrownBy(() -> direct(TypeDepense.ACQUISITION, sur(vaccins, 1_000L)))
                     .satisfies(refus("VISA_OBLIGATOIRE"));
@@ -271,7 +271,7 @@ class EngagementIntegrationTest extends AvecEngagements {
 
         private EngagementDetailOutput marche(long tranche, Long contrat, RepriseInput... reprises) {
             return engagements.etablir(new EtablirEngagementInput(null, TypeDepense.MARCHE, "MARCHE-12", "Clôture du ranch",
-                    "BTP Adamaoua", null, sur(equipement, tranche), contrat, List.of(reprises), null, pdf("marche")));
+                    "BTP Adamaoua", null, sur(equipement, tranche), contrat, List.of(reprises), null, null, pdf("marche")));
         }
 
         @Test
@@ -302,7 +302,7 @@ class EngagementIntegrationTest extends AvecEngagements {
 
         private EngagementDetailOutput reprendre(UUID reprise, UUID ligne, long montant) {
             return engagements.etablir(new EtablirEngagementInput(null, null, null, null, null, null,
-                    sur(ligne, montant), null, null, reprise, null));
+                    sur(ligne, montant), null, null, reprise, null, null));
         }
 
         @Test

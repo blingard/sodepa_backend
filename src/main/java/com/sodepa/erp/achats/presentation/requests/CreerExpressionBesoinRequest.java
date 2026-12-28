@@ -1,7 +1,17 @@
 package com.sodepa.erp.achats.presentation.requests;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -47,17 +57,13 @@ public class CreerExpressionBesoinRequest {
     @Size(max = 100, min = 10, message = "REASON_REQUIRED_MIN_LENGTH_10_MAX_LENGTH_100")
     private String motif;
 
-    /**
-     * Champ ligneBudgetaireImputation : ligne budgetaire imputation utilisé pour le pilotage et le suivi dans CreerExpressionBesoinRequest.
-     */
-    @Size(max = 100, message = "MAX_LENGTH_100")
+    /** Référence de la ligne choisie, écrite par le serveur : jamais saisie (US-BUD-241). */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String ligneBudgetaireImputation;
 
     /**
-     * Ligne budgétaire choisie dans {@code GET /api/budget/lignes/imputables},
-     * facultative. Quand elle est donnée, elle fait foi : elle doit être
-     * imputable et le texte d'imputation devient sa référence (le texte
-     * envoyé est ignoré).
+     * Ligne budgétaire choisie dans {@code GET /api/budget/lignes/imputables} :
+     * elle doit être ouverte à la dépense.
      */
     private java.util.UUID ligneBudgetaireId;
 

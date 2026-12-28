@@ -207,7 +207,7 @@ class VisaBudgetaireIntegrationTest extends DepenseIntegrationTest {
     void pieceDUnModule() {
         UUID da = UUID.randomUUID();
         connecteEnUnite(directeur);
-        PieceAViser piece = new PieceAViser("ACHATS", da, "EB-2027-0009", "Vaccins", vaccins, 400_000L);
+        PieceAViser piece = new PieceAViser("ACHATS", da, "EB-2027-0009", "Vaccins", vaccins, 400_000L, null);
         UUID visaId = visas.demanderPour(piece);
         assertThat(visas.demanderPour(piece)).isEqualTo(visaId);
 

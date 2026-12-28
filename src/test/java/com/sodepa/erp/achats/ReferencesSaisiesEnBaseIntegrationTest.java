@@ -1,5 +1,7 @@
 package com.sodepa.erp.achats;
 
+import com.sodepa.erp.budgetaire.commun.perimetre.Perimetre;
+import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
@@ -23,19 +25,23 @@ import com.sodepa.erp.rh.infrastructure.entities.StatutActivite;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 import com.sodepa.erp.share.doublons.CleMetier;
 import com.sodepa.erp.support.PostgresIntegrationTest;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 /**
  * Requêtes en base des références saisies : une ligne budgétaire se retrouve
@@ -56,6 +62,12 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
     @Autowired private ElementProgrammatiqueRepository elements;
     @Autowired private EmployeRepository employes;
     @Autowired private LignesImputablesAdapter imputables;
+    @MockitoBean private PerimetreBudgetaire perimetre;
+
+    @BeforeEach
+    void toutesLesStructures() {
+        when(perimetre.courant()).thenReturn(new Perimetre(true, Set.of()));
+    }
 
     @Test
     @DisplayName("ligne budgétaire : élément × nature (ou unité × élément × nature, ou identifiant) d'un exercice non clos")
@@ -78,6 +90,7 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
         UUID natureClose = nature("NAT-2090-0001");
         UUID ligne = ligne(ouvert, structure, element, nature);
         ligne(clos, structure, element, natureClose);
+        UUID recette = ligne(ouvert, structure, element, nature("NAT-2091-0070", SensBudgetaire.RECETTE));
 
         assertThat(imputables.existe("P91-A01-01-T01 × NAT-2091-0001")).isTrue();
         assertThat(imputables.existe(" p91a01 01 t01 / nat 2091 0001 ")).as("casse, espaces, ponctuation").isTrue();
@@ -86,6 +99,9 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
         assertThat(imputables.existe("P91-A01-01-T01 × NAT-2090-0001")).as("exercice clos").isFalse();
         assertThat(imputables.existe("P91-A01-01-T01")).as("élément seul").isFalse();
         assertThat(imputables.existe("6011 carburant")).isFalse();
+        assertThat(imputables.existe("P91-A01-01-T01 × NAT-2091-0070")).as("recette").isFalse();
+        assertThat(imputables.compter(recette.toString())).as("recette").isZero();
+        assertThat(imputables.imputable(recette)).as("recette").isEmpty();
 
         assertThat(imputables.rechercher(" p91 a01 ")).extracting(l -> l.id()).as("codes compactés").containsExactly(ligne);
         assertThat(imputables.rechercher("TACHE essai")).extracting(l -> l.id()).as("libellés normalisés").containsExactly(ligne);
@@ -183,9 +199,13 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
     }
 
     private UUID nature(String code) {
+        return nature(code, SensBudgetaire.DEPENSE);
+    }
+
+    private UUID nature(String code, SensBudgetaire sens) {
         UUID id = UUID.randomUUID();
         natures.saveAndFlush(NatureBudgetaireEntity.builder().id(id).code(code).libelle("Nature " + code)
-                .section(SectionBudgetaire.FONCTIONNEMENT).sens(SensBudgetaire.DEPENSE).compteId(UUID.randomUUID())
+                .section(SectionBudgetaire.FONCTIONNEMENT).sens(sens).compteId(UUID.randomUUID())
                 .actif(true).creePar("maker").creeLe(MAINTENANT).validePar("checker").valideLe(MAINTENANT).build());
         return id;
     }

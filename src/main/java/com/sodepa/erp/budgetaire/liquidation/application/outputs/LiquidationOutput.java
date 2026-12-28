@@ -16,6 +16,7 @@ import java.util.UUID;
  * @param montantEnAttente écart de la facture que le bon ne couvre pas
  * @param motifAttente     où en est l'écart : complément à établir, à signer, ou crédit insuffisant
  * @param complementAEtablir un bon complémentaire peut être établi maintenant
+ * @param ecriturePiece     pièce comptable qui constate la dépense, une fois validée
  * @param piecesExigees    pièces à joindre pour la prononcer, si elle n'est que proposée
  */
 public record LiquidationOutput(UUID id, String numero, UUID engagementId, String engagementNumero, String structure,
@@ -24,6 +25,6 @@ public record LiquidationOutput(UUID id, String numero, UUID engagementId, Strin
                                 long montantFacture, long montant, long montantEnAttente, String motifAttente,
                                 boolean complementAEtablir, UUID complementId, String complementNumero,
                                 boolean definitive, long resteAPayerDuBon, String proposeParNom, Instant proposeLe,
-                                String prononceParNom, Instant prononceLe, List<String> piecesExigees,
+                                String prononceParNom, Instant prononceLe, String ecriturePiece, Instant rapprocheeLe, List<String> piecesExigees,
                                 List<ImputationOutput> imputations, List<PieceOutput> pieces) {
 }

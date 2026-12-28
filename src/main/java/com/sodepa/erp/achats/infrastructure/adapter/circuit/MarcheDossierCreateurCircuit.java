@@ -4,8 +4,8 @@ import com.sodepa.erp.achats.application.AchatsService;
 import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier;
 import com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository;
 import com.sodepa.erp.achats.infrastructure.repo.FournisseurRepository;
-import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.achats.presentation.requests.CreerMarcheDossierRequest;
+import com.sodepa.erp.share.doublons.RegleDeCreation;
 import com.sodepa.erp.workflow.application.creation.ContexteCreation;
 import com.sodepa.erp.workflow.application.creation.CreateurEntite;
 import com.sodepa.erp.workflow.application.creation.ReferenceCible;
@@ -36,8 +36,7 @@ public class MarcheDossierCreateurCircuit
             @NotBlank @Size(max = 50) String objet,
             UUID expressionBesoinId,
             @NotNull UUID fournisseurId,
-            @Size(max = 50) String ligneBudgetaireCode,
-            /** Ligne choisie dans la liste des lignes imputables : elle fait foi et donne le code. */
+            /** Ligne choisie dans la liste des lignes imputables, sans expression de besoin. */
             UUID ligneBudgetaireId,
             @PositiveOrZero Integer delaiLivraisonJours,
             @NotBlank @Size(max = 255) String designation,
@@ -85,7 +84,7 @@ public class MarcheDossierCreateurCircuit
                         ? f.expressionBesoinId() : null));
     }
 
-    /** Modification par une étape : la ligne choisie et le texte d'imputation, contrôlés comme à la création. */
+    /** Modification par une étape : la ligne choisie, contrôlée comme à la création. */
     @Override
     public void controlerModification(Map<String, Object> champs) {
         regleDossier.exigerImputationModifiee(champs);
@@ -101,7 +100,6 @@ public class MarcheDossierCreateurCircuit
                 .expressionBesoinId(besoinId)
                 .fournisseurId(fournisseurId)
                 .objet(f.objet().trim())
-                .ligneBudgetaireCode(f.ligneBudgetaireCode())
                 .ligneBudgetaireId(f.ligneBudgetaireId())
                 .delaiLivraisonJours(f.delaiLivraisonJours())
                 .lignes(List.of(CreerMarcheDossierRequest.LigneMarcheDossierRequest.builder()

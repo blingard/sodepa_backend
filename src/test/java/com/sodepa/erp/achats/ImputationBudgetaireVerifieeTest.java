@@ -1,5 +1,6 @@
 package com.sodepa.erp.achats;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationExpressionBesoin;
 import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier;
 import com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository;
@@ -7,6 +8,7 @@ import com.sodepa.erp.achats.infrastructure.repo.FournisseurRepository;
 import com.sodepa.erp.achats.infrastructure.repo.MarcheDossierRepository;
 import com.sodepa.erp.achats.presentation.requests.CreerExpressionBesoinRequest;
 import com.sodepa.erp.achats.presentation.requests.CreerMarcheDossierRequest;
+import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LignesImputablesAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
@@ -30,6 +32,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -45,31 +48,21 @@ class ImputationBudgetaireVerifieeTest {
     private final LignesImputables lignes = mock(LignesImputables.class);
 
     @Test
-    @DisplayName("Expression de besoin : imputation inconnue refusée sous ligneBudgetaireImputation, connue ou vide acceptée")
-    void expressionBesoin() {
-        RegleCreationExpressionBesoin regle = new RegleCreationExpressionBesoin(mock(ExpressionBesoinRepository.class),
-                mock(UniteOrganisationnelleRepository.class), mock(EmployeRepository.class), lignes);
-        when(lignes.existe("P01-A01-01-T01 × NAT-2026-0001")).thenReturn(true);
+    @DisplayName("Achats : la référence ne se saisit pas, une valeur envoyée est ignorée ; la ligne se choisit")
+    void pasDeTexteLibre() throws Exception {
+        ObjectMapper json = new ObjectMapper().findAndRegisterModules();
+        CreerExpressionBesoinRequest besoin = json.readValue(
+                "{\"motif\":\"Vaccins\",\"ligneBudgetaireImputation\":\"6011 carburant\"}", CreerExpressionBesoinRequest.class);
+        CreerMarcheDossierRequest dossier = json.readValue(
+                "{\"objet\":\"Vaccins\",\"ligneBudgetaireCode\":\"6011 carburant\"}", CreerMarcheDossierRequest.class);
+        assertNull(besoin.getLigneBudgetaireImputation());
+        assertNull(dossier.getLigneBudgetaireCode());
 
-        assertRefus(controler(regle, CreerExpressionBesoinRequest.builder().ligneBudgetaireImputation("6011 carburant").build()),
-                "ligneBudgetaireImputation");
-        assertTrue(controler(regle, CreerExpressionBesoinRequest.builder()
-                .ligneBudgetaireImputation("P01-A01-01-T01 × NAT-2026-0001").build()).liste().isEmpty());
-        assertTrue(controler(regle, CreerExpressionBesoinRequest.builder().ligneBudgetaireImputation("  ").build()).liste().isEmpty());
-        assertTrue(controler(regle, CreerExpressionBesoinRequest.builder().build()).liste().isEmpty());
-        verify(lignes, times(2)).existe(anyString());
-    }
-
-    @Test
-    @DisplayName("Dossier de marché : ligne inconnue refusée sous ligneBudgetaireCode")
-    void marcheDossier() {
-        RegleCreationMarcheDossier regle = new RegleCreationMarcheDossier(mock(MarcheDossierRepository.class),
-                mock(FournisseurRepository.class), mock(ExpressionBesoinRepository.class), lignes);
-        assertRefus(controler(regle, CreerMarcheDossierRequest.builder().ligneBudgetaireCode("LIGNE-X").build()),
-                "ligneBudgetaireCode");
-        when(lignes.existe("LIGNE-X")).thenReturn(true);
-        assertTrue(controler(regle, CreerMarcheDossierRequest.builder().ligneBudgetaireCode("LIGNE-X").build()).liste().isEmpty());
-        assertTrue(controler(regle, CreerMarcheDossierRequest.builder().build()).liste().isEmpty());
+        assertTrue(controler(new RegleCreationExpressionBesoin(mock(ExpressionBesoinRepository.class),
+                mock(UniteOrganisationnelleRepository.class), mock(EmployeRepository.class), lignes), besoin).liste().isEmpty());
+        assertTrue(controler(new RegleCreationMarcheDossier(mock(MarcheDossierRepository.class),
+                mock(FournisseurRepository.class), mock(ExpressionBesoinRepository.class), lignes), dossier).liste().isEmpty());
+        verify(lignes, never()).existe(anyString());
     }
 
     @Test
@@ -87,10 +80,10 @@ class ImputationBudgetaireVerifieeTest {
     }
 
     @Test
-    @DisplayName("Adaptateur : référence compactée (casse, accents, espaces, ponctuation ignorés), exercices non clos ; vide jamais imputable")
+    @DisplayName("Adaptateur : référence compactée (casse, accents, espaces, ponctuation ignorés), exercices exécutoires ; vide jamais imputable")
     void adaptateur() {
         LigneBudgetaireRepository repository = mock(LigneBudgetaireRepository.class);
-        LignesImputablesAdapter adapter = new LignesImputablesAdapter(repository);
+        LignesImputablesAdapter adapter = new LignesImputablesAdapter(repository, mock(PerimetreBudgetaire.class));
         when(repository.referenceImputable(anyString(), eq("p01a0101t01nat20260001"), anyCollection())).thenReturn(true);
 
         assertTrue(adapter.existe(" p01-a01-01-T01  ×  Nat-2026-0001 "));
@@ -98,7 +91,7 @@ class ImputationBudgetaireVerifieeTest {
         assertFalse(adapter.existe(" × - "));
         assertFalse(adapter.existe(null));
         verify(repository, times(2)).referenceImputable(anyString(), anyString(),
-                eq(List.of("EN_PREPARATION", "APPROUVE_CA", "EXECUTOIRE")));
+                eq(List.of("EXECUTOIRE")));
         assertEquals("p01a0101t01nat20260001", LignesImputablesAdapter.compacter("P01-A01-01-T01 × NAT-2026-0001"));
     }
 

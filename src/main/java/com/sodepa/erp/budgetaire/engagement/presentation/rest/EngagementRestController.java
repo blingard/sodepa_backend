@@ -83,7 +83,8 @@ public class EngagementRestController {
                 request.referencePiece(), request.objet(), request.beneficiaire(), request.fournisseurId(),
                 ImputationRequest.versImputations(request.imputations()), request.montantContrat(),
                 request.reprises() == null ? List.of() : request.reprises().stream()
-                        .map(p -> new RepriseInput(p.annee(), p.montant())).toList(), request.repriseId(), document));
+                        .map(p -> new RepriseInput(p.annee(), p.montant())).toList(), request.repriseId(),
+                request.propositionId(), document));
     }
 
     @Operation(summary = "Lister les bons d'engagement")

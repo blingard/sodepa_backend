@@ -4,6 +4,7 @@ import com.sodepa.erp.budgetaire.alerte.infrastructure.adapter.AlerteConsommatio
 import com.sodepa.erp.budgetaire.alerte.infrastructure.adapter.EcouteConsommation;
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter;
 import com.sodepa.erp.budgetaire.caisse.infrastructure.adapter.CaisseBAdapter;
+import com.sodepa.erp.budgetaire.commun.ActionApresValidation;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.export.ExportTableaux;
 import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
@@ -21,6 +22,7 @@ import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.Etablissement
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.GenerationBonCommande;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.PdfEngagement;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.PointControleAdapter;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.PropositionEngagementAdapter;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.ReglesEngagement;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.adapter.SignatureEngagementAdapter;
 import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.ExecutionBudgetaireAdapter;
@@ -35,10 +37,13 @@ import com.sodepa.erp.budgetaire.importation.infrastructure.lecture.LecteurBudge
 import com.sodepa.erp.budgetaire.importation.infrastructure.lecture.ModeleBudgetExcel;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.BrancheNomenclature;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LignesImputablesAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.UsageReferentielsLignes;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.regles.RegleCreationLigne;
 import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.LiquidationAdapter;
 import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.PrononceLiquidation;
+import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.PropositionLiquidation;
+import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.RapprochementEcriture;
 import com.sodepa.erp.budgetaire.liquidation.infrastructure.adapter.SuitesDeSignature;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.NomenclatureAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.regles.RegleCreationElement;
@@ -158,6 +163,11 @@ import static org.mockito.Mockito.when;
         CaisseBAdapter.class,
         AlerteConsommation.class,
         EcouteConsommation.class,
+        ActionApresValidation.class,
+        PropositionEngagementAdapter.class,
+        PropositionLiquidation.class,
+        RapprochementEcriture.class,
+        LignesImputablesAdapter.class,
         HistoriqueLigneAdapter.class,
         SituationBudgetaireAdapter.class,
         ExportTableaux.class,

@@ -5,6 +5,11 @@ import com.sodepa.erp.achats.infrastructure.entities.MarcheDossierLigneEntity;
 import com.sodepa.erp.achats.infrastructure.entities.StatutMarcheDossier;
 import com.sodepa.erp.achats.infrastructure.entities.TypeProcedureAchat;
 import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -37,8 +42,12 @@ public class MarcheDossierResponse {
     private BigDecimal montantTtc;
     private String ligneBudgetaireCode;
 
-    /** Ligne budgétaire choisie par son identifiant ; vide pour une imputation saisie en texte. */
+    /** Ligne budgétaire choisie ; la référence ci-dessus en découle. */
     private UUID ligneBudgetaireId;
+
+    /** Bon d'engagement signé de la commande. */
+    private UUID engagementId;
+    private String engagementNumero;
     private Integer delaiLivraisonJours;
     private LocalDate dateNotification;
     private LocalDate dateLimiteLivraison;
@@ -96,6 +105,8 @@ public class MarcheDossierResponse {
                 .montantTtc(entity.getMontantTtc())
                 .ligneBudgetaireCode(entity.getLigneBudgetaireCode())
                 .ligneBudgetaireId(entity.getLigneBudgetaireId())
+                .engagementId(entity.getEngagementId())
+                .engagementNumero(entity.getEngagementNumero())
                 .delaiLivraisonJours(entity.getDelaiLivraisonJours())
                 .dateNotification(entity.getDateNotification())
                 .dateLimiteLivraison(entity.getDateLimiteLivraison())

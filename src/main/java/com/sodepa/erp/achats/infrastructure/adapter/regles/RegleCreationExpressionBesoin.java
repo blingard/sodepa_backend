@@ -1,8 +1,9 @@
 package com.sodepa.erp.achats.infrastructure.adapter.regles;
 
 import com.sodepa.erp.achats.infrastructure.repo.ExpressionBesoinRepository;
-import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
 import com.sodepa.erp.achats.presentation.requests.CreerExpressionBesoinRequest;
+import com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie;
+import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 import com.sodepa.erp.share.doublons.CleDoublon;
@@ -16,18 +17,20 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
  * Expression de besoin : unité et demandeur existants (refus sous leur champ).
  * Une expression de la même unité, de l'année en cours et non rejetée, qui
  * porte déjà l'un des articles demandés (même désignation), est un doublon
- * probable : le même besoin exprimé deux fois. L'imputation budgétaire, facultative,
- * reste un texte mais doit désigner une ligne d'un exercice non clos, et une
- * seule ({@link LignesImputables}) ; la ligne choisie par son identifiant
- * ({@code ligneBudgetaireId}) fait foi et donne le texte ; le crédit est contrôlé au visa budgétaire. Le numéro ({@code EB-AAAA-NNNN})
+ * probable : le même besoin exprimé deux fois. La ligne budgétaire se choisit
+ * parmi celles d'un exercice ouvert à la dépense ({@link LignesImputables}) ;
+ * son crédit est contrôlé au visa budgétaire. Le numéro ({@code EB-AAAA-NNNN})
  * est attribué à la création réelle.
  */
 @Component
@@ -54,27 +57,18 @@ public class RegleCreationExpressionBesoin implements RegleDeCreation<CreerExpre
         if (f.getDemandeurId() != null && !employes.existsById(f.getDemandeurId())) {
             constats.refuser("demandeurId", "DEMANDEUR_INTROUVABLE", "Le demandeur désigné n'est pas un employé connu.");
         }
-        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.controler(lignes, constats, f.getLigneBudgetaireId(),
-                f.getLigneBudgetaireImputation(), "ligneBudgetaireImputation", "L'imputation", f::setLigneBudgetaireImputation);
+        ImputationSaisie.controler(lignes, constats, f.getLigneBudgetaireId(), null, "ligneBudgetaireImputation", "L'imputation",
+                f::setLigneBudgetaireImputation);
     }
 
-    /**
-     * Imputation seule, hors création : modification, engagement, création au
-     * terme d'un circuit. Même contrôle qu'à la création ; la ligne choisie
-     * réécrit le texte ({@code fixerTexte}).
-     *
-     * @param champTexte nom du champ texte dans les refus
-     */
-    public void exigerImputation(java.util.UUID ligneId, String texte, String champTexte,
-                                 java.util.function.Consumer<String> fixerTexte) {
-        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.exiger(lignes, ligneId, texte, champTexte,
-                "L'imputation", fixerTexte);
+    /** Ligne choisie hors création (modification, attribution, terme d'un circuit) : même contrôle. */
+    public void exigerLigne(UUID ligneId, Consumer<String> fixerReference) {
+        ImputationSaisie.exiger(lignes, ligneId, null, "ligneBudgetaireImputation", "L'imputation", fixerReference);
     }
 
-    /** Champs modifiés par une étape de circuit sur l'entité : ligne choisie et texte ({@code ligneBudgetaireImputation}). */
-    public void exigerImputationModifiee(java.util.Map<String, Object> champs) {
-        com.sodepa.erp.budgetaire.ligne.application.ImputationSaisie.exigerDansChamps(lignes, champs,
-                "ligneBudgetaireImputation", "L'imputation");
+    /** Champs modifiés par une étape de circuit : la ligne choisie écrit la référence, qui ne se saisit pas. */
+    public void exigerImputationModifiee(Map<String, Object> champs) {
+        ImputationSaisie.choisieDansChamps(lignes, champs, "ligneBudgetaireImputation", "L'imputation");
     }
 
     /** Unité puis désignations des articles, normalisées et triées : l'ordre des lignes ne compte pas. */

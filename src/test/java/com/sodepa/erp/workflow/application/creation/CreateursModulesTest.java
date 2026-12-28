@@ -1,18 +1,5 @@
 package com.sodepa.erp.workflow.application.creation;
 
-import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilCompte;
-import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilFonctionnel;
-import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilPoste;
-import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationRegleSod;
-import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationAffectation;
-import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationDelegation;
-import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationPoste;
-import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationUnite;
-import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirRepository;
-import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationDerogation;
-import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationEmploye;
-import com.sodepa.erp.share.doublons.GenerateurDeCodes;
-import com.sodepa.erp.user.infrastructure.adapter.regles.RegleCreationUser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.achats.application.AchatsService;
@@ -36,6 +23,10 @@ import com.sodepa.erp.authorisation.infrastructure.adapter.circuit.ProfilPosteCr
 import com.sodepa.erp.authorisation.infrastructure.adapter.circuit.RegleSodCreateurCircuit;
 import com.sodepa.erp.authorisation.infrastructure.adapter.circuit.RegleSodCreateurCircuit.CreationRegleSodCircuit;
 import com.sodepa.erp.authorisation.infrastructure.adapter.circuit.RegleSodCreateurCircuit.TypeIncompatibiliteSod;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilCompte;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilFonctionnel;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationProfilPoste;
+import com.sodepa.erp.authorisation.infrastructure.adapter.regles.RegleCreationRegleSod;
 import com.sodepa.erp.authorisation.infrastructure.entities.AffectationProfilUtilisateurEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.ProfilFonctionnelEntity;
 import com.sodepa.erp.authorisation.infrastructure.entities.RegleSodEntity;
@@ -74,6 +65,10 @@ import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.DerogationPerm
 import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.DerogationPermissionCreateurCircuit.CreationDerogationPermissionCircuit;
 import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.UniteOrganisationnelleCreateurCircuit;
 import com.sodepa.erp.organigramme.infrastructure.adapter.circuit.UniteOrganisationnelleCreateurCircuit.CreationUniteCircuit;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationAffectation;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationDelegation;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationPoste;
+import com.sodepa.erp.organigramme.infrastructure.adapter.regles.RegleCreationUnite;
 import com.sodepa.erp.organigramme.infrastructure.entities.AffectationPosteEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.DerogationPermissionEntity;
 import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
@@ -82,12 +77,15 @@ import com.sodepa.erp.organigramme.infrastructure.entities.TypeAffectation;
 import com.sodepa.erp.organigramme.infrastructure.entities.TypeUniteOrganisationnelle;
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
 import com.sodepa.erp.organigramme.infrastructure.repo.AffectationPosteRepository;
+import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.DerogationPermissionRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.rh.application.RhService;
 import com.sodepa.erp.rh.infrastructure.adapter.circuit.EmployeCreateurCircuit;
 import com.sodepa.erp.rh.infrastructure.adapter.circuit.EmployeCreateurCircuit.CreationEmployeCircuit;
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationDerogation;
+import com.sodepa.erp.rh.infrastructure.adapter.regles.RegleCreationEmploye;
 import com.sodepa.erp.rh.infrastructure.entities.ContratTravailEntity;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
 import com.sodepa.erp.rh.infrastructure.entities.GrilleSalarialeEntity;
@@ -100,6 +98,7 @@ import com.sodepa.erp.rh.infrastructure.repo.ContratTravailRepository;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
 import com.sodepa.erp.rh.infrastructure.repo.GrilleSalarialeRepository;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.GenerateurDeCodes;
 import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.tresorerie.regies.application.RegiesTresorerieService;
 import com.sodepa.erp.tresorerie.regies.infrastructure.adapter.circuit.RegieDepenseCreateurCircuit;
@@ -111,6 +110,7 @@ import com.sodepa.erp.tresorerie.regies.infrastructure.repo.TresorerieRegieRepos
 import com.sodepa.erp.user.infrastructure.adapter.UserAdapter;
 import com.sodepa.erp.user.infrastructure.adapter.circuit.UserCreateurCircuit;
 import com.sodepa.erp.user.infrastructure.adapter.circuit.UserCreateurCircuit.CreationUserCircuit;
+import com.sodepa.erp.user.infrastructure.adapter.regles.RegleCreationUser;
 import com.sodepa.erp.user.infrastructure.entities.NatureCompte;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
@@ -581,12 +581,12 @@ class CreateursModulesTest {
         // Fournisseur inconnu à la saisie : il peut naître dans le même circuit, la création réelle le refuse.
         UUID inconnu = UUID.randomUUID();
         assertDoesNotThrow(() -> controle.exigerSansDoublon(createur.regle(), new CreationMarcheDossierCircuit("Aliment bétail",
-                null, inconnu, null, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null)));
+                null, inconnu, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null)));
         refuse("FOURNISSEUR_INTROUVABLE", () -> createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null,
-                inconnu, null, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null), contexte));
+                inconnu, null, null, "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null), contexte));
         verify(dossiers, never()).save(any());
 
-        createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null, fournisseurId, null, null, null,
+        createur.creer(new CreationMarcheDossierCircuit("Aliment bétail", null, fournisseurId, null, null,
                 "Tourteau de coton", BigDecimal.TEN, null, new BigDecimal("1000"), null), contexte);
 
         MarcheDossierEntity dossier = enregistre(dossiers, MarcheDossierEntity.class);

@@ -2,15 +2,11 @@ package com.sodepa.erp.achats.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.achats.infrastructure.PvEventInput;
+import com.sodepa.erp.achats.infrastructure.adapter.budget.SuiviBudgetAchats;
 import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationExpressionBesoin;
 import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationFournisseur;
 import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationMarcheDossier;
 import com.sodepa.erp.achats.infrastructure.adapter.regles.RegleCreationPvReception;
-import com.sodepa.erp.share.doublons.SignalementDoublon;
-import com.sodepa.erp.share.doublons.VerificationCreation;
-import com.sodepa.erp.workflow.application.creation.ControleCreation;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.sodepa.erp.achats.infrastructure.entities.*;
 import com.sodepa.erp.achats.infrastructure.repo.*;
 import com.sodepa.erp.achats.presentation.requests.*;
@@ -28,6 +24,8 @@ import com.sodepa.erp.share.GlobalConstants;
 import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.MinioService;
 import com.sodepa.erp.share.UserData;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -37,16 +35,18 @@ import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.WorkflowSnapshotMerger;
 import com.sodepa.erp.workflow.application.WorkflowStateService;
+import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.workflow.infrastructure.entities.StatutWorkflowInstance;
 import com.sodepa.erp.workflow.infrastructure.entities.WorkflowInstanceEntity;
 import com.sodepa.erp.workflow.infrastructure.repo.WorkflowInstanceRepository;
-import com.sodepa.erp.workflow.presentation.requests.DemarrerWorkflowRequest;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowCurrentDataResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
@@ -96,6 +96,7 @@ public class AchatsService {
     private final RegleCreationExpressionBesoin regleExpressionBesoin;
     private final RegleCreationMarcheDossier regleDossier;
     private final RegleCreationPvReception reglePv;
+    private final SuiviBudgetAchats suiviBudget;
 
     /** Début de la clé MinIO d'un procès-verbal de réception, dans son URL. */
     private static final String CLE_PV = "achats/receptions/";
@@ -634,9 +635,8 @@ public class AchatsService {
      */
     @Transactional
     public UUID creerExpressionBesoinDepuisCircuit(CreerExpressionBesoinRequest request) {
-        // La ligne choisie à l'étape fait foi : contrôlée de nouveau, elle donne le texte d'imputation.
-        regleExpressionBesoin.exigerImputation(request.getLigneBudgetaireId(), request.getLigneBudgetaireImputation(),
-                "ligneBudgetaireImputation", request::setLigneBudgetaireImputation);
+        // La ligne choisie à l'étape est contrôlée de nouveau : son exercice a pu se clore depuis.
+        regleExpressionBesoin.exigerLigne(request.getLigneBudgetaireId(), request::setLigneBudgetaireImputation);
         UUID id = UUID.randomUUID();
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
         payload.remove("motifDoublon");
@@ -668,9 +668,8 @@ public class AchatsService {
             }
         }
 
-        // Imputation contrôlée comme à la création : ligne choisie imputable (elle donne le texte), ou texte non ambigu.
-        regleExpressionBesoin.exigerImputation(request.getLigneBudgetaireId(), request.getLigneBudgetaireImputation(),
-                "ligneBudgetaireImputation", request::setLigneBudgetaireImputation);
+        suiviBudget.exigerNonAttribue(existing);
+        regleExpressionBesoin.exigerLigne(request.getLigneBudgetaireId(), request::setLigneBudgetaireImputation);
 
         Map<String, Object> payload = new java.util.LinkedHashMap<>(objectMapper.convertValue(request, Map.class));
         payload.remove("motifDoublon");
@@ -698,6 +697,30 @@ public class AchatsService {
         ExpressionBesoinResponse response = ExpressionBesoinResponse.fromEntity(existing);
         findActiveEbWorkflow(existing.getId()).ifPresent(wf -> enrichirAvecWorkflowActif(response, wf));
         return response;
+    }
+
+    /**
+     * Demande le visa budgétaire d'un besoin approuvé qui n'en a pas : sans
+     * ligne à l'approbation, refusé, ou modifié depuis (US-BUD-241).
+     *
+     * @param ligneBudgetaireId autre ligne à viser ; la ligne de la demande à défaut
+     */
+    @Transactional
+    public ExpressionBesoinResponse demanderVisa(UUID id, UUID ligneBudgetaireId) {
+        securityService.checkPermission(Permissions.UPDATE_EXPRESSION);
+        ExpressionBesoinEntity besoin = getEbOrThrow(id);
+        securityService.validateAccessToUnite(besoin.getUniteOrganisationnelle(),
+                "Accès refusé à cette expression de besoin : hors de votre périmètre hiérarchique.");
+        suiviBudget.exigerNonAttribue(besoin);
+        if (ligneBudgetaireId != null) {
+            regleExpressionBesoin.exigerLigne(ligneBudgetaireId, besoin::setLigneBudgetaireImputation);
+            besoin.setLigneBudgetaireId(ligneBudgetaireId);
+        }
+        suiviBudget.demanderVisa(besoin);
+        if (besoin.etatDuVisa() == EtatVisaBesoin.NON_DEMANDE) {
+            throw new ConflitMetierException("VISA_IMPOSSIBLE", besoin.getVisaMotif());
+        }
+        return ExpressionBesoinResponse.fromEntity(besoin);
     }
 
     @Transactional
@@ -754,9 +777,11 @@ public class AchatsService {
         Map<String, Object> safePayload = payload != null ? payload : new java.util.LinkedHashMap<>();
         Optional<ExpressionBesoinEntity> existingOpt = expressionBesoinRepository.findById(ebId);
         if (existingOpt.isPresent()) {
-            miseAJourExpressionBesoin(existingOpt.get(), safePayload, StatutExpressionBesoin.APPROUVEE_DG);
+            suiviBudget.exigerNonAttribue(existingOpt.get());
+            suiviBudget.demanderVisa(miseAJourExpressionBesoin(existingOpt.get(), safePayload,
+                    StatutExpressionBesoin.APPROUVEE_DG));
         } else {
-            creationExpressionBesoin(safePayload, ebId, StatutExpressionBesoin.APPROUVEE_DG);
+            suiviBudget.demanderVisa(creationExpressionBesoin(safePayload, ebId, StatutExpressionBesoin.APPROUVEE_DG));
         }
     }
 
@@ -790,7 +815,6 @@ public class AchatsService {
                 .dateExpression(LocalDate.now())
                 .stockDisponible(asBoolean(payload.get("stockDisponible"), false))
                 .attestationCarenceEtablie(asBoolean(payload.get("attestationCarenceEtablie"), true))
-                .budgetDisponible(asBoolean(payload.get("budgetDisponible"), true))
                 .ligneBudgetaireImputation(asString(payload.get("ligneBudgetaireImputation")))
                 .ligneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")))
                 .statut(initialStatut)
@@ -817,7 +841,7 @@ public class AchatsService {
         if (payload.containsKey("structureNom") && asString(payload.get("structureNom")) != null) {
             eb.setStructureNom(asString(payload.get("structureNom")));
         }
-        if (payload.containsKey("ligneBudgetaireImputation")) {
+        if (payload.containsKey("ligneBudgetaireId")) {
             eb.setLigneBudgetaireImputation(asString(payload.get("ligneBudgetaireImputation")));
             eb.setLigneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")));
         }
@@ -826,9 +850,6 @@ public class AchatsService {
         }
         if (payload.containsKey("attestationCarenceEtablie") && payload.get("attestationCarenceEtablie") != null) {
             eb.setAttestationCarenceEtablie(asBoolean(payload.get("attestationCarenceEtablie"), eb.isAttestationCarenceEtablie()));
-        }
-        if (payload.containsKey("budgetDisponible") && payload.get("budgetDisponible") != null) {
-            eb.setBudgetDisponible(asBoolean(payload.get("budgetDisponible"), eb.isBudgetDisponible()));
         }
         if (payload.containsKey("uniteOrganisationnelleId") && payload.get("uniteOrganisationnelleId") != null) {
             UniteOrganisationnelleEntity unite = resolveUniteFromPayload(payload);
@@ -1009,7 +1030,8 @@ public class AchatsService {
                 .montantEstimeTotal(totalEstime)
                 .stockDisponible(asBoolean(data.get("stockDisponible"), false))
                 .attestationCarenceEtablie(asBoolean(data.get("attestationCarenceEtablie"), true))
-                .budgetDisponible(asBoolean(data.get("budgetDisponible"), true))
+                .visaBudgetaire(EtatVisaBesoin.NON_DEMANDE)
+                .ligneBudgetaireId(uuidOuRien(data.get("ligneBudgetaireId")))
                 .ligneBudgetaireImputation(asString(data.get("ligneBudgetaireImputation")))
                 .statut(StatutExpressionBesoin.BROUILLON)
                 .dateCreation(wf != null && wf.getDateInitiation() != null ? wf.getDateInitiation() : Instant.now())
@@ -1254,16 +1276,12 @@ public class AchatsService {
         payload.put("lignes", lignesPayload);
         if (eb != null) {
             payload.put("expressionBesoinId", eb.getId().toString());
-            payload.put("ligneBudgetaireCode", request.getLigneBudgetaireCode() != null ? request.getLigneBudgetaireCode() : eb.getLigneBudgetaireImputation());
-            UUID ligneId = request.getLigneBudgetaireCode() != null ? request.getLigneBudgetaireId() : eb.getLigneBudgetaireId();
-            if (ligneId != null) {
-                payload.put("ligneBudgetaireId", ligneId.toString());
-            }
-        } else if (request.getLigneBudgetaireCode() != null) {
+            // Le crédit est réservé sur la ligne visée : la commande ne s'impute pas ailleurs.
+            payload.put("ligneBudgetaireCode", eb.getLigneBudgetaireImputation());
+            payload.put("ligneBudgetaireId", eb.getLigneBudgetaireId() == null ? null : eb.getLigneBudgetaireId().toString());
+        } else if (request.getLigneBudgetaireId() != null) {
             payload.put("ligneBudgetaireCode", request.getLigneBudgetaireCode());
-            if (request.getLigneBudgetaireId() != null) {
-                payload.put("ligneBudgetaireId", request.getLigneBudgetaireId().toString());
-            }
+            payload.put("ligneBudgetaireId", request.getLigneBudgetaireId().toString());
         }
         return payload;
     }
@@ -1325,6 +1343,8 @@ public class AchatsService {
             Map<String, Object> payload = checkerOutput.payload();
             if (checkerOutput.checkerOperationType() == MakerCheckerOperationType.CREATE) {
                 creationMarcheDossier(payload, dossierId);
+            } else {
+                updateMarcheDossier(payload, dossierId);
             }
             workflowService.update(checkerOutput.id(), input.decision(), input.notes(), checkerId.toString());
             log.info("Dossier de marché approuvé par le Checker {}. Ticket: {}, PK: {}", checkerId, checkerOutput.id(), dossierId);
@@ -1502,17 +1522,14 @@ public class AchatsService {
         return MarcheDossierResponse.fromEntity(marcheDossierRepository.findById(dossierId).orElse(dossier));
     }
 
-    @Transactional
-    public MarcheDossierResponse engagerBudget(UUID dossierId, String ligneBudgetaire) {
-        return engagerBudget(dossierId, ligneBudgetaire, null);
-    }
-
     /**
-     * @param ligneBudgetaire   ligne saisie en texte, facultative
-     * @param ligneBudgetaireId ligne choisie dans la liste des lignes imputables, facultative : elle fait foi
+     * Attribue la commande au fournisseur du dossier : acceptée, le service du
+     * budget reçoit le bon d'engagement à établir (US-BUD-242).
+     *
+     * @param ligneBudgetaireId ligne d'une lettre commande ou d'un marché sans expression de besoin
      */
     @Transactional
-    public MarcheDossierResponse engagerBudget(UUID dossierId, String ligneBudgetaire, UUID ligneBudgetaireId) {
+    public MarcheDossierResponse engagerBudget(UUID dossierId, UUID ligneBudgetaireId) {
         securityService.checkPermission(Permissions.ENGAGE_BUDGET);
         MarcheDossierEntity dossier = getDossierOrThrow(dossierId);
         if (dossier.getExpressionBesoin() != null) {
@@ -1520,15 +1537,14 @@ public class AchatsService {
                     "Accès refusé pour engagement budgétaire : hors de votre périmètre hiérarchique.");
         }
 
-        // Même contrôle qu'à la création du dossier : ligne choisie imputable, ou texte qui en désigne une seule.
-        String[] ligne = {ligneBudgetaire};
-        regleDossier.exigerImputation(ligneBudgetaireId, ligneBudgetaire, "ligneBudgetaire", r -> ligne[0] = r);
+        suiviBudget.exigerAttribuable(dossier,
+                ligneBudgetaireId != null ? ligneBudgetaireId : dossier.getLigneBudgetaireId());
 
         Map<String, Object> payload = new java.util.LinkedHashMap<>();
         payload.put("action", "ENGAGER_BUDGET");
         payload.put("dossierId", dossierId.toString());
-        payload.put("ligneBudgetaireCode", ligne[0] != null ? ligne[0] : "");
-        if (ligneBudgetaireId != null) {
+        if (dossier.getExpressionBesoin() == null && ligneBudgetaireId != null) {
+            regleDossier.exigerLigne(ligneBudgetaireId, reference -> payload.put("ligneBudgetaireCode", reference));
             payload.put("ligneBudgetaireId", ligneBudgetaireId.toString());
         }
 
@@ -1538,7 +1554,7 @@ public class AchatsService {
                 payload,
                 MakerCheckerOperationType.UPDATE
         );
-        log.info("Engagement budgétaire soumis au Maker-Checker pour dossier {} (Ticket: {})", dossier.getNumeroDossier(), uuid);
+        log.info("Attribution soumise au Maker-Checker pour dossier {} (Ticket: {})", dossier.getNumeroDossier(), uuid);
 
         return MarcheDossierResponse.fromEntity(marcheDossierRepository.findById(dossierId).orElse(dossier));
     }
@@ -1559,6 +1575,7 @@ public class AchatsService {
             securityService.validateAccessToUnite(dossier.getExpressionBesoin().getUniteOrganisationnelle(),
                     "Accès refusé pour notification prestataire : hors de votre structure.");
         }
+        suiviBudget.exigerEngage(dossier);
 
         LocalDate dateNotif = dateNotification != null ? dateNotification : LocalDate.now();
         int delai = delaiJours != null ? delaiJours : (dossier.getDelaiLivraisonJours() != null ? dossier.getDelaiLivraisonJours() : GlobalConstants.DELAIS_LIVRAISON_PAR_DEFAULT.intValue());
@@ -1591,14 +1608,14 @@ public class AchatsService {
             }
             dossier.setStatut(StatutMarcheDossier.SELECTION_PRESTATAIRE);
         } else if ("ENGAGER_BUDGET".equals(action)) {
-            Object lb = payload.get("ligneBudgetaireCode");
-            if (lb != null && !lb.toString().isBlank()) {
-                dossier.setLigneBudgetaireCode(lb.toString());
-                // Texte seul : la ligne choisie auparavant ne correspond plus.
-                dossier.setLigneBudgetaireId(uuidOuRien(payload.get("ligneBudgetaireId")));
+            UUID ligneId = uuidOuRien(payload.get("ligneBudgetaireId"));
+            if (ligneId != null) {
+                dossier.setLigneBudgetaireId(ligneId);
+                dossier.setLigneBudgetaireCode(asString(payload.get("ligneBudgetaireCode")));
             }
-            dossier.setStatut(StatutMarcheDossier.ENGAGE_BUDGET);
+            suiviBudget.attribuer(dossier);
         } else if ("NOTIFIER_FOURNISSEUR".equals(action)) {
+            suiviBudget.exigerEngage(dossier);
             Object dNotif = payload.get("dateNotification");
             if (dNotif != null) {
                 dossier.setDateNotification(LocalDate.parse(dNotif.toString()));
@@ -1851,6 +1868,7 @@ public class AchatsService {
 
         dossier.setStatut(StatutMarcheDossier.RECEPTIONNE);
         marcheDossierRepository.save(dossier);
+        suiviBudget.factureEnregistree(saved);
 
         log.info("Procès-verbal de réception matérialisé en base. PK: {}, N°: {}", pvId, numeroPv);
         return saved;
@@ -1883,6 +1901,14 @@ public class AchatsService {
         if (pv.getDossier() != null && pv.getDossier().getExpressionBesoin() != null) {
             securityService.validateAccessToUnite(pv.getDossier().getExpressionBesoin().getUniteOrganisationnelle(),
                     "Accès refusé pour liquidation : hors périmètre hiérarchique.");
+        }
+        if (pv.getResultatConformite() == ResultatConformitePv.NON_CONFORME_REJETE) {
+            throw new ConflitMetierException("RECEPTION_REJETEE",
+                    "Le procès-verbal " + pv.getNumeroPv() + " rejette la livraison : rien n'est à payer.");
+        }
+        if (pv.isLiquidationValidee()) {
+            throw new ConflitMetierException("FACTURE_DEJA_LIQUIDEE",
+                    "La facture " + pv.getNumeroFactureDefinitive() + " est déjà liquidée par l'ordonnateur.");
         }
 
         Map<String, Object> payload = Map.of(
@@ -1955,17 +1981,10 @@ public class AchatsService {
         if (montantObj != null && !montantObj.toString().isBlank()) {
             pv.setMontantFactureLiquide(new BigDecimal(montantObj.toString()));
         }
-        pv.setLiquidationValidee(true);
-        pv.setDateLiquidation(Instant.now());
-
         MarcheReceptionPvEntity savedPv = marcheReceptionPvRepository.save(pv);
-
-        MarcheDossierEntity dossier = pv.getDossier();
-        if (dossier != null) {
-            dossier.setStatut(StatutMarcheDossier.LIQUIDE);
-            marcheDossierRepository.save(dossier);
-        }
-        log.info("Liquidation matérialisée en base pour le PV {}", savedPv.getNumeroPv());
+        // La liquidation est l'acte de l'ordonnateur, dans le budget (US-BUD-214) : elle lui est proposée ici.
+        suiviBudget.factureEnregistree(savedPv);
+        log.info("Facture {} enregistrée sur le PV {}.", savedPv.getNumeroFactureDefinitive(), savedPv.getNumeroPv());
         return savedPv;
     }
 

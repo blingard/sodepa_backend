@@ -64,7 +64,7 @@ class SignatureEngagementIntegrationTest extends AvecEngagements {
         ouvrir(ligne, 90_000_000L);
         connecte(AGENT_SB);
         UUID id = engagements.etablir(new EtablirEngagementInput(null, TypeDepense.MARCHE, "LC-4", "Tracteur",
-                "Tractafric", null, sur(ligne, 20_000_000L), null, null, null, pdf("lc"))).engagement().id();
+                "Tractafric", null, sur(ligne, 20_000_000L), null, null, null, null, pdf("lc"))).engagement().id();
         completer(id);
         engagements.transmettre(id);
         return id;

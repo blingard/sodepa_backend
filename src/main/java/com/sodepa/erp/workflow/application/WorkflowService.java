@@ -1,77 +1,87 @@
 package com.sodepa.erp.workflow.application;
 
-import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
+import com.sodepa.erp.audit.application.inputs.WorkflowEventMessageInput;
 import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
+import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.notification.application.NotificationService;
+import com.sodepa.erp.notification.application.SendNotificationInput;
+import com.sodepa.erp.notification.infrastructure.entities.CanalNotification;
+import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
+import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
+import com.sodepa.erp.organigramme.infrastructure.entities.StatutDelegation;
+import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
+import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirRepository;
+import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
+import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
+import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
+import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
+import com.sodepa.erp.share.CodeSequenceService;
 import com.sodepa.erp.share.MakerCheckerMapper;
 import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.MakerCheckerSmartOutput;
+import com.sodepa.erp.share.MinioService;
+import com.sodepa.erp.share.UserData;
+import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.erreurs.AccesRefuseException;
+import com.sodepa.erp.share.erreurs.ConflitMetierException;
+import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.user.application.outputs.UserRecordSmartOutput;
+import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
+import com.sodepa.erp.user.infrastructure.repo.UserRepository;
+import com.sodepa.erp.utils.CodeGenerator;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.PageableRecord;
-import org.springframework.beans.factory.annotation.Value;
-
-import com.sodepa.erp.notification.infrastructure.entities.CanalNotification;
-
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sodepa.erp.notification.application.NotificationService;
-import com.sodepa.erp.share.erreurs.AccesRefuseException;
-import com.sodepa.erp.share.erreurs.ConflitMetierException;
-import com.sodepa.erp.share.erreurs.RequeteInvalideException;
-import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
+import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.application.handler.WorkflowEntityHandler;
 import com.sodepa.erp.workflow.application.handler.WorkflowEntityHandlerRegistry;
-import com.sodepa.erp.share.MinioService;
-import com.sodepa.erp.organigramme.infrastructure.repo.DelegationPouvoirRepository;
-import com.sodepa.erp.organigramme.infrastructure.entities.StatutDelegation;
-import com.sodepa.erp.organigramme.infrastructure.entities.DelegationPouvoirEntity;
-import com.sodepa.erp.notification.application.SendNotificationInput;
-import com.sodepa.erp.organigramme.infrastructure.entities.PosteEntity;
-import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
-import com.sodepa.erp.organigramme.infrastructure.repo.PosteRepository;
-import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
-import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
-import com.sodepa.erp.share.CodeSequenceService;
-import com.sodepa.erp.share.UserData;
-import com.sodepa.erp.share.UtilsService;
-import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
-import com.sodepa.erp.user.infrastructure.repo.UserRepository;
-import com.sodepa.erp.utils.Permissions;
-import com.sodepa.erp.utils.CodeGenerator;
 import com.sodepa.erp.workflow.infrastructure.entities.*;
 import com.sodepa.erp.workflow.infrastructure.repo.*;
-import com.sodepa.erp.audit.application.inputs.WorkflowEventMessageInput;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
-import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.workflow.presentation.requests.*;
 import com.sodepa.erp.workflow.presentation.responses.ChampModifiableResponse;
-import com.sodepa.erp.workflow.presentation.responses.WorkflowDefinitionResponse;
-import com.sodepa.erp.workflow.presentation.responses.WorkflowInstanceResponse;
 import com.sodepa.erp.workflow.presentation.responses.SyntheseBoiteReceptionResponse;
 import com.sodepa.erp.workflow.presentation.responses.SyntheseCircuitsResponse;
+import com.sodepa.erp.workflow.presentation.responses.WorkflowDefinitionResponse;
+import com.sodepa.erp.workflow.presentation.responses.WorkflowInstanceResponse;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowMetierResponse;
 import com.sodepa.erp.workflow.presentation.responses.WorkflowTacheResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -654,7 +664,7 @@ public class WorkflowService {
                 .id(UUID.randomUUID())
                 .code("WF-EXPRESSION_BESOIN")
                 .intitule("Circuit Multi-Postes de Validation des Expressions de Besoin SODEPA")
-                .description("Étape 1 : Visa Budget (SET_ATTRIBUTE) + Conformité Marchés -> Étape 2 : Visa Financier DAF -> Étape 3 : Approbation Finale DG")
+                .description("Étape 1 : Contrôle de l'imputation budgétaire + Conformité Marchés -> Étape 2 : Visa Financier DAF -> Étape 3 : Approbation Finale DG")
                 .domaine(WorkflowDomaine.ACHATS)
                 .version(1)
                 .actif(true)
@@ -682,12 +692,15 @@ public class WorkflowService {
         WorkflowEtapeActeurDefinitionEntity a1Budget = WorkflowEtapeActeurDefinitionEntity.builder()
                 .id(UUID.randomUUID())
                 .etapeDefinition(e1)
-                .intituleAction("Visa Imputation Budgétaire")
+                // Le visa budgétaire, lui, réserve le crédit : il se demande une fois le besoin approuvé (US-BUD-241).
+                .intituleAction("Contrôle de l'imputation budgétaire")
                 .poste(posteBudget)
                 .strategieAssignation(StrategieAssignation.POSTE_SPECIFIQUE)
                 .valeurAssignation("POSTE_CHEF_BUDGET")
-                .modeActionValidation(ValidationStepActionMode.SET_ATTRIBUTE)
-                .donnees(Map.of("ligneBudgetaireImputation", "string", "montantEstimeTotal", "number"))
+                // La ligne se choisit ou se corrige dans la liste des lignes imputables ; elle ne s'écrit plus en texte.
+                .modeActionValidation(ValidationStepActionMode.OPTIONAL_FILE_OR_ATTRIBUTE)
+                .donnees(Map.of("ligneBudgetaireId", Map.of("type", "REFERENCE", "reference", "BUDGET_LIGNE_IMPUTABLE",
+                        "libelle", "Ligne budgétaire")))
                 .obligatoire(true)
                 .actif(true)
                 .delaiSlaHeures(24)

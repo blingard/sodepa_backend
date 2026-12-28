@@ -26,6 +26,7 @@ import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.ControleEnga
 import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.EngagementEntity;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.EtatEngagement;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.PieceEngagementEntity;
+import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.PropositionEngagementEntity;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.entities.RepriseEngagementEntity;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.repo.ControleEngagementRepository;
 import com.sodepa.erp.budgetaire.engagement.infrastructure.repo.EngagementRepository;
@@ -89,6 +90,7 @@ public class EngagementAdapter {
     private final ReglesEngagement regles;
     private final CircuitSignatureEngagement signatures;
     private final VisaBudgetaireAdapter visas;
+    private final PropositionEngagementAdapter propositions;
     private final LignesDepense lignes;
     private final PiecesDepense pieces;
     private final PerimetreBudgetaire perimetre;
@@ -101,16 +103,40 @@ public class EngagementAdapter {
     public EngagementDetailOutput etablir(EtablirEngagementInput input) {
         utilsService.hasPermission(Permissions.ETABLIR_BUDGET_ENGAGEMENT);
 
-        if (input.visaId() != null) {
-            return dossiers.detail(depuisLeVisa(input));
+        if (input.propositionId() != null) {
+            return dossiers.detail(depuisUneProposition(input));
         }
-        return dossiers.detail(input.repriseId() != null ? depuisUneReprise(input) : sansVisa(input));
+        if (input.visaId() != null) {
+            return dossiers.detail(depuisLeVisa(input, null));
+        }
+        return dossiers.detail(input.repriseId() != null ? depuisUneReprise(input) : sansVisa(input, null));
+    }
+
+    /** Commande attribuée : le montant, le fournisseur et le visa viennent du dossier d'achat (US-BUD-242). */
+    private EngagementEntity depuisUneProposition(EtablirEngagementInput input) {
+        PropositionEngagementEntity p = propositions.aEtablir(input.propositionId());
+        List<ImputationLigne> imputations = input.imputations() == null || input.imputations().isEmpty()
+                ? List.of(new ImputationLigne(p.getLigneId(), p.getMontant())) : input.imputations();
+        if (ImputationLigne.total(imputations) != p.getMontant()) {
+            throw new RequeteInvalideException("MONTANT_ATTRIBUE", "Le dossier " + p.getReference()
+                    + " est attribué pour " + fcfa(p.getMontant()) + " : engagez ce montant.");
+        }
+        EtablirEngagementInput complete = new EtablirEngagementInput(p.getVisaId(),
+                p.getVisaId() == null ? TypeDepense.MARCHE : null, p.getReference(), p.getObjet(), p.getBeneficiaire(),
+                p.getFournisseurId(), imputations, null, null, null, p.getId(), input.document());
+        EngagementEntity be = p.getVisaId() == null ? sansVisa(complete, p) : depuisLeVisa(complete, p);
+        propositions.etablie(p, be.getId());
+        return be;
     }
 
     /** L'engagement remplace la mise de côté : l'écart avec l'estimation revient au disponible, ou s'y prend. */
-    private EngagementEntity depuisLeVisa(EtablirEngagementInput input) {
+    private EngagementEntity depuisLeVisa(EtablirEngagementInput input, PropositionEngagementEntity attribuee) {
         VisaBudgetaireEntity visa = visas.aEngager(input.visaId(), id -> engagementRepository.findById(id)
                 .filter(b -> b.getEtat() == EtatEngagement.ANNULE).isPresent());
+        if (attribuee == null && visa.getPieceId() != null) {
+            throw new ConflitMetierException("COMMANDE_A_ATTRIBUER", "Le visa " + visa.getNumero()
+                    + " vient d'une demande d'achat : son bon s'établit une fois la commande attribuée.");
+        }
         Set<UUID> visees = visa.getImputations().stream().map(ImputationLigne::ligneId).collect(Collectors.toSet());
         if (input.imputations() != null
                 && !visees.containsAll(input.imputations().stream().map(ImputationLigne::ligneId).toList())) {
@@ -119,15 +145,15 @@ public class EngagementAdapter {
         }
         EngagementEntity be = etablissement.etablir(EtablissementEngagement.Nouveau.builder()
                 .type(visa.getTypeDepense())
-                .reference(visa.getReferencePiece())
+                .reference(attribuee == null ? visa.getReferencePiece() : attribuee.getReference())
                 .objet(input.objet() == null || input.objet().isBlank() ? visa.getObjet() : input.objet())
                 .beneficiaire(input.beneficiaire())
                 .fournisseurId(input.fournisseurId())
                 .imputations(input.imputations())
                 .visaId(visa.getId())
                 .cleVisa(visa.getEtat() == EtatVisa.VISE ? visa.cle() : null)
-                .dossierModule(visa.getPieceId() == null ? null : visa.getModuleOrigine())
-                .dossierId(visa.getPieceId())
+                .dossierModule(attribuee == null ? null : attribuee.getModule())
+                .dossierId(attribuee == null ? null : attribuee.getDossierId())
                 .build());
         visas.consommer(visa, be.getId());
         if (visa.getDocumentId() != null) {
@@ -145,7 +171,7 @@ public class EngagementAdapter {
     }
 
     /** Contrat, bail, décision, TDR… : la pièce qui oblige la SODEPA est jointe dès l'établissement (US-BUD-204). */
-    private EngagementEntity sansVisa(EtablirEngagementInput input) {
+    private EngagementEntity sansVisa(EtablirEngagementInput input, PropositionEngagementEntity attribuee) {
         TypeDepense type = input.typeDepense();
         if (type == null) {
             throw new RequeteInvalideException("TYPE_OBLIGATOIRE", "Choisissez le type de la dépense.");
@@ -172,6 +198,8 @@ public class EngagementAdapter {
                 .type(type).reference(input.referencePiece()).objet(input.objet())
                 .beneficiaire(input.beneficiaire()).fournisseurId(input.fournisseurId())
                 .imputations(input.imputations()).montantContrat(input.montantContrat()).reprises(input.reprises())
+                .dossierModule(attribuee == null ? null : attribuee.getModule())
+                .dossierId(attribuee == null ? null : attribuee.getDossierId())
                 .build());
         etablissement.joindre(be, ReglesEngagement.piecesDe(be).getFirst().type(), input.document());
         return be;
