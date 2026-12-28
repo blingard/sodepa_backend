@@ -96,4 +96,21 @@ class ExportTableauxTest {
             assertThat(new PdfTextExtractor(lecteur).getTextFromPage(1)).contains("Aucune ligne.");
         }
     }
+
+    @Test
+    @DisplayName("Page de garde sans tableau : titre et contexte seuls, en PDF comme en Excel (#282)")
+    void pageDeGarde() throws IOException {
+        List<TableauExport> avecGarde = List.of(new TableauExport("Projet de performance annuel 2028",
+                List.of("1 programme(s) validé(s)"), List.of(), List.of()), tableau(List.of()));
+
+        try (PdfReader lecteur = new PdfReader(export.produire(avecGarde, FormatExport.PDF))) {
+            String texte = new PdfTextExtractor(lecteur).getTextFromPage(1);
+            assertThat(texte).contains("Projet de performance annuel 2028").contains("1 programme(s)")
+                    .contains("Historique de la ligne P01").containsOnlyOnce("Aucune ligne.");
+        }
+        try (XSSFWorkbook classeur = new XSSFWorkbook(new ByteArrayInputStream(
+                export.produire(avecGarde, FormatExport.XLSX)))) {
+            assertThat(classeur.getNumberOfSheets()).isEqualTo(2);
+        }
+    }
 }
