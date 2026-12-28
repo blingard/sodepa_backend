@@ -8,6 +8,10 @@ spring:
       quiet-period: 4000
   application:
     name: erp
+  jackson:
+    deserialization:
+      # Un montant se compte en francs entiers : « 10.5 » est refusé (400), jamais tronqué à 10 en silence.
+      accept-float-as-int: false
   cache:
     type: redis
   data:
