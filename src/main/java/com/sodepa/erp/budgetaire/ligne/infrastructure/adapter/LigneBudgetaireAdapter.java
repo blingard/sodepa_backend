@@ -452,8 +452,8 @@ public class LigneBudgetaireAdapter {
 
     // ─── Règles ─────────────────────────────────────────────────────────────
 
-    /** L'exercice doit exister et être en préparation. */
-    private ExerciceBudgetaireEntity exerciceOuvert(UUID exerciceId) {
+    /** L'exercice doit exister et être en préparation, sans approbation en attente. Aucune habilitation contrôlée. */
+    public ExerciceBudgetaireEntity exerciceOuvert(UUID exerciceId) {
         ExerciceBudgetaireEntity exercice = exerciceRepository.findById(obligatoire(exerciceId, "EXERCICE_OBLIGATOIRE",
                         "Indiquez l'exercice de la ligne."))
                 .orElseThrow(() -> new RequeteInvalideException("EXERCICE_INTROUVABLE",

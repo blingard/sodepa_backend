@@ -45,6 +45,9 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
             + " order by e.code, u.code, n.code")
     List<Object[]> dimensionsInactives(@Param("exerciceId") UUID exerciceId);
 
+    /** Toutes les lignes d'un exercice : l'import du budget les confronte au fichier (US-BUD-111). */
+    List<LigneBudgetaireEntity> findByExerciceId(UUID exerciceId);
+
     /** Vrai si la combinaison existe déjà dans l'exercice. */
     boolean existsByExerciceIdAndStructureIdAndElementIdAndNatureId(UUID exerciceId, UUID structureId, UUID elementId,
                                                                     UUID natureId);

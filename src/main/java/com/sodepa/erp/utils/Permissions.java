@@ -435,6 +435,10 @@ public enum Permissions {
     INIT_UPDATE_BUDGET_LIGNE(DomainePermission.BUDGET, "Demander la modification ou la suppression d'une ligne en préparation."),
     /** Valider ou rejeter une demande portant sur une ligne budgétaire. */
     VALIDATE_OR_REJECT_BUDGET_LIGNE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les lignes budgétaires."),
+    /** Importer le budget d'un exercice préparé hors de l'ERP (chef du Service du Budget). */
+    INIT_IMPORT_BUDGET_LIGNES(DomainePermission.BUDGET, "Importer le budget d'un exercice depuis Excel."),
+    /** Valider ou rejeter l'import d'un budget (US-BUD-111). */
+    VALIDATE_OR_REJECT_BUDGET_IMPORT(DomainePermission.BUDGET, "Valider ou rejeter l'import d'un budget."),
 
     // GED : jusqu'ici ouverte par huit permissions d'autres domaines (achats,
     // comptabilité, RH, ancien budget, workflow).

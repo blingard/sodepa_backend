@@ -49,6 +49,7 @@ public final class PermissionsDeDecision {
         TABLE.put(MakerCheckerEntityName.BUDGET_PARAMETRE, Permissions.VALIDATE_OR_REJECT_BUDGET_PARAMETRE);
         TABLE.put(MakerCheckerEntityName.BUDGET_LIGNE, Permissions.VALIDATE_OR_REJECT_BUDGET_LIGNE);
         TABLE.put(MakerCheckerEntityName.BUDGET_PLAN_CODIFICATION, Permissions.VALIDATE_OR_REJECT_BUDGET_PLAN_CODIFICATION);
+        TABLE.put(MakerCheckerEntityName.BUDGET_IMPORT, Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT);
         TABLE.put(MakerCheckerEntityName.UNITE_ORGANISATIONNELLE, Permissions.VALIDATE_UNITE);
         TABLE.put(MakerCheckerEntityName.POSTE, Permissions.VALIDATE_POSTE);
         TABLE.put(MakerCheckerEntityName.AFFECTATION_POSTE, Permissions.VALIDATE_AFFECTATION);

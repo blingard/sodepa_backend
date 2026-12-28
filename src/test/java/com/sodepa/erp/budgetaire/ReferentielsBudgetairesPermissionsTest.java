@@ -5,6 +5,8 @@ import com.sodepa.erp.budgetaire.execution.presentation.rest.HistoriqueLigneRest
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.DecisionExecutoireAdapter;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.exercice.presentation.rest.ExerciceBudgetaireRestController;
+import com.sodepa.erp.budgetaire.importation.infrastructure.adapter.ImportBudgetAdapter;
+import com.sodepa.erp.budgetaire.importation.presentation.rest.ImportBudgetRestController;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.presentation.rest.LigneBudgetaireRestController;
 import com.sodepa.erp.budgetaire.nature.infrastructure.adapter.NatureBudgetaireAdapter;
@@ -97,6 +99,15 @@ class ReferentielsBudgetairesPermissionsTest {
                     "totaliser", GET_BUDGET_LIGNE_INFO,
                     "lignesImputables", Permissions.LISTER_LIGNES_IMPUTABLES,
                     "consulter", GET_BUDGET_LIGNE_INFO)),
+            new Referentiel(ImportBudgetRestController.class, ImportBudgetAdapter.class, Map.of(
+                    "modele", INIT_IMPORT_BUDGET_LIGNES,
+                    "analyser", INIT_IMPORT_BUDGET_LIGNES,
+                    "initImporter", INIT_IMPORT_BUDGET_LIGNES,
+                    "decider", VALIDATE_OR_REJECT_BUDGET_IMPORT,
+                    "demandesEnAttente", VALIDATE_OR_REJECT_BUDGET_IMPORT,
+                    "lister", GET_BUDGET_LIGNE_INFO,
+                    "lignesDeVersion", GET_BUDGET_LIGNE_INFO,
+                    "fichier", GET_BUDGET_LIGNE_INFO)),
             new Referentiel(SituationBudgetaireRestController.class, SituationBudgetaireAdapter.class, Map.of(
                     "consulter", GET_BUDGET_LIGNE_INFO,
                     "exporter", GET_BUDGET_LIGNE_INFO)),
