@@ -1,5 +1,7 @@
 package com.sodepa.erp.budgetaire.plan.infrastructure.adapter;
 
+import com.sodepa.erp.budgetaire.campagne.application.EtapeCampagne;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.ChronogrammeCampagne;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
@@ -8,6 +10,7 @@ import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
 import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
 import com.sodepa.erp.budgetaire.commun.export.FichierExport;
+import com.sodepa.erp.budgetaire.exercice.infrastructure.adapter.ExerciceBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.application.IndicateurCible;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.IndicateurElement;
@@ -15,6 +18,7 @@ import com.sodepa.erp.budgetaire.nomenclature.infrastructure.repo.ElementProgram
 import com.sodepa.erp.budgetaire.plan.application.comparaison.ComparateurPlans;
 import com.sodepa.erp.budgetaire.plan.application.controle.ChampModifie;
 import com.sodepa.erp.budgetaire.plan.application.controle.ContexteControlePlan;
+import com.sodepa.erp.budgetaire.plan.application.controle.ContexteControlePlan.ResponsablePlan;
 import com.sodepa.erp.budgetaire.plan.application.controle.ControlesPlan;
 import com.sodepa.erp.budgetaire.plan.application.controle.EcartPlan;
 import com.sodepa.erp.budgetaire.plan.application.controle.ElementPlan;
@@ -148,6 +152,7 @@ public class PlanCodificationAdapter {
     private final GedService ged;
     private final DocumentGedRepository documentRepository;
     private final RetraitsPlanCodification retraits;
+    private final ChronogrammeCampagne chronogramme;
     private final Clock horloge;
 
     // ─── Modèle et analyse ──────────────────────────────────────────────────
@@ -258,6 +263,7 @@ public class PlanCodificationAdapter {
                 new ImportPlanEvent(versionId).versCharge(), OperationReferentiel.IMPORTER.typeMakerChecker());
         version.setDemandeId(demandeId);
         versionRepository.save(version);
+        chronogramme.faite(exerciceOuvertPar(version), EtapeCampagne.PROJET_CODIFICATION);
         log.info("Plan de codification {} au {} soumis : {} créé(s), {} modifié(s), {} réactivé(s), {} retiré(s) "
                         + "(version {}, demande {}).", reference, input.dateEffet(), version.getNbCrees(),
                 version.getNbModifies(), version.getNbReactives(), version.getNbRetires(), versionId, demandeId);
@@ -297,6 +303,7 @@ public class PlanCodificationAdapter {
             version.setValidePar(decision.validateur());
             version.setValideLe(horloge.instant());
             versionRepository.save(version);
+            chronogramme.aRefaire(exerciceOuvertPar(version), EtapeCampagne.PROJET_CODIFICATION);
             log.info("Plan de codification {} rejeté (version {}).", version.getReferenceSignature(), version.getId());
         }
         circuit.cloturer(decision, input.notes());
@@ -377,6 +384,7 @@ public class PlanCodificationAdapter {
         if (!version.getDateEffet().isAfter(aujourdhui)) {
             retraits.appliquerEchus();
         }
+        chronogramme.faite(exerciceOuvertPar(version), EtapeCampagne.SIGNATURE_CODIFICATION);
         log.info("Plan de codification {} validé : {} créé(s), {} modifié(s), {} réactivé(s), {} retrait(s) au {} "
                         + "(version {}, demande {}).", version.getReferenceSignature(), version.getNbCrees(),
                 version.getNbModifies(), version.getNbReactives(), version.getNbRetires(), version.getDateEffet(),
@@ -747,6 +755,11 @@ public class PlanCodificationAdapter {
         } catch (IllegalArgumentException e) {
             return demande.getEntityPk();
         }
+    }
+
+    /** Le plan clôt la campagne de l'exercice où il entre en vigueur ([PB] § 4.2, étapes 24 et 25). */
+    private static UUID exerciceOuvertPar(PlanVersionEntity version) {
+        return ExerciceBudgetaireAdapter.identifiantPour(version.getDateEffet().getYear());
     }
 
     private static ConflitMetierException versionEnAttente() {

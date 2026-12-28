@@ -4,6 +4,15 @@ import com.sodepa.erp.budgetaire.alerte.infrastructure.adapter.AlerteConsommatio
 import com.sodepa.erp.budgetaire.alerte.infrastructure.adapter.EcouteConsommation;
 import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter;
 import com.sodepa.erp.budgetaire.caisse.infrastructure.adapter.CaisseBAdapter;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.ActesCampagne;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.CampagneAdapter;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.CampagneEnCours;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.ChronogrammeCampagne;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.DestinatairesCampagne;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.GroupeTravailAdapter;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.MembresGroupe;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.PiecesCampagne;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.RelanceCampagne;
 import com.sodepa.erp.budgetaire.cloture.infrastructure.adapter.ClotureAdapter;
 import com.sodepa.erp.budgetaire.cloture.infrastructure.adapter.FichesReport;
 import com.sodepa.erp.budgetaire.cloture.infrastructure.adapter.ReportAdapter;
@@ -65,6 +74,22 @@ import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAda
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.RetraitsPlanCodification;
 import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.LecteurPlanExcel;
 import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.ModelePlanExcel;
+import com.sodepa.erp.budgetaire.programmation.infrastructure.adapter.AvancementProgrammation;
+import com.sodepa.erp.budgetaire.programmation.infrastructure.adapter.CdmtAdapter;
+import com.sodepa.erp.budgetaire.programmation.infrastructure.adapter.EvaluationAdapter;
+import com.sodepa.erp.budgetaire.programmation.infrastructure.adapter.PerformanceAdapter;
+import com.sodepa.erp.budgetaire.programmation.infrastructure.adapter.ProgrammesCampagne;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.AnnexeAdapter;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.ArbitrageAdapter;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.AvancementPropositions;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.ComparaisonAdapter;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.ConsolidationAdapter;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.LectureProjet;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.NomsDimensions;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.PropositionAdapter;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.RepriseExecution;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.ValidationProjetAdapter;
+import com.sodepa.erp.budgetaire.projet.infrastructure.adapter.VersionsBudget;
 import com.sodepa.erp.budgetaire.rapport.infrastructure.adapter.ExportRapport;
 import com.sodepa.erp.budgetaire.rapport.infrastructure.adapter.GenerationRapports;
 import com.sodepa.erp.budgetaire.rapport.infrastructure.adapter.RapportAdapter;
@@ -96,6 +121,7 @@ import com.sodepa.erp.share.MinioService;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.support.PostgresIntegrationTest;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
@@ -103,13 +129,16 @@ import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.creation.ControleCreation;
+import org.assertj.core.api.ThrowingConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -117,7 +146,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -226,6 +257,31 @@ import static org.mockito.Mockito.when;
         RedactionRapport.class,
         GenerationRapports.class,
         ExportRapport.class,
+        CampagneEnCours.class,
+        ChronogrammeCampagne.class,
+        DestinatairesCampagne.class,
+        PiecesCampagne.class,
+        ActesCampagne.class,
+        CampagneAdapter.class,
+        MembresGroupe.class,
+        GroupeTravailAdapter.class,
+        RelanceCampagne.class,
+        ProgrammesCampagne.class,
+        AvancementProgrammation.class,
+        CdmtAdapter.class,
+        PerformanceAdapter.class,
+        EvaluationAdapter.class,
+        NomsDimensions.class,
+        AvancementPropositions.class,
+        RepriseExecution.class,
+        PropositionAdapter.class,
+        LectureProjet.class,
+        ConsolidationAdapter.class,
+        ArbitrageAdapter.class,
+        ValidationProjetAdapter.class,
+        VersionsBudget.class,
+        ComparaisonAdapter.class,
+        AnnexeAdapter.class,
         RapportAdapter.class,
         RestesExercice.class,
         FichesReport.class,
@@ -345,6 +401,25 @@ public abstract class BudgetaireIntegrationTest extends PostgresIntegrationTest 
     protected void connecteEnUnite(String userId) {
         utilisateurCourant = userId;
         vueGlobale = false;
+    }
+
+    /** Seul ce titulaire détient l'habilitation, quand un adaptateur demande qui peut agir. */
+    protected void pouvoir(Permissions permission, Supplier<String> titulaire) {
+        when(utilsService.detientUnePermission(permission)).thenAnswer(i -> connecte().equals(titulaire.get()));
+    }
+
+    protected static MockMultipartFile pdf(String nom) {
+        return new MockMultipartFile("document", nom + ".pdf", "application/pdf",
+                ("%PDF-1.7 " + nom).getBytes(StandardCharsets.UTF_8));
+    }
+
+    protected static ThrowingConsumer<Throwable> refus(String code) {
+        return e -> assertThat(e).isInstanceOf(ApiException.class).hasFieldOrPropertyWithValue("code", code);
+    }
+
+    /** Message sans espaces : les milliers sont séparés par une espace fine insécable. */
+    protected static String compact(String message) {
+        return message.replaceAll("[\\s\\u00a0\\u202f]", "");
     }
 
     private static UserData utilisateur(String userId) {

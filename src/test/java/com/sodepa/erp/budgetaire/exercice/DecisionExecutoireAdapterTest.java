@@ -1,5 +1,7 @@
 package com.sodepa.erp.budgetaire.exercice;
 
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.ChronogrammeCampagne;
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.DestinatairesCampagne;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.execution.application.ExecutionBudgetaire;
 import com.sodepa.erp.budgetaire.execution.application.inputs.Imputation;
@@ -85,6 +87,8 @@ class DecisionExecutoireAdapterTest {
     @Mock private LigneBudgetaireRepository ligneRepository;
     @Mock private GedService ged;
     @Mock private ExecutionBudgetaire execution;
+    @Mock private ChronogrammeCampagne chronogramme;
+    @Mock private DestinatairesCampagne destinataires;
     @Mock private MakerCheckerRequestJpaRepo demandeRepository;
     @Mock private WorkflowService workflowService;
     @Mock private UserRepository utilisateurRepository;
@@ -97,7 +101,7 @@ class DecisionExecutoireAdapterTest {
         adapter = new DecisionExecutoireAdapter(exerciceRepository, ligneRepository, ged,
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository,
                         HORLOGE),
-                execution, utilsService, HORLOGE);
+                execution, chronogramme, destinataires, utilsService, HORLOGE);
     }
 
     private static ExerciceBudgetaireEntity exercice(EtatExercice etat) {

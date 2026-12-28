@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire.exercice;
 
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.ChronogrammeCampagne;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
@@ -110,6 +111,7 @@ class ExerciceBudgetaireAdapterTest {
     @Mock private LigneBudgetaireRepository ligneRepository;
     @Mock private DocumentGedRepository documentRepository;
     @Mock private GedService ged;
+    @Mock private ChronogrammeCampagne chronogramme;
     @Mock private WorkflowOperationEnAttenteRepository saisies;
 
     private ExerciceBudgetaireAdapter adapter;
@@ -118,7 +120,8 @@ class ExerciceBudgetaireAdapterTest {
     void preparer() {
         adapter = new ExerciceBudgetaireAdapter(exerciceRepository, ligneRepository, documentRepository, ged,
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE), utilsService, HORLOGE,
-                new ControleCreation(demandeRepository, saisies), new RegleCreationExercice(exerciceRepository, HORLOGE));
+                new ControleCreation(demandeRepository, saisies), new RegleCreationExercice(exerciceRepository, HORLOGE),
+                chronogramme);
     }
 
     private void connecte(String userId) {

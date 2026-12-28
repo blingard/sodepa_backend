@@ -10,23 +10,14 @@ import com.sodepa.erp.budgetaire.execution.application.inputs.OperationInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.PieceOrigine;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.ligne.application.SituationLigne;
-import com.sodepa.erp.share.erreurs.ApiException;
-import com.sodepa.erp.utils.Permissions;
-import org.assertj.core.api.ThrowingConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Supplier;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
 
 /**
  * Socle des tests de dépenses : budget 2027 du ranch de Ndokayo exécutoire,
@@ -77,11 +68,6 @@ public abstract class DepenseIntegrationTest extends BudgetaireIntegrationTest {
                 "DG-2026-087"), null, List.of(new Imputation(ligne, montant)))).exigerAcceptee();
     }
 
-    /** Seul ce titulaire détient l'habilitation, quand un adaptateur demande qui peut agir. */
-    protected void pouvoir(Permissions permission, Supplier<String> titulaire) {
-        when(utilsService.detientUnePermission(permission)).thenAnswer(i -> connecte().equals(titulaire.get()));
-    }
-
     /** Montants relus en base : les compteurs s'écrivent hors du contexte de persistance. */
     protected SituationLigne situation(UUID ligne) {
         em.flush();
@@ -89,26 +75,12 @@ public abstract class DepenseIntegrationTest extends BudgetaireIntegrationTest {
         return execution.situation(ligne);
     }
 
-    protected static MockMultipartFile pdf(String nom) {
-        return new MockMultipartFile("document", nom + ".pdf", "application/pdf",
-                ("%PDF-1.7 " + nom).getBytes(StandardCharsets.UTF_8));
-    }
-
     protected static List<ImputationLigne> sur(UUID ligne, long montant) {
         return List.of(new ImputationLigne(ligne, montant));
-    }
-
-    protected static ThrowingConsumer<Throwable> refus(String code) {
-        return e -> assertThat(e).isInstanceOf(ApiException.class).hasFieldOrPropertyWithValue("code", code);
     }
 
     protected List<MessageBudget> messagesPour(String compte) {
         return evenements.stream(MessageBudget.class).filter(m -> m.comptes().contains(UUID.fromString(compte)))
                 .toList();
-    }
-
-    /** Message sans espaces : les milliers sont séparés par une espace fine insécable. */
-    protected static String compact(String message) {
-        return message.replaceAll("[\\s\\u00a0\\u202f]", "");
     }
 }
