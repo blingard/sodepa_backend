@@ -20,6 +20,7 @@ import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAda
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.RetraitsPlanCodification;
 import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.LecteurPlanExcel;
 import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.ModelePlanExcel;
+import com.sodepa.erp.budgetaire.situation.infrastructure.adapter.SituationBudgetaireAdapter;
 import com.sodepa.erp.ged.application.GedService;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
@@ -96,6 +97,7 @@ import static org.mockito.Mockito.when;
         ParametreBudgetaireAdapter.class,
         ExecutionBudgetaireAdapter.class,
         HistoriqueLigneAdapter.class,
+        SituationBudgetaireAdapter.class,
         ExportTableaux.class,
         GedService.class,
         NomenclatureAdapter.class,

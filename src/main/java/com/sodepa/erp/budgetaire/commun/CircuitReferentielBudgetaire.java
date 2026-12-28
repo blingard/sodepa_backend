@@ -2,6 +2,7 @@ package com.sodepa.erp.budgetaire.commun;
 
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
+import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.doublons.SignalementDoublon;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
@@ -270,6 +271,16 @@ public class CircuitReferentielBudgetaire {
             }
         }
         return new NomsActeurs(noms);
+    }
+
+    /** Nom de l'utilisateur connecté, à écrire sur un document : sa fiche, sinon la session, sinon son identifiant. */
+    public String nomDeLEditeur() {
+        UserData editeur = utilsService.getCurrentUserData();
+        String nom = editeur.userId() == null ? null : noms(Stream.of(editeur.userId())).de(editeur.userId());
+        if (nom != null) {
+            return nom;
+        }
+        return editeur.name() == null || editeur.name().isBlank() ? editeur.username() : editeur.name();
     }
 
     /** « Prénom Nom », sans « null » si l'un des deux manque. */

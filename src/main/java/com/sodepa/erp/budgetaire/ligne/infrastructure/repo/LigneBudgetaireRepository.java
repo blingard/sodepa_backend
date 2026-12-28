@@ -128,6 +128,27 @@ public interface LigneBudgetaireRepository extends JpaRepository<LigneBudgetaire
                                     @Param("structures") Collection<UUID> structures);
 
     /**
+     * Lignes d'un exercice avec leurs compteurs, dans le périmètre : chaque
+     * rang est {@code [ligne, structure, élément, nature, source, sens, crédit
+     * initial, crédit ouvert, mis de côté, engagé, liquidé, payé, réalisé]},
+     * les compteurs {@code null} pour une ligne sans mouvement (US-BUD-224).
+     */
+    @Query("select l.id, l.structureId, l.elementId, l.natureId, l.sourceId, n.sens, l.creditInitial,"
+            + " s.creditOuvert, s.misDeCote, s.engage, s.liquide, s.paye, s.realise from LigneBudgetaireEntity l"
+            + " join NatureBudgetaireEntity n on n.id = l.natureId"
+            + " left join SituationLigneEntity s on s.ligneId = l.id"
+            + " where l.exerciceId = :exerciceId"
+            + " and (:structureId is null or l.structureId = :structureId)"
+            + " and (:natureId is null or l.natureId = :natureId)"
+            + " and (:sourceId is null or l.sourceId = :sourceId)"
+            + " and (:section is null or n.section = :section)"
+            + " and (:toutes = true or l.structureId in :structures)")
+    List<Object[]> situations(@Param("exerciceId") UUID exerciceId, @Param("structureId") UUID structureId,
+                              @Param("natureId") UUID natureId, @Param("sourceId") UUID sourceId,
+                              @Param("section") SectionBudgetaire section, @Param("toutes") boolean toutes,
+                              @Param("structures") Collection<UUID> structures);
+
+    /**
      * Vrai si une ligne d'un exercice dans l'un de ces états porte cette
      * référence : son identifiant, ou ses codes « élément × nature »,
      * éventuellement précédés du code de l'unité de la structure. La

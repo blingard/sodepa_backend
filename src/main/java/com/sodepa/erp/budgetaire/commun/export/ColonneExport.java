@@ -14,6 +14,8 @@ public record ColonneExport(String libelle, NatureColonne nature, int largeur) {
         TEXTE,
         /** Montant en FCFA ({@code Long}), aligné à droite, séparateur de milliers. */
         MONTANT,
+        /** Taux en pourcentage ({@code BigDecimal}, 81.0 pour 81 %), aligné à droite. */
+        TAUX,
         /** {@code LocalDate}, jj/mm/aaaa. */
         DATE,
         /** {@code Instant}, jj/mm/aaaa hh:mm, heure de Douala. */
