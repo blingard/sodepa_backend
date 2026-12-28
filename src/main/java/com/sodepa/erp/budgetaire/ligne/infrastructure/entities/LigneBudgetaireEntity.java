@@ -80,6 +80,10 @@ public class LigneBudgetaireEntity {
     @Column(name = "version_import_id", updatable = false)
     private UUID versionImportId;
 
+    /** Projet de budget dont la validation a créé la ligne (US-BUD-512) ; nul sinon. */
+    @Column(name = "projet_id", updatable = false)
+    private UUID projetId;
+
     @Column(name = "cree_par", nullable = false, length = 100, updatable = false)
     private String creePar;
 
