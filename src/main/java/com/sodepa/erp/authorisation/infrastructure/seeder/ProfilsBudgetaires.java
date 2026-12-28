@@ -47,8 +47,8 @@ final class ProfilsBudgetaires {
     /** Ce que la procédure budgétaire ajoute au profil du Directeur Général. */
     static final Set<Permissions> DIRECTION_GENERALE = EnumSet.of(
             Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.RENDRE_EXECUTOIRE_BUDGET_EXERCICE,
-            Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT, Permissions.GET_BUDGET_VISA_INFO,
-            Permissions.AUTORISER_BUDGET_DEPENSE, Permissions.GET_BUDGET_ENGAGEMENT_INFO,
+            Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT, Permissions.VALIDATE_OR_REJECT_BUDGET_POINT_CONTROLE,
+            Permissions.GET_BUDGET_VISA_INFO, Permissions.AUTORISER_BUDGET_DEPENSE, Permissions.GET_BUDGET_ENGAGEMENT_INFO,
             Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.SIGNER_BUDGET_ENGAGEMENT_DG,
             Permissions.ANNULER_BUDGET_ENGAGEMENT, Permissions.LIQUIDER_BUDGET_ENGAGEMENT,
             Permissions.GET_BUDGET_REALLOCATION_INFO, Permissions.DECIDER_BUDGET_REALLOCATION,
@@ -60,6 +60,7 @@ final class ProfilsBudgetaires {
     /** Ce que la procédure budgétaire ajoute au profil du DAF. */
     static final Set<Permissions> DAF = EnumSet.of(
             Permissions.BUDGET_TOUTES_STRUCTURES, Permissions.VALIDATE_OR_REJECT_BUDGET_IMPORT,
+            Permissions.VALIDATE_OR_REJECT_BUDGET_POINT_CONTROLE,
             Permissions.GET_BUDGET_VISA_INFO, Permissions.GET_BUDGET_ENGAGEMENT_INFO,
             Permissions.TRAITER_BUDGET_ENGAGEMENT, Permissions.VISER_BUDGET_ENGAGEMENT_DAF,
             Permissions.GET_BUDGET_REALLOCATION_INFO, Permissions.ANALYSER_BUDGET_REALLOCATION,

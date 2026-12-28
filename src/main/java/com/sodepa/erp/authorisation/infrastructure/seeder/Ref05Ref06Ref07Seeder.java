@@ -155,7 +155,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
         }
     }
 
-    private List<ProfilFonctionnelEntity> profilsFonctionnelsSodepa() {
+    static List<ProfilFonctionnelEntity> profilsFonctionnelsSodepa() {
         List<ProfilFonctionnelEntity> profils = profilsDeBase();
         completer(profils, "PROFIL_DG", ProfilsBudgetaires.DIRECTION_GENERALE);
         completer(profils, "PROFIL_DAF_VALIDATION", ProfilsBudgetaires.DAF);
@@ -166,7 +166,7 @@ public class Ref05Ref06Ref07Seeder implements CommandLineRunner {
         profils.stream().filter(p -> p.getCode().equals(code)).forEach(p -> p.getPermissions().addAll(permissions));
     }
 
-    private List<ProfilFonctionnelEntity> profilsDeBase() {
+    private static List<ProfilFonctionnelEntity> profilsDeBase() {
         return List.of(
                 ProfilFonctionnelEntity.builder().code("PROFIL_DG").libelle("Directeur Général (Ordonnateur Principal)")
                         .description("Validation stratégique, approbation finale des marchés, budgets, RH et supervision globale")
