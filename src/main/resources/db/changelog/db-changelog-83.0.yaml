@@ -1,0 +1,283 @@
+# Changelog 83.0 — visa budgétaire et numérotation des pièces de dépense (US-BUD-201, US-BUD-202).
+#
+# Le visa met de côté le crédit d'une demande (demande d'acquisition, TDR, fiche
+# d'entretien) jusqu'à son bon d'engagement ou son abandon, sans limite de durée
+# (H-19). Les montants restent au journal des mouvements : la table garde la
+# demande, qui l'a faite, qui l'a visée et ce qu'elle est devenue.
+databaseChangeLog:
+  - changeSet:
+      id: 83.0-01-budget-compteur-numero
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_compteur_numero
+      changes:
+        - createTable:
+            tableName: budget_compteur_numero
+            remarks: Dernier numéro attribué, par type de pièce, exercice et structure (RG-BUD-028)
+            columns:
+              - column:
+                  name: prefixe
+                  type: varchar(10)
+                  remarks: BE, BC, VB (visa)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: structure_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: dernier
+                  type: integer
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_compteur_numero
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_budget_compteur_numero_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_compteur_numero
+            baseColumnNames: structure_id
+            referencedTableName: budget_structure
+            referencedColumnNames: id
+            constraintName: fk_budget_compteur_numero_structure
+        - addUniqueConstraint:
+            tableName: budget_compteur_numero
+            columnNames: prefixe, exercice_id, structure_id
+            constraintName: uk_budget_compteur_numero
+  - changeSet:
+      id: 83.0-02-budget-visa
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_visa
+      changes:
+        - createTable:
+            tableName: budget_visa
+            remarks: Demandes de visa budgétaire et mises de côté (RG-BUD-023)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: numero
+                  type: varchar(60)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: exercice_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: structure_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type_depense
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: module_origine
+                  type: varchar(30)
+                  remarks: BUDGET pour une demande saisie ici, ACHATS pour une demande d'acquisition
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference_piece
+                  type: varchar(100)
+                  remarks: Numéro de la demande, des TDR ou de la fiche d'entretien
+                  constraints:
+                    nullable: false
+              - column:
+                  name: piece_id
+                  type: uuid
+                  remarks: Identifiant de la pièce dans son module
+              - column:
+                  name: objet
+                  type: varchar(500)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: usage_vehicule
+                  type: varchar(20)
+                  remarks: Réparation — véhicule de service ou commercial
+              - column:
+                  name: document_id
+                  type: uuid
+                  remarks: Pièce jointe, dans la GED
+              - column:
+                  name: document_nom
+                  type: varchar(255)
+              - column:
+                  name: etat
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: demandeur
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: demande_le
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: vise_par
+                  type: varchar(100)
+              - column:
+                  name: vise_le
+                  type: timestamp with time zone
+              - column:
+                  name: autorise_par
+                  type: varchar(100)
+                  remarks: Autorisation du DG, pour une réparation ou une étude
+              - column:
+                  name: autorise_le
+                  type: timestamp with time zone
+              - column:
+                  name: cloture_par
+                  type: varchar(100)
+                  remarks: Auteur du refus, de la libération ou de l'abandon
+              - column:
+                  name: cloture_le
+                  type: timestamp with time zone
+              - column:
+                  name: motif
+                  type: varchar(1000)
+              - column:
+                  name: engagement_id
+                  type: uuid
+                  remarks: Bon d'engagement qui a consommé le visa
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_visa
+            baseColumnNames: exercice_id
+            referencedTableName: budget_exercice
+            referencedColumnNames: id
+            constraintName: fk_budget_visa_exercice
+        - addForeignKeyConstraint:
+            baseTableName: budget_visa
+            baseColumnNames: structure_id
+            referencedTableName: budget_structure
+            referencedColumnNames: id
+            constraintName: fk_budget_visa_structure
+        - addForeignKeyConstraint:
+            baseTableName: budget_visa
+            baseColumnNames: document_id
+            referencedTableName: ged_documents
+            referencedColumnNames: id
+            constraintName: fk_budget_visa_document
+        - addUniqueConstraint:
+            tableName: budget_visa
+            columnNames: numero
+            constraintName: uk_budget_visa_numero
+        - createIndex:
+            tableName: budget_visa
+            indexName: ix_budget_visa_etat
+            columns:
+              - column:
+                  name: etat
+              - column:
+                  name: demande_le
+        - createIndex:
+            tableName: budget_visa
+            indexName: ix_budget_visa_piece
+            columns:
+              - column:
+                  name: module_origine
+              - column:
+                  name: piece_id
+        - sql:
+            sql: >
+              ALTER TABLE budget_visa ADD CONSTRAINT ck_budget_visa_montant CHECK (montant > 0)
+        - sql:
+            sql: >
+              ALTER TABLE budget_visa ADD CONSTRAINT ck_budget_visa_vise CHECK (etat NOT IN ('VISE', 'CONSOMME', 'LIBERE') OR vise_par IS NOT NULL)
+  - changeSet:
+      id: 83.0-03-budget-visa-imputation
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: budget_visa_imputation
+      changes:
+        - createTable:
+            tableName: budget_visa_imputation
+            remarks: Lignes et montants d'une demande de visa
+            columns:
+              - column:
+                  name: visa_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rang
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ligne_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: montant
+                  type: bigint
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: budget_visa_imputation
+            baseColumnNames: visa_id
+            referencedTableName: budget_visa
+            referencedColumnNames: id
+            constraintName: fk_budget_visa_imputation_visa
+        - addForeignKeyConstraint:
+            baseTableName: budget_visa_imputation
+            baseColumnNames: ligne_id
+            referencedTableName: budget_ligne
+            referencedColumnNames: id
+            constraintName: fk_budget_visa_imputation_ligne
+        - addUniqueConstraint:
+            tableName: budget_visa_imputation
+            columnNames: visa_id, ligne_id
+            constraintName: uk_budget_visa_imputation
+        - createIndex:
+            tableName: budget_visa_imputation
+            indexName: ix_budget_visa_imputation_ligne
+            columns:
+              - column:
+                  name: ligne_id
+        - sql:
+            sql: >
+              ALTER TABLE budget_visa_imputation ADD CONSTRAINT ck_budget_visa_imputation_montant CHECK (montant > 0)

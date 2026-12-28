@@ -1,10 +1,10 @@
 package com.sodepa.erp.budgetaire.execution.infrastructure.entities;
 
+import com.sodepa.erp.budgetaire.ligne.application.SituationLigne;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import com.sodepa.erp.budgetaire.ligne.application.SituationLigne;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -20,7 +20,7 @@ import java.util.UUID;
  * Tenus dans la même transaction que les mouvements, sous un verrou de ligne
  * ({@code SELECT … FOR UPDATE}) : deux opérations simultanées sur la même
  * ligne passent l'une après l'autre, et la seconde voit ce que la première a
- * consommé (RNF-01). Seul {@code ExecutionBudgetaireAdapter} les écrit, par
+ * consommé (RNF-01). Seul {@code MoteurExecution} les écrit, par
  * requête native ; l'entité ne sert qu'à les lire, d'où {@code @Immutable}.
  * </p>
  *

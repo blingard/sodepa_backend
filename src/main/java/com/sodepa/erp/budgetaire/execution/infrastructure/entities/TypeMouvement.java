@@ -5,9 +5,8 @@ package com.sodepa.erp.budgetaire.execution.infrastructure.entities;
  * spécification), chacun rattaché au compteur qu'il fait varier.
  *
  * <p>
- * US-BUD-113 écrit l'ouverture, la mise de côté, la libération, l'engagement
- * et le désengagement. Les autres arrivent avec leurs stories : réallocation
- * (307), liquidation (214), paiement (216), recette (401). Le montant d'un
+ * Tous s'écrivent par le moteur d'exécution, sauf la réallocation, qui arrive
+ * avec sa story (307). Le montant d'un
  * mouvement est signé : une libération ou un désengagement est négatif, et un
  * mouvement inverse a le signe opposé de celui qu'il corrige.
  * </p>

@@ -4,7 +4,9 @@ import com.sodepa.erp.budgetaire.execution.application.inputs.CorrectionInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.DesengagementInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.EngagementInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.LiberationInput;
+import com.sodepa.erp.budgetaire.execution.application.inputs.LiquidationInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.OperationInput;
+import com.sodepa.erp.budgetaire.execution.application.inputs.PaiementInput;
 import com.sodepa.erp.budgetaire.execution.application.outputs.ResultatOperation;
 import com.sodepa.erp.budgetaire.ligne.application.SituationLigne;
 
@@ -35,7 +37,8 @@ import java.util.UUID;
  * <p>
  * Aucune habilitation budgétaire n'est exigée : l'appelant a déjà contrôlé
  * celle de son opération. L'auteur est l'utilisateur de la session (CT-BUD-13).
- * Seul un exercice exécutoire accepte des opérations (RG-BUD-038).
+ * Seul un exercice exécutoire accepte des opérations (RG-BUD-038), hors régime
+ * transitoire (US-BUD-223) et recettes.
  * </p>
  *
  * <p>
@@ -59,8 +62,20 @@ public interface ExecutionBudgetaire {
     /** BE signé : libère le reliquat de son visa, puis engagé + (RG-BUD-029). */
     ResultatOperation engager(EngagementInput operation);
 
-    /** Annulation de tout ou partie d'un engagement : engagé −. */
+    /** Annulation de tout ou partie d'un engagement : engagé −, sans toucher à ce qui est liquidé. */
     ResultatOperation desengager(DesengagementInput operation);
+
+    /**
+     * Service fait : liquidé +, au plus ce qui reste engagé et non liquidé
+     * (RG-BUD-025). Définitive, elle rend aussi le reliquat au disponible.
+     */
+    ResultatOperation liquider(LiquidationInput operation);
+
+    /** Paiement fait par la Trésorerie : payé +, au plus ce qui est liquidé et pas encore payé (US-BUD-216). */
+    ResultatOperation constaterPaiement(PaiementInput operation);
+
+    /** Encaissement : réalisé + sur une ligne de produits ; jamais bloqué faute de prévision (RG-BUD-026). */
+    ResultatOperation imputerRecette(OperationInput operation);
 
     /** Mouvements inverses d'une opération erronée ; une opération ne se corrige qu'une fois. */
     ResultatOperation corriger(CorrectionInput correction);
