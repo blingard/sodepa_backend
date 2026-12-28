@@ -1,5 +1,6 @@
 package com.sodepa.erp.budgetaire.plan;
 
+import com.sodepa.erp.budgetaire.campagne.infrastructure.adapter.ChronogrammeCampagne;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
@@ -118,6 +119,7 @@ class PlanCodificationAdapterTest {
     @Mock private GedService ged;
     @Mock private DocumentGedRepository documentRepository;
     @Mock private RetraitsPlanCodification retraits;
+    @Mock private ChronogrammeCampagne chronogramme;
 
     private PlanCodificationAdapter adapter;
 
@@ -126,7 +128,7 @@ class PlanCodificationAdapterTest {
         adapter = new PlanCodificationAdapter(utilsService,
                 new CircuitReferentielBudgetaire(demandeRepository, workflowService, utilsService, utilisateurRepository, HORLOGE),
                 lecteur, modelePlan, elementRepository, utilisateurRepository, usageReferentiels, versionRepository,
-                instantaneRepository, ecartRepository, ged, documentRepository, retraits, HORLOGE);
+                instantaneRepository, ecartRepository, ged, documentRepository, retraits, chronogramme, HORLOGE);
         lenient().when(demandeRepository.findAllByEntityNameAndStatus(any(), eq(MakerCheckerStatus.PENDING), any()))
                 .thenReturn(Page.empty());
         lenient().when(utilisateurRepository.findByUsername("a.diallo")).thenReturn(Optional.of(diallo(true)));
