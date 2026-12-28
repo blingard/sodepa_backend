@@ -130,13 +130,18 @@ public class LigneBudgetaireAdapter {
     /** Facultatif : les tranches de test qui n'importent pas l'adaptateur des lignes imputables s'en passent. */
     private final org.springframework.beans.factory.ObjectProvider<com.sodepa.erp.budgetaire.ligne.application.LignesImputables> imputables;
 
+    /** Droits de qui saisit une imputation : choisir la ligne fait partie de la saisie (US-BUD-241). */
+    private static final Permissions[] CHOISIR_UNE_LIGNE = {
+            Permissions.LISTER_LIGNES_IMPUTABLES, Permissions.CREATE_EXPRESSION, Permissions.UPDATE_EXPRESSION,
+            Permissions.CREATE_FOLDER, Permissions.ENGAGE_BUDGET, Permissions.CREATE_DEPENSE_REGIE};
+
     /**
      * Lignes imputables pour le sélecteur des saisies (expression de besoin,
-     * dossier d'achat, dépense de régie) : codes et libellés, sans montant,
-     * exercices non clos, au plus 50.
+     * dossier d'achat, dépense de régie) : codes, libellés et disponible des
+     * lignes de son périmètre, exercices ouverts à la dépense, au plus 50.
      */
     public List<com.sodepa.erp.budgetaire.ligne.application.LignesImputables.LigneImputable> lignesImputables(String recherche) {
-        utilsService.hasPermission(Permissions.LISTER_LIGNES_IMPUTABLES);
+        utilsService.hasAnyPermission(CHOISIR_UNE_LIGNE);
         return imputables.getObject().rechercher(recherche);
     }
 
