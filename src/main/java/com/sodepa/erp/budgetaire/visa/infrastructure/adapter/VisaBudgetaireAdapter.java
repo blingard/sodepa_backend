@@ -31,6 +31,8 @@ import com.sodepa.erp.budgetaire.visa.infrastructure.entities.VisaBudgetaireEnti
 import com.sodepa.erp.budgetaire.visa.infrastructure.repo.VisaBudgetaireRepository;
 import com.sodepa.erp.ged.infrastructure.entities.DocumentGedEntity;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.budgetaire.parametre.application.ParametresEnVigueur;
+import com.sodepa.erp.budgetaire.parametre.application.TrancheAchat;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
@@ -46,9 +48,11 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -92,6 +96,7 @@ public class VisaBudgetaireAdapter implements VisasDesModules {
     private final PiecesDepense pieces;
     private final DestinatairesBudget destinataires;
     private final PerimetreBudgetaire perimetre;
+    private final ParametresEnVigueur parametres;
     private final CircuitReferentielBudgetaire circuit;
     private final UtilsService utilsService;
     private final ApplicationEventPublisher evenements;
@@ -119,12 +124,35 @@ public class VisaBudgetaireAdapter implements VisasDesModules {
         }
         VisaBudgetaireEntity visa = creer(type, MODULE_BUDGET, null, input.referencePiece(), input.objet(),
                 input.imputations(), moi());
+        refuserPetitAchat(visa);
+        refuserPieceDejaPresentee(visa);
         visa.setUsageVehicule(type == TypeDepense.REPARATION_VEHICULE ? input.usageVehicule() : null);
         DocumentGedEntity document = pieces.archiver(input.document(), TYPE_GED, visa.getId(), type.name(),
                 "Pièce de la demande de visa " + visa.getNumero());
         visa.setDocumentId(document.getId());
         visa.setDocumentNom(document.getNomFichier());
         return enregistrerDemande(visa);
+    }
+
+    /** Sous le seuil des trois pro forma, un achat se règle par la caisse B : ni visa ni bon par achat (H-16). */
+    private void refuserPetitAchat(VisaBudgetaireEntity visa) {
+        if (visa.getTypeDepense() == TypeDepense.ACQUISITION
+                && parametres.trancheAchat(BigDecimal.valueOf(visa.getMontant()), LocalDate.now(horloge))
+                == TrancheAchat.SANS_COMMANDE) {
+            throw new RequeteInvalideException("ACHAT_PAR_LA_CAISSE_B", "Un achat de " + fcfa(visa.getMontant())
+                    + " se règle par la caisse B, sans visa ni bon d'engagement.");
+        }
+    }
+
+    /** Une pièce ne met le crédit de côté qu'une fois : la saisir deux fois bloquerait le double (RG-BUD-031). */
+    private void refuserPieceDejaPresentee(VisaBudgetaireEntity visa) {
+        visaRepository.enCoursPour(visa.getExerciceId(), visa.getStructureId(), visa.getTypeDepense(),
+                visa.getReferencePiece(), EN_COURS).stream().findFirst().ifPresent(autre -> {
+                    throw new ConflitMetierException("PIECE_DEJA_PRESENTEE", "La pièce " + autre.getReferencePiece()
+                            + " porte déjà la demande de visa " + autre.getNumero() + " : " + fcfa(autre.getMontant())
+                            + ". Reprenez-la, ou donnez à celle-ci sa propre référence.",
+                            Map.of("visaId", autre.getId(), "numero", autre.getNumero()));
+                });
     }
 
     @Override
@@ -244,10 +272,13 @@ public class VisaBudgetaireAdapter implements VisasDesModules {
 
     // ─── Libération ─────────────────────────────────────────────────────────
 
-    /** Rend le crédit mis de côté, la demande étant abandonnée ou rejetée (US-BUD-202). */
+    /**
+     * Rend le crédit mis de côté, la demande étant abandonnée ou rejetée (US-BUD-202) :
+     * par le service d'engagement, ou par l'ordonnateur qui rejette une demande de son unité.
+     */
     @Transactional
     public VisaOutput liberer(DecisionVisaInput input) {
-        utilsService.hasPermission(Permissions.VISER_BUDGET);
+        utilsService.hasAnyPermission(Permissions.VISER_BUDGET, Permissions.SIGNER_BUDGET_ENGAGEMENT_UNITE);
 
         VisaBudgetaireEntity visa = accessible(input.visaId());
         exigerEtat(visa, EtatVisa.VISE, "n'a plus de crédit mis de côté");
