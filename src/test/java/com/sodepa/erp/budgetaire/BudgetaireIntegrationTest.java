@@ -6,6 +6,7 @@ import com.sodepa.erp.budgetaire.anomalie.infrastructure.adapter.AnomalieAdapter
 import com.sodepa.erp.budgetaire.caisse.infrastructure.adapter.CaisseBAdapter;
 import com.sodepa.erp.budgetaire.commun.ActionApresValidation;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
+import com.sodepa.erp.budgetaire.commun.export.ExportListe;
 import com.sodepa.erp.budgetaire.commun.export.ExportTableaux;
 import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.DestinatairesBudget;
@@ -56,6 +57,19 @@ import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAda
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.RetraitsPlanCodification;
 import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.LecteurPlanExcel;
 import com.sodepa.erp.budgetaire.plan.infrastructure.lecture.ModelePlanExcel;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ActesReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.AnalyseReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ClassementReallocation;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ConsultationReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.DecisionReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.DemandeReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.DossierReallocation;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ExecutionReallocation;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.ExecutionReallocationAdapter;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.PdfReallocation;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.RelanceComite;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.SuiviReallocation;
+import com.sodepa.erp.budgetaire.reallocation.infrastructure.adapter.VersionsBudgetAdapter;
 import com.sodepa.erp.budgetaire.situation.infrastructure.adapter.SituationBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.transitoire.infrastructure.adapter.RegimeTransitoireAdapter;
 import com.sodepa.erp.budgetaire.visa.infrastructure.adapter.VisaBudgetaireAdapter;
@@ -173,6 +187,20 @@ import static org.mockito.Mockito.when;
         SituationBudgetaireAdapter.class,
         EtatsDepensesAdapter.class,
         ExportTableaux.class,
+        ExportListe.class,
+        ClassementReallocation.class,
+        SuiviReallocation.class,
+        DossierReallocation.class,
+        PdfReallocation.class,
+        DemandeReallocationAdapter.class,
+        AnalyseReallocationAdapter.class,
+        DecisionReallocationAdapter.class,
+        ActesReallocationAdapter.class,
+        ExecutionReallocation.class,
+        ExecutionReallocationAdapter.class,
+        ConsultationReallocationAdapter.class,
+        VersionsBudgetAdapter.class,
+        RelanceComite.class,
         GedService.class,
         NomenclatureAdapter.class,
         PlanCodificationAdapter.class,
