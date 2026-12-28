@@ -30,6 +30,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.sodepa.erp.budgetaire.depense.infrastructure.adapter.SaisieDepense.texte;
 
@@ -116,12 +119,10 @@ public class DecisionReallocationAdapter {
     }
 
     private void approuver(ReallocationEntity r, boolean parLeCa, String commentaire) {
-        if (parLeCa) {
-            r.setNiveau(NiveauReallocation.NIVEAU_3);
-        }
+        String porteeAuCa = parLeCa ? porterAuCa(r) : null;
         signer(r);
-        suivi.tracer(r, ActionReallocation.DECISION, commentaire == null || commentaire.isBlank() ? null
-                : texte(commentaire, 2000, "COMMENTAIRE_TROP_LONG", "Le commentaire est trop long"));
+        suivi.tracer(r, ActionReallocation.DECISION, lignes(porteeAuCa, commentaire == null || commentaire.isBlank() ? null
+                : texte(commentaire, 2000, "COMMENTAIRE_TROP_LONG", "Le commentaire est trop long")));
         suivi.passerA(r, parLeCa ? EtatReallocation.EN_ATTENTE_CA : EtatReallocation.A_EXECUTER);
     }
 
@@ -140,18 +141,31 @@ public class DecisionReallocationAdapter {
         }
         String justification = texte(input.justification(), 2000, "JUSTIFICATION_OBLIGATOIRE",
                 "Justifiez la mesure conservatoire.");
-        if (input.regularisationCa()) {
-            r.setNiveau(NiveauReallocation.NIVEAU_3);
-        }
+        String porteeAuCa = input.regularisationCa() ? porterAuCa(r) : null;
         r.setMesureConservatoire(true);
         r.setMesureJustification(justification);
         r.setEtatReprise(null);
         execution.executer(r).exigerAcceptee();
         signer(r);
-        suivi.tracer(r, ActionReallocation.MESURE_CONSERVATOIRE, justification);
+        suivi.tracer(r, ActionReallocation.MESURE_CONSERVATOIRE, lignes(porteeAuCa, justification));
         suivi.passerA(r, r.getEtat());
         log.info("Réallocation {} exécutée par mesure conservatoire.", r.getNumero());
         return dossier.enregistrer(r);
+    }
+
+    /**
+     * Le CA aura le dernier mot. Quand la table de décision ne l'exigeait pas,
+     * l'historique le dit : les critères du dossier n'expliquent pas ce niveau.
+     */
+    private static String porterAuCa(ReallocationEntity r) {
+        boolean dejaAuCa = r.getNiveau() == NiveauReallocation.NIVEAU_3;
+        r.setNiveau(NiveauReallocation.NIVEAU_3);
+        return dejaAuCa ? null : "Portée devant le Conseil d'Administration par le Directeur Général.";
+    }
+
+    private static String lignes(String... textes) {
+        String joints = Stream.of(textes).filter(Objects::nonNull).collect(Collectors.joining("\n"));
+        return joints.isEmpty() ? null : joints;
     }
 
     /** Numérote la décision interne, l'édite et l'archive. */

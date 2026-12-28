@@ -241,6 +241,9 @@ class DecisionReallocationIntegrationTest extends AvecReallocations {
             ReallocationDetailOutput d = decidee(id, DecisionDg.SOUMETTRE_AU_CA, "Sujet sensible.");
             assertThat(d.reallocation().etat()).isEqualTo(EtatReallocation.EN_ATTENTE_CA);
             assertThat(d.reallocation().niveau()).isEqualTo(3);
+            assertThat(d.historique()).as("la table de décision n'explique pas ce niveau").last()
+                    .satisfies(e -> assertThat(e.commentaire()).isEqualTo(
+                            "Portée devant le Conseil d'Administration par le Directeur Général.\nSujet sensible."));
             assertThat(new String(new PdfReallocation().decision(d), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
 
             connecte(AGENT_SB);
