@@ -25,20 +25,21 @@ import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.SubmissionOutput;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
+import com.sodepa.erp.share.doublons.Constat;
+import com.sodepa.erp.share.doublons.CreationContesteeException;
+import com.sodepa.erp.share.doublons.SignalementDoublon;
+import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.ApiException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
+import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.MakerCheckerOperationType;
 import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
-import com.sodepa.erp.share.doublons.Constat;
-import com.sodepa.erp.share.doublons.CreationContesteeException;
-import com.sodepa.erp.share.doublons.SignalementDoublon;
-import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.workflow.application.WorkflowService;
 import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.sodepa.erp.workflow.infrastructure.repo.WorkflowOperationEnAttenteRepository;
@@ -686,5 +687,23 @@ class ExerciceBudgetaireAdapterTest {
                     () -> adapter.document(new DocumentExerciceInput(2027, autre)));
             verifyNoInteractions(ged);
         }
+    }
+
+    @Test
+    @DisplayName("Fiche d'un exercice : qui l'a demandé et qui l'a validé, par leur nom (#169)")
+    void nomsDesActeurs() {
+        ExerciceBudgetaireEntity exercice = exercice(EtatExercice.EN_PREPARATION);
+        exercice.setCreePar(CHEF_BUDGET);
+        exercice.setValidePar(VALIDATEUR);
+        when(exerciceRepository.findByAnnee(2027)).thenReturn(Optional.of(exercice));
+        when(utilisateurRepository.findAllById(Set.of(UUID.fromString(CHEF_BUDGET), UUID.fromString(VALIDATEUR))))
+                .thenReturn(List.of(
+                        UtilisateurEntity.builder().id(UUID.fromString(CHEF_BUDGET)).prenom("Awa").nom("Mbarga").build(),
+                        UtilisateurEntity.builder().id(UUID.fromString(VALIDATEUR)).prenom("Paul").nom("Ndzana").build()));
+
+        var fiche = adapter.consulter(2027);
+
+        assertEquals("Awa Mbarga", fiche.creeParNom());
+        assertEquals("Paul Ndzana", fiche.valideParNom());
     }
 }

@@ -4,6 +4,7 @@ import com.sodepa.erp.budgetaire.commun.ChangerEtatInput;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
+import com.sodepa.erp.budgetaire.commun.NomsActeurs;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
 import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
@@ -33,6 +34,7 @@ import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -43,6 +45,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Règles des sources de financement (US-BUD-108).
@@ -209,17 +212,22 @@ public class SourceFinancementAdapter {
     public PageRecord<SourceFinancementOutput> lister(ListerSourcesInput input) {
         utilsService.hasPermission(Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO);
 
-        return CircuitReferentielBudgetaire.versPageRecord(sourceRepository
-                .rechercher(input.type(), input.inclureInactives(),
-                        CircuitReferentielBudgetaire.page(input.pageable(), Sort.by("code")))
-                .map(SourceFinancementOutput::depuis));
+        Page<SourceFinancementEntity> sources = sourceRepository.rechercher(input.type(), input.inclureInactives(),
+                CircuitReferentielBudgetaire.page(input.pageable(), Sort.by("code")));
+        NomsActeurs noms = circuit.noms(sources.stream().flatMap(SourceFinancementAdapter::acteurs));
+        return CircuitReferentielBudgetaire.versPageRecord(sources.map(s -> SourceFinancementOutput.depuis(s, noms)));
     }
 
     /** Fiche d'une source. */
     @Transactional(readOnly = true)
     public SourceFinancementOutput consulter(UUID id) {
         utilsService.hasPermission(Permissions.GET_BUDGET_SOURCE_FINANCEMENT_INFO);
-        return SourceFinancementOutput.depuis(trouver(id));
+        SourceFinancementEntity source = trouver(id);
+        return SourceFinancementOutput.depuis(source, circuit.noms(acteurs(source)));
+    }
+
+    private static Stream<String> acteurs(SourceFinancementEntity s) {
+        return Stream.of(s.getCreePar(), s.getValidePar(), s.getModifiePar()).filter(Objects::nonNull);
     }
 
     /** Demandes en attente que l'appelant peut trancher (les siennes exclues), avec leur contenu. */
@@ -237,13 +245,15 @@ public class SourceFinancementAdapter {
         DemandeSourceEvent charge = DemandeSourceEvent.depuisCharge(demande.getPayload());
         UUID sourceId = UUID.fromString(demande.getEntityPk());
         if (charge.operation() == OperationReferentiel.CREER) {
-            return ProjectionDemande.creation(SourceFinancementOutput.depuis(nouvelleSource(demande, charge, sourceId)));
+            return ProjectionDemande.creation(
+                    SourceFinancementOutput.depuis(nouvelleSource(demande, charge, sourceId), NomsActeurs.AUCUN));
         }
         SourceFinancementEntity source = trouver(sourceId);
         SourceFinancementEntity projetee = source.toBuilder().build();
         reporter(projetee, charge);
-        return new ProjectionDemande<>(charge.operation(), charge.motif(), SourceFinancementOutput.depuis(projetee),
-                SourceFinancementOutput.depuis(source));
+        return new ProjectionDemande<>(charge.operation(), charge.motif(), 
+                SourceFinancementOutput.depuis(projetee, NomsActeurs.AUCUN),
+                SourceFinancementOutput.depuis(source, NomsActeurs.AUCUN));
     }
 
     // ─── Application d'une demande validée ──────────────────────────────────

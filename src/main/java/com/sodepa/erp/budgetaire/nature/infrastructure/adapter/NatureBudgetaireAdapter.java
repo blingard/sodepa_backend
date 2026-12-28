@@ -4,6 +4,7 @@ import com.sodepa.erp.budgetaire.commun.ChangerEtatInput;
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DeciderDemandeInput;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
+import com.sodepa.erp.budgetaire.commun.NomsActeurs;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
 import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
@@ -48,7 +49,9 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Règles des natures budgétaires (US-BUD-108).
@@ -230,7 +233,9 @@ public class NatureBudgetaireAdapter {
         Map<UUID, CompteEntity> comptes = new HashMap<>();
         compteRepository.findAllById(natures.map(NatureBudgetaireEntity::getCompteId).toSet())
                 .forEach(c -> comptes.put(c.getId(), c));
-        return CircuitReferentielBudgetaire.versPageRecord(natures.map(n -> sortie(n, comptes.get(n.getCompteId()))));
+        NomsActeurs noms = circuit.noms(natures.stream().flatMap(NatureBudgetaireAdapter::acteurs));
+        return CircuitReferentielBudgetaire.versPageRecord(
+                natures.map(n -> sortie(n, comptes.get(n.getCompteId()), noms)));
     }
 
     /** Fiche d'une nature. */
@@ -239,7 +244,12 @@ public class NatureBudgetaireAdapter {
         utilsService.hasPermission(Permissions.GET_BUDGET_NATURE_INFO);
 
         NatureBudgetaireEntity nature = trouver(id);
-        return sortie(nature, compteRepository.findById(nature.getCompteId()).orElse(null));
+        return sortie(nature, compteRepository.findById(nature.getCompteId()).orElse(null),
+                circuit.noms(acteurs(nature)));
+    }
+
+    private static Stream<String> acteurs(NatureBudgetaireEntity n) {
+        return Stream.of(n.getCreePar(), n.getValidePar(), n.getModifiePar()).filter(Objects::nonNull);
     }
 
     /** Demandes en attente que l'appelant peut trancher (les siennes exclues), avec leur contenu. */
@@ -258,14 +268,15 @@ public class NatureBudgetaireAdapter {
         UUID natureId = UUID.fromString(demande.getEntityPk());
         if (charge.operation() == OperationReferentiel.CREER) {
             CompteEntity compte = compteRepository.findById(charge.compteId()).orElse(null);
-            return ProjectionDemande.creation(sortie(nouvelleNature(demande, charge, natureId), compte));
+            return ProjectionDemande.creation(
+                    sortie(nouvelleNature(demande, charge, natureId), compte, NomsActeurs.AUCUN));
         }
         NatureBudgetaireEntity nature = trouver(natureId);
         CompteEntity compte = compteRepository.findById(nature.getCompteId()).orElse(null);
         NatureBudgetaireEntity projetee = nature.toBuilder().build();
         reporter(projetee, charge);
-        return new ProjectionDemande<>(charge.operation(), charge.motif(), sortie(projetee, compte),
-                sortie(nature, compte));
+        return new ProjectionDemande<>(charge.operation(), charge.motif(), 
+                sortie(projetee, compte, NomsActeurs.AUCUN), sortie(nature, compte, NomsActeurs.AUCUN));
     }
 
     // ─── Application d'une demande validée ──────────────────────────────────
@@ -447,11 +458,12 @@ public class NatureBudgetaireAdapter {
                 .orElseThrow(() -> new RessourceIntrouvableException("Aucune nature budgétaire ne porte cet identifiant."));
     }
 
-    private static NatureBudgetaireOutput sortie(NatureBudgetaireEntity n, CompteEntity compte) {
+    private static NatureBudgetaireOutput sortie(NatureBudgetaireEntity n, CompteEntity compte, NomsActeurs noms) {
         return new NatureBudgetaireOutput(n.getId(), n.getCode(), n.getLibelle(), n.getSection(), n.getSens(),
                 n.getCompteId(), compte == null ? null : compte.getCode(), compte == null ? null : compte.getIntitule(),
                 n.isActif(), n.getMotifDesactivation(), n.getCreePar(), n.getCreeLe(), n.getValidePar(),
-                n.getValideLe(), n.getModifiePar(), n.getModifieLe());
+                n.getValideLe(), n.getModifiePar(), n.getModifieLe(), noms.de(n.getCreePar()),
+                noms.de(n.getValidePar()), noms.de(n.getModifiePar()));
     }
 
     private static String libelleValide(String libelle) {

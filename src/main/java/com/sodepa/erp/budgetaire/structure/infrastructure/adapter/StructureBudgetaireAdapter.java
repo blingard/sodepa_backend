@@ -2,6 +2,7 @@ package com.sodepa.erp.budgetaire.structure.infrastructure.adapter;
 
 import com.sodepa.erp.budgetaire.commun.CircuitReferentielBudgetaire;
 import com.sodepa.erp.budgetaire.commun.DemandeBudgetaireOutput;
+import com.sodepa.erp.budgetaire.commun.NomsActeurs;
 import com.sodepa.erp.budgetaire.commun.OperationReferentiel;
 import com.sodepa.erp.budgetaire.commun.ProjectionDemande;
 import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
@@ -35,7 +36,6 @@ import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
-import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.workflow.application.creation.ControleCreation;
@@ -62,6 +62,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Règles des structures budgétaires (US-BUD-107).
@@ -271,7 +272,8 @@ public class StructureBudgetaireAdapter {
                 UniteOrganisationnelleEntity::getId);
         Map<UUID, PosteEntity> postes = parId(posteRepository.findAllById(
                 structures.map(StructureBudgetaireEntity::getOrdonnateurPosteId).toSet()), PosteEntity::getId);
-        return CircuitReferentielBudgetaire.versPageRecord(structures.map(s -> sortie(s, unites, postes)));
+        NomsActeurs noms = circuit.noms(structures.stream().flatMap(StructureBudgetaireAdapter::acteurs));
+        return CircuitReferentielBudgetaire.versPageRecord(structures.map(s -> sortie(s, unites, postes, noms)));
     }
 
     /** Fiche d'une structure, avec le titulaire actuel du poste d'ordonnateur. */
@@ -279,7 +281,12 @@ public class StructureBudgetaireAdapter {
     public StructureBudgetaireOutput consulter(UUID id) {
         utilsService.hasPermission(Permissions.GET_BUDGET_STRUCTURE_INFO);
 
-        return fiche(trouver(id));
+        StructureBudgetaireEntity structure = trouver(id);
+        return fiche(structure, circuit.noms(acteurs(structure)));
+    }
+
+    private static Stream<String> acteurs(StructureBudgetaireEntity s) {
+        return Stream.of(s.getCreePar(), s.getValidePar(), s.getModifiePar()).filter(Objects::nonNull);
     }
 
     /** Demandes en attente que l'appelant peut trancher (les siennes exclues), avec leur contenu. */
@@ -300,12 +307,14 @@ public class StructureBudgetaireAdapter {
         DemandeStructureEvent charge = DemandeStructureEvent.depuisCharge(demande.getPayload());
         UUID structureId = UUID.fromString(demande.getEntityPk());
         if (charge.operation() == OperationReferentiel.CREER) {
-            return ProjectionDemande.creation(fiche(nouvelleStructure(demande, charge, structureId)));
+            return ProjectionDemande.creation(
+                    fiche(nouvelleStructure(demande, charge, structureId), NomsActeurs.AUCUN));
         }
         StructureBudgetaireEntity structure = trouver(structureId);
         StructureBudgetaireEntity projetee = structure.toBuilder().build();
         reporter(projetee, charge);
-        return new ProjectionDemande<>(charge.operation(), charge.motif(), fiche(projetee), fiche(structure));
+        return new ProjectionDemande<>(charge.operation(), charge.motif(), fiche(projetee, NomsActeurs.AUCUN),
+                fiche(structure, NomsActeurs.AUCUN));
     }
 
     // ─── Application d'une demande validée ──────────────────────────────────
@@ -609,7 +618,7 @@ public class StructureBudgetaireAdapter {
     }
 
     /** Fiche d'une structure, avec ses unités et son poste d'ordonnateur résolus. */
-    private StructureBudgetaireOutput fiche(StructureBudgetaireEntity structure) {
+    private StructureBudgetaireOutput fiche(StructureBudgetaireEntity structure, NomsActeurs noms) {
         Set<UUID> uniteIds = new HashSet<>();
         uniteIds.add(structure.getUniteId());
         if (structure.getServiceEngagementUniteId() != null) {
@@ -619,11 +628,11 @@ public class StructureBudgetaireAdapter {
                 UniteOrganisationnelleEntity::getId);
         Map<UUID, PosteEntity> postes = structure.getOrdonnateurPosteId() == null ? Map.of()
                 : parId(posteRepository.findAllById(Set.of(structure.getOrdonnateurPosteId())), PosteEntity::getId);
-        return sortie(structure, unites, postes);
+        return sortie(structure, unites, postes, noms);
     }
 
     private StructureBudgetaireOutput sortie(StructureBudgetaireEntity s, Map<UUID, UniteOrganisationnelleEntity> unites,
-                                             Map<UUID, PosteEntity> postes) {
+                                             Map<UUID, PosteEntity> postes, NomsActeurs noms) {
         UniteOrganisationnelleEntity unite = unites.get(s.getUniteId());
         UniteOrganisationnelleEntity service = unites.get(s.getServiceEngagementUniteId());
         PosteEntity poste = postes.get(s.getOrdonnateurPosteId());
@@ -648,7 +657,10 @@ public class StructureBudgetaireAdapter {
                 s.getValidePar(),
                 s.getValideLe(),
                 s.getModifiePar(),
-                s.getModifieLe());
+                s.getModifieLe(),
+                noms.de(s.getCreePar()),
+                noms.de(s.getValidePar()),
+                noms.de(s.getModifiePar()));
     }
 
     /** Titulaire actuel du poste : l'affectation active la plus récente. */
