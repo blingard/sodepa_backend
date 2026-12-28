@@ -9,6 +9,7 @@ import com.sodepa.erp.budgetaire.commun.export.ExportListe;
 import com.sodepa.erp.budgetaire.commun.export.FichierExport;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
 import com.sodepa.erp.budgetaire.programmation.application.EtatDossier;
 import com.sodepa.erp.budgetaire.programmation.application.inputs.DossierProgrammeInput;
@@ -117,8 +118,9 @@ public class CdmtAdapter {
             }
             for (int i = 0; i < ANNEES; i++) {
                 Long montant = rang(a.montants(), i);
-                if (montant != null && montant < 0) {
-                    throw new RequeteInvalideException("MONTANT_INVALIDE", "Un montant ne peut pas être négatif.");
+                if (montant != null && (montant < 0 || montant > LigneBudgetaireAdapter.CREDIT_MAX)) {
+                    throw new RequeteInvalideException("MONTANT_INVALIDE",
+                            "Un montant ne peut pas être négatif ni dépasser mille milliards de FCFA.");
                 }
                 if (montant != null) {
                     montants.add(new MontantCdmt(a.activiteId(), exercice.getAnnee() + i, montant));

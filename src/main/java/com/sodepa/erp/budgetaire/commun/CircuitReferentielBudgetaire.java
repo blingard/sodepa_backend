@@ -325,8 +325,9 @@ public class CircuitReferentielBudgetaire {
         return pageable.isPaged() ? Math.min(Math.max(pageable.getPageSize(), 1), TAILLE_PAGE_MAX) : TAILLE_PAGE_MAX;
     }
 
+    /** Borné : JPA refuse un rang de première ligne qui dépasse un entier, et la page demandée est vide de toute façon. */
     private static int numero(Pageable pageable) {
-        return pageable.isPaged() ? pageable.getPageNumber() : 0;
+        return pageable.isPaged() ? Math.min(pageable.getPageNumber(), Integer.MAX_VALUE / taille(pageable) - 1) : 0;
     }
 
     public static <T> PageRecord<T> versPageRecord(Page<T> page) {

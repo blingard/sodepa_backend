@@ -286,5 +286,8 @@ class VisaBudgetaireIntegrationTest extends DepenseIntegrationTest {
         assertThatThrownBy(() -> visas.demander(new DemanderVisaInput(TypeDepense.MISSION, "TDR", "Mission", null,
                 List.of(new ImputationLigne(vaccins, 1L), new ImputationLigne(vaccins, 2L)), pdf("tdr"))))
                 .satisfies(refus("LIGNE_EN_DOUBLE"));
+        // La somme de deux montants démesurés déborde : sans ce contrôle, la demande passait pour un achat de -2 FCFA.
+        assertThatThrownBy(() -> visas.demander(new DemanderVisaInput(TypeDepense.MISSION, "TDR", "Mission", null,
+                sur(vaccins, Long.MAX_VALUE), pdf("tdr")))).satisfies(refus("MONTANT_INVALIDE"));
     }
 }
