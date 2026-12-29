@@ -403,6 +403,19 @@ class StructureBudgetaireAdapterTest {
         }
 
         @Test
+        @DisplayName("Le journal garde l'ordonnateur et le service d'engagement en vigueur")
+        void gardeLesValeursRemplacees() {
+            StructureBudgetaireEntity s = structure(ranch, posteDirRanch, safcRanch, true);
+            when(structureRepository.findById(s.getId())).thenReturn(Optional.of(s));
+
+            adapter.initDesactiver(new ChangerEtatStructureInput(s.getId(), "Cession du ranch"));
+
+            verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_STRUCTURE, s.getId().toString(),
+                    Map.of("operation", "DESACTIVER", "motif", "Cession du ranch", "avant", Map.of("actif", true)),
+                    MakerCheckerOperationType.DELETE);
+        }
+
+        @Test
         @DisplayName("Une structure désactivée ne se modifie pas")
         void refuseDeModifierUneStructureInactive() {
             StructureBudgetaireEntity s = structure(ranch, posteDirRanch, safcRanch, false);

@@ -110,6 +110,7 @@ import static com.sodepa.erp.utils.Permissions.GET_BUDGET_RAPPORT_INFO;
 import static com.sodepa.erp.utils.Permissions.GET_BUDGET_RAPPROCHEMENT;
 import static com.sodepa.erp.utils.Permissions.GET_BUDGET_RECETTE_INFO;
 import static com.sodepa.erp.utils.Permissions.IMPUTER_BUDGET_ENCAISSEMENT;
+import static com.sodepa.erp.utils.Permissions.LIBERER_BUDGET_VISA;
 import static com.sodepa.erp.utils.Permissions.PREPARER_BUDGET_CLOTURE;
 import static com.sodepa.erp.utils.Permissions.SAISIR_BUDGET_INDICATEUR;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -222,7 +223,7 @@ class ReferentielsBudgetairesPermissionsTest {
                     "document", GET_BUDGET_VISA_INFO,
                     "viser", VISER_BUDGET,
                     "refuser", VISER_BUDGET,
-                    "liberer", VISER_BUDGET,
+                    "liberer", LIBERER_BUDGET_VISA,
                     "autoriser", AUTORISER_BUDGET_DEPENSE)),
             new Referentiel(EngagementRestController.class, EtatsDepensesAdapter.class, Map.of(
                     "exporterEngagements", GET_BUDGET_ENGAGEMENT_INFO)),

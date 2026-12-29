@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -116,6 +117,21 @@ class LimitationDebitAuthentificationTest {
 
     private boolean connexion(String adresse, String identifiant) throws Exception {
         return appeler(post(LOGIN, adresse, "{\"username\":\"" + identifiant + "\",\"password\":\"x\"}"));
+    }
+
+    @Test
+    @DisplayName("appel de trop : 429 avec le code et le message en français que lit le front")
+    void formeDuRefus() throws Exception {
+        MockHttpServletResponse refus = new MockHttpServletResponse();
+        for (int appels = 0; intercepteur.preHandle(post(LOGIN, "10.0.0.9", "{}"), refus, new Object()); appels++) {
+            assertTrue(appels < 1000, "jamais limité");
+        }
+
+        Map<?, ?> corps = new ObjectMapper().readValue(refus.getContentAsByteArray(), Map.class);
+        assertEquals(429, refus.getStatus());
+        assertEquals("RATE_LIMIT_EXCEEDED", corps.get("code"));
+        assertEquals("Trop de demandes en peu de temps. Patientez une minute, puis réessayez.", corps.get("message"));
+        assertEquals(Set.of("timestamp", "status", "code", "message", "path"), corps.keySet());
     }
 
     @Nested

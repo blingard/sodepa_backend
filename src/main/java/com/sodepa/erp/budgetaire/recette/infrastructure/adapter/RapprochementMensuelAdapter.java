@@ -8,8 +8,6 @@ import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.etat.application.inputs.ExporterListeInput;
 import com.sodepa.erp.budgetaire.execution.infrastructure.entities.TypeMouvement;
 import com.sodepa.erp.budgetaire.execution.infrastructure.repo.MouvementBudgetaireRepository;
-import com.sodepa.erp.budgetaire.liquidation.infrastructure.entities.LiquidationEntity;
-import com.sodepa.erp.budgetaire.liquidation.infrastructure.repo.LiquidationRepository;
 import com.sodepa.erp.budgetaire.recette.application.inputs.RapprochementInput;
 import com.sodepa.erp.budgetaire.recette.application.outputs.RapprochementOutput;
 import com.sodepa.erp.budgetaire.recette.application.outputs.RapprochementOutput.Ecart;
@@ -82,7 +80,6 @@ public class RapprochementMensuelAdapter {
 
     private final MouvementBudgetaireRepository mouvementRepository;
     private final EncaissementRepository encaissementRepository;
-    private final LiquidationRepository liquidationRepository;
     private final EcritureRepository ecritureRepository;
     private final PerimetreBudgetaire perimetre;
     private final ExportListe export;
@@ -130,7 +127,8 @@ public class RapprochementMensuelAdapter {
         // Une écriture peut constater plusieurs encaissements (la recette d'une journée), rarement l'inverse.
         Map<Comptabilisee, List<EncaissementEntity>> constates = new LinkedHashMap<>();
         for (EncaissementEntity e : encaissements) {
-            Optional<Comptabilisee> ecriture = produits.stream().filter(c -> cite(c.texte(), e.getReference())).findFirst();
+            Pattern reference = motif(e.getReference());
+            Optional<Comptabilisee> ecriture = produits.stream().filter(c -> reference.matcher(c.texte()).find()).findFirst();
             if (ecriture.isPresent()) {
                 constates.computeIfAbsent(ecriture.get(), c -> new ArrayList<>()).add(e);
             } else {
@@ -151,9 +149,9 @@ public class RapprochementMensuelAdapter {
     }
 
     /** « Q-12 » ne se lit pas dans « Q-123 ». */
-    private static boolean cite(String texte, String reference) {
+    private static Pattern motif(String reference) {
         return Pattern.compile("(?<![\\p{Alnum}])" + Pattern.quote(reference.toLowerCase(Locale.ROOT))
-                + "(?![\\p{Alnum}])").matcher(texte).find();
+                + "(?![\\p{Alnum}])");
     }
 
     // ─── Dépenses ───────────────────────────────────────────────────────────
@@ -180,7 +178,7 @@ public class RapprochementMensuelAdapter {
         for (Object[] r : mouvementRepository.liquidationsDuMois(debut, fin)) {
             String numero = (String) r[0];
             long montant = (Long) r[1];
-            UUID ecritureId = liquidationRepository.findByNumero(numero).map(LiquidationEntity::getEcritureId).orElse(null);
+            UUID ecritureId = (UUID) r[3];
             if (ecritureId != null && parId.containsKey(ecritureId)) {
                 liquideParEcriture.merge(ecritureId, montant, Long::sum);
             } else {

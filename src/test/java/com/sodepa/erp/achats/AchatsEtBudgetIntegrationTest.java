@@ -40,6 +40,7 @@ import com.sodepa.erp.budgetaire.paiement.infrastructure.entities.ModePaiement;
 import com.sodepa.erp.budgetaire.visa.application.inputs.DecisionVisaInput;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
+import com.sodepa.erp.ged.infrastructure.repo.DocumentGedRepository;
 import com.sodepa.erp.share.MakerCheckerOutput;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.doublons.CreationContesteeException;
@@ -98,6 +99,7 @@ class AchatsEtBudgetIntegrationTest extends AvecEngagements {
     @Autowired private PaiementAdapter paiements;
     @Autowired private AnnulationEngagementAdapter annulations;
     @Autowired private AnomalieAdapter anomalies;
+    @Autowired private DocumentGedRepository documents;
 
     private UUID fournisseur;
 
@@ -320,6 +322,23 @@ class AchatsEtBudgetIntegrationTest extends AvecEngagements {
             assertThat(lireDossier(dossier)).satisfies(d -> {
                 assertThat(d.getStatut()).isEqualTo(StatutMarcheDossier.NOTIFIE);
                 assertThat(d.getDateLimiteLivraison()).isEqualTo(LocalDate.of(2026, 12, 31));
+            });
+        }
+
+        @Test
+        @DisplayName("Les factures proforma s'archivent dans la GED et partent en validation")
+        void proformas() {
+            UUID besoin = besoin(vaccins, 2_400_000L);
+            viser(besoin);
+            UUID dossier = dossier(besoin, 2_300_000L);
+            connecte(CHEF_BUDGET);
+
+            achats.enregistrerProformas(dossier, 3, pdf("proforma"));
+            em.flush();
+
+            assertThat(documents.findAll()).anySatisfy(d -> {
+                assertThat(d.getEntiteId()).isEqualTo(dossier);
+                assertThat(d.getTypeEntite()).isEqualTo("MARCHE_DOSSIER");
             });
         }
 

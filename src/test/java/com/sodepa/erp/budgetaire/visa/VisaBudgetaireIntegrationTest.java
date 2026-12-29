@@ -16,6 +16,7 @@ import com.sodepa.erp.budgetaire.visa.infrastructure.entities.EtatVisa;
 import com.sodepa.erp.budgetaire.visa.infrastructure.entities.UsageVehicule;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.utils.PageRecord;
+import com.sodepa.erp.utils.Permissions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +30,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 
 /** US-BUD-201 et US-BUD-202 : visa, mise de côté, libération, sur PostgreSQL. */
 @DisplayName("US-BUD-201, 202 — visa budgétaire et mise de côté")
@@ -36,10 +39,40 @@ class VisaBudgetaireIntegrationTest extends DepenseIntegrationTest {
 
     @Autowired private VisaBudgetaireAdapter visas;
 
+    private int pieces;
+
     private VisaOutput demander(long montant) {
+        return demander("DA-2027-" + ++pieces, montant);
+    }
+
+    private VisaOutput demander(String reference, long montant) {
         connecteEnUnite(directeur);
-        return visas.demander(new DemanderVisaInput(TypeDepense.ACQUISITION, "DA-2027-0042", "Achat de vaccins",
+        return visas.demander(new DemanderVisaInput(TypeDepense.ACQUISITION, reference, "Achat de vaccins",
                 null, sur(vaccins, montant), pdf("da")));
+    }
+
+    @Test
+    @DisplayName("Une pièce ne se présente qu'une fois : la seconde demande est refusée tant que la première est en cours")
+    void piecePresenteeDeuxFois() {
+        VisaOutput premiere = demander("DA-2027-0042", 2_400_000L);
+
+        assertThatThrownBy(() -> demander("da-2027-0042", 2_400_000L)).satisfies(refus("PIECE_DEJA_PRESENTEE"))
+                .hasMessageContaining(premiere.numero());
+        connecteEnUnite(csafc);
+        visas.viser(premiere.id());
+        assertThatThrownBy(() -> demander("DA-2027-0042", 2_400_000L)).satisfies(refus("PIECE_DEJA_PRESENTEE"));
+        assertThat(situation(vaccins).misDeCote()).isEqualTo(2_400_000L);
+
+        connecteEnUnite(directeur);
+        visas.abandonner(new DecisionVisaInput(premiere.id(), "Montant à revoir"));
+        assertThat(demander("DA-2027-0042", 2_000_000L).etat()).isEqualTo(EtatVisa.A_VISER);
+    }
+
+    @Test
+    @DisplayName("Un achat de moins de 100 000 FCFA passe par la caisse B : ni visa, ni bon par achat")
+    void achatParLaCaisse() {
+        assertThatThrownBy(() -> demander(99_999L)).satisfies(refus("ACHAT_PAR_LA_CAISSE_B"));
+        assertThat(demander(100_000L).etat()).isEqualTo(EtatVisa.A_VISER);
     }
 
     @Test
@@ -85,7 +118,7 @@ class VisaBudgetaireIntegrationTest extends DepenseIntegrationTest {
         UUID ventes = jeu.ligne(jeu.suiviSanitaire, jeu.ventesBovins, 5_000_000L);
         connecteEnUnite(directeur);
         VisaOutput demande = visas.demander(new DemanderVisaInput(TypeDepense.ACQUISITION, "DA-1", "Vaccins", null,
-                sur(ventes, 1_000L), pdf("da")));
+                sur(ventes, 100_000L), pdf("da")));
         connecteEnUnite(csafc);
 
         assertThatThrownBy(() -> visas.viser(demande.id())).satisfies(refus("SENS_DE_LIGNE_INCOMPATIBLE"));
@@ -126,10 +159,27 @@ class VisaBudgetaireIntegrationTest extends DepenseIntegrationTest {
     }
 
     @Test
+    @DisplayName("L'ordonnateur rejette une demande visée de son unité, sans droit de viser : le crédit revient")
+    void rejetParLOrdonnateur() {
+        connecteEnUnite(csafc);
+        VisaOutput demande = visas.demander(new DemanderVisaInput(TypeDepense.ACQUISITION, "DA-2027-0043",
+                "Achat de vaccins", null, sur(vaccins, 2_400_000L), pdf("da")));
+        connecte(CHEF_BUDGET);
+        visas.viser(demande.id());
+
+        doThrow(new AccesRefuseException("VISER_BUDGET")).when(utilsService).hasPermission(Permissions.VISER_BUDGET);
+        connecteEnUnite(directeur);
+        visas.liberer(new DecisionVisaInput(demande.id(), "Achat reporté"));
+
+        assertThat(situation(vaccins).disponible()).isEqualTo(10_000_000L);
+        verify(utilsService).hasPermission(Permissions.LIBERER_BUDGET_VISA);
+    }
+
+    @Test
     @DisplayName("Refus : la demande est close avec son motif, son auteur est prévenu, une demande retirée avant visa est abandonnée")
     void refusEtRetrait() {
-        VisaOutput refusee = demander(1_000L);
-        VisaOutput retiree = demander(2_000L);
+        VisaOutput refusee = demander(100_000L);
+        VisaOutput retiree = demander(200_000L);
         assertThat(visas.abandonner(new DecisionVisaInput(retiree.id(), "Doublon")).etat())
                 .isEqualTo(EtatVisa.ABANDONNE);
         connecteEnUnite(csafc);
@@ -236,5 +286,8 @@ class VisaBudgetaireIntegrationTest extends DepenseIntegrationTest {
         assertThatThrownBy(() -> visas.demander(new DemanderVisaInput(TypeDepense.MISSION, "TDR", "Mission", null,
                 List.of(new ImputationLigne(vaccins, 1L), new ImputationLigne(vaccins, 2L)), pdf("tdr"))))
                 .satisfies(refus("LIGNE_EN_DOUBLE"));
+        // La somme de deux montants démesurés déborde : sans ce contrôle, la demande passait pour un achat de -2 FCFA.
+        assertThatThrownBy(() -> visas.demander(new DemanderVisaInput(TypeDepense.MISSION, "TDR", "Mission", null,
+                sur(vaccins, Long.MAX_VALUE), pdf("tdr")))).satisfies(refus("MONTANT_INVALIDE"));
     }
 }

@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +20,14 @@ public interface VisaBudgetaireRepository extends JpaRepository<VisaBudgetaireEn
     /** Demande encore utile pour une pièce d'un autre module : ni refusée, ni libérée, ni abandonnée. */
     Optional<VisaBudgetaireEntity> findFirstByModuleOrigineAndPieceIdAndEtatIn(String module, UUID pieceId,
                                                                              Collection<EtatVisa> etats);
+
+    /** Demandes en cours pour la même pièce, quel que soit le module qui l'a présentée. */
+    @Query("select v from VisaBudgetaireEntity v where v.exerciceId = :exercice and v.structureId = :structure"
+            + " and v.typeDepense = :type and lower(v.referencePiece) = lower(:reference) and v.etat in :etats"
+            + " order by v.demandeLe")
+    List<VisaBudgetaireEntity> enCoursPour(@Param("exercice") UUID exerciceId, @Param("structure") UUID structureId,
+                                           @Param("type") TypeDepense type, @Param("reference") String reference,
+                                           @Param("etats") Collection<EtatVisa> etats);
 
     /**
      * Visas du périmètre, les plus anciens d'abord quand on cherche les mises de

@@ -78,6 +78,7 @@ public class ControleCreation {
 
     @Transactional(readOnly = true)
     public <F> SignalementDoublon exiger(RegleDeCreation<F> regle, F formulaire, String motif, UUID saisieExclue) {
+        cleDe(regle, formulaire).ifPresent(cle -> demandes.attendreSonTour(regle.type() + '|' + cle.valeur()));
         VerificationCreation verification = verifier(regle, formulaire, saisieExclue);
         boolean motive = motif != null && !motif.isBlank();
         if (verification.refusee() || (verification.doublonProbable() && !motive)) {

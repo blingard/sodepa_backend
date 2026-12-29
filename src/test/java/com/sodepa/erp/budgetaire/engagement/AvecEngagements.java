@@ -30,6 +30,9 @@ public abstract class AvecEngagements extends DepenseIntegrationTest {
     @Autowired protected EngagementAdapter engagements;
     @Autowired protected SignatureEngagementAdapter signatures;
 
+    /** Une pièce ne se présente qu'une fois : chaque dépense du test a la sienne. */
+    private int pieces;
+
     /** Chacun a le pouvoir de sa fonction, et lui seul. */
     @BeforeEach
     void donnerLesPouvoirs() {
@@ -42,7 +45,7 @@ public abstract class AvecEngagements extends DepenseIntegrationTest {
     /** Demande du directeur, visée par le CSAFC. */
     protected VisaOutput visee(TypeDepense type, UUID ligne, long montant) {
         connecteEnUnite(directeur);
-        VisaOutput demande = visas.demander(new DemanderVisaInput(type, "REF-2027-0042", "Achat de vaccins",
+        VisaOutput demande = visas.demander(new DemanderVisaInput(type, "REF-2027-" + ++pieces, "Achat de vaccins",
                 type == TypeDepense.REPARATION_VEHICULE ? UsageVehicule.SERVICE : null, sur(ligne, montant), pdf("piece")));
         connecteEnUnite(csafc);
         return visas.viser(demande.id());
@@ -54,7 +57,7 @@ public abstract class AvecEngagements extends DepenseIntegrationTest {
     }
 
     protected EngagementDetailOutput direct(TypeDepense type, List<ImputationLigne> imputations) {
-        return engagements.etablir(new EtablirEngagementInput(null, type, "PIECE-7", "Dépense " + type.libelle(),
+        return engagements.etablir(new EtablirEngagementInput(null, type, "PIECE-" + ++pieces, "Dépense " + type.libelle(),
                 "Bénéficiaire " + type.libelle(), null, imputations, null, null, null, null,
                 pdf("origine")));
     }

@@ -150,13 +150,10 @@ public class GestionnaireErreursApi {
                 "Le format du paramètre '" + param + "' est invalide.", null, requete);
     }
 
-    /** Paramètre de requête absent ou argument métier invalide. */
-    @ExceptionHandler({
-            MissingServletRequestParameterException.class,
-            IllegalArgumentException.class
-    })
+    /** Argument métier invalide : le message vient du code de l'application. */
+    @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> traiterRequeteInvalide(
-            Exception ex, HttpServletRequest requete) {
+            IllegalArgumentException ex, HttpServletRequest requete) {
         log.warn("Requête invalide sur {} : {}", requete.getRequestURI(), ex.getMessage());
         return reponse(HttpStatus.BAD_REQUEST, "REQUETE_INVALIDE", ex.getMessage(), null, requete);
     }
@@ -222,13 +219,18 @@ public class GestionnaireErreursApi {
                 "Le format du contenu envoyé n'est pas pris en charge par cette adresse.", null, requete);
     }
 
-    /** Pièce ou en-tête absents : c'est la requête qui est incomplète, pas le serveur qui est en panne. */
-    @ExceptionHandler({MissingServletRequestPartException.class, MissingRequestHeaderException.class})
+    /** Paramètre, pièce ou en-tête absents : c'est la requête qui est incomplète, pas le serveur qui est en panne. */
+    @ExceptionHandler({MissingServletRequestParameterException.class, MissingServletRequestPartException.class,
+            MissingRequestHeaderException.class})
     public ResponseEntity<Map<String, Object>> traiterElementAbsent(Exception ex, HttpServletRequest requete) {
         log.warn("Requête incomplète sur {} : {}", requete.getRequestURI(), ex.getMessage());
-        String message = ex instanceof MissingServletRequestPartException partie
-                ? "L'élément « " + partie.getRequestPartName() + " » est obligatoire."
-                : "L'en-tête « " + ((MissingRequestHeaderException) ex).getHeaderName() + " » est obligatoire.";
+        String message = switch (ex) {
+            case MissingServletRequestParameterException parametre ->
+                    "Le paramètre « " + parametre.getParameterName() + " » est obligatoire.";
+            case MissingServletRequestPartException partie ->
+                    "L'élément « " + partie.getRequestPartName() + " » est obligatoire.";
+            default -> "L'en-tête « " + ((MissingRequestHeaderException) ex).getHeaderName() + " » est obligatoire.";
+        };
         return reponse(HttpStatus.BAD_REQUEST, "REQUETE_INVALIDE", message, null, requete);
     }
 

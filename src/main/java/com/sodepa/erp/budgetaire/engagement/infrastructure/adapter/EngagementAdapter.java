@@ -194,6 +194,9 @@ public class EngagementAdapter {
             throw new RequeteInvalideException("REPRISE_SANS_MARCHE",
                     "Seul un marché ou une lettre commande s'étale sur plusieurs exercices.");
         }
+        if (attribuee == null) {
+            refuserPieceDejaEngagee(type, input, montant);
+        }
         EngagementEntity be = etablissement.etablir(EtablissementEngagement.Nouveau.builder()
                 .type(type).reference(input.referencePiece()).objet(input.objet())
                 .beneficiaire(input.beneficiaire()).fournisseurId(input.fournisseurId())
@@ -203,6 +206,24 @@ public class EngagementAdapter {
                 .build());
         etablissement.joindre(be, ReglesEngagement.piecesDe(be).getFirst().type(), input.document());
         return be;
+    }
+
+    /**
+     * Même pièce, même montant : c'est une double saisie, qui engagerait deux
+     * fois la même dépense. Une autre échéance du même contrat se distingue par sa référence.
+     */
+    private void refuserPieceDejaEngagee(TypeDepense type, EtablirEngagementInput input, long montant) {
+        if (input.referencePiece() == null || input.imputations() == null || input.imputations().isEmpty()) {
+            return;
+        }
+        LignesDepense.Dossier dossier = lignes.controler(input.imputations());
+        engagementRepository.dejaEngages(dossier.exercice().getId(), dossier.structure().getId(), type,
+                input.referencePiece().trim(), montant).stream().findFirst().ifPresent(autre -> {
+                    throw new ConflitMetierException("PIECE_DEJA_ENGAGEE", "La pièce " + autre.getReferencePiece()
+                            + " porte déjà le bon " + autre.getNumero() + ", du même montant. S'il s'agit d'une autre"
+                            + " échéance, précisez-la dans la référence, par exemple « " + autre.getReferencePiece()
+                            + " / mars ».", Map.of("engagementId", autre.getId(), "numero", autre.getNumero()));
+                });
     }
 
     /** La tranche de l'exercice et celles des suivants font le contrat entier (H-11). */

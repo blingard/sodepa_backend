@@ -5,6 +5,7 @@ import com.sodepa.erp.budgetaire.depense.application.outputs.ImputationOutput;
 import com.sodepa.erp.budgetaire.depense.infrastructure.entities.ImputationLigne;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.ExerciceBudgetaireEntity;
 import com.sodepa.erp.budgetaire.exercice.infrastructure.repo.ExerciceBudgetaireRepository;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
 import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
@@ -65,6 +66,11 @@ public class LignesDepense {
         if (ids.size() != imputations.size()) {
             throw new RequeteInvalideException("LIGNE_EN_DOUBLE",
                     "Une ligne n'apparaît qu'une fois : cumulez ses montants.");
+        }
+        // Avant tout total : une somme de montants démesurés déborderait et passerait pour une petite dépense.
+        if (imputations.stream().anyMatch(i -> i.montant() > LigneBudgetaireAdapter.CREDIT_MAX)) {
+            throw new RequeteInvalideException("MONTANT_INVALIDE",
+                    "Un montant est un nombre entier de FCFA, positif, inférieur à mille milliards.");
         }
         List<LigneBudgetaireEntity> lignes = ligneRepository.findAllById(ids);
         if (lignes.size() != ids.size()) {

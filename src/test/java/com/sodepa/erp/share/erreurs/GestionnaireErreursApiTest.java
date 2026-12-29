@@ -8,8 +8,10 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -92,6 +94,14 @@ class GestionnaireErreursApiTest {
                 .andExpect(jsonPath("$.message").value("L'élément « document » est obligatoire."));
     }
 
+    @Test
+    @DisplayName("Un paramètre absent rend 400 et le nomme en français, sans type Java (#278)")
+    void parametreAbsent() throws Exception {
+        api().perform(get("/essai/parametre")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REQUETE_INVALIDE"))
+                .andExpect(jsonPath("$.message").value("Le paramètre « annee » est obligatoire."));
+    }
+
     private MockMvc api() {
         return MockMvcBuilders.standaloneSetup(new RoutesEssai()).setControllerAdvice(gestionnaire).build();
     }
@@ -104,6 +114,10 @@ class GestionnaireErreursApiTest {
 
         @PostMapping(value = "/essai/piece", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         void piece(@RequestPart("document") MultipartFile document) {
+        }
+
+        @GetMapping("/essai/parametre")
+        void parametre(@RequestParam("annee") Integer annee) {
         }
     }
 }

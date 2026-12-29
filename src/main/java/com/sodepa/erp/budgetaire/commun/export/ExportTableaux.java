@@ -200,6 +200,9 @@ public class ExportTableaux {
         document.add(new Paragraph(" "));
 
         List<ColonneExport> colonnes = tableau.colonnes();
+        if (colonnes.isEmpty()) {
+            return; // page de garde : OpenPDF refuse un tableau sans colonne
+        }
         PdfPTable table = new PdfPTable(colonnes.size());
         table.setWidthPercentage(100);
         float[] largeurs = new float[colonnes.size()];

@@ -542,7 +542,8 @@ class LigneBudgetaireAdapterTest {
             verify(utilsService).hasPermission(Permissions.INIT_UPDATE_BUDGET_LIGNE);
             verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_LIGNE, idNdokayoVeto().toString(),
                     Map.of("operation", "MODIFIER", "sourceId", RESSOURCES_PROPRES.toString(),
-                            "creditInitial", 12_000_000L),
+                            "creditInitial", 12_000_000L,
+                            "avant", Map.of("sourceId", RESSOURCES_PROPRES.toString(), "creditInitial", DIX_MILLIONS)),
                     MakerCheckerOperationType.UPDATE);
 
             valider(demandeEnAttente(idNdokayoVeto(),
@@ -568,7 +569,9 @@ class LigneBudgetaireAdapterTest {
             when(workflowService.submitChange(any(), anyString(), any(), any())).thenReturn(UUID.randomUUID());
             adapter.initSupprimer(new ChangerEtatInput(idNdokayoVeto(), "Doublon de saisie"));
             verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_LIGNE, idNdokayoVeto().toString(),
-                    Map.of("operation", "SUPPRIMER", "motif", "Doublon de saisie"), MakerCheckerOperationType.DELETE);
+                    Map.of("operation", "SUPPRIMER", "motif", "Doublon de saisie",
+                            "avant", Map.of("sourceId", RESSOURCES_PROPRES.toString(), "creditInitial", DIX_MILLIONS)),
+                    MakerCheckerOperationType.DELETE);
 
             valider(demandeEnAttente(idNdokayoVeto(), DemandeLigneEvent.suppression("Doublon de saisie")));
 

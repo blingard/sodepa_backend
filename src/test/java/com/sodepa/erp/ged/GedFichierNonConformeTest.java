@@ -6,6 +6,7 @@ import com.sodepa.erp.ged.infrastructure.repo.DocumentGedRepository;
 import com.sodepa.erp.share.MinioService;
 import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
+import com.sodepa.erp.share.erreurs.ServiceIndisponibleException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -91,6 +93,21 @@ class GedFichierNonConformeTest {
                 texte, "pdf", "BUDGET_EXERCICE", EXERCICE, "RESOLUTION_CA", "Résolution", "budget", 10));
 
         assertEquals("FICHIER_NON_CONFORME", refus.getCode());
+        verify(documentGedRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("stockage arrêté : 503 STOCKAGE_INDISPONIBLE, aucune fiche sans contenu (#286)")
+    void stockageArreteRefuseLArchivage() {
+        MockMultipartFile decision = new MockMultipartFile("document", "decision.pdf", "application/pdf", PDF);
+        when(minioService.uploadFile(any(), anyString())).thenThrow(new RuntimeException("Connection refused: minio:9000"));
+
+        ServiceIndisponibleException refus = assertThrows(ServiceIndisponibleException.class, () -> service.archiverPieceMetier(
+                decision, "pdf", "BUDGET_EXERCICE", EXERCICE, "DECISION_EXECUTOIRE", "Décision", "budget", 10));
+
+        assertEquals("STOCKAGE_INDISPONIBLE", refus.getCode());
+        assertTrue(refus.getMessage().contains("decision.pdf"), refus.getMessage());
+        assertFalse(refus.getMessage().contains("minio"), refus.getMessage());
         verify(documentGedRepository, never()).save(any());
     }
 }

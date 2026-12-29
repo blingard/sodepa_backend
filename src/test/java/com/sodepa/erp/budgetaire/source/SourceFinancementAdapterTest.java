@@ -170,6 +170,21 @@ class SourceFinancementAdapterTest {
     }
 
     @Test
+    @DisplayName("Le journal garde le libellé et le bailleur remplacés")
+    void gardeLesValeursRemplacees() {
+        SourceFinancementEntity s = source("BAD", TypeSourceFinancement.PARTENAIRE, "BAD", true);
+        when(sourceRepository.findById(s.getId())).thenReturn(Optional.of(s));
+
+        adapter.initModifier(new ModifierSourceInput(s.getId(), "Financement BAD", "Banque africaine de développement"));
+
+        verify(workflowService).submitChange(MakerCheckerEntityName.BUDGET_SOURCE_FINANCEMENT, s.getId().toString(),
+                Map.of("operation", "MODIFIER", "libelle", "Financement BAD",
+                        "bailleur", "Banque africaine de développement",
+                        "avant", Map.of("libelle", s.getLibelle(), "bailleur", "BAD")),
+                MakerCheckerOperationType.UPDATE);
+    }
+
+    @Test
     @DisplayName("Une source qui finance des lignes d'un exercice en cours ne se désactive pas")
     void refuseUneSourceUtilisee() {
         SourceFinancementEntity s = source("RP", TypeSourceFinancement.RESSOURCES_PROPRES, null, true);

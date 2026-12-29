@@ -39,6 +39,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +81,7 @@ public class LiquidationAdapter {
     private final PerimetreBudgetaire perimetre;
     private final CircuitReferentielBudgetaire circuit;
     private final UtilsService utilsService;
+    private final Clock horloge;
 
     // ─── Liquider ───────────────────────────────────────────────────────────
 
@@ -122,6 +125,9 @@ public class LiquidationAdapter {
                 "Indiquez la référence de la facture.");
         if (input.montantFacture() == null || input.montantFacture() <= 0) {
             throw new RequeteInvalideException("MONTANT_OBLIGATOIRE", "Indiquez le montant de la facture.");
+        }
+        if (input.dateFacture() != null && input.dateFacture().isAfter(LocalDate.now(horloge))) {
+            throw new RequeteInvalideException("DATE_FUTURE", "La date de la facture est dans le futur : vérifiez-la.");
         }
         if (liquidationRepository.existsByEngagementIdAndReferenceFactureIgnoreCaseAndEtat(be.getId(), reference,
                 EtatLiquidation.PRONONCEE)) {

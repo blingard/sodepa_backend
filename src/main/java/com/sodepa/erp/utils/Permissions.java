@@ -428,7 +428,7 @@ public enum Permissions {
     VALIDATE_OR_REJECT_BUDGET_PARAMETRE(DomainePermission.BUDGET, "Valider ou rejeter les demandes sur les seuils et paramètres."),
     /** Lire les lignes budgétaires d'un exercice et leurs montants. */
     GET_BUDGET_LIGNE_INFO(DomainePermission.BUDGET, "Consulter les lignes budgétaires et leurs montants."),
-    LISTER_LIGNES_IMPUTABLES(DomainePermission.BUDGET, "Rechercher les lignes budgétaires imputables pour une saisie (achats, régies), sans leurs montants."),
+    LISTER_LIGNES_IMPUTABLES(DomainePermission.BUDGET, "Rechercher les lignes budgétaires imputables pour une saisie (achats, régies), avec leur disponible."),
     /** Demander la création d'une ligne budgétaire (chef du Service du Budget). */
     INIT_CREATE_BUDGET_LIGNE(DomainePermission.BUDGET, "Demander la création d'une ligne budgétaire."),
     /** Demander la modification ou la suppression d'une ligne d'un exercice en préparation. */
@@ -449,8 +449,10 @@ public enum Permissions {
     GET_BUDGET_VISA_INFO(DomainePermission.BUDGET, "Consulter les visas budgétaires et les crédits mis de côté."),
     /** Demander le visa de TDR ou d'une fiche d'entretien ; les achats font leur demande eux-mêmes. */
     DEMANDER_BUDGET_VISA(DomainePermission.BUDGET, "Demander un visa budgétaire (TDR, fiche d'entretien)."),
-    /** Attester le crédit et le mettre de côté, refuser, libérer : service du budget ou CSAFC de l'unité. */
-    VISER_BUDGET(DomainePermission.BUDGET, "Viser les demandes, mettre le crédit de côté et le libérer."),
+    /** Attester le crédit et le mettre de côté, ou refuser : service du budget ou CSAFC de l'unité. */
+    VISER_BUDGET(DomainePermission.BUDGET, "Viser les demandes et mettre le crédit de côté."),
+    /** Rendre le crédit d'une demande visée (US-BUD-202) : le service qui vise, ou l'ordonnateur de l'unité. */
+    LIBERER_BUDGET_VISA(DomainePermission.BUDGET, "Libérer le crédit mis de côté par un visa."),
     /** Autorisation du Directeur Général avant d'engager une réparation ou une étude. */
     AUTORISER_BUDGET_DEPENSE(DomainePermission.BUDGET, "Autoriser une réparation de véhicule ou une étude visée."),
     /** Lire les bons d'engagement et les bons de commande de son périmètre. */

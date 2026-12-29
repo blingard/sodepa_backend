@@ -1479,8 +1479,9 @@ public class AchatsService {
                     log.warn("MinIO indisponible pour l'upload du proforma : {}", e.getMessage());
                 }
 
+                // Identifiant attribué par la base : posé ici, le document passait pour une fiche déjà
+                // enregistrée puis supprimée, et le dépôt échouait.
                 DocumentGedEntity docGed = DocumentGedEntity.builder()
-                        .id(UUID.randomUUID())
                         .nomFichier(safeFilename)
                         .tailleOctets(tailleOctets)
                         .contentType(verifiedContentType)

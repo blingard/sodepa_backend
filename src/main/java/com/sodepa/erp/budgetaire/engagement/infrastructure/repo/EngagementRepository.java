@@ -24,11 +24,21 @@ public interface EngagementRepository extends JpaRepository<EngagementEntity, UU
     @Query("select e from EngagementEntity e where e.id = :id")
     Optional<EngagementEntity> verrouiller(@Param("id") UUID id);
 
-    Optional<EngagementEntity> findByNumero(String numero);
+    /** L'identifiant seul : lire le bon avant {@link #verrouiller} en garderait une version périmée. */
+    @Query("select e.id from EngagementEntity e where e.numero = :numero")
+    Optional<UUID> identifiantDe(@Param("numero") String numero);
 
     /** Bons d'un dossier d'un autre module, hors annulés. */
     List<EngagementEntity> findByDossierModuleAndDossierIdAndEtatNot(String module, UUID dossierId,
                                                                     EtatEngagement etat);
+
+    /** Bons en vigueur de la même pièce et du même montant : une saisie faite deux fois. */
+    @Query("select e from EngagementEntity e where e.exerciceId = :exercice and e.structureId = :structure"
+            + " and e.typeDepense = :type and lower(e.referencePiece) = lower(:reference) and e.montant = :montant"
+            + " and e.etat <> EtatEngagement.ANNULE order by e.etabliLe")
+    List<EngagementEntity> dejaEngages(@Param("exercice") UUID exerciceId, @Param("structure") UUID structureId,
+                                       @Param("type") TypeDepense type, @Param("reference") String reference,
+                                       @Param("montant") long montant);
 
     List<EngagementEntity> findByExerciceIdAndTypeDepenseAndEtatNot(UUID exerciceId, TypeDepense typeDepense,
                                                                     EtatEngagement etat);

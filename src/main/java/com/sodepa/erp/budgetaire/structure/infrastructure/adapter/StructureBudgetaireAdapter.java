@@ -188,7 +188,8 @@ public class StructureBudgetaireAdapter {
 
         refuserSiDemandeEnAttente(structure.getId(), unite);
         return soumettre(structure.getId(), DemandeStructureEvent.modification(
-                input.ordonnateurPosteId(), input.serviceEngagementUniteId()), unite);
+                input.ordonnateurPosteId(), input.serviceEngagementUniteId()), unite, DemandeStructureEvent.modification(
+                structure.getOrdonnateurPosteId(), structure.getServiceEngagementUniteId()).versCharge());
     }
 
     /** Soumet la désactivation d'une structure ; le motif est obligatoire. */
@@ -207,7 +208,7 @@ public class StructureBudgetaireAdapter {
 
         refuserSiDemandeEnAttente(structure.getId(), unite);
         return soumettre(structure.getId(),
-                DemandeStructureEvent.changementEtat(OperationReferentiel.DESACTIVER, motif), unite);
+                DemandeStructureEvent.changementEtat(OperationReferentiel.DESACTIVER, motif), unite, Map.of("actif", true));
     }
 
     /**
@@ -226,7 +227,8 @@ public class StructureBudgetaireAdapter {
 
         refuserSiDemandeEnAttente(structure.getId(), unite);
         return soumettre(structure.getId(),
-                DemandeStructureEvent.changementEtat(OperationReferentiel.REACTIVER, facultatif(input.motif())), unite);
+                DemandeStructureEvent.changementEtat(OperationReferentiel.REACTIVER, facultatif(input.motif())), unite,
+                Map.of("actif", false));
     }
 
     /**
@@ -565,9 +567,10 @@ public class StructureBudgetaireAdapter {
                 "Une demande sur la structure " + unite.getIntitule() + " attend déjà sa validation.");
     }
 
-    private SubmissionOutput soumettre(UUID structureId, DemandeStructureEvent demande, UniteOrganisationnelleEntity unite) {
-        UUID demandeId = circuit.soumettre(MakerCheckerEntityName.BUDGET_STRUCTURE, structureId, demande.versCharge(),
-                demande.operation().typeMakerChecker());
+    private SubmissionOutput soumettre(UUID structureId, DemandeStructureEvent demande, UniteOrganisationnelleEntity unite,
+                                       Map<String, Object> avant) {
+        UUID demandeId = circuit.soumettreChangement(MakerCheckerEntityName.BUDGET_STRUCTURE, structureId,
+                demande.versCharge(), avant, demande.operation().typeMakerChecker());
         log.info("Structures budgétaires : {} de {} soumise (demande {}).", demande.operation(), unite.getCode(), demandeId);
         return new SubmissionOutput(demandeId, structureId);
     }
