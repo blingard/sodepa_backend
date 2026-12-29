@@ -19,10 +19,13 @@ import java.util.List;
 public record RapportPlanOutput(boolean valide, TotauxPlanOutput totaux, List<ErreurPlan> erreurs,
                                 List<ErreurPlan> avertissements, List<EcartPlan> ecarts) {
 
-    public static RapportPlanOutput depuis(RapportPlan rapport) {
+    /**
+     * @param ecarts ceux du rapport, responsables nommés : le rapport les désigne par leur identifiant de connexion
+     */
+    public static RapportPlanOutput depuis(RapportPlan rapport, List<EcartPlan> ecarts) {
         return new RapportPlanOutput(rapport.valide(),
                 new TotauxPlanOutput(rapport.compte(TypeEcart.CREATION), rapport.compte(TypeEcart.MODIFICATION),
                         rapport.compte(TypeEcart.REACTIVATION), rapport.compte(TypeEcart.RETRAIT), rapport.inchanges()),
-                rapport.erreurs(), rapport.avertissements(), rapport.ecarts());
+                rapport.erreurs(), rapport.avertissements(), ecarts);
     }
 }

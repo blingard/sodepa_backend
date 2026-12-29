@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,9 @@ import java.util.UUID;
 public interface UserRepository extends JpaRepository<UtilisateurEntity, UUID> {
 
     Optional<UtilisateurEntity> findByUsername(String username);
+
+    /** Plusieurs comptes d'un coup, pour nommer ceux que des fiches citent par leur identifiant de connexion. */
+    List<UtilisateurEntity> findByUsernameIn(Collection<String> usernames);
 
     Optional<UtilisateurEntity> findByEmail(String email);
 

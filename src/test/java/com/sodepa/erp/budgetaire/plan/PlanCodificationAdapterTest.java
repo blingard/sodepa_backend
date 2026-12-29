@@ -7,7 +7,9 @@ import com.sodepa.erp.budgetaire.commun.UsageReferentiels;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.repo.ElementProgrammatiqueRepository;
+import com.sodepa.erp.budgetaire.plan.application.controle.ChampModifie;
 import com.sodepa.erp.budgetaire.plan.application.controle.TypeEcart;
+import com.sodepa.erp.budgetaire.plan.application.inputs.EcartsPlanInput;
 import com.sodepa.erp.budgetaire.plan.application.inputs.ImporterPlanInput;
 import com.sodepa.erp.budgetaire.plan.application.lecture.ContenuPlanBrut;
 import com.sodepa.erp.budgetaire.plan.application.lecture.LecteurPlan;
@@ -15,6 +17,7 @@ import com.sodepa.erp.budgetaire.plan.application.lecture.LignePlanBrute;
 import com.sodepa.erp.budgetaire.plan.application.outputs.RapportPlanOutput;
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.PlanCodificationAdapter;
 import com.sodepa.erp.budgetaire.plan.infrastructure.adapter.RetraitsPlanCodification;
+import com.sodepa.erp.budgetaire.plan.infrastructure.entities.ChampEcart;
 import com.sodepa.erp.budgetaire.plan.infrastructure.entities.EtatPlanVersion;
 import com.sodepa.erp.budgetaire.plan.infrastructure.entities.PlanVersionEcartEntity;
 import com.sodepa.erp.budgetaire.plan.infrastructure.entities.PlanVersionElementEntity;
@@ -51,6 +54,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
@@ -61,6 +65,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -464,6 +469,53 @@ class PlanCodificationAdapterTest {
             ConflitMetierException e = assertThrows(ConflitMetierException.class, this::accepter);
 
             assertCode("VALIDATEUR_EST_AUTEUR", e);
+        }
+    }
+
+    // ─── Écarts à l'écran ───────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("Responsable nommé dans les écarts (#290)")
+    class ResponsableNomme {
+
+        private final PlanVersionEntity version = version(EtatPlanVersion.SOUMISE, PREMIER_JANVIER);
+
+        /** Écarts d'une version, tels que l'écran les lit, à partir d'un champ conservé en base. */
+        private List<ChampModifie> lus(ChampEcart... conserves) {
+            when(versionRepository.findById(version.getId())).thenReturn(Optional.of(version));
+            when(ecartRepository.findByVersionId(eq(version.getId()), any())).thenReturn(new PageImpl<>(List.of(
+                    PlanVersionEcartEntity.builder().id(UUID.randomUUID()).versionId(version.getId()).rang(0)
+                            .type(TypeEcart.MODIFICATION).code("P01").niveau(NiveauProgrammatique.PROGRAMME)
+                            .libelle("Production animale").champs(new ArrayList<>(List.of(conserves))).build()),
+                    PageRequest.of(0, 20), 1));
+            return adapter.ecarts(new EcartsPlanInput(version.getId(), null, PageRequest.of(0, 20)))
+                    .content().get(0).champs();
+        }
+
+        @Test
+        @DisplayName("le compte connu est nommé, le compte supprimé garde son identifiant")
+        void nomme() {
+            when(utilisateurRepository.findByUsernameIn(Set.of("parti", "a.diallo"))).thenReturn(List.of(diallo(true)));
+
+            assertEquals(List.of(new ChampModifie("responsable", "parti", "Awa Diallo (a.diallo)")),
+                    lus(new ChampEcart("responsable", "parti", "a.diallo")));
+        }
+
+        @Test
+        @DisplayName("un responsable retiré : la valeur d'arrivée reste vide")
+        void retire() {
+            when(utilisateurRepository.findByUsernameIn(Set.of("a.diallo"))).thenReturn(List.of(diallo(true)));
+
+            assertEquals(List.of(new ChampModifie("responsable", "Awa Diallo (a.diallo)", null)),
+                    lus(new ChampEcart("responsable", "a.diallo", null)));
+        }
+
+        @Test
+        @DisplayName("un libellé égal à un identifiant n'est pas touché, et aucun compte n'est lu")
+        void autresChamps() {
+            assertEquals(List.of(new ChampModifie("libelle", "a.diallo", "Production")),
+                    lus(new ChampEcart("libelle", "a.diallo", "Production")));
+            verify(utilisateurRepository, never()).findByUsernameIn(any());
         }
     }
 }
