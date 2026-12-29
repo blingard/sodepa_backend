@@ -278,7 +278,7 @@ public class VisaBudgetaireAdapter implements VisasDesModules {
      */
     @Transactional
     public VisaOutput liberer(DecisionVisaInput input) {
-        utilsService.hasAnyPermission(Permissions.VISER_BUDGET, Permissions.SIGNER_BUDGET_ENGAGEMENT_UNITE);
+        utilsService.hasPermission(Permissions.LIBERER_BUDGET_VISA);
 
         VisaBudgetaireEntity visa = accessible(input.visaId());
         exigerEtat(visa, EtatVisa.VISE, "n'a plus de crédit mis de côté");

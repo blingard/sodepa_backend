@@ -763,6 +763,24 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
     }
 
     /**
+     * Qui saisit une imputation (demande d'achat, dossier, dépense de régie)
+     * choisit sa ligne budgétaire dans la liste (US-BUD-241). Le changelog 78.0
+     * l'a donné aux postes d'une base existante ; ceux du peuplement naissent
+     * après lui.
+     */
+    static Set<Permissions> avecChoixDeLaLigne(Set<Permissions> permissions) {
+        Set<Permissions> completes = new HashSet<>(permissions);
+        if (!Collections.disjoint(permissions, SAISIR_UNE_IMPUTATION)) {
+            completes.add(Permissions.LISTER_LIGNES_IMPUTABLES);
+        }
+        return completes;
+    }
+
+    private static final Set<Permissions> SAISIR_UNE_IMPUTATION = Set.of(Permissions.CREATE_EXPRESSION,
+            Permissions.UPDATE_EXPRESSION, Permissions.CREATE_FOLDER, Permissions.ENGAGE_BUDGET,
+            Permissions.CREATE_DEPENSE_REGIE);
+
+    /**
      * Peuple l'ensemble des postes avec leurs permissions portées.
      */
     private Map<String, PosteEntity> seedPostes(Map<String, UniteOrganisationnelleEntity> unites) {
@@ -1172,7 +1190,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                     .effectifActuel(0)
                     .statut(StatutPoste.OUVERT)
                     .descriptionMission("Mission officielle pour " + intitule + " au sein de l'unité " + unite.getIntitule())
-                    .permissions(new HashSet<>(permissions))
+                    .permissions(avecChoixDeLaLigne(permissions))
                     .build();
             return posteRepository.save(p);
         });

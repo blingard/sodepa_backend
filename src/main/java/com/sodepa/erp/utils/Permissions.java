@@ -449,8 +449,10 @@ public enum Permissions {
     GET_BUDGET_VISA_INFO(DomainePermission.BUDGET, "Consulter les visas budgétaires et les crédits mis de côté."),
     /** Demander le visa de TDR ou d'une fiche d'entretien ; les achats font leur demande eux-mêmes. */
     DEMANDER_BUDGET_VISA(DomainePermission.BUDGET, "Demander un visa budgétaire (TDR, fiche d'entretien)."),
-    /** Attester le crédit et le mettre de côté, refuser, libérer : service du budget ou CSAFC de l'unité. */
-    VISER_BUDGET(DomainePermission.BUDGET, "Viser les demandes, mettre le crédit de côté et le libérer."),
+    /** Attester le crédit et le mettre de côté, ou refuser : service du budget ou CSAFC de l'unité. */
+    VISER_BUDGET(DomainePermission.BUDGET, "Viser les demandes et mettre le crédit de côté."),
+    /** Rendre le crédit d'une demande visée (US-BUD-202) : le service qui vise, ou l'ordonnateur de l'unité. */
+    LIBERER_BUDGET_VISA(DomainePermission.BUDGET, "Libérer le crédit mis de côté par un visa."),
     /** Autorisation du Directeur Général avant d'engager une réparation ou une étude. */
     AUTORISER_BUDGET_DEPENSE(DomainePermission.BUDGET, "Autoriser une réparation de véhicule ou une étude visée."),
     /** Lire les bons d'engagement et les bons de commande de son périmètre. */

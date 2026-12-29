@@ -64,6 +64,14 @@ class ProfilsBudgetairesTest {
         assertThat(porteurs(Permissions.LIST_ALL_COMPTE)).containsAll(porteurs(Permissions.INIT_CREATE_BUDGET_NATURE));
     }
 
+    @Test
+    @DisplayName("Qui vise une demande peut en libérer le crédit ; l'ordonnateur de l'unité aussi, sans viser")
+    void liberationDuCredit() {
+        assertThat(porteurs(Permissions.LIBERER_BUDGET_VISA)).containsAll(porteurs(Permissions.VISER_BUDGET))
+                .contains("PROFIL_DUO");
+        assertThat(porteurs(Permissions.VISER_BUDGET)).doesNotContain("PROFIL_DUO");
+    }
+
     private static Set<Permissions> permissionsSemees(String profil) {
         return Ref05Ref06Ref07Seeder.profilsFonctionnelsSodepa().stream().filter(p -> p.getCode().equals(profil))
                 .findFirst().orElseThrow().getPermissions();

@@ -138,7 +138,7 @@ public class VisaBudgetaireRestController {
     }
 
     @Operation(summary = "Libérer le crédit mis de côté")
-    @PreAuthorize("hasAnyAuthority('VISER_BUDGET', 'SIGNER_BUDGET_ENGAGEMENT_UNITE')")
+    @PreAuthorize("hasAuthority('LIBERER_BUDGET_VISA')")
     @PostMapping("/{id}/liberer")
     public VisaOutput liberer(@PathVariable UUID id, @Valid @RequestBody MotifRequest request) {
         return libererVisaUseCase.execute(new DecisionVisaInput(id, request.motif()));

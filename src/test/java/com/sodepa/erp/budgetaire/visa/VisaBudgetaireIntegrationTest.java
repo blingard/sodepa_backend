@@ -172,7 +172,7 @@ class VisaBudgetaireIntegrationTest extends DepenseIntegrationTest {
         visas.liberer(new DecisionVisaInput(demande.id(), "Achat reporté"));
 
         assertThat(situation(vaccins).disponible()).isEqualTo(10_000_000L);
-        verify(utilsService).hasAnyPermission(Permissions.VISER_BUDGET, Permissions.SIGNER_BUDGET_ENGAGEMENT_UNITE);
+        verify(utilsService).hasPermission(Permissions.LIBERER_BUDGET_VISA);
     }
 
     @Test
