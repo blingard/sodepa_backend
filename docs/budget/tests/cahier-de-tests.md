@@ -5,18 +5,18 @@ Les hypothèses H-nn sont celles du plan de campagne : règles retenues faute de
 
 | Série | Objet | Cas | Réussis | Dernier passage |
 |---|---|---|---|---|
-| B | Référentiels et ouverture du budget | 76 | 76 | 2026-12-29 00:46 |
-| C | Dépenses | 57 | 57 | 2026-12-29 00:46 |
-| C, suite | Dépenses, suite | 31 | 31 | 2026-12-29 00:47 |
-| D | Branchements avec les Achats et la Comptabilité | 21 | 21 | 2026-12-29 00:48 |
-| E | Réallocations | 30 | 30 | 2026-12-29 00:48 |
-| F | Recettes, rapports, clôture et reports | 34 | 34 | 2026-12-29 00:49 |
-| G | Élaboration du budget | 32 | 32 | 2026-12-29 00:49 |
-| H | Droits : routes × profils | 11 | 11 | 2026-12-29 00:57 |
-| I | Exigences transverses | 11 | 11 | 2026-12-29 00:58 |
-| J | Concurrence et rejeu | 17 | 17 | 2026-12-29 00:51 |
-| J, suite | Temps de réponse et charge | 6 | 6 | 2026-12-29 00:53 |
-| L | Installation | 8 | 8 | 2026-12-28 21:57 |
+| B | Référentiels et ouverture du budget | 76 | 76 | 2026-12-29 01:43 |
+| C | Dépenses | 57 | 57 | 2026-12-29 01:39 |
+| C, suite | Dépenses, suite | 31 | 31 | 2026-12-29 01:40 |
+| D | Branchements avec les Achats et la Comptabilité | 21 | 21 | 2026-12-29 01:40 |
+| E | Réallocations | 30 | 30 | 2026-12-29 01:41 |
+| F | Recettes, rapports, clôture et reports | 34 | 34 | 2026-12-29 01:44 |
+| G | Élaboration du budget | 32 | 32 | 2026-12-29 01:44 |
+| H | Droits : routes × profils | 11 | 11 | 2026-12-29 01:46 |
+| I | Exigences transverses | 11 | 11 | 2026-12-29 01:45 |
+| J | Concurrence et rejeu | 17 | 17 | 2026-12-29 01:47 |
+| J, suite | Temps de réponse et charge | 6 | 6 | 2026-12-29 02:25 |
+| L | Installation | 8 | 8 | 2026-12-29 02:38 |
 | K | Écrans | 182 | 182 |  |
 | M | Parcours d'écran complets | 9 | 9 |  |
 | **Total** | | **525** | **525** | |

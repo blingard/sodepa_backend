@@ -221,7 +221,7 @@ depart('referentiels', '2026-12-28T10:00:00')
 @cas('TST-BUD-106-01', 'Import d\'un plan modifié : rapport des éléments créés, modifiés et retirés, sans rien charger', 'H-01, H-03')
 def _():
     plan = [(n, k, p, 'Achat des vaccins et du matériel' if k == T1 else l, d, r) for n, k, p, l, d, r in PLAN if k != T2] + [('TACHE', 'P01.A01.01.T03', 'P01.A01.01', 'Vacciner contre la fièvre aphteuse', '', '')]
-    globals()['PLAN2'] = classeur_plan(plan); demain = un("select (current_date+1)::text")
+    globals()['PLAN2'] = classeur_plan(plan)
     r = reussi(sb().envoyer('/budget/plans-codification/analyser', {'dateEffet': '2027-01-01'}, [('fichier', 'plan.xlsx', PLAN2)]))
     attend((r['valide'], r['totaux']['crees'], r['totaux']['modifies'], r['totaux']['retires']), (True, 1, 1, 1), str(r.json)[:300])
     vrai({'P01.A01.01.T03', T1, T2} == {x['code'] for x in r['ecarts']}, 'écarts nommés'); vrai(not element('P01.A01.01.T03'), 'rien de chargé')

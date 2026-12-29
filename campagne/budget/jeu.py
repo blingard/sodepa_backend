@@ -99,7 +99,7 @@ def referentiels():
     for code, (poste, service) in STRUCTURES.items():
         soumis(sb.post('/budget/structures/init_create', {'uniteId': unite_id(code), 'ordonnateurPosteId': poste_id(poste), 'serviceEngagementUniteId': unite_id(service)}))
     for l, s, sens, cpt in NATURES.values(): soumis(sb.post('/budget/natures/init_create', {'libelle': l, 'section': s, 'sens': sens, 'compteCode': cpt}))
-    soumis(sb.envoyer('/budget/plans-codification/init_import', {'reference': 'DG-2025-041', 'dateSignature': '2025-12-01', 'dateEffet': un('select current_date::text')},
+    soumis(sb.envoyer('/budget/plans-codification/init_import', {'reference': 'DG-2025-041', 'dateSignature': '2025-12-01', 'dateEffet': '2026-12-28'},
                       [('fichier', 'plan.xlsx', classeur_plan()), ('document', 'plan-signe.pdf', pdf())]))
 
 

@@ -35,11 +35,7 @@ Campagne jouée les 28 et 29 décembre 2026, d'après le [plan](plan-campagne.md
 | M | Neuf parcours complets à l'écran | 9 | 9 |
 | **Total** | | **525** | **525** |
 
-Les séries B à J ont toutes été rejouées sur la version finale. Certains cas ont dû être repris lors de ce dernier passage, sans modifier le produit :
-
-- série H : le poste avait épuisé ses connexions réseau ;
-- I-08 (trace d'audit) : la file était en retard, voir #284 au § 4 ;
-- J-22 et deux saisies de K-03 : le contrôle lui-même était mal écrit.
+Toutes les séries ont été rejouées le 29 décembre sur la version finale, à partir d'une installation neuve. Un seul cas a échoué à ce passage : TST-BUD-111-07, dont le jeu de données dépendait de la date du jour. Le jeu est corrigé et la série B a été rejouée en entier.
 
 Le détail de chaque cas est dans le [cahier de tests](cahier-de-tests.md). La série A (préparation) n'a pas de cas : elle a produit la pile, les comptes, l'horloge et le jeu de données.
 
@@ -63,6 +59,11 @@ Le détail de chaque cas est dans le [cahier de tests](cahier-de-tests.md). La s
 | #278 | Mineures | Quinze défauts de règle, de message ou d'écran, listés dans le ticket. |
 
 Chaque correction du code a un test automatique qui échouait avant et passe après.
+
+La suite automatique du back a ensuite refusé deux de ces corrections, parce que la règle du dépôt veut une seule permission par route. Elles ont été reprises :
+
+- libérer un crédit suit la nouvelle permission `LIBERER_BUDGET_VISA` (service qui vise et ordonnateur de l'unité) ;
+- la liste des lignes à imputer suit `LISTER_LIGNES_IMPUTABLES`, donnée à tout poste qui rédige une demande.
 
 ## 4. Ce qui reste
 
@@ -97,13 +98,13 @@ Exercice de 5 224 lignes, 46 656 visas, 41 472 bons d'engagement et 205 216 mouv
 
 | Mesure | Seuil | Plus lent mesuré |
 |---|---|---|
-| Afficher un écran | 2 s | 1,1 s (clôture), 0,6 s pour le suivant |
+| Afficher un écran | 2 s | 1,0 s (clôture), 0,5 s pour le suivant |
 | Rechercher | 3 s | 0,3 s |
-| Exporter ou établir un rapport | 10 s | 4,3 s (clôture en Excel) |
+| Exporter ou établir un rapport | 10 s | 4,7 s (visas en Excel) |
 | Ouvrir une session | 5 s | 0,1 s |
 | Demander, viser, engager | 2 s chacun | 0,3 s |
 
-À 50 utilisateurs pendant une minute : 1 665 appels, aucune erreur, 95 % des réponses en moins de 0,4 s, la plus lente en 1,2 s.
+À 50 utilisateurs pendant une minute : 1 634 appels, aucune erreur, 95 % des réponses en moins de 0,7 s, la plus lente en 1,5 s.
 
 | Installation | Durée |
 |---|---|
@@ -116,7 +117,7 @@ Ces temps sont indicatifs : le poste portait aussi la base et tous les services.
 ## 6. Avant la mise en service
 
 1. **Rattacher les profils aux postes.** Seuls les profils du DG, du DAF, de la SDFBM et du chef du budget le sont d'office. Les onze autres n'ont aucun titulaire.
-2. **Compléter les profils d'une base existante.** Le démarrage ne modifie jamais un profil déjà créé : sur une base d'avant les réallocations, 97 droits manquent, répartis sur 11 profils. Une installation neuve n'est pas concernée.
+2. **Compléter les profils d'une base existante.** Le démarrage ne modifie jamais un profil déjà créé : sur une base d'avant les réallocations, 102 droits manquent, répartis sur 11 profils (la série L les liste). La nouvelle permission `LIBERER_BUDGET_VISA` en fait partie : sans elle, personne ne libère un crédit. Une installation neuve n'est pas concernée.
 3. **Laisser la purge au démarrage éteinte** : `SODEPA_PURGE_ON_STARTUP` vaut `false` par défaut. À `true`, elle vide la base à chaque démarrage ; le profil `test` l'active d'office.
 4. **Surveiller le stockage des documents.** S'il s'arrête, les opérations avec pièce jointe sont désormais refusées, avec un message clair.
 5. **Décliner chaque programme en tâches** avant l'élaboration : un programme sans tâche ne peut pas transmettre son avant-projet.
