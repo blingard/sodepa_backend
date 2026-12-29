@@ -422,7 +422,9 @@ class CycleDeVieCircuitIntegrationTest extends PostgresIntegrationTest {
     }
 
     private void ligneChoisieDansLaListe(UUID circuit) {
-        var controle = workflows.getDefinition(circuit).getEtapes().getFirst().getActeurs().getFirst();
+        // Deux valideurs agissent en parallèle à cette étape, et la base les rend dans un ordre quelconque.
+        var controle = workflows.getDefinition(circuit).getEtapes().getFirst().getActeurs().stream()
+                .filter(a -> "POSTE_CHEF_BUDGET".equals(a.getValeurAssignation())).findFirst().orElseThrow();
         assertThat(controle.getModeActionValidation()).isEqualTo("OPTIONAL_FILE_OR_ATTRIBUTE");
         assertThat(controle.getFields()).containsOnlyKeys("ligneBudgetaireId");
         assertThat(controle.getFields().get("ligneBudgetaireId")).asInstanceOf(InstanceOfAssertFactories.MAP)
