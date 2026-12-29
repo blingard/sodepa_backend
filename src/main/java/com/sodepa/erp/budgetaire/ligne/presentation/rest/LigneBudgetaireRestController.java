@@ -153,14 +153,11 @@ public class LigneBudgetaireRestController {
     /**
      * Sélecteur des imputations : lignes des exercices non clos dont les
      * codes ou libellés contiennent la recherche (normalisée), au plus 50.
-     * Ouvert à qui saisit une imputation (demande d'achat, dossier, dépense
-     * de régie) : sans la liste, il l'écrirait en texte libre (US-BUD-241).
      * {@code reference} est la forme « élément × nature » acceptée par le
      * contrôle des saisies.
      */
     @Operation(summary = "Rechercher les lignes budgétaires imputables pour une saisie (achats, régies)")
-    @PreAuthorize("hasAnyAuthority('LISTER_LIGNES_IMPUTABLES', 'CREATE_EXPRESSION', 'UPDATE_EXPRESSION', "
-            + "'CREATE_FOLDER', 'ENGAGE_BUDGET', 'CREATE_DEPENSE_REGIE')")
+    @PreAuthorize("hasAuthority('LISTER_LIGNES_IMPUTABLES')")
     @GetMapping("/imputables")
     @ResponseStatus(HttpStatus.OK)
     public List<com.sodepa.erp.budgetaire.ligne.application.LignesImputables.LigneImputable> lignesImputables(

@@ -119,8 +119,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
 /**
- * Référentiels budgétaires (lot 3) : chaque route exige une seule permission
- * (sauf {@link #PLUSIEURS_DROITS}), celle que son adaptateur contrôle ensuite.
+ * Référentiels budgétaires (lot 3) : chaque route exige une seule permission,
+ * celle que son adaptateur contrôle ensuite.
  * <p>
  * Les adaptateurs contrôlaient déjà leurs droits, mais les routes n'en
  * déclaraient aucun. Une seule table sert ici aux deux côtés : l'annotation de
@@ -387,15 +387,6 @@ class ReferentielsBudgetairesPermissionsTest {
                     "lister", GET_BUDGET_STRUCTURE_INFO,
                     "consulter", GET_BUDGET_STRUCTURE_INFO)));
 
-    /** Routes ouvertes à plusieurs droits, celui de la table en tête. */
-    private static final Map<String, List<Permissions>> PLUSIEURS_DROITS = Map.of(
-            // Le DUO libère une demande de son unité (US-BUD-202).
-            "VisaBudgetaireRestController.liberer", List.of(VISER_BUDGET, SIGNER_BUDGET_ENGAGEMENT_UNITE),
-            // Qui saisit une imputation choisit sa ligne dans la liste (US-BUD-241).
-            "LigneBudgetaireRestController.lignesImputables", List.of(Permissions.LISTER_LIGNES_IMPUTABLES,
-                    Permissions.CREATE_EXPRESSION, Permissions.UPDATE_EXPRESSION, Permissions.CREATE_FOLDER,
-                    Permissions.ENGAGE_BUDGET, Permissions.CREATE_DEPENSE_REGIE));
-
     @Mock
     private UtilsService utilsService;
 
@@ -416,10 +407,7 @@ class ReferentielsBudgetairesPermissionsTest {
                 Permissions attendue = table.getValue().get(m.getName());
                 PreAuthorize annotation = m.getAnnotation(PreAuthorize.class);
                 String lue = annotation == null ? "aucune annotation" : annotation.value();
-                List<Permissions> plusieurs = PLUSIEURS_DROITS.get(controleur.getSimpleName() + "." + m.getName());
-                String voulue = plusieurs == null ? "hasAuthority('" + attendue + "')"
-                        : "hasAnyAuthority(" + plusieurs.stream().map(p -> "'" + p + "'")
-                        .collect(java.util.stream.Collectors.joining(", ")) + ")";
+                String voulue = "hasAuthority('" + attendue + "')";
                 if (!voulue.equals(lue)) {
                     ecarts.add(controleur.getSimpleName() + "." + m.getName() + " : " + lue + " au lieu de " + voulue);
                 }
@@ -434,7 +422,6 @@ class ReferentielsBudgetairesPermissionsTest {
     @DisplayName("sans la permission de sa route, chaque méthode d'adaptateur refuse avant de toucher aux données")
     void chaqueAdaptateurRefuseSansLaPermissionDeSaRoute() throws Exception {
         doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(any());
-        doThrow(new AccesRefuseException("refus")).when(utilsService).hasAnyPermission(any(Permissions[].class));
         List<String> ecarts = new ArrayList<>();
         for (Referentiel r : REFERENTIELS) {
             Object adaptateur = instancier(r.adaptateur());
@@ -452,12 +439,7 @@ class ReferentielsBudgetairesPermissionsTest {
                         continue;
                     }
                 }
-                List<Permissions> plusieurs = PLUSIEURS_DROITS.get(r.controleur().getSimpleName() + "." + route.getKey());
-                if (plusieurs == null) {
-                    verify(utilsService).hasPermission(route.getValue());
-                } else {
-                    verify(utilsService).hasAnyPermission(plusieurs.toArray(Permissions[]::new));
-                }
+                verify(utilsService).hasPermission(route.getValue());
             }
         }
         assertEquals(List.of(), ecarts);

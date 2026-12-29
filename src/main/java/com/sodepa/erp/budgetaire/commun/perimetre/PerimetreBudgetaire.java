@@ -54,8 +54,10 @@ import java.util.stream.Collectors;
  * <p>
  * Seuls comptent les postes qui portent un droit du budget : l'agent de la
  * Direction Générale qui assure l'intérim d'un CSAFC exerce ces droits dans
- * l'unité de l'intérim, pas sur le budget de la Direction Générale. Si aucun
- * poste n'en porte (droits reçus par dérogation), tous comptent.
+ * l'unité de l'intérim, pas sur le budget de la Direction Générale. Chercher
+ * une ligne à imputer n'en est pas un : ce droit accompagne la rédaction d'une
+ * demande d'achat, que presque tous les postes ont. Si aucun poste n'en porte
+ * (droits reçus par dérogation), tous comptent.
  * </p>
  *
  * <p>
@@ -136,7 +138,8 @@ public class PerimetreBudgetaire {
     }
 
     private static boolean ouvreUnDroit(Set<Permissions> permissions) {
-        return permissions != null && permissions.stream().anyMatch(p -> p.domaine() == DomainePermission.BUDGET);
+        return permissions != null && permissions.stream()
+                .anyMatch(p -> p.domaine() == DomainePermission.BUDGET && p != Permissions.LISTER_LIGNES_IMPUTABLES);
     }
 
     private Set<UUID> structuresDe(Collection<PosteEntity> postes) {

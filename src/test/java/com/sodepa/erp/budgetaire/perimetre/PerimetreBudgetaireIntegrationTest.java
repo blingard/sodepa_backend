@@ -120,7 +120,8 @@ class PerimetreBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
         UUID chefCsafc = jeu.ajouterPoste("IT_CHEF_CSAFC", jeu.serviceEngagement);
         em.find(PosteEntity.class, chefCsafc).setPermissions(new HashSet<>(Set.of(Permissions.VISER_BUDGET)));
         UUID auditeur = jeu.ajouterPoste("IT_AUDITEUR", em.find(StructureBudgetaireEntity.class, structureYaounde).getUniteId());
-        em.find(PosteEntity.class, auditeur).setPermissions(new HashSet<>(Set.of(Permissions.VIEW_ECRITURE)));
+        em.find(PosteEntity.class, auditeur).setPermissions(new HashSet<>(Set.of(Permissions.VIEW_ECRITURE,
+                Permissions.CREATE_EXPRESSION, Permissions.LISTER_LIGNES_IMPUTABLES)));
         String interimaire = jeu.titulaire(auditeur, "Paul", "Ndi");
         connecteEnUnite(interimaire);
         assertThat(perimetre.courant().structures()).containsExactly(structureYaounde);
