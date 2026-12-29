@@ -1,6 +1,6 @@
 # Bilan de la campagne de tests — module Gestion budgétaire
 
-Campagne jouée le 28 décembre 2026, d'après le [plan](plan-campagne.md). Version testée : `main` après le lot B5, puis la branche `test/campagne-budget` avec ses corrections.
+Campagne jouée les 28 et 29 décembre 2026, d'après le [plan](plan-campagne.md). Version testée : `main` après le lot B5, puis la branche `test/campagne-budget` avec ses corrections.
 
 ## 1. Conclusion
 
