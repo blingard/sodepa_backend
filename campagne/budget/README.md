@@ -1,6 +1,6 @@
 # Campagne de tests du budget
 
-Scripts rejouables de la campagne décrite dans `docs/budget/`. Ils appellent
+Scripts rejouables de la campagne décrite dans `docs/budget/tests/`. Ils appellent
 l'API réelle, sur une pile jetable et une horloge que l'on règle.
 
 ## Démarrer

@@ -49,6 +49,7 @@ def mesurer(liste):
         t, r = chrono(lambda: c(role).get(base, **q))
         for autre in ('DAF', 'DG', 'DUO') if r.statut == 403 and role == 'CSB' else ():
             if r.statut == 403: t, r = chrono(lambda: c(autre).get(base, **q))
+        if r.statut == 403 and role != 'CSB': continue  # une unité n'ouvre pas tous les écrans : la série H juge ses droits
         if not r.ok: non.append(f'{nom} ({r.statut})')
         if t > SEUIL[genre] / 2: t = min(t, chrono(lambda: c(role).get(base, **q))[0])
         TEMPS[(role, nom)] = (genre, round(t, 2), len(r.brut))

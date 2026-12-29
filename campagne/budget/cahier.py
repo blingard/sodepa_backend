@@ -8,7 +8,7 @@ from scenarios import R
 ORDRE = ['b', 'c', 'c2', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'j2', 'l']
 NOMS = {'b': 'B', 'c': 'C', 'c2': 'C, suite', 'd': 'D', 'e': 'E', 'f': 'F', 'g': 'G', 'h': 'H', 'i': 'I', 'j': 'J', 'j2': 'J, suite', 'l': 'L'}
 ETATS = {'REUSSI': 'Réussi', 'ECHEC': '**Échec**', 'ERREUR': '**Erreur**'}
-E2E = os.path.join(R, 'docs', 'budget', 'tests', 'resultats-ecrans.json')
+E2E = os.path.join(R, 'target', 'campagne', 'resultats', 'ecrans.json')
 
 
 def ecrans(source):
