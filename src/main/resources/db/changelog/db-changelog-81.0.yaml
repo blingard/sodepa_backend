@@ -1,0 +1,126 @@
+# Changelog 81.0 — M37 : Référentiel des caisses centrales et d'unités (Types A & B, fonds, plafonds, caissiers titulaires et suppléants).
+databaseChangeLog:
+  - changeSet:
+      id: 81.0-01-create-tresorerie-caisses
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: tresorerie_caisses
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: code
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_tresorerie_caisses_code
+              - column:
+                  name: libelle
+                  type: varchar(160)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type_caisse
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unite_organisationnelle_code
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unite_organisationnelle_nom
+                  type: varchar(160)
+              - column:
+                  name: compte_comptable_code
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: devise
+                  type: varchar(10)
+                  defaultValue: XAF
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fonds_de_caisse_fcfa
+                  type: numeric(15,2)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: plafond_encaisse_fcfa
+                  type: numeric(15,2)
+                  defaultValueNumeric: 7500000
+                  constraints:
+                    nullable: false
+              - column:
+                  name: plafond_depense_unitaire_fcfa
+                  type: numeric(15,2)
+                  defaultValueNumeric: 100000
+                  constraints:
+                    nullable: false
+              - column:
+                  name: solde_actuel_fcfa
+                  type: numeric(15,2)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: caissier_titulaire_nom
+                  type: varchar(160)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: caissier_titulaire_matricule
+                  type: varchar(50)
+              - column:
+                  name: caissier_suppleant_nom
+                  type: varchar(160)
+              - column:
+                  name: caissier_suppleant_matricule
+                  type: varchar(50)
+              - column:
+                  name: regie_id
+                  type: uuid
+                  constraints:
+                    foreignKeyName: fk_tresorerie_caisses_regie
+                    referencedTableName: tresorerie_regies
+                    referencedColumnNames: id
+              - column:
+                  name: actif
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp with time zone
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: tresorerie_caisses
+            indexName: idx_tresorerie_caisses_unite
+            columns:
+              - column:
+                  name: unite_organisationnelle_code
+        - createIndex:
+            tableName: tresorerie_caisses
+            indexName: idx_tresorerie_caisses_type
+            columns:
+              - column:
+                  name: type_caisse

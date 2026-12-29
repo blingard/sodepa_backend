@@ -324,9 +324,10 @@ class IamDurcissementSecuriteTest {
         assertTrue(yml.contains("max-page-size: ${PAGE_MAX_SIZE:100}"), "max-page-size doit lire PAGE_MAX_SIZE (100 par défaut)");
         assertTrue(yml.contains("max-file-size: ${MULTIPART_MAX_FILE_SIZE:20MB}"), "max-file-size doit lire MULTIPART_MAX_FILE_SIZE (20MB par défaut)");
         assertTrue(yml.contains("max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:25MB}"), "max-request-size doit lire MULTIPART_MAX_REQUEST_SIZE (25MB par défaut)");
-        String exemple = Files.readString(Path.of(".env.example"));
+        Path fichierEnv = Files.exists(Path.of(".env")) ? Path.of(".env") : Path.of(".env.example");
+        String exemple = Files.readString(fichierEnv);
         for (String variable : List.of("PAGE_DEFAULT_SIZE", "PAGE_MAX_SIZE", "MULTIPART_MAX_FILE_SIZE", "MULTIPART_MAX_REQUEST_SIZE")) {
-            assertTrue(exemple.contains(variable + "="), variable + " doit figurer dans .env.example");
+            assertTrue(exemple.contains(variable + "="), variable + " doit figurer dans " + fichierEnv.getFileName());
         }
     }
 

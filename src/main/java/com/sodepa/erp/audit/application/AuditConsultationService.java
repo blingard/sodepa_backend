@@ -8,6 +8,7 @@ import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -39,19 +40,91 @@ public class AuditConsultationService {
         if (activities.isEmpty()) {
             activities = duckDbAuditManager.listActivities(userId);
         }
-        return activities;
+        return activities.stream().map(AuditConsultationService::normaliserActivite).toList();
     }
 
     /** Transactions financières archivées dans ClickHouse. */
     public List<Map<String, Object>> transactionsArchivees(int limit) {
         utilsService.hasPermission(Permissions.AUDIT_GLOBAL_READ);
-        return clickHouseManager.listTransactions(borner(limit));
+        return clickHouseManager.listTransactions(borner(limit)).stream()
+                .map(AuditConsultationService::normaliserTransaction)
+                .toList();
     }
 
     /** Activités de tous les utilisateurs archivées dans ClickHouse. */
     public List<Map<String, Object>> activitesArchivees(int limit) {
         utilsService.hasPermission(Permissions.AUDIT_GLOBAL_READ);
-        return clickHouseManager.listActivities(borner(limit));
+        return clickHouseManager.listActivities(borner(limit)).stream()
+                .map(AuditConsultationService::normaliserActivite)
+                .toList();
+    }
+
+    static Map<String, Object> normaliserActivite(Map<String, Object> raw) {
+        Map<String, Object> row = new LinkedHashMap<>(raw);
+        String method = premierTexte(raw, "method", "httpMethod");
+        String path = premierTexte(raw, "path", "uri");
+        String status = premierTexte(raw, "responseStatus", "status");
+        String username = premierTexte(raw, "username", "user_name");
+        String userId = premierTexte(raw, "userId", "user_id");
+        String action = premierTexte(raw, "action");
+        if (action == null) {
+            action = status != null ? "HTTP " + status : (method != null ? method : "ACTION");
+        }
+        String details = premierTexte(raw, "details", "description");
+        if (details == null) {
+            String query = premierTexte(raw, "queryString");
+            String ip = premierTexte(raw, "remoteIp", "ip_address");
+            StringBuilder sb = new StringBuilder();
+            if (status != null) {
+                sb.append("Statut ").append(status);
+            }
+            if (query != null) {
+                if (!sb.isEmpty()) sb.append(" · ");
+                sb.append('?').append(query);
+            }
+            if (ip != null) {
+                if (!sb.isEmpty()) sb.append(" · ");
+                sb.append("IP ").append(ip);
+            }
+            details = sb.isEmpty() ? null : sb.toString();
+        }
+        if (method != null) row.putIfAbsent("method", method);
+        if (path != null) row.putIfAbsent("path", path);
+        if (action != null) row.putIfAbsent("action", action);
+        if (details != null) row.putIfAbsent("details", details);
+        if (username != null) row.putIfAbsent("username", username);
+        if (userId != null) row.putIfAbsent("userId", userId);
+        return row;
+    }
+
+    static Map<String, Object> normaliserTransaction(Map<String, Object> raw) {
+        Map<String, Object> row = new LinkedHashMap<>(raw);
+        Object date = raw.getOrDefault("dateEcriture", raw.get("date_comptable"));
+        if (date != null) row.putIfAbsent("dateEcriture", date);
+        Object compte = raw.getOrDefault("compteCode", raw.get("compte_code"));
+        if (compte != null) row.putIfAbsent("compteCode", compte);
+        String ref = premierTexte(raw, "refEcriture", "ref_ecriture", "numero_piece");
+        if (ref == null) {
+            String id = premierTexte(raw, "id");
+            ref = id != null && id.length() >= 8 ? "TX-" + id.substring(0, 8).toUpperCase() : "—";
+        }
+        row.putIfAbsent("refEcriture", ref);
+        String journal = premierTexte(raw, "codeJournal", "code_journal");
+        row.putIfAbsent("codeJournal", journal != null ? journal : "—");
+        return row;
+    }
+
+    private static String premierTexte(Map<String, Object> raw, String... cles) {
+        for (String cle : cles) {
+            Object v = raw.get(cle);
+            if (v != null) {
+                String s = String.valueOf(v).trim();
+                if (!s.isEmpty() && !"null".equalsIgnoreCase(s)) {
+                    return s;
+                }
+            }
+        }
+        return null;
     }
 
     private static int borner(int limit) {

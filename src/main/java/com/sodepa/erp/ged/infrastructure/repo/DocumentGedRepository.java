@@ -23,11 +23,11 @@ public interface DocumentGedRepository extends JpaRepository<DocumentGedEntity, 
             String typeEntite, UUID entiteId, String nomFichier);
 
     @Query("SELECT d FROM DocumentGedEntity d WHERE " +
-           "(:typeEntite IS NULL OR LOWER(d.typeEntite) = LOWER(:typeEntite)) AND " +
-           "(:categorie IS NULL OR LOWER(d.categorieDocumentaire) = LOWER(:categorie)) AND " +
-           "(:motCle IS NULL OR LOWER(d.nomFichier) LIKE LOWER(CONCAT('%', :motCle, '%')) " +
-           " OR LOWER(d.description) LIKE LOWER(CONCAT('%', :motCle, '%')) " +
-           " OR LOWER(d.motsClesIndexation) LIKE LOWER(CONCAT('%', :motCle, '%')))")
+           "(:typeEntite = '' OR LOWER(d.typeEntite) = LOWER(:typeEntite)) AND " +
+           "(:categorie = '' OR LOWER(d.categorieDocumentaire) = LOWER(:categorie)) AND " +
+           "(:motCle = '' OR LOWER(d.nomFichier) LIKE LOWER(CONCAT('%', :motCle, '%')) " +
+           " OR LOWER(COALESCE(d.description, '')) LIKE LOWER(CONCAT('%', :motCle, '%')) " +
+           " OR LOWER(COALESCE(d.motsClesIndexation, '')) LIKE LOWER(CONCAT('%', :motCle, '%')))")
     List<DocumentGedEntity> rechercherMulticritere(
             @Param("typeEntite") String typeEntite,
             @Param("categorie") String categorie,

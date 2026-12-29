@@ -102,18 +102,23 @@ public class Ref04FiscaliteBudgetSeeder implements CommandLineRunner {
             LocalDate dateEffet = LocalDate.of(2026, 1, 1);
             seuilRepository.saveAll(List.of(
                     SeuilGestionEntity.builder().code("ACHAT_DIRECT_CAISSE").domaine("ACHATS")
-                            .libelle("Menues dépenses / Achat direct sur caisse (< 500 000 FCFA)")
-                            .montantMinFcfa(BigDecimal.ZERO).montantMaxFcfa(new BigDecimal("499999"))
+                            .libelle("Menues dépenses / Achat direct sur caisse (< 100 000 FCFA)")
+                            .montantMinFcfa(BigDecimal.ZERO).montantMaxFcfa(new BigDecimal("99999"))
                             .nbProformasRequis(1).commissionRequise(false).autoriteValidation("CHEF_UNITE")
                             .dateEffet(dateEffet).actif(true).build(),
+                    SeuilGestionEntity.builder().code("ACHAT_TROIS_PRO_FORMA").domaine("ACHATS")
+                            .libelle("Achat sur trois factures pro forma (100 000 à 499 999 FCFA)")
+                            .montantMinFcfa(new BigDecimal("100000")).montantMaxFcfa(new BigDecimal("499999"))
+                            .nbProformasRequis(3).commissionRequise(false).autoriteValidation("DAF")
+                            .dateEffet(dateEffet).actif(true).build(),
                     SeuilGestionEntity.builder().code("BON_COMMANDE").domaine("ACHATS")
-                            .libelle("Bon de Commande administratif (500 000 à 4 999 999 FCFA — 3 proformas requis)")
-                            .montantMinFcfa(new BigDecimal("500000")).montantMaxFcfa(new BigDecimal("4999999"))
+                            .libelle("Bon de Commande administratif (500 000 à 14 999 999 FCFA — 3 proformas requis)")
+                            .montantMinFcfa(new BigDecimal("500000")).montantMaxFcfa(new BigDecimal("14999999"))
                             .nbProformasRequis(3).commissionRequise(false).autoriteValidation("DG")
                             .dateEffet(dateEffet).actif(true).build(),
                     SeuilGestionEntity.builder().code("DEMANDE_COTATION_LETTRE_COMMANDE").domaine("ACHATS")
-                            .libelle("Demande de cotation / Lettre-Commande (5 000 000 à 49 999 999 FCFA)")
-                            .montantMinFcfa(new BigDecimal("5000000")).montantMaxFcfa(new BigDecimal("49999999"))
+                            .libelle("Demande de cotation / Lettre-Commande (15 000 000 à 49 999 999 FCFA)")
+                            .montantMinFcfa(new BigDecimal("15000000")).montantMaxFcfa(new BigDecimal("49999999"))
                             .nbProformasRequis(3).commissionRequise(true).autoriteValidation("DG_COMITE_ACHAT")
                             .dateEffet(dateEffet).actif(true).build(),
                     SeuilGestionEntity.builder().code("MARCHE_PUBLIC_CIPM").domaine("ACHATS")
@@ -127,13 +132,13 @@ public class Ref04FiscaliteBudgetSeeder implements CommandLineRunner {
                             .nbProformasRequis(1).commissionRequise(false).autoriteValidation("CSFR_CHEF_UNITE")
                             .dateEffet(dateEffet).actif(true).build(),
                     SeuilGestionEntity.builder().code("PLAFOND_ENCAISSE_REGIE_RANCH").domaine("TRESORERIE_CAISSE")
-                            .libelle("Plafond d'encaisse autorisé pour une caisse de Ranch")
-                            .montantMinFcfa(BigDecimal.ZERO).montantMaxFcfa(new BigDecimal("10000000"))
+                            .libelle("Plafond d'approvisionnement caisse B / régie d'unité (7 500 000 FCFA)")
+                            .montantMinFcfa(BigDecimal.ZERO).montantMaxFcfa(new BigDecimal("7500000"))
                             .nbProformasRequis(0).commissionRequise(false).autoriteValidation("DAF_DG")
                             .dateEffet(dateEffet).actif(true).build(),
                     SeuilGestionEntity.builder().code("SEUIL_VIREMENT_CREDIT_BUDGET").domaine("BUDGET")
-                            .libelle("Seuil de réallocation / virement de crédits budgétaires soumis à visa DAF + DG")
-                            .montantMinFcfa(BigDecimal.ZERO).montantMaxFcfa(new BigDecimal("25000000"))
+                            .libelle("Réallocation simple limitée à 5 % de la ligne budgétaire")
+                            .montantMinFcfa(BigDecimal.ZERO).montantMaxFcfa(new BigDecimal("5"))
                             .nbProformasRequis(0).commissionRequise(false).autoriteValidation("DAF_DG")
                             .dateEffet(dateEffet).actif(true).build()
             ));

@@ -23,9 +23,11 @@ import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.BanqueEntity;
+import com.sodepa.erp.comptabilite.generale.infrastructure.entities.CompteBancaireEntity;
 import com.sodepa.erp.comptabilite.generale.infrastructure.entities.TiersEntity;
 import com.sodepa.erp.utils.TypeTiers;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.BanqueRepository;
+import com.sodepa.erp.comptabilite.generale.infrastructure.repo.CompteBancaireRepository;
 import com.sodepa.erp.comptabilite.generale.infrastructure.repo.TiersRepository;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -82,6 +84,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
     private final ParametreConfigurationService parametreConfigurationService;
     private final KeycloakProvisioningPort keycloakProvisioningPort;
     private final BanqueRepository banqueRepository;
+    private final CompteBancaireRepository compteBancaireRepository;
     private final TiersRepository tiersRepository;
     private final ClickHouseManager clickHouseManager;
     private final ObjectMapper objectMapper;
@@ -582,7 +585,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
         map.put("CPE", cpe);
 
         UniteOrganisationnelleEntity ci = createUnite("CI", "Cellule Informatique",
-                TypeUniteOrganisationnelle.CELLULE, types.get("CELL"), dpd, "/CA/DG/DPD/CI/", "Siège Yaoundé", dateCreationSodepa);
+                TypeUniteOrganisationnelle.CELLULE, types.get("CELL"), dg, "/CA/DG/CI/", "Siège Yaoundé", dateCreationSodepa);
         map.put("CI", ci);
 
         // Directions Métier
@@ -896,7 +899,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 Permissions.CONFIGURE_NOTIFICATIONS, Permissions.SEND_NOTIFICATIONS,
                 Permissions.AUDIT_GLOBAL_READ));
 
-        PosteEntity posteChefCi = createPoste("POSTE_CHEF_CI", "Chef de Cellule Informatique", unites.get("CI"), posteChefDpd,
+        PosteEntity posteChefCi = createPoste("POSTE_CHEF_CI", "Chef de Cellule Informatique", unites.get("CI"), posteDg,
                 CategorieConvention.CADRE_SUPERIEUR, chefCiPermissions);
         map.put("POSTE_CHEF_CI", posteChefCi);
 
@@ -1620,7 +1623,9 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 {"ECO", "Ecobank Cameroun", "525", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQrymqgneRE1OOQf5QLhihQnM3bSKfVmy_wl5SMv3fFEQ&s=10"},
                 {"UBA", "UBA Cameroun", "526", "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTIpO4KursaiwAzpIYskhhaV3ZpETftfNf7Wa4sz07XhQ&s=10"},
                 {"CCA", "CCA-Bank Cameroun", "527", ""},
-                {"SCB", "SCB Cameroun", "528", ""}
+                {"SCB", "SCB Cameroun", "528", ""},
+                {"BGFI", "BGFI Bank Cameroun", "521", ""},
+                {"TRESOR", "Trésor Public du Cameroun", "532", ""}
         };
 
         for (Object[] b : banks) {
@@ -1637,6 +1642,8 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                 log.info("Banque créée : [{}] - {}", code, b[1]);
             }
         }
+
+        seedComptesBancairesSodepa();
 
         // Tiers partenaires
         Object[][] partners = {
@@ -1675,6 +1682,60 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                         .build());
                 log.info("Tiers créé : [{}] - {}", code, p[1]);
             }
+        }
+    }
+
+    /**
+     * Peuplement idempotent des comptes bancaires SODEPA (M36) rattachés aux banques partenaires
+     * et aux unités opérationnelles (Siège, abattoirs, ranches).
+     */
+    private void seedComptesBancairesSodepa() {
+        String[][] comptes = {
+                {"AFB", "10005-00001-01234567890-45", "CM21 10005 00001 01234567890 45", "CM2110005000010123456789045",
+                        "Yaoundé Hippodrome", "SODEPA — Direction Générale", "DG + DAF (signature conjointe)",
+                        "DG", "5211", "XAF", "Série CHQ-2026-01 (0001001–0001100)"},
+                {"AFB", "10005-00012-09876543210-12", "CM21 10005 00012 09876543210 12", "CM2110005000120987654321012",
+                        "Yaoundé Etoudi", "SODEPA — Abattoir Industriel de Yaoundé (AIY)", "Directeur AIY + DAF",
+                        "AIY", "5211", "XAF", "Série AIY-2026-01 (0002001–0002050)"},
+                {"BICEC", "10001-06800-34567890123-78", "CM21 10001 06800 34567890123 78", "CM2110001068003456789012378",
+                        "Douala Bonanjo", "SODEPA — Abattoir Industriel de Douala (AID)", "Directeur AID + DAF",
+                        "AID", "5212", "XAF", "Série AID-2026-01 (0003001–0003050)"},
+                {"SCB", "10002-00045-11223344556-91", "CM21 10002 00045 11223344556 91", "CM2110002000451122334455691",
+                        "Ngaoundéré Centre", "SODEPA — Abattoir Industriel de Ngaoundéré (AING)", "Directeur AING + DAF",
+                        "AING", "5213", "XAF", "Série AING-2026-01 (0004001–0004050)"},
+                {"CBC", "10008-00020-55667788990-33", "CM21 10008 00020 55667788990 33", "CM2110008000205566778899033",
+                        "Bertoua Centre", "SODEPA — Ranch de Dumbo / Ndokayo", "Directeur Ranch + DAF",
+                        "RFD", "5214", "XAF", "Série RFD-2026-01 (0005001–0005050)"},
+                {"BGFI", "10033-05200-44556677889-64", "CM21 10033 05200 44556677889 64", "CM2110033052004455667788964",
+                        "Yaoundé Bastos", "SODEPA — Compte Investissements & Marchés", "DG + DAF (signature conjointe)",
+                        "DG", "5215", "XAF", "Série BGFI-2026-01 (0006001–0006050)"},
+                {"TRESOR", "TP-CM-YDE-45001234-01", "CM21 00000 00001 45001234001 01", null,
+                        "Recette Générale des Finances Yaoundé", "SODEPA — Compte Trésor Public (Subventions État)", "DG + Agent Comptable",
+                        "DG", "5321", "XAF", "Ordres de virement Trésor (OVT)"}
+        };
+
+        for (String[] c : comptes) {
+            if (compteBancaireRepository.existsByNumeroCompteIgnoreCase(c[1])) {
+                continue;
+            }
+            banqueRepository.findByCode(c[0]).ifPresent(banque -> {
+                compteBancaireRepository.save(CompteBancaireEntity.builder()
+                        .id(UUID.randomUUID())
+                        .banque(banque)
+                        .numeroCompte(c[1])
+                        .ribComplet(c[2])
+                        .iban(c[3])
+                        .agence(c[4])
+                        .titulaire(c[5])
+                        .signataires(c[6])
+                        .uniteOrganisationnelleCode(c[7])
+                        .compteComptableCode(c[8])
+                        .devise(c[9])
+                        .chequiersInfo(c[10])
+                        .actif(true)
+                        .build());
+                log.info("Compte bancaire SODEPA créé : [{}] {} ({})", c[0], c[1], c[7]);
+            });
         }
     }
 

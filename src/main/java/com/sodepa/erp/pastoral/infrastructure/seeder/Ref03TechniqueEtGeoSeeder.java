@@ -82,7 +82,7 @@ public class Ref03TechniqueEtGeoSeeder implements CommandLineRunner {
         creerConversionSiAbsente("T", "KG", new BigDecimal("1000.000000"), null);
         creerConversionSiAbsente("KG", "G", new BigDecimal("1000.000000"), null);
         creerConversionSiAbsente("SAC", "KG", new BigDecimal("50.000000"), null);
-        creerConversionSiAbsente("CARTON", "KG", new BigDecimal("20.000000"), "PRD-CARC-BOV");
+        creerConversionSiAbsente("CARTON", "KG", new BigDecimal("20.000000"), null);
         creerConversionSiAbsente("HA", "M2", new BigDecimal("10000.000000"), null);
     }
 
@@ -272,14 +272,15 @@ public class Ref03TechniqueEtGeoSeeder implements CommandLineRunner {
     private void seedGeographieEtSitesSodepa() {
         creerLocaliteSiAbsente("LOC-CM-CE-YDE", "Yaoundé (Mfoundi - Centre)", "LOCALITE", "REG-CE", "FORET_BIMODALE");
         creerLocaliteSiAbsente("LOC-CM-LT-DLA", "Douala (Wouri - Littoral)", "LOCALITE", "REG-LT", "FORET_MONOMODALE");
-        creerLocaliteSiAbsente("LOC-CM-AD-NGD", "Ngaoundéré / Faro (Adamaoua)", "LOCALITE", "REG-AD", "HAUTES_SAVANES_GUINEENNES");
+        creerLocaliteSiAbsente("LOC-CM-AD-NGD", "Ngaoundéré (Vina - Adamaoua)", "LOCALITE", "REG-AD", "HAUTES_SAVANES_GUINEENNES");
+        creerLocaliteSiAbsente("LOC-CM-NO-POL", "Poli / Faro (Nord)", "LOCALITE", "REG-NO", "SAVANES_SOUDANO_SAHELIENNES");
         creerLocaliteSiAbsente("LOC-CM-NW-DUM", "Dumbo / Jakiri (Nord-Ouest)", "LOCALITE", "REG-NW", "HAUTS_PLATEAUX_OUEST");
         creerLocaliteSiAbsente("LOC-CM-ES-NDK", "Ndokayo (Lom-et-Djérem - Est)", "LOCALITE", "REG-ES", "FORET_BIMODALE");
 
         creerSiteSiAbsent("SITE-DG-YDE", "Siège Direction Générale SODEPA Yaoundé", "SIEGE_DIRECTION", "LOC-CM-CE-YDE", new BigDecimal("2.50"), new BigDecimal("0.00"));
         creerSiteSiAbsent("SITE-RFD", "Station d'Élevage / Ranch de Dumbo (RFD)", "RANCH_PASTORAL", "LOC-CM-NW-DUM", new BigDecimal("12000.00"), new BigDecimal("50.00"));
-        creerSiteSiAbsent("SITE-RFJ", "Station d'Élevage / Ranch de Jakiri (RFJ)", "RANCH_PASTORAL", "LOC-CM-NW-DUM", new BigDecimal("6000.00"), new BigDecimal("30.00"));
-        creerSiteSiAbsent("SITE-RFF", "Station d'Élevage / Ranch du Faro (RFF)", "RANCH_PASTORAL", "LOC-CM-AD-NGD", new BigDecimal("15000.00"), new BigDecimal("60.00"));
+        creerSiteSiAbsent("SITE-RFJ", "Station d'Élevage de Jakiri (RFJ)", "STATION_ELEVAGE", "LOC-CM-NW-DUM", new BigDecimal("6000.00"), new BigDecimal("30.00"));
+        creerSiteSiAbsent("SITE-RFF", "Station d'Élevage / Ranch du Faro (RFF)", "RANCH_PASTORAL", "LOC-CM-NO-POL", new BigDecimal("15000.00"), new BigDecimal("60.00"));
         creerSiteSiAbsent("SITE-RFN", "Station d'Élevage / Ranch de Ndokayo (RFN)", "RANCH_PASTORAL", "LOC-CM-ES-NDK", new BigDecimal("10000.00"), new BigDecimal("40.00"));
         creerSiteSiAbsent("SITE-AIY", "Abattoir Industriel de Yaoundé (AIY)", "ABATTOIR_INDUSTRIEL", "LOC-CM-CE-YDE", new BigDecimal("15.00"), new BigDecimal("350.00"));
         creerSiteSiAbsent("SITE-AID", "Abattoir Industriel de Douala (AID)", "ABATTOIR_INDUSTRIEL", "LOC-CM-LT-DLA", new BigDecimal("18.00"), new BigDecimal("450.00"));

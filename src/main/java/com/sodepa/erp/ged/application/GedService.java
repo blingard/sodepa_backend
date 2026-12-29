@@ -393,7 +393,10 @@ public class GedService {
     @Transactional(readOnly = true)
     public List<DocumentGedEntity> rechercherDocuments(String typeEntite, String categorie, String motCle) {
         exiger(Permissions.VIEW_DOCUMENT_GED);
-        return documentGedRepository.rechercherMulticritere(typeEntite, categorie, motCle);
+        return documentGedRepository.rechercherMulticritere(
+                typeEntite != null ? typeEntite.trim() : "",
+                categorie != null ? categorie.trim() : "",
+                motCle != null ? motCle.trim() : "");
     }
 
     /**

@@ -1,0 +1,96 @@
+# Changelog 80.0 — M36 : Référentiel des comptes bancaires SODEPA (RIB, agences, titulaires, signataires, chéquiers, unités).
+databaseChangeLog:
+  - changeSet:
+      id: 80.0-01-create-comptes-bancaires
+      author: sodepa-erp
+      changes:
+        - createTable:
+            tableName: comptes_bancaires
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: banque_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_comptes_bancaires_banque
+                    referencedTableName: banques
+                    referencedColumnNames: id
+              - column:
+                  name: numero_compte
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_comptes_bancaires_numero
+              - column:
+                  name: rib_complet
+                  type: varchar(120)
+              - column:
+                  name: iban
+                  type: varchar(64)
+              - column:
+                  name: agence
+                  type: varchar(160)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: titulaire
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: signataires
+                  type: varchar(500)
+              - column:
+                  name: unite_organisationnelle_code
+                  type: varchar(40)
+              - column:
+                  name: compte_comptable_code
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: devise
+                  type: varchar(10)
+                  defaultValue: XAF
+                  constraints:
+                    nullable: false
+              - column:
+                  name: chequiers_info
+                  type: varchar(300)
+              - column:
+                  name: actif
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp with time zone
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: comptes_bancaires
+            indexName: idx_comptes_bancaires_banque
+            columns:
+              - column:
+                  name: banque_id
+        - createIndex:
+            tableName: comptes_bancaires
+            indexName: idx_comptes_bancaires_unite
+            columns:
+              - column:
+                  name: unite_organisationnelle_code

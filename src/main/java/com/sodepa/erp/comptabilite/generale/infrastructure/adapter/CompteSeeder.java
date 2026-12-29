@@ -77,13 +77,22 @@ public class CompteSeeder implements CommandLineRunner {
                 comptes.add(compte(classe, null, NIVEAU_CLASSE, nature));
                 for (JsonNode principal : classe.path("comptes")) {
                     comptes.add(compte(principal, codeClasse, 2, nature));
-                    for (JsonNode sousCompte : principal.path("sousComptes")) {
-                        comptes.add(compte(sousCompte, principal.get("code").asText(), 3, nature));
-                    }
+                    ajouterSousComptesRecursif(comptes, principal, 3, nature);
                 }
             }
         }
         return comptes;
+    }
+
+    private static void ajouterSousComptesRecursif(
+            List<CompteEntity> comptes, JsonNode parent, int niveau, String nature) {
+        String codeParent = parent.get("code").asText();
+        for (JsonNode sousCompte : parent.path("sousComptes")) {
+            comptes.add(compte(sousCompte, codeParent, niveau, nature));
+            if (sousCompte.has("sousComptes") && sousCompte.path("sousComptes").isArray()) {
+                ajouterSousComptesRecursif(comptes, sousCompte, niveau + 1, nature);
+            }
+        }
     }
 
     private static CompteEntity compte(JsonNode noeud, String codeParent, int niveau, String nature) {

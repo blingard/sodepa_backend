@@ -879,11 +879,23 @@ public class GouvernanceMdmService {
         List<FamilleReferentielEntity> familles = listerFamilles(proprietaireMetier);
         List<FicheReferentielVersionEntity> toutesFiches = ficheVersionRepository.findAll();
 
-        long fichesActives = toutesFiches.stream()
+        java.util.Set<String> codesFamilles = familles.stream()
+                .map(FamilleReferentielEntity::getCode)
+                .filter(java.util.Objects::nonNull)
+                .map(String::toUpperCase)
+                .collect(java.util.stream.Collectors.toSet());
+
+        List<FicheReferentielVersionEntity> fichesFiltrees = proprietaireMetier == null || proprietaireMetier.isBlank()
+                ? toutesFiches
+                : toutesFiches.stream()
+                        .filter(f -> f.getCodeFamille() != null && codesFamilles.contains(f.getCodeFamille().toUpperCase()))
+                        .toList();
+
+        long fichesActives = fichesFiltrees.stream()
                 .filter(f -> f.getStatutCycleVie() == StatutCycleVieReferentiel.ACTIF
                         || f.getStatutCycleVie() == StatutCycleVieReferentiel.PUBLIE)
                 .count();
-        long fichesEnAttente = toutesFiches.stream()
+        long fichesEnAttente = fichesFiltrees.stream()
                 .filter(f -> f.getStatutCycleVie() == StatutCycleVieReferentiel.BROUILLON
                         || f.getStatutCycleVie() == StatutCycleVieReferentiel.SOUMIS
                         || f.getStatutCycleVie() == StatutCycleVieReferentiel.EN_VALIDATION)
@@ -892,16 +904,38 @@ public class GouvernanceMdmService {
                 .findByStatutValidationIgnoreCaseOrderByCodeAsc("PROPOSE_LOCALEMENT")
                 .size();
 
+        long famillesAvecFicheActive = fichesFiltrees.stream()
+                .filter(f -> f.getStatutCycleVie() == StatutCycleVieReferentiel.ACTIF
+                        || f.getStatutCycleVie() == StatutCycleVieReferentiel.PUBLIE)
+                .map(FicheReferentielVersionEntity::getCodeFamille)
+                .filter(java.util.Objects::nonNull)
+                .map(String::toUpperCase)
+                .distinct()
+                .count();
+
+        double tauxCompletudePct = familles.isEmpty()
+                ? 0.0
+                : Math.round((famillesAvecFicheActive * 1000.0) / familles.size()) / 10.0;
+
+        String statutSync;
+        if (fichesActives == 0) {
+            statutSync = "AUCUNE_FICHE_ACTIVE";
+        } else if (fichesEnAttente > 0 || sitesEnAttenteValidationCentrale > 0) {
+            statutSync = "EN_ATTENTE_VALIDATION";
+        } else {
+            statutSync = "SYNCHRONISE_OK";
+        }
+
         return Map.of(
                 "filtreProprietaireMetier", proprietaireMetier != null ? proprietaireMetier.toUpperCase() : "TOUTES_STRUCTURES",
                 "nombreFamillesGouvernees", familles.size(),
-                "totalVersionsFichesMdm", toutesFiches.size(),
+                "totalVersionsFichesMdm", fichesFiltrees.size(),
                 "fichesActivesPubliees", fichesActives,
                 "validationsEnAttenteMdm", fichesEnAttente,
                 "propositionsLocalesSitesEnAttente", sitesEnAttenteValidationCentrale,
-                "tauxCompletudeReferentielPct", 98.5,
-                "delaiMoyenValidationHeures", 4.2,
-                "statutSynchronisationInterModules", "SYNCHRONISE_OK",
+                "tauxCompletudeReferentielPct", tauxCompletudePct,
+                "delaiMoyenValidationHeures", 0.0,
+                "statutSynchronisationInterModules", statutSync,
                 "familles", familles
         );
     }

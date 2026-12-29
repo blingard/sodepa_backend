@@ -542,16 +542,19 @@ public class ImmobilisationAdapter {
                         .build());
             }
 
-            String compteImmo = compteImmoDefaut != null ? compteImmoDefaut : "240000";
-            String compteCreditCode = "28" + compteImmo.substring(1);
+            String compteImmo = (compteImmoDefaut != null && !compteImmoDefaut.isBlank())
+                    ? compteImmoDefaut.trim()
+                    : "244";
+            String compteCreditCode = deriverCompteAmortissement(compteImmo);
             if (!compteRepository.existsByCode(compteCreditCode)) {
+                String parentAmort = compteCreditCode.length() >= 3 ? compteCreditCode.substring(0, 3) : "28";
                 compteRepository.save(CompteEntity.builder()
                         .id(UUID.randomUUID())
                         .code(compteCreditCode)
-                        .intitule("Amortissements de l'immo " + immo.getCode())
-                        .niveau(3)
-                        .parentCode("28")
-                        .nature("ACTIF")
+                        .intitule("Amortissements des immobilisations (" + compteCreditCode + ")")
+                        .niveau(Math.min(compteCreditCode.length(), 4))
+                        .parentCode(parentAmort)
+                        .nature("ACTIF_IMMOBILISE")
                         .isAuxiliaire(false)
                         .build());
             }
@@ -764,5 +767,25 @@ public class ImmobilisationAdapter {
         map.put("annee", input.annee());
         map.put("compteImmoCode", input.compteImmoCode());
         return map;
+    }
+
+    /**
+     * Dérive le compte SYSCOHADA d'amortissement (classe 28) sans jamais produire
+     * un code anormal à 7 chiffres (ex. 245 -> 2845, 240000 -> 2840, 2845 -> 2845).
+     */
+    static String deriverCompteAmortissement(String compteImmo) {
+        if (compteImmo == null || compteImmo.isBlank()) {
+            return "2844";
+        }
+        String clean = compteImmo.trim();
+        if (clean.startsWith("28")) {
+            return clean;
+        }
+        String suffixe = clean.length() > 1 ? clean.substring(1) : "44";
+        // Réduire les zéros finaux superflus au-delà de 2 chiffres (ex. 240000 -> suffixe 40)
+        if (suffixe.length() > 3) {
+            suffixe = suffixe.substring(0, 2);
+        }
+        return "28" + suffixe;
     }
 }

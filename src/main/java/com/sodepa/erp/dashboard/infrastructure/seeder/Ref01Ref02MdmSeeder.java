@@ -49,21 +49,21 @@ public class Ref01Ref02MdmSeeder implements CommandLineRunner {
         creerFamilleSiAbsente("FAM-GEO", "Référentiel géographique et découpage administratif",
                 "REF-02", "DG", null, "LOC-{00000}", "^LOC-[A-Z0-9-]{3,20}$");
         creerFamilleSiAbsente("FAM-SITE", "Sites d'exploitation, ranches, abattoirs et points de vente",
-                "REF-02", "DPA", "FAM-GEO", "SITE-{0000}", "^SITE-[A-Z0-9-]{2,15}$");
+                "REF-02", "DPC", "FAM-GEO", "SITE-{0000}", "^SITE-[A-Z0-9-]{2,15}$");
         creerFamilleSiAbsente("FAM-ZOO-ESP", "Référentiel zootechnique — Espèces animales",
-                "REF-03", "DPA", null, "ESP-{000}", "^[A-Z_]{3,20}$");
+                "REF-03", "DPC", null, "ESP-{000}", "^[A-Z_]{3,20}$");
         creerFamilleSiAbsente("FAM-ZOO-RAC", "Référentiel zootechnique — Races animales",
-                "REF-03", "DPA", "FAM-ZOO-ESP", "RAC-{0000}", "^[A-Z0-9_]{3,30}$");
-        creerFamilleSiAbsente("FAM-PRD", "Catalogue des produits, articleées et sous-produits animaux",
-                "REF-03", "DC", "FAM-ZOO-ESP", "PRD-{000000}", "^PRD-[A-Z0-9-]{3,20}$");
+                "REF-03", "DPC", "FAM-ZOO-ESP", "RAC-{0000}", "^[A-Z0-9_]{3,30}$");
+        creerFamilleSiAbsente("FAM-PRD", "Catalogue des produits, articles et sous-produits animaux",
+                "REF-03", "SD_COMM", "FAM-ZOO-ESP", "PRD-{000000}", "^PRD-[A-Z0-9-]{3,20}$");
         creerFamilleSiAbsente("FAM-COMPTA", "Plan comptable SYSCOHADA SODEPA",
                 "REF-04", "DAF", null, "{000000}", "^[1-9][0-9]{1,9}$");
-        creerFamilleSiAbsente("FAM-BUDGET", "Nomencleéature budgétaire par programmes et activités",
+        creerFamilleSiAbsente("FAM-BUDGET", "Nomenclature budgétaire par programmes et activités",
                 "REF-04", "DAF", null, "PRG-{AAAA}-{000}", "^PRG-[0-9]{4}-[0-9]{3}$");
         creerFamilleSiAbsente("FAM-TIERS-FRN", "Référentiel des Fournisseurs et Prestataires",
                 "REF-05", "DAF", null, "FRN-{000000}", "^FRN-[0-9]{4,6}$");
         creerFamilleSiAbsente("FAM-TIERS-CLI", "Référentiel des Clients et Partenaires commerciaux",
-                "REF-05", "DC", null, "CLI-{000000}", "^CLI-[0-9]{4,6}$");
+                "REF-05", "SD_COMM", null, "CLI-{000000}", "^CLI-[0-9]{4,6}$");
         creerFamilleSiAbsente("FAM-IAM-PRF", "Référentiel des Profils fonctionnels et Habilitations",
                 "REF-06", "DG", null, "PRF-{0000}", "^PRF-[A-Z0-9_]{3,25}$");
     }
@@ -140,7 +140,8 @@ public class Ref01Ref02MdmSeeder implements CommandLineRunner {
     }
 
     private void seedModelesDocumentsEtMasques() {
-        creerModeleSiAbsent("MOD-BE", "Bon d'Entrée en Stock / Magasin", "BON_ENTREE", "BE-{UO}-{AAAA}-{00000}");
+        creerModeleSiAbsent("MOD-BES", "Bon d'Entrée en Stock / Magasin", "BON_ENTREE_STOCK", "BES-{UO}-{AAAA}-{00000}");
+        creerModeleSiAbsent("MOD-BEG", "Bon d'Engagement Budgétaire SODEPA", "BON_ENGAGEMENT", "BEG-{UO}-{AAAA}-{00000}");
         creerModeleSiAbsent("MOD-BS", "Bon de Sortie de Stock / Magasin", "BON_SORTIE", "BS-{UO}-{AAAA}-{00000}");
         creerModeleSiAbsent("MOD-BC", "Bon de Commande SODEPA", "BON_COMMANDE", "BC-{UO}-{AAAA}-{00000}");
         creerModeleSiAbsent("MOD-FAC", "Facture Commerciale SODEPA", "FACTURE", "FAC-{UO}-{AAAA}-{00000}");

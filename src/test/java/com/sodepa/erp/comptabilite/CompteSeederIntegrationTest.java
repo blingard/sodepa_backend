@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Chargement du plan comptable SYSCOHADA")
 class CompteSeederIntegrationTest extends PostgresIntegrationTest {
 
-    private static final int COMPTES_DU_PLAN = 450;
+    private static final int COMPTES_DU_PLAN = 467;
 
     @Autowired
     private CompteSeeder seeder;
