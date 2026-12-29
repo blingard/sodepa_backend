@@ -10,6 +10,7 @@ import com.sodepa.erp.budgetaire.nomenclature.infrastructure.adapter.Nomenclatur
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.ElementProgrammatiqueEntity;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProgrammatique;
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.repo.ElementProgrammatiqueRepository;
+import com.sodepa.erp.budgetaire.plan.application.controle.ChampModifie;
 import com.sodepa.erp.budgetaire.plan.application.controle.EcartPlan;
 import com.sodepa.erp.budgetaire.plan.application.controle.ElementPlan;
 import com.sodepa.erp.budgetaire.plan.application.controle.ErreurPlan;
@@ -172,6 +173,10 @@ class PlanCodificationIntegrationTest extends BudgetaireIntegrationTest {
         assertThat(ecart(rapport.ecarts(), "IT-P01").type()).isEqualTo(TypeEcart.MODIFICATION);
         assertThat(ecart(rapport.ecarts(), "IT-P01-A01-02").type()).isEqualTo(TypeEcart.RETRAIT);
 
+        assertThat(ecart(rapport.ecarts(), "IT-P01").champs())
+                .as("le rapport nomme le responsable (#290)")
+                .contains(new ChampModifie("responsable", null, "Awa Diallo (a.diallo)"));
+
         SubmissionOutput soumission = soumettre(nouveauPlan());
         em.flush();
         em.clear();
@@ -183,6 +188,10 @@ class PlanCodificationIntegrationTest extends BudgetaireIntegrationTest {
         assertThat(soumise.getFichierImportId()).isNotNull();
         assertThat(adapter.ecarts(new EcartsPlanInput(soumise.getId(), TypeEcart.RETRAIT, PageRequest.of(0, 20)))
                 .content()).extracting(EcartPlan::code).contains("IT-P01-A01-02");
+        // Conservé par identifiant, lu par nom : la validation, plus bas, compare toujours les identifiants.
+        assertThat(ecart(adapter.ecarts(new EcartsPlanInput(soumise.getId(), TypeEcart.MODIFICATION,
+                PageRequest.of(0, 20))).content(), "IT-P01").champs())
+                .contains(new ChampModifie("responsable", null, "Awa Diallo (a.diallo)"));
 
         valider(soumission);
 
@@ -231,6 +240,9 @@ class PlanCodificationIntegrationTest extends BudgetaireIntegrationTest {
         List<NoeudPlanOutput> arbre = historique.consulter(v2027).arbre();
         NoeudPlanOutput programme = arbre.stream().filter(n -> n.code().equals("IT-P01")).findFirst().orElseThrow();
         assertThat(programme.responsable()).isEqualTo("a.diallo");
+        assertThat(programme.responsableNom()).isEqualTo("Awa Diallo");
+        assertThat(programme.enfants()).singleElement()
+                .satisfies(a -> assertThat(a.responsableNom()).as("action sans responsable").isNull());
         assertThat(programme.enfants()).singleElement().satisfies(a -> assertThat(a.enfants())
                 .extracting(NoeudPlanOutput::code).containsExactly("IT-P01-A01-01", "IT-P01-A01-03"));
 

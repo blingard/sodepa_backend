@@ -79,7 +79,10 @@ public class HistoriquePlansAdapter {
     public VersionPlanDetailOutput consulter(UUID versionId) {
         utilsService.hasPermission(Permissions.GET_BUDGET_NOMENCLATURE_INFO);
 
-        return new VersionPlanDetailOutput(enTete(plans.trouver(versionId)), arbre(contenu(versionId)));
+        VersionPlanOutput version = enTete(plans.trouver(versionId));
+        List<ElementPlan> elements = contenu(versionId);
+        NomsActeurs responsables = circuit.noms(elements.stream().map(HistoriquePlansAdapter::responsable));
+        return new VersionPlanDetailOutput(version, arbre(elements, responsables));
     }
 
     /**
@@ -102,7 +105,7 @@ public class HistoriquePlansAdapter {
         List<ElementPlan> arrivee = input.a() != null ? contenu(input.a())
                 : plans.arbreEnVigueur().stream().filter(ElementPlan::actif).toList();
         ComparateurPlans.Resultat resultat = ComparateurPlans.comparer(contenu(input.de()), arrivee);
-        return new ComparaisonPlanOutput(de, a, totaux(resultat), resultat.ecarts());
+        return new ComparaisonPlanOutput(de, a, totaux(resultat), plans.nommerResponsables(resultat.ecarts()));
     }
 
     private VersionPlanOutput enTete(PlanVersionEntity version) {
@@ -131,17 +134,23 @@ public class HistoriquePlansAdapter {
         return parType.getOrDefault(type, 0L).intValue();
     }
 
-    private static List<NoeudPlanOutput> arbre(List<ElementPlan> elements) {
+    private static String responsable(ElementPlan e) {
+        return e.responsableId() == null ? null : e.responsableId().toString();
+    }
+
+    private static List<NoeudPlanOutput> arbre(List<ElementPlan> elements, NomsActeurs responsables) {
         Map<String, List<ElementPlan>> parParent = new HashMap<>();
         elements.stream().sorted(Comparator.comparing(ElementPlan::code)).forEach(e ->
                 parParent.computeIfAbsent(e.codeParent() == null ? "" : e.codeParent(), k -> new ArrayList<>()).add(e));
-        return enfants("", parParent);
+        return enfants("", parParent, responsables);
     }
 
-    private static List<NoeudPlanOutput> enfants(String parent, Map<String, List<ElementPlan>> parParent) {
+    private static List<NoeudPlanOutput> enfants(String parent, Map<String, List<ElementPlan>> parParent,
+                                                 NomsActeurs responsables) {
         return parParent.getOrDefault(parent, List.of()).stream()
                 .map(e -> new NoeudPlanOutput(e.code(), e.libelle(), e.description(), e.niveau(), e.responsableLogin(),
-                        e.indicateurs(), enfants(e.code(), parParent)))
+                        responsables.de(responsable(e)), e.indicateurs(),
+                        enfants(e.code(), parParent, responsables)))
                 .toList();
     }
 }

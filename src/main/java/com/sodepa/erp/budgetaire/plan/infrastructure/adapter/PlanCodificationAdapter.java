@@ -61,6 +61,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -91,6 +92,7 @@ import java.util.SortedSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Import et versions du plan de codification (US-BUD-106, F-BUD-002).
@@ -180,7 +182,8 @@ public class PlanCodificationAdapter {
 
         LocalDate dateEffet = input.dateEffet() != null ? input.dateEffet()
                 : LocalDate.of(LocalDate.now(horloge).getYear() + 1, 1, 1);
-        return RapportPlanOutput.depuis(analyse(classeur(input.fichier()), dateEffet));
+        RapportPlan rapport = analyse(classeur(input.fichier()), dateEffet);
+        return RapportPlanOutput.depuis(rapport, nommerResponsables(rapport.ecarts()));
     }
 
     // ─── Soumission ─────────────────────────────────────────────────────────
@@ -215,7 +218,7 @@ public class PlanCodificationAdapter {
         if (!rapport.valide()) {
             throw new RequeteInvalideException("PLAN_EN_ERREUR",
                     "Le fichier comporte " + rapport.erreurs().size() + " erreur(s) : rien n'a été chargé.",
-                    Map.of("rapport", RapportPlanOutput.depuis(rapport)));
+                    Map.of("rapport", RapportPlanOutput.depuis(rapport, nommerResponsables(rapport.ecarts()))));
         }
 
         UUID versionId = UUID.randomUUID();
@@ -503,7 +506,47 @@ public class PlanCodificationAdapter {
         Page<PlanVersionEcartEntity> ecarts = input.type() == null
                 ? ecartRepository.findByVersionId(version.getId(), page)
                 : ecartRepository.findByVersionIdAndType(version.getId(), input.type(), page);
-        return CircuitReferentielBudgetaire.versPageRecord(ecarts.map(PlanCodificationAdapter::versEcart));
+        List<EcartPlan> nommes = nommerResponsables(ecarts.map(PlanCodificationAdapter::versEcart).getContent());
+        return CircuitReferentielBudgetaire.versPageRecord(
+                new PageImpl<>(nommes, ecarts.getPageable(), ecarts.getTotalElements()));
+    }
+
+    /**
+     * Les mêmes écarts, le responsable écrit « Awa Diallo (a.diallo) ».
+     *
+     * <p>
+     * Un écart se calcule et se conserve avec l'identifiant de connexion, comme
+     * dans le classeur : la validation recalcule les écarts et les compare à
+     * ceux qui ont été lus, donc le nom ne s'ajoute qu'à l'affichage.
+     * L'identifiant reste à côté, pour retrouver la cellule du classeur et
+     * distinguer deux homonymes ; un compte supprimé garde le sien, seul.
+     * </p>
+     */
+    List<EcartPlan> nommerResponsables(List<EcartPlan> ecarts) {
+        Set<String> logins = ecarts.stream().flatMap(e -> e.champs().stream())
+                .filter(c -> ComparateurPlans.RESPONSABLE.equals(c.champ()))
+                .flatMap(c -> Stream.of(c.avant(), c.apres()).filter(Objects::nonNull))
+                .collect(Collectors.toSet());
+        if (logins.isEmpty()) {
+            return ecarts;
+        }
+        Map<String, String> noms = new HashMap<>();
+        for (UtilisateurEntity u : utilisateurRepository.findByUsernameIn(logins)) {
+            String nom = CircuitReferentielBudgetaire.nomComplet(u);
+            if (nom != null) {
+                noms.put(u.getUsername(), nom + " (" + u.getUsername() + ")");
+            }
+        }
+        return ecarts.stream()
+                .map(e -> new EcartPlan(e.type(), e.code(), e.niveau(), e.libelle(), e.champs().stream()
+                        .map(c -> ComparateurPlans.RESPONSABLE.equals(c.champ())
+                                ? new ChampModifie(c.champ(), nomme(c.avant(), noms), nomme(c.apres(), noms)) : c)
+                        .toList()))
+                .toList();
+    }
+
+    private static String nomme(String login, Map<String, String> noms) {
+        return login == null ? null : noms.getOrDefault(login, login);
     }
 
     /**

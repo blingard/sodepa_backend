@@ -29,6 +29,9 @@ import java.util.stream.Collectors;
  */
 public final class ComparateurPlans {
 
+    /** Champ d'un écart dont les valeurs sont des identifiants de connexion. */
+    public static final String RESPONSABLE = "responsable";
+
     /** Ordre du rapport : par type d'écart, puis par code. */
     private static final Comparator<EcartPlan> ORDRE_DU_RAPPORT =
             Comparator.comparing(EcartPlan::type).thenComparing(EcartPlan::code);
@@ -96,7 +99,7 @@ public final class ComparateurPlans {
             champs.add(new ChampModifie("description", avant.description(), apres.description()));
         }
         if (!Objects.equals(avant.responsableId(), apres.responsableId())) {
-            champs.add(new ChampModifie("responsable", avant.responsableLogin(), apres.responsableLogin()));
+            champs.add(new ChampModifie(RESPONSABLE, avant.responsableLogin(), apres.responsableLogin()));
         }
         if (!memesIndicateurs(avant.indicateurs(), apres.indicateurs())) {
             champs.add(new ChampModifie("indicateurs", enTexte(avant.indicateurs()), enTexte(apres.indicateurs())));
