@@ -169,8 +169,7 @@ class ExerciceBudgetaireAdapterTest {
             assertCode(Constat.DOUBLON_CERTAIN, e);
             assertEquals(409, e.getStatus().value());
             assertEquals("annee", e.getVerification().constats().getFirst().champ());
-            assertEquals("Année de l'exercice identique à une fiche existante : la création est impossible.",
-                    e.getMessage());
+            assertEquals("L'exercice 2027 existe déjà.", e.getMessage());
             verifyNoInteractions(workflowService);
         }
 

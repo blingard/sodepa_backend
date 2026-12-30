@@ -78,7 +78,8 @@ import java.util.stream.Stream;
  * <p>
  * Plusieurs imports peuvent se suivre (une direction après l'autre), un seul
  * attend à la fois par exercice. Un import ajoute des lignes, il n'en remplace
- * aucune : une combinaison déjà budgétée est une erreur du fichier.
+ * aucune : une combinaison déjà budgétée avec un autre crédit ou une autre
+ * source est une erreur du fichier ; à l'identique, elle est passée.
  * </p>
  */
 @Service
@@ -235,9 +236,12 @@ public class ImportBudgetAdapter {
                         l.getNatureCode(), l.getSourceCode(), String.valueOf(l.getCredit()), l.getCommentaire()))
                 .toList();
         RapportBudget rapport = controles.controler(exercice, conservees, Perimetre.GLOBAL);
-        if (!rapport.valide()) {
+        // Une ligne créée entre-temps, même identique, a été décidée ailleurs : le valideur n'approuve plus ce qu'il lit.
+        int perimees = rapport.erreurs().isEmpty() ? rapport.dejaAuBudget() : Math.max(rapport.erreurs().size(),
+                rapport.dejaAuBudget());
+        if (perimees > 0) {
             throw new ConflitMetierException("IMPORT_PERIME",
-                    "Les référentiels ou les lignes du budget ont changé depuis l'import : " + rapport.erreurs().size()
+                    "Les référentiels ou les lignes du budget ont changé depuis l'import : " + perimees
                             + " ligne(s) ne sont plus valables. Rejetez la demande ; le fichier sera réimporté.",
                     Map.of("rapport", RapportBudgetOutput.depuis(conservees.size(), rapport)));
         }
@@ -318,7 +322,7 @@ public class ImportBudgetAdapter {
 
     private RapportBudget rapport(ExerciceBudgetaireEntity exercice, LecteurBudget.Contenu contenu) {
         return contenu.erreurs().isEmpty() ? controles.controler(exercice, contenu.lignes(), perimetre.courant())
-                : new RapportBudget(List.of(), contenu.erreurs());
+                : new RapportBudget(List.of(), contenu.erreurs(), 0);
     }
 
     private static VersionBudgetLigneEntity conservee(UUID versionId, LigneBudget l) {

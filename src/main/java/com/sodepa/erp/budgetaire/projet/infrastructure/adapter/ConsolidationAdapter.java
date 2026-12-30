@@ -77,7 +77,7 @@ public class ConsolidationAdapter {
         utilsService.hasPermission(Permissions.CONSOLIDER_BUDGET_PROJET);
         ExerciceBudgetaireEntity exercice = enCours.ouverte(annee);
         List<PropositionEntity> propositions = propositionRepository.findByExerciceId(exercice.getId()).stream()
-                .filter(p -> p.getCircuit().soumis()).toList();
+                .filter(p -> p.getCircuit().soumis() && p.getSansObjetMotif() == null).toList();
         if (propositions.isEmpty()) {
             throw new ConflitMetierException("AUCUNE_PROPOSITION", "Aucune proposition n'est transmise pour "
                     + annee + " : il n'y a rien à consolider.");

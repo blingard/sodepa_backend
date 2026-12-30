@@ -1,0 +1,29 @@
+# Changelog 91.0 — PPA sans objet (#278).
+#
+# Un programme sans tâche n'a rien à chiffrer : son chef le déclare, avec un
+# motif, et le programme cesse d'être attendu.
+databaseChangeLog:
+  - changeSet:
+      id: 91.0-01-proposition-sans-objet
+      author: sodepa-erp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: budget_proposition
+                columnName: sans_objet_motif
+      changes:
+        - addColumn:
+            tableName: budget_proposition
+            columns:
+              - column:
+                  name: sans_objet_motif
+                  type: varchar(1000)
+                  remarks: Pourquoi le programme n'a rien à budgétiser ; nul pour une proposition chiffrée
+  - changeSet:
+      id: 91.0-02-proposition-sans-objet-ppa
+      author: sodepa-erp
+      changes:
+        - sql:
+            sql: >
+              ALTER TABLE budget_proposition ADD CONSTRAINT ck_proposition_sans_objet CHECK (sans_objet_motif IS NULL OR type = 'PPA')

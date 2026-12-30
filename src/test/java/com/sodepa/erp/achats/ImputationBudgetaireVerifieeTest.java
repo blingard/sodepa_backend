@@ -12,6 +12,7 @@ import com.sodepa.erp.budgetaire.commun.perimetre.PerimetreBudgetaire;
 import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LignesImputablesAdapter;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
+import com.sodepa.erp.budgetaire.transitoire.infrastructure.adapter.DisponibleTransitoire;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
 import com.sodepa.erp.rh.infrastructure.repo.EmployeRepository;
@@ -83,7 +84,8 @@ class ImputationBudgetaireVerifieeTest {
     @DisplayName("Adaptateur : référence compactée (casse, accents, espaces, ponctuation ignorés), exercices exécutoires ; vide jamais imputable")
     void adaptateur() {
         LigneBudgetaireRepository repository = mock(LigneBudgetaireRepository.class);
-        LignesImputablesAdapter adapter = new LignesImputablesAdapter(repository, mock(PerimetreBudgetaire.class));
+        LignesImputablesAdapter adapter = new LignesImputablesAdapter(repository, mock(PerimetreBudgetaire.class),
+                mock(DisponibleTransitoire.class));
         when(repository.referenceImputable(anyString(), eq("p01a0101t01nat20260001"), anyCollection())).thenReturn(true);
 
         assertTrue(adapter.existe(" p01-a01-01-T01  ×  Nat-2026-0001 "));

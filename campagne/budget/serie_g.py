@@ -99,7 +99,7 @@ def _():
 def _():
     signe('CSAFC', {'typeDepense': 'CONTRAT', 'referencePiece': 'CT-504', 'objet': 'Vaccins', 'beneficiaire': 'Fournisseur', 'imputations': imput(('VACCINS', 3_000_000))}, ['DUO']); reussi(c('PROGRAMME').post('/budget/indicateurs/valeurs', {'annee': 2027, 'trimestre': 2, 'elementId': element('P01.A01.01'), 'indicateur': 'Part du cheptel vacciné', 'valeur': 60}))
     refus(c('DUO').post(U + '/evaluation'), 403); refus(c('CSPP').post(U + '/evaluation/deposer'), 409, code='RAPPORT_NON_GENERE'); r = reussi(c('CSPP').post(U + '/evaluation')); p = {x['code']: x for x in r['contenu']['programmes']}; attend(p['P01']['depenses']['engage'], 3_000_000); attend(r['contenu']['total']['credit'], int(un("select sum(s.credit_ouvert) from budget_ligne_situation s join budget_ligne l on l.id=s.ligne_id join budget_exercice x on x.id=l.exercice_id join budget_nature n on n.id=l.nature_id where x.annee=2027 and n.sens='DEPENSE'"))); attend([(i['cible'], i['valeur']) for i in p['P01']['indicateurs']], [(95, 60)])
-    refus(c('CSPP').post(U + '/evaluation/deposer'), 409, code='SYNTHESE_OBLIGATOIRE'); reussi(c('EVALUATION').put(U + '/evaluation', {'synthese': 'Exécution prudente au premier semestre', 'analyses': [{'programmeId': prog('P01'), 'analyse': 'Vaccination engagée à temps'}]})); reussi(c('CSPP').post(U + '/evaluation/deposer')); attend(etape(8)['etat'], 'FAITE'); refus(c('CSPP').put(U + '/evaluation', {'synthese': 'x'}), 409, code='DOSSIER_FIGE'); exporter('DG', U + '/evaluation/export', ['Vaccination engagée à temps'])
+    refus(livrer('DPD', 8, 'Évaluation faite en réunion', False), 400, code='PIECE_OBLIGATOIRE'); refus(c('CSPP').post(U + '/evaluation/deposer'), 409, code='SYNTHESE_OBLIGATOIRE'); reussi(c('EVALUATION').put(U + '/evaluation', {'synthese': 'Exécution prudente au premier semestre', 'analyses': [{'programmeId': prog('P01'), 'analyse': 'Vaccination engagée à temps'}]})); reussi(c('CSPP').post(U + '/evaluation/deposer')); attend(etape(8)['etat'], 'FAITE'); refus(c('CSPP').put(U + '/evaluation', {'synthese': 'x'}), 409, code='DOSSIER_FIGE'); exporter('DG', U + '/evaluation/export', ['Vaccination engagée à temps'])
 
 
 # ─── US-BUD-505 — le CDMT ────────────────────────────────────────────────────
@@ -161,6 +161,14 @@ def _():
 @cas('TST-BUD-507-03', "Total au-delà du CDMT : l'écart est signalé au chef de programme et à la DPD")
 def _():
     r = reussi(proposer('PROGRAMME', 'PPA', prog('P01'), T2, 'VETO', 8_500_000, structure_='RANCH_NDOKAYO')); attend({a['code']: (a['budgetise'], a['depassement']) for a in r['activites']}['P01.A01.01'], (18_500_000, 1_500_000)); reussi(c('PROGRAMME').post(P('PPA', prog('P01')) + '/transmettre')); vrai([m for m in messages('DPD') if 'CDMT' in m and '1 500 000' in m] or [m for m in messages('CSPP') if '1 500 000' in m], 'écart non signalé')
+
+
+@cas('TST-BUD-507-04', "Programme sans dépense : son chef le déclare sans objet, avec un motif ; un PPA chiffré ou un avant-projet ne le peut pas, un renvoi rouvre la saisie")
+def _():
+    so = lambda role, type_, objet, motif='Programme en sommeil en 2028': c(role).post(P(type_, objet) + '/sans-objet', {'motif': motif})
+    refus(so('PROGRAMME', 'PPA', prog('P02')), 403); refus(so('PROGRAMME2', 'PPA', prog('P02'), ' '), 400); refus(so('PROGRAMME', 'PPA', prog('P01')), 409); refus(so('PROGRAMME', 'AVANT_PROJET', structure('DG')), 400, code='SANS_OBJET_RESERVE_AU_PPA')
+    r = reussi(so('PROGRAMME2', 'PPA', prog('P02'))); attend((r['dossier']['etat'], r['sansObjetMotif'], r['aDeclarerSansObjet']), ('SOUMIS', 'Programme en sommeil en 2028', False)); attend([x['sansObjetMotif'] for x in reussi(c('CSPP').get(U + '/propositions')).json if x['objetId'] == prog('P02')], ['Programme en sommeil en 2028']); refus(so('PROGRAMME2', 'PPA', prog('P02')), 409)
+    r = reussi(c('CSPP').post(P('PPA', prog('P02')) + '/renvoyer', {'motif': 'Chiffrer le foncier'})); attend((r['dossier']['etat'], r['sansObjetMotif']), ('BROUILLON', None))
 
 
 # ─── US-BUD-508 et 509 — les avant-projets ───────────────────────────────────

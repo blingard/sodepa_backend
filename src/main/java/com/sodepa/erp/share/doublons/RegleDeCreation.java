@@ -27,6 +27,11 @@ public interface RegleDeCreation<F> {
     /** Fiches déjà en base qui portent cette clé. */
     List<Ressemblance> existants(CleDoublon cle);
 
+    /** Ce que lit l'utilisateur quand une fiche porte déjà cette clé bloquante ; vide : la phrase commune. */
+    default Optional<String> messageExistant(CleDoublon cle) {
+        return Optional.empty();
+    }
+
     /**
      * La même règle, pour un autre formulaire du même type (celui d'une étape
      * de circuit, par exemple), converti avant d'être contrôlé.
@@ -65,6 +70,11 @@ public interface RegleDeCreation<F> {
             public List<Ressemblance> existants(CleDoublon cle) {
                 return regle.existants(cle);
             }
+
+            @Override
+            public Optional<String> messageExistant(CleDoublon cle) {
+                return regle.messageExistant(cle);
+            }
         };
     }
 
@@ -97,6 +107,11 @@ public interface RegleDeCreation<F> {
             @Override
             public List<Ressemblance> existants(CleDoublon cle) {
                 return regle.existants(cle);
+            }
+
+            @Override
+            public Optional<String> messageExistant(CleDoublon cle) {
+                return regle.messageExistant(cle);
             }
         };
     }

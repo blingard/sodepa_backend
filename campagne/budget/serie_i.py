@@ -139,8 +139,8 @@ def _():
     e = reussi(engager('CSAFC', {'typeDepense': 'CONTRAT', 'referencePiece': 'CT-PJ', 'objet': 'Pièces', 'beneficiaire': 'F', 'imputations': imput(('VACCINS', 10_000))})); i = e.get('id') or e['engagement']['id']; x = next(y for y in H.routes() if y[1] == 'engagements/{id}/pieces' and y[0] == 'POST')[2]; champs = H.requete('POST', 'engagements/{id}/pieces', x, {})[1]
     noms = [f[0] for f in champs[1]]; f = lambda nom, data: c('CSAFC').envoyer(f'/budget/engagements/{i}/pieces' + '?type=AUTRE', {**champs[0]}, [(noms[0], nom, data)])
     q = [p for p in x.get('parameters', []) if p['in'] == 'query']
-    res = {n: f(*a) for n, a in {'vide': ('vide.pdf', b''), 'exécutable': ('facture.pdf', b'MZ\x90\x00' + b'\0' * 400), 'script': ('facture.exe', b'MZ'), 'nom piégé': ('../../etc/passwd.pdf', pdf()), 'nom long': ('é' * 200 + '.pdf', pdf()), 'lourd': ('lourd.pdf', pdf() + b'0' * 30_000_000)}.items()}
-    vrai(all(r.statut < 500 for r in res.values()), 'erreur interne'); [vrai(not res[n].ok, f'{n} accepté') for n in ('vide', 'exécutable', 'script', 'lourd')]; vrai(not any(technique(r) for r in res.values()), 'message technique')
+    res = {n: f(*a) for n, a in {'vide': ('vide.pdf', b''), 'exécutable': ('facture.pdf', b'MZ\x90\x00' + b'\0' * 400), 'script': ('facture.exe', b'MZ'), 'nom piégé': ('../../etc/passwd.pdf', pdf()), 'nom long': ('é' * 200 + '.pdf', pdf()), 'nom trop long': ('é' * 3000 + '.pdf', pdf()), 'lourd': ('lourd.pdf', pdf() + b'0' * 30_000_000)}.items()}
+    vrai(all(r.statut < 500 for r in res.values()), 'erreur interne'); [vrai(not res[n].ok, f'{n} accepté') for n in ('vide', 'exécutable', 'script', 'lourd', 'nom trop long')]; refus(res['nom trop long'], 400, code='NOM_FICHIER_TROP_LONG'); vrai(not any(technique(r) for r in res.values()), 'message technique')
 
 
 # ─── Tâches planifiées ───────────────────────────────────────────────────────

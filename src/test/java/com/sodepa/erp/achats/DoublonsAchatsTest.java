@@ -43,6 +43,7 @@ import org.springframework.http.HttpStatus;
 
 import java.lang.reflect.Constructor;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -89,7 +90,7 @@ public class DoublonsAchatsTest {
         ControleCreation controle = new ControleCreation(mock(MakerCheckerRequestJpaRepo.class),
                 mock(WorkflowOperationEnAttenteRepository.class));
         service = construire(AchatsService.class, securite, fournisseurs, besoins, dossiers, pvs, workflow, minio,
-                new ObjectMapper().findAndRegisterModules(), controle,
+                Clock.systemDefaultZone(), new ObjectMapper().findAndRegisterModules(), controle,
                 new RegleCreationFournisseur(fournisseurs),
                 new RegleCreationExpressionBesoin(besoins, mock(UniteOrganisationnelleRepository.class), mock(EmployeRepository.class),
                         lignesImputables),

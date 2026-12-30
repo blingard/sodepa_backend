@@ -74,7 +74,7 @@ def _():
 @cas('TST-BUD-241-05', 'Visa refusé : le motif est lisible sur la demande, qui se représente sur une autre ligne')
 def _():
     b = besoin('VACCINS', 400_000); reussi(c('CSAFC').post(f'/budget/visas/{visa_de(b)}/refuser', {'motif': 'Imputer sur le suivi sanitaire'})); d = lire(b); attend(d['visaBudgetaire'], 'REFUSE'); vrai('suivi sanitaire' in json.dumps(d.json, ensure_ascii=False), f'motif absent : {d}')
-    reussi(c('SDFBM').post(f'/achats/expressions-besoin/{b}/demander-visa?ligneBudgetaireId={ligne("VEAUX")}')); attend(lire(b)['visaBudgetaire'], 'A_VISER'); reussi(viser(b)); attend(compteurs('VEAUX'), (400_000, 0, 0, 0)); attend(compteurs(), (2_400_000, 0, 0, 0))
+    refus(c('LECTEUR').post(f'/achats/expressions-besoin/{b}/demander-visa?ligneBudgetaireId={ligne("VEAUX")}'), 403); reussi(c('DUO').post(f'/achats/expressions-besoin/{b}/demander-visa?ligneBudgetaireId={ligne("VEAUX")}')); attend(lire(b)['visaBudgetaire'], 'A_VISER'); reussi(viser(b)); attend(compteurs('VEAUX'), (400_000, 0, 0, 0)); attend(compteurs(), (2_400_000, 0, 0, 0))
 
 
 @cas('TST-BUD-241-06', 'Crédit insuffisant : le visa est refusé avec le disponible, la demande reste à viser')

@@ -148,6 +148,24 @@ class CampagneIntegrationTest extends AvecCampagne {
     }
 
     @Test
+    @DisplayName("Rapport d'évaluation : une observation ne suffit pas, l'étape n'est faite que sur pièce")
+    void evaluationSurPiece() {
+        campagneOuverte();
+        connecte(dpd);
+        int numero = EtapeCampagne.EVALUATION.numero();
+        assertThatThrownBy(() -> campagnes.deposerLivrable(new DeposerLivrableInput(N, numero, "Rapport remis", null)))
+                .satisfies(refus("PIECE_OBLIGATOIRE"));
+
+        CampagneOutput c = campagnes.deposerLivrable(new DeposerLivrableInput(N, numero, null, pdf("evaluation")));
+        assertThat(c.etapes()).filteredOn(e -> e.pieceObligatoire()).singleElement().satisfies(e -> {
+            assertThat(e.numero()).isEqualTo(numero);
+            assertThat(e.etat()).isEqualTo(EtatEtape.FAITE);
+        });
+        assertThat(campagnes.deposerLivrable(new DeposerLivrableInput(N, numero, "Transmis au CA", null))
+                .etapes().get(numero - 1).observation()).as("la pièce est déjà là").isEqualTo("Transmis au CA");
+    }
+
+    @Test
     @DisplayName("Groupe de travail signé : ses membres reçoivent leur droit sur la campagne, borné dans le temps")
     void groupe() {
         campagneOuverte();

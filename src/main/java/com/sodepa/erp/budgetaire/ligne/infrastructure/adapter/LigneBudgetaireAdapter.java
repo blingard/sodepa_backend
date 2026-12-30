@@ -259,18 +259,22 @@ public class LigneBudgetaireAdapter {
         return soumettre(ligne.getId(), libelle, DemandeLigneEvent.modification(input.sourceId(), credit), avant(ligne));
     }
 
-    /** Soumet la suppression d'une ligne ; le motif est facultatif. */
+    /** Soumet la suppression d'une ligne, avec son motif : le validateur et le journal le lisent. */
     @Transactional
     public SubmissionOutput initSupprimer(ChangerEtatInput input) {
         utilsService.hasPermission(Permissions.INIT_UPDATE_BUDGET_LIGNE);
 
+        String motif = facultatif(input.motif());
+        if (motif == null) {
+            throw new RequeteInvalideException("MOTIF_OBLIGATOIRE", "Indiquez le motif de la suppression.");
+        }
         LigneBudgetaireEntity ligne = trouver(input.id());
         exigerPerimetre(ligne);
         exigerEnPreparation(exerciceDe(ligne));
         String libelle = libelle(ligne);
         exigerSansMouvement(ligne, libelle);
         refuserSiDemandeEnAttente(ligne.getId(), libelle);
-        return soumettre(ligne.getId(), libelle, DemandeLigneEvent.suppression(facultatif(input.motif())), avant(ligne));
+        return soumettre(ligne.getId(), libelle, DemandeLigneEvent.suppression(motif), avant(ligne));
     }
 
     /** Tranche une demande portant sur une ligne. */

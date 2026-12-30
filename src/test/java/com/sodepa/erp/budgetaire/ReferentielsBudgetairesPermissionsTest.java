@@ -369,6 +369,7 @@ class ReferentielsBudgetairesPermissionsTest {
                     "remettreRapport", ETABLIR_BUDGET_RAPPORT)),
             new Referentiel(ClotureBudgetaireRestController.class, ClotureAdapter.class, Map.of(
                     "etatCloture", GET_BUDGET_RAPPORT_INFO,
+                    "listerRestes", GET_BUDGET_RAPPORT_INFO,
                     "exporterCloture", GET_BUDGET_RAPPORT_INFO,
                     "demanderCloture", PREPARER_BUDGET_CLOTURE,
                     "validerCloture", CLORE_BUDGET_EXERCICE,

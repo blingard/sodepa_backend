@@ -3,15 +3,18 @@ package com.sodepa.erp.budgetaire.cloture.presentation.rest;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.DeciderReportsInput;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.DesignerLigneInput;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.ExporterClotureInput;
+import com.sodepa.erp.budgetaire.cloture.application.inputs.ListerRestesInput;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.ProposerReportsInput;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.RefuserClotureInput;
 import com.sodepa.erp.budgetaire.cloture.application.outputs.ClotureOutput;
 import com.sodepa.erp.budgetaire.cloture.application.outputs.ReportOutput;
+import com.sodepa.erp.budgetaire.cloture.application.outputs.ResteOutput;
 import com.sodepa.erp.budgetaire.cloture.application.usecase.ConsulterClotureUseCase;
 import com.sodepa.erp.budgetaire.cloture.application.usecase.DeciderReportsUseCase;
 import com.sodepa.erp.budgetaire.cloture.application.usecase.DemanderClotureUseCase;
 import com.sodepa.erp.budgetaire.cloture.application.usecase.DesignerLigneReportUseCase;
 import com.sodepa.erp.budgetaire.cloture.application.usecase.ExporterClotureUseCase;
+import com.sodepa.erp.budgetaire.cloture.application.usecase.ListerRestesUseCase;
 import com.sodepa.erp.budgetaire.cloture.application.usecase.ProposerReportsUseCase;
 import com.sodepa.erp.budgetaire.cloture.application.usecase.RefuserClotureUseCase;
 import com.sodepa.erp.budgetaire.cloture.application.usecase.ValiderClotureUseCase;
@@ -20,10 +23,14 @@ import com.sodepa.erp.budgetaire.cloture.presentation.requests.DesignerLigneRequ
 import com.sodepa.erp.budgetaire.cloture.presentation.requests.ProposerReportsRequest;
 import com.sodepa.erp.budgetaire.cloture.presentation.requests.RefuserClotureRequest;
 import com.sodepa.erp.budgetaire.commun.export.FormatExport;
+import com.sodepa.erp.utils.PageRecord;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,6 +52,7 @@ import java.util.UUID;
 public class ClotureBudgetaireRestController {
 
     private final ConsulterClotureUseCase consulterClotureUseCase;
+    private final ListerRestesUseCase listerRestesUseCase;
     private final ExporterClotureUseCase exporterClotureUseCase;
     private final DemanderClotureUseCase demanderClotureUseCase;
     private final ValiderClotureUseCase validerClotureUseCase;
@@ -53,11 +61,20 @@ public class ClotureBudgetaireRestController {
     private final DesignerLigneReportUseCase designerLigneReportUseCase;
     private final DeciderReportsUseCase deciderReportsUseCase;
 
-    @Operation(summary = "Consulter les restes, les reports et l'avancement de la clôture")
+    @Operation(summary = "Consulter les reports et l'avancement de la clôture")
     @PreAuthorize("hasAuthority('GET_BUDGET_RAPPORT_INFO')")
     @GetMapping
     public ClotureOutput etatCloture(@PathVariable Integer annee) {
         return consulterClotureUseCase.execute(annee);
+    }
+
+    @Operation(summary = "Lister les restes de l'exercice, à traiter d'abord")
+    @PreAuthorize("hasAuthority('GET_BUDGET_RAPPORT_INFO')")
+    @GetMapping("/restes")
+    public PageRecord<ResteOutput> listerRestes(@PathVariable Integer annee,
+                                                @RequestParam(defaultValue = "0") @Min(0) int page,
+                                                @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return listerRestesUseCase.execute(new ListerRestesInput(annee, PageRequest.of(page, size)));
     }
 
     @Operation(summary = "Exporter l'état des restes en Excel ou en PDF")

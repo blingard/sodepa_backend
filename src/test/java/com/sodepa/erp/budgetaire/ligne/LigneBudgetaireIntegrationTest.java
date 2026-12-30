@@ -245,7 +245,9 @@ class LigneBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
         assertThatThrownBy(() -> adapter.initModifier(new ModifierLigneInput(id, jeu.ressourcesPropres, 12_000_000L)))
                 .isInstanceOf(ConflitMetierException.class)
                 .satisfies(e -> assertCode(e, "BUDGET_VERROUILLE"));
-        assertThatThrownBy(() -> adapter.initSupprimer(new ChangerEtatInput(id, null)))
+        assertThatThrownBy(() -> adapter.initSupprimer(new ChangerEtatInput(id, " ")))
+                .satisfies(e -> assertCode(e, "MOTIF_OBLIGATOIRE"));
+        assertThatThrownBy(() -> adapter.initSupprimer(new ChangerEtatInput(id, "Ligne en double")))
                 .satisfies(e -> assertCode(e, "BUDGET_VERROUILLE"));
     }
 

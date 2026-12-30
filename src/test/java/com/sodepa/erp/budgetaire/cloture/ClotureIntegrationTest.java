@@ -3,6 +3,7 @@ package com.sodepa.erp.budgetaire.cloture;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.DeciderReportsInput;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.DesignerLigneInput;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.ExporterClotureInput;
+import com.sodepa.erp.budgetaire.cloture.application.inputs.ListerRestesInput;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.ProposerReportsInput;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.RefuserClotureInput;
 import com.sodepa.erp.budgetaire.cloture.application.outputs.ClotureOutput;
@@ -38,6 +39,7 @@ import com.sodepa.erp.budgetaire.recette.infrastructure.entities.EtatEncaissemen
 import com.sodepa.erp.budgetaire.visa.application.inputs.DecisionVisaInput;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.ApiException;
+import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -122,6 +125,10 @@ class ClotureIntegrationTest extends AvecBudgetEnCours {
         decider(proposer(NatureReport.ENGAGEMENT, NatureReport.PAIEMENT));
     }
 
+    private PageRecord<ResteOutput> restesDePage(int page, int taille) {
+        return clotures.listerRestes(new ListerRestesInput(2025, PageRequest.of(page, taille)));
+    }
+
     private ClotureOutput clore() {
         connecte(CHEF_BUDGET);
         clotures.demanderCloture(2025);
@@ -142,13 +149,21 @@ class ClotureIntegrationTest extends AvecBudgetEnCours {
             encaisser("Q-25", 90_000L, LocalDate.of(2025, 12, 30));
 
             assertThat(clotures.etatCloture(2025)).satisfies(e -> {
-                assertThat(e.restes()).extracting(ResteOutput::nature, ResteOutput::montant).containsExactly(
-                        tuple(NatureReste.MISE_DE_COTE, 700_000L), tuple(NatureReste.ENGAGEMENT, 800_000L),
-                        tuple(NatureReste.PAIEMENT, 500_000L), tuple(NatureReste.ENCAISSEMENT, 90_000L));
+                assertThat(e.restes()).isEqualTo(4);
                 assertThat(e.nonTraites()).isEqualTo(4);
                 assertThat(e.montantNonTraite()).isEqualTo(2_090_000L);
                 assertThat(e.suivantExecutoire()).isTrue();
             });
+            assertThat(restesDePage(0, 3)).satisfies(p -> {
+                assertThat(p.totalElements()).isEqualTo(4);
+                assertThat(p.totalPages()).isEqualTo(2);
+                assertThat(p.content()).extracting(ResteOutput::nature, ResteOutput::montant).containsExactly(
+                        tuple(NatureReste.MISE_DE_COTE, 700_000L), tuple(NatureReste.ENGAGEMENT, 800_000L),
+                        tuple(NatureReste.PAIEMENT, 500_000L));
+            });
+            assertThat(restesDePage(1, 3).content()).extracting(ResteOutput::nature)
+                    .containsExactly(NatureReste.ENCAISSEMENT);
+            assertThat(restesDePage(9, 3).content()).as("page au-delà de la dernière").isEmpty();
             assertThatThrownBy(() -> clotures.demanderCloture(2025)).satisfies(refus("RESTES_NON_TRAITES"))
                     .extracting("details").asInstanceOf(InstanceOfAssertFactories.MAP)
                     .containsEntry("nombre", 4).containsEntry("montant", 2_090_000L);
@@ -324,7 +339,7 @@ class ClotureIntegrationTest extends AvecBudgetEnCours {
 
             assertThat(situation(vaccins2025)).isEqualTo(avant);
             connecte(CHEF_BUDGET);
-            assertThat(clotures.etatCloture(2025).restes()).filteredOn(r -> r.nature() == NatureReste.PAIEMENT)
+            assertThat(restesDePage(0, 100).content()).filteredOn(r -> r.nature() == NatureReste.PAIEMENT)
                     .singleElement().satisfies(r -> assertThat(r.traite()).isTrue());
         }
 

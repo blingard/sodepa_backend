@@ -17,6 +17,7 @@ import com.sodepa.erp.budgetaire.nomenclature.infrastructure.entities.NiveauProg
 import com.sodepa.erp.budgetaire.nomenclature.infrastructure.repo.ElementProgrammatiqueRepository;
 import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
 import com.sodepa.erp.budgetaire.structure.infrastructure.repo.StructureBudgetaireRepository;
+import com.sodepa.erp.budgetaire.transitoire.infrastructure.adapter.DisponibleTransitoire;
 import com.sodepa.erp.organigramme.infrastructure.entities.TypeUniteOrganisationnelle;
 import com.sodepa.erp.organigramme.infrastructure.entities.UniteOrganisationnelleEntity;
 import com.sodepa.erp.rh.infrastructure.entities.EmployeEntity;
@@ -63,6 +64,7 @@ class ReferencesSaisiesEnBaseIntegrationTest extends PostgresIntegrationTest {
     @Autowired private EmployeRepository employes;
     @Autowired private LignesImputablesAdapter imputables;
     @MockitoBean private PerimetreBudgetaire perimetre;
+    @MockitoBean private DisponibleTransitoire disponibleTransitoire;
 
     @BeforeEach
     void toutesLesStructures() {

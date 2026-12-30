@@ -193,6 +193,7 @@ def _(): controler_les_montants()
 # ─── US-BUD-407 — la clôture ─────────────────────────────────────────────────
 CLO = '/budget/exercices/2026/cloture'
 def cloture(role='CSB'): return reussi(c(role).get(CLO)).json
+def restes(role='CSB', **page): return reussi(c(role).get(CLO + '/restes', **page)).contenu
 
 
 def restes_de_2026():
@@ -207,7 +208,7 @@ depart('executoire', '2026-12-15', restes_de_2026)
 
 @cas('TST-BUD-407-01', "État des restes : mises de côté, engagements non liquidés et liquidations non payées, avec leurs montants", 'H-28')
 def _():
-    e = cloture(); r = {(x['nature'], x['objetId']): x['montant'] for x in e['restes']}; attend(r, {('MISE_DE_COTE', V0): 600_000, ('ENGAGEMENT', BP[0]): 800_000, ('PAIEMENT', BL[0]): 400_000}); attend((e['nonTraites'], e['montantNonTraite']), (3, 1_800_000)); exporter('CSB', CLO + '/export', [BP[1], BL[1]]); refus(c('DUO').get(CLO), 403)
+    e = cloture(); r = {(x['nature'], x['objetId']): x['montant'] for x in restes()}; attend(r, {('MISE_DE_COTE', V0): 600_000, ('ENGAGEMENT', BP[0]): 800_000, ('PAIEMENT', BL[0]): 400_000}); attend((e['restes'], e['nonTraites'], e['montantNonTraite']), (3, 3, 1_800_000)); attend(sorted(x['objetId'] for p in range(3) for x in restes(page=p, size=1)), sorted((V0, BP[0], BL[0])), 'page par page'); refus(c('CSB').get(CLO + '/restes', size=101), 400); exporter('CSB', CLO + '/export', [BP[1], BL[1]]); refus(c('DUO').get(CLO), 403); refus(c('DUO').get(CLO + '/restes'), 403)
 
 
 @cas('TST-BUD-407-02', "Avant le 31 décembre : clôture refusée ; au 31, refusée tant que des restes ne sont pas traités, et ils sont listés")
@@ -243,7 +244,7 @@ def _():
 
 
 @cas('TST-BUD-408-04', "Liquidation non payée : la dette est reportée sans toucher les crédits de 2027 ; elle se paie encore après la clôture", 'H-28')
-def _(): a = situation('R_ENTRETIEN'); r = reussi(proposer('CSB', (BL[0], 'PAIEMENT'))).json[0]; reussi(trancher('DG', [r['id']])); attend(situation('R_ENTRETIEN'), a, 'ligne 2027'); attend([x['traite'] for x in cloture()['restes'] if x['objetId'] == BL[0]], [True])
+def _(): a = situation('R_ENTRETIEN'); r = reussi(proposer('CSB', (BL[0], 'PAIEMENT'))).json[0]; reussi(trancher('DG', [r['id']])); attend(situation('R_ENTRETIEN'), a, 'ligne 2027'); attend([x['traite'] for x in restes() if x['objetId'] == BL[0]], [True])
 
 
 @cas('TST-BUD-407-03', "Restes traités : le SB demande, le DG peut refuser avec un motif, puis valide ; personne d'autre ne clôt", 'H-28')

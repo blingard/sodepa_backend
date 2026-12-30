@@ -62,7 +62,7 @@ class ExerciceBudgetaireIntegrationTest extends BudgetaireIntegrationTest {
         assertThatThrownBy(() -> adapter.initCreer(new CreerExerciceInput(2027)))
                 .isInstanceOf(ApiException.class)
                 .hasFieldOrPropertyWithValue("code", "DOUBLON_CERTAIN")
-                .hasMessageContaining("Année de l'exercice identique à une fiche existante");
+                .hasMessageContaining("L'exercice 2027 existe déjà.");
     }
 
     @Test

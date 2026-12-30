@@ -22,6 +22,7 @@ import com.sodepa.erp.budgetaire.programmation.infrastructure.repo.PerformanceRe
 import com.sodepa.erp.budgetaire.projet.application.EtatProjet;
 import com.sodepa.erp.budgetaire.projet.application.TypeProposition;
 import com.sodepa.erp.budgetaire.projet.application.VoletBudget;
+import com.sodepa.erp.budgetaire.projet.application.inputs.DeclarerSansObjetInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.JoindreMaturationInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.LigneProposeeInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.LignePropositionInput;
@@ -236,6 +237,42 @@ public class PropositionAdapter {
         return fiche;
     }
 
+    /**
+     * Le programme n'a rien à budgétiser : une activité sans tâche ne se chiffre
+     * pas, et l'étape attendait alors son PPA sans fin (#278). La déclaration
+     * vaut transmission ; un renvoi rouvre la saisie.
+     */
+    @Transactional
+    public PropositionBudgetOutput declarerSansObjet(DeclarerSansObjetInput input) {
+        utilsService.hasPermission(Permissions.PROGRAMMER_BUDGET);
+        PropositionInput designee = input.proposition();
+        if (designee.type() != TypeProposition.PPA) {
+            throw new RequeteInvalideException("SANS_OBJET_RESERVE_AU_PPA",
+                    "Seul le PPA d'un programme se déclare sans objet : une unité transmet toujours son avant-projet.");
+        }
+        ExerciceBudgetaireEntity exercice = enCours.ouverte(designee.annee());
+        exigerAuteur(designee);
+        if (projetValide(exercice)) {
+            throw new ConflitMetierException("PROJET_VALIDE", PROJET_VALIDE);
+        }
+        PropositionEntity proposition = trouverOuCreer(exercice, designee);
+        proposition.getCircuit().exigerBrouillon("Cette proposition");
+        if (!ligneRepository.findByPropositionIdIn(List.of(proposition.getId())).isEmpty()) {
+            throw new ConflitMetierException("PROPOSITION_CHIFFREE",
+                    "Ce PPA a des lignes : supprimez-les avant de le déclarer sans objet, ou transmettez-le.");
+        }
+        proposition.setSansObjetMotif(texte(input.motif(), 1000, "MOTIF_OBLIGATOIRE",
+                "Indiquez pourquoi le programme n'a rien à budgétiser, en 1 000 caractères au plus."));
+        proposition.getCircuit().soumettre(moi(), horloge.instant());
+        propositionRepository.saveAndFlush(proposition);
+        avancement.changee(exercice.getId(), TypeProposition.PPA);
+        PropositionBudgetOutput fiche = fiche(exercice, designee);
+        destinataires.prevenir(ActeurCampagne.GROUPE_DE_TRAVAIL, exercice.getId(), moi(), "PPA déclaré sans objet",
+                fiche.libelle() + " n'a rien à budgétiser pour " + exercice.getAnnee() + " : "
+                        + proposition.getSansObjetMotif());
+        return fiche;
+    }
+
     @Transactional
     public PropositionBudgetOutput renvoyerProposition(RenvoyerPropositionInput input) {
         utilsService.hasPermission(Permissions.GET_BUDGET_CAMPAGNE_INFO);
@@ -253,6 +290,7 @@ public class PropositionAdapter {
         String auteur = proposition.getCircuit().getSoumisPar();
         proposition.getCircuit().renvoyer(texte(input.motif(), 1000, "MOTIF_OBLIGATOIRE", "Indiquez le motif du renvoi."),
                 "Cette proposition");
+        proposition.setSansObjetMotif(null);
         propositionRepository.saveAndFlush(proposition);
         avancement.changee(exercice.getId(), designee.type());
         destinataires.prevenir(DestinatairesBudget.compte(auteur), moi(), "Propositions " + exercice.getAnnee()
@@ -267,13 +305,17 @@ public class PropositionAdapter {
         utilsService.hasPermission(permission(input.type()));
         exigerAuteur(input);
         exigerSaisieOuverte(exercice, input);
-        PropositionEntity proposition = propositionRepository.trouver(exercice.getId(), input.type(), input.objetId())
+        PropositionEntity proposition = trouverOuCreer(exercice, input);
+        proposition.getCircuit().exigerBrouillon("Cette proposition");
+        return proposition;
+    }
+
+    private PropositionEntity trouverOuCreer(ExerciceBudgetaireEntity exercice, PropositionInput input) {
+        return propositionRepository.trouver(exercice.getId(), input.type(), input.objetId())
                 .orElseGet(() -> propositionRepository.saveAndFlush(PropositionEntity.builder().id(UUID.randomUUID())
                         .exerciceId(exercice.getId()).type(input.type())
                         .programmeId(input.type() == TypeProposition.PPA ? input.objetId() : null)
                         .structureId(input.type() == TypeProposition.PPA ? null : input.objetId()).build()));
-        proposition.getCircuit().exigerBrouillon("Cette proposition");
-        return proposition;
     }
 
     private void exigerSaisieOuverte(ExerciceBudgetaireEntity exercice, PropositionInput input) {
@@ -398,7 +440,9 @@ public class PropositionAdapter {
                 auteur && circuit.brouillon() ? blocage : null, auteur && ouverte,
                 auteur && ouverte && !lignes.isEmpty() && (programme != null
                         || utilsService.detientUnePermission(Permissions.TRANSMETTRE_BUDGET_AVANT_PROJET)),
-                circuit.soumis() && enCours.estOuverte(exercice) && !projetValide(exercice) && peutRenvoyer(exercice));
+                circuit.soumis() && enCours.estOuverte(exercice) && !projetValide(exercice) && peutRenvoyer(exercice),
+                auteur && programme != null && circuit.brouillon() && lignes.isEmpty() && enCours.estOuverte(exercice)
+                        && !projetValide(exercice), saisie.map(PropositionEntity::getSansObjetMotif).orElse(null));
     }
 
     /** Budgétisé de chaque activité en regard de son CDMT (US-BUD-507). */
@@ -422,7 +466,8 @@ public class PropositionAdapter {
         List<PropositionLigneEntity> siennes = p == null ? List.of() : lignes.getOrDefault(p.getId(), List.of());
         return new PropositionResumeOutput(type, objetId, libelle, p == null ? null : p.getCircuit().getEtat(),
                 p == null ? null : p.getCircuit().getMotifRenvoi(), p == null || p.getCircuit().brouillon() ? null
-                : p.getCircuit().getSoumisLe(), total(siennes, noms, true), total(siennes, noms, false), mien);
+                : p.getCircuit().getSoumisLe(), total(siennes, noms, true), total(siennes, noms, false), mien,
+                p == null ? null : p.getSansObjetMotif());
     }
 
     private static long total(List<PropositionLigneEntity> lignes, Noms noms, boolean depenses) {

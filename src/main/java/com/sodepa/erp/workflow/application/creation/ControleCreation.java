@@ -58,7 +58,7 @@ public class ControleCreation {
             List<Ressemblance> ressemblances = new ArrayList<>(regle.existants(cle));
             ressemblances.addAll(enAttente(regle.type(), cle.valeur(), saisieExclue));
             if (!ressemblances.isEmpty()) {
-                liste.add(constatDeDoublon(cle, ressemblances));
+                liste.add(constatDeDoublon(regle, cle, ressemblances));
             }
         });
         return new VerificationCreation(liste);
@@ -102,7 +102,7 @@ public class ControleCreation {
         cleDe(regle, formulaire).filter(CleDoublon::bloquante).ifPresent(cle -> {
             List<Ressemblance> existants = regle.existants(cle);
             if (!existants.isEmpty()) {
-                liste.add(constatDeDoublon(cle, existants));
+                liste.add(constatDeDoublon(regle, cle, existants));
             }
         });
         if (!liste.isEmpty()) {
@@ -137,14 +137,15 @@ public class ControleCreation {
         return resultat;
     }
 
-    private static Constat constatDeDoublon(CleDoublon cle, List<Ressemblance> ressemblances) {
+    private static Constat constatDeDoublon(RegleDeCreation<?> regle, CleDoublon cle, List<Ressemblance> ressemblances) {
         boolean existe = ressemblances.stream().anyMatch(r -> Ressemblance.EXISTANT.equals(r.origine()));
         String ou = existe ? "une fiche existante" : "une création en attente de validation";
         String quoi = cle.libelle().isEmpty() ? "Valeur"
                 : Character.toUpperCase(cle.libelle().charAt(0)) + cle.libelle().substring(1);
         if (cle.bloquante()) {
-            return new Constat(cle.champ(), Constat.DOUBLON_CERTAIN,
-                    quoi + " identique à " + ou + " : la création est impossible.", true, ressemblances);
+            String message = (existe ? regle.messageExistant(cle) : Optional.<String>empty())
+                    .orElse(quoi + " identique à " + ou + " : la création est impossible.");
+            return new Constat(cle.champ(), Constat.DOUBLON_CERTAIN, message, true, ressemblances);
         }
         return new Constat(cle.champ(), Constat.DOUBLON_PROBABLE,
                 quoi + " identique à " + ou + " : il s'agit peut-être d'un doublon.", false, ressemblances);

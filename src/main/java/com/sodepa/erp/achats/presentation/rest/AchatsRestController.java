@@ -206,7 +206,7 @@ public class AchatsRestController {
      * @param ligneBudgetaireId autre ligne à viser ; celle de la demande à défaut
      */
     @PostMapping("/expressions-besoin/{id}/demander-visa")
-    @PreAuthorize("hasAuthority('UPDATE_EXPRESSION')")
+    @PreAuthorize("hasAuthority('CREATE_EXPRESSION')")
     @Operation(summary = "Demander le visa budgétaire d'une expression de besoin")
     public ExpressionBesoinResponse demanderVisa(@PathVariable UUID id,
                                                  @RequestParam(required = false) UUID ligneBudgetaireId) {
