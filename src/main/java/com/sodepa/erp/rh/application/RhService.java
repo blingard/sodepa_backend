@@ -9,7 +9,7 @@ import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.workflow.application.WorkflowService;
@@ -78,7 +78,7 @@ public class RhService {
     private final PostesOccupes postesOccupes;
     private final UserRepository userRepository;
     private final DerogationPermissionRepository derogationPermissionRepository;
-    private final ClickHouseManager clickHouseManager;
+    private final AuditEventPublisher auditEventPublisher;
     private final UtilsService utilsService;
     private final ObjectMapper objectMapper;
         private final ContratTravailRepository contratTravailRepository;
@@ -1070,7 +1070,7 @@ public class RhService {
             }
 
             String payloadStr = objectMapper.writeValueAsString(payloadObj);
-            clickHouseManager.saveMakerChecker(
+            auditEventPublisher.publishMakerChecker(
                     MakerCheckerMessageInput.builder()
                             .id(UUID.randomUUID())
                             .entityName(entityName)

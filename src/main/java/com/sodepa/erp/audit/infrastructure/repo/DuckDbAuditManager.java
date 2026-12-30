@@ -1,11 +1,16 @@
 package com.sodepa.erp.audit.infrastructure.repo;
 
+import com.sodepa.erp.configuration.RequestTrackingEvent;
 import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
 
 import java.sql.*;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +22,7 @@ import java.util.UUID;
  * Permet de stocker les clés d'idempotence et les traces d'activité utilisateur hors de PostgreSQL.
  */
 @Component
+@Slf4j
 @DependsOn("clickHouseManager")
 public class DuckDbAuditManager {
 
@@ -189,6 +195,43 @@ public class DuckDbAuditManager {
             pstmt.executeUpdate();
         } catch (SQLException e) {
             // Log d'erreur silencieux pour ne pas bloquer la transaction métier principale en cas de pépin d'audit
+        }
+    }
+
+    /**
+     * Enregistre un lot d'appels dans le journal local, à leur date. Un lot représenté après une attente de
+     * ClickHouse ne s'y écrit pas deux fois.
+     */
+    public void saveUserActivities(List<JournalClickHouse.Trace<RequestTrackingEvent>> traces) {
+        String sql = "INSERT INTO user_activities (id, user_id, username, session_id, action, method, uri, idempotency_key, timestamp, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING";
+        try (Connection conn = getConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            conn.setAutoCommit(false);
+            try {
+                for (JournalClickHouse.Trace<RequestTrackingEvent> trace : traces) {
+                    RequestTrackingEvent t = trace.contenu();
+                    pstmt.setString(1, trace.id().toString());
+                    pstmt.setString(2, t.userId() != null ? t.userId() : "ANONYMOUS");
+                    pstmt.setString(3, t.username() != null ? t.username() : "ANONYMOUS");
+                    pstmt.setString(4, t.sessionId() != null ? t.sessionId() : "NO_SESSION");
+                    pstmt.setString(5, "HTTP_" + t.responseStatus());
+                    pstmt.setString(6, t.httpMethod());
+                    pstmt.setString(7, t.uri());
+                    pstmt.setString(8, t.correlationId());
+                    pstmt.setObject(9, LocalDateTime.ofInstant(t.timestamp() != null ? t.timestamp() : Instant.now(), ZoneId.systemDefault()));
+                    pstmt.setString(10, t.remoteIp());
+                    pstmt.addBatch();
+                }
+                pstmt.executeBatch();
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            // Journal local de confort : la trace qui fait foi part vers ClickHouse.
+            log.debug("[AUDIT] Journal local DuckDB non écrit : {}", e.getMessage());
         }
     }
 

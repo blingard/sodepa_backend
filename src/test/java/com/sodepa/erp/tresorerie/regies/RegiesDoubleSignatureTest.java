@@ -1,7 +1,7 @@
 package com.sodepa.erp.tresorerie.regies;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
 import com.sodepa.erp.share.UserData;
 import com.sodepa.erp.share.UtilsService;
@@ -67,7 +67,7 @@ class RegiesDoubleSignatureTest {
     @Mock private ParametreConfigurationService configService;
     @Mock private WorkflowService workflowService;
     @Mock private UtilsService utilsService;
-    @Mock private ClickHouseManager clickHouseManager;
+    @Mock private AuditEventPublisher auditEventPublisher;
 
     private RegiesTresorerieService service;
     private TresorerieRegieEntity regie;
@@ -75,7 +75,7 @@ class RegiesDoubleSignatureTest {
     @BeforeEach
     void preparer() {
         service = new RegiesTresorerieService(regieRepository, approvRepository, depenseRepository,
-                configService, workflowService, utilsService, new ObjectMapper(), clickHouseManager, null, null, null);
+                configService, workflowService, utilsService, new ObjectMapper(), auditEventPublisher, null, null, null);
         regie = TresorerieRegieEntity.builder().id(UUID.randomUUID()).code("REGIE_NDOKAYO").nom("Régie du ranch de Ndokayo")
                 .soldeActuelFcfa(new BigDecimal("150000")).build();
         lenient().when(approvRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));

@@ -1,11 +1,15 @@
 package com.sodepa.erp.configuration;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.*;
+import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.retry.MessageRecoverer;
 import org.springframework.amqp.rabbit.retry.RepublishMessageRecoverer;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
-import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.amqp.support.converter.SmartMessageConverter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -13,6 +17,7 @@ import org.springframework.context.annotation.Configuration;
  * Configuration AMQP pour RabbitMQ déclarant les échangeurs, les files d'attente, la DLQ et la sérialisation JSON.
  */
 @Configuration
+@Slf4j
 public class RabbitMqConfig {
 
     public static final String AUDIT_EXCHANGE = "sodepa.audit.exchange";
@@ -22,13 +27,18 @@ public class RabbitMqConfig {
     public static final String AUDIT_DLQ = "sodepa.audit.dlq";
 
     public static final String MAKER_CHECKER_QUEUE = "sodepa.audit.makerchecker.queue";
+    public static final String WORKFLOW_QUEUE = "sodepa.audit.workflow.queue";
     public static final String GED_AUDIT_QUEUE = "sodepa.ged.audit.queue";
 
     public static final String ROUTING_TRANSACTION = "audit.transaction";
     public static final String ROUTING_ACTIVITY = "audit.activity";
     public static final String ROUTING_MAKER_CHECKER = "audit.makerchecker";
+    public static final String ROUTING_WORKFLOW = "audit.workflow";
     public static final String ROUTING_GED_AUDIT = "audit.ged";
     public static final String ROUTING_DLQ = "audit.dlq";
+
+    /** Fabrique des consommateurs d'audit : des lots, et un lot non écrit retourne dans sa file. */
+    public static final String FABRIQUE_AUDIT = "fabriqueAuditParLots";
 
     public static final String NOTIF_EXCHANGE = "sodepa.notifications.exchange";
     public static final String NOTIF_DLX_EXCHANGE = "sodepa.notifications.dlx";
@@ -110,6 +120,37 @@ public class RabbitMqConfig {
         return BindingBuilder.bind(makerCheckerQueue).to(auditExchange).with(ROUTING_MAKER_CHECKER);
     }
 
+    /** File des événements de circuits de validation. */
+    @Bean
+    public Queue workflowAuditQueue() {
+        return QueueBuilder.durable(WORKFLOW_QUEUE).build();
+    }
+
+    @Bean
+    public Binding bindingWorkflowAudit(Queue workflowAuditQueue, TopicExchange auditExchange) {
+        return BindingBuilder.bind(workflowAuditQueue).to(auditExchange).with(ROUTING_WORKFLOW);
+    }
+
+    /**
+     * Consommateurs d'audit (#284). Le lot part quand il est plein ou après une seconde. Pas de nouvel essai
+     * intercepté ici : le consommateur distingue lui-même un ClickHouse arrêté, qu'on attend, d'une trace refusée.
+     */
+    @Bean(FABRIQUE_AUDIT)
+    public SimpleRabbitListenerContainerFactory fabriqueAuditParLots(
+            ConnectionFactory connectionFactory, @Value("${audit.clickhouse.lot:250}") int lot) {
+        SimpleRabbitListenerContainerFactory fabrique = new SimpleRabbitListenerContainerFactory();
+        fabrique.setConnectionFactory(connectionFactory);
+        fabrique.setBatchListener(true);
+        fabrique.setConsumerBatchEnabled(true);
+        fabrique.setBatchSize(lot);
+        fabrique.setPrefetchCount(lot);
+        fabrique.setBatchReceiveTimeout(1_000L);
+        fabrique.setDefaultRequeueRejected(true);
+        // L'attente de ClickHouse est déjà journalisée une fois par le consommateur : pas de trace d'erreur à chaque essai.
+        fabrique.setErrorHandler(e -> log.debug("[AUDIT] Lot remis en file : {}", e.getMessage()));
+        return fabrique;
+    }
+
     /**
      * File d'attente durable dédiée à la réplication analytique GED / Service Courrier vers ClickHouse.
      */
@@ -155,8 +196,11 @@ public class RabbitMqConfig {
     }
 
     @Bean
-    public MessageConverter messageConverter() {
-        return new Jackson2JsonMessageConverter();
+    public SmartMessageConverter messageConverter() {
+        Jackson2JsonMessageConverter convertisseur = new Jackson2JsonMessageConverter();
+        // Un identifiant par message : une trace représentée après une coupure ne s'écrit pas deux fois au journal.
+        convertisseur.setCreateMessageIds(true);
+        return convertisseur;
     }
 
     @Bean

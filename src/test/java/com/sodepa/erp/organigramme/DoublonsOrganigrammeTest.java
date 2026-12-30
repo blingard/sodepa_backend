@@ -1,7 +1,7 @@
 package com.sodepa.erp.organigramme;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.organigramme.application.inputs.AffecterCollaborateurInput;
 import com.sodepa.erp.organigramme.application.inputs.CreerDelegationInput;
 import com.sodepa.erp.organigramme.application.inputs.CreerPosteInput;
@@ -95,7 +95,7 @@ class DoublonsOrganigrammeTest {
     void preparer() {
         adapter = new OrganigrammeAdapter(unites, postes, affectations, mock(OrganigrammeVersionRepository.class),
                 delegations, comptes, mock(TypeStructureRepository.class), mock(ObjectifUniteRepository.class), employes,
-                workflow, utils, new ObjectMapper().findAndRegisterModules(), mock(ClickHouseManager.class),
+                workflow, utils, new ObjectMapper().findAndRegisterModules(), mock(AuditEventPublisher.class),
                 new ControleCreation(demandes, saisies), new GenerateurDeCodes(null),
                 new RegleCreationUnite(() -> adapter, unites), new RegleCreationPoste(() -> adapter, postes),
                 new RegleCreationAffectation(() -> adapter, affectations),

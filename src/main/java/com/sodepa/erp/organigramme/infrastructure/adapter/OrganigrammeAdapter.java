@@ -11,7 +11,7 @@ import com.sodepa.erp.share.doublons.VerificationCreation;
 import com.sodepa.erp.workflow.application.creation.ControleCreation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.organigramme.application.exceptions.BudgetedHeadcountExceededException;
 import com.sodepa.erp.organigramme.application.exceptions.ConflictAffectationException;
@@ -72,7 +72,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
     private final WorkflowService workflowService;
     private final UtilsService utilsService;
     private final ObjectMapper objectMapper;
-    private final ClickHouseManager clickHouseManager;
+    private final AuditEventPublisher auditEventPublisher;
     private final ControleCreation controleCreation;
     private final GenerateurDeCodes codes;
     private final RegleCreationUnite regleUnite;
@@ -110,7 +110,7 @@ public class OrganigrammeAdapter implements OrganigrammePort, HierarchieResoluti
             }
 
             String payloadStr = objectMapper.writeValueAsString(payloadObj);
-            clickHouseManager.saveMakerChecker(
+            auditEventPublisher.publishMakerChecker(
                     MakerCheckerMessageInput.builder()
                             .id(UUID.randomUUID())
                             .entityName(entityName)

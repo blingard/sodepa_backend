@@ -1,7 +1,7 @@
 package com.sodepa.erp.rh;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.organigramme.infrastructure.adapter.PostesOccupes;
 import com.sodepa.erp.organigramme.infrastructure.repo.DerogationPermissionRepository;
 import com.sodepa.erp.organigramme.infrastructure.repo.UniteOrganisationnelleRepository;
@@ -80,7 +80,7 @@ class DoublonsRhTest {
     @BeforeEach
     void preparer() {
         rh = new RhService(employes, grilles, unites, mock(PostesOccupes.class), comptes, derogations,
-                mock(ClickHouseManager.class), utils, new ObjectMapper().findAndRegisterModules(),
+                mock(AuditEventPublisher.class), utils, new ObjectMapper().findAndRegisterModules(),
                 mock(ContratTravailRepository.class), workflow, mock(WorkflowStateService.class),
                 new ControleCreation(demandes, saisies), new RegleCreationEmploye(() -> rh, employes),
                 new RegleCreationDerogation(() -> rh, derogations));
