@@ -4,8 +4,10 @@ import com.sodepa.erp.utils.MakerCheckerEntityName;
 import com.sodepa.erp.utils.Permissions;
 
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Permission exigée pour décider (valider ou rejeter) une demande maker-checker,
@@ -78,6 +80,25 @@ public final class PermissionsDeDecision {
     /** Permission de décision de l'objet ; vide pour un objet sans contrôle à la décision. */
     public static Optional<Permissions> pour(MakerCheckerEntityName objet) {
         return Optional.ofNullable(objet == null ? null : TABLE.get(objet));
+    }
+
+    /**
+     * Droits que le moteur prête à la personne qui rejette une tâche de ce circuit.
+     * Un achat se décide en plus dans le périmètre du valideur : celui d'une étape
+     * intermédiaire (le contrôle de gestion, par exemple) peut être d'une autre unité.
+     */
+    static Set<Permissions> pourRejeter(MakerCheckerEntityName objet) {
+        Set<Permissions> droits = EnumSet.noneOf(Permissions.class);
+        pour(objet).ifPresent(droits::add);
+        if (objet == null) {
+            return droits;
+        }
+        switch (objet) {
+            case EXPRESSION_BESOIN, MARCHE_DOSSIER, MARCHE_RECEPTION_PV, LIQUIDATION_FACTURE ->
+                    droits.add(Permissions.ACHATS_TOUTES_STRUCTURES);
+            default -> { }
+        }
+        return droits;
     }
 
     /** Objets couverts, pour les tests de cohérence. */
