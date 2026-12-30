@@ -94,11 +94,11 @@ class ImputationHorsCreationTest {
             new ObjectMapper().findAndRegisterModules(), regleExpression, regleDossier);
 
     ImputationHorsCreationTest() {
-        LigneImputable ligne = new LigneImputable(choisie, REFERENCE, "DAF — Tâche / Nature", 2026, 0);
+        LigneImputable ligne = new LigneImputable(choisie, REFERENCE, "DAF — Tâche / Nature", 2026, 0, false);
         when(lignes.imputable(choisie)).thenReturn(Optional.of(ligne));
         when(lignes.imputable(close)).thenReturn(Optional.empty());
         when(lignes.ligne(choisie)).thenReturn(Optional.of(ligne));
-        when(lignes.ligne(close)).thenReturn(Optional.of(new LigneImputable(close, "X × Y", "Ancienne", 2020, 0)));
+        when(lignes.ligne(close)).thenReturn(Optional.of(new LigneImputable(close, "X × Y", "Ancienne", 2020, 0, false)));
         when(lignes.existe("ambigu")).thenReturn(true);
         when(lignes.compter("ambigu")).thenReturn(2L);
         when(lignes.existe("unique")).thenReturn(true);
@@ -215,7 +215,7 @@ class ImputationHorsCreationTest {
     @DisplayName("liste des lignes imputables d'une étape : options par identifiant ; une ligne close s'affiche encore")
     void listeDesLignes() {
         LignesImputablesReferencesCircuit liste = new LignesImputablesReferencesCircuit(lignes);
-        when(lignes.rechercher("p01")).thenReturn(List.of(new LigneImputable(choisie, REFERENCE, "DAF — Tâche / Nature", 2026, 0)));
+        when(lignes.rechercher("p01")).thenReturn(List.of(new LigneImputable(choisie, REFERENCE, "DAF — Tâche / Nature", 2026, 0, false)));
 
         assertThat(liste.rechercher("p01", 10)).containsExactly(new OptionReference(choisie.toString(), REFERENCE,
                 REFERENCE + " — DAF — Tâche / Nature (exercice 2026)"));

@@ -55,8 +55,10 @@ public interface LignesImputables {
      *
      * @param reference forme « élément × nature » que {@link #existe} accepte
      * @param exercice   année de l'exercice
-     * @param disponible crédit encore disponible, en FCFA
+     * @param disponible crédit encore disponible, en FCFA ; sous régime transitoire, reste du plafond de la ligne
+     * @param transitoire le budget n'est pas exécutoire : la ligne se dépense dans la limite de son plafond
      */
-    record LigneImputable(java.util.UUID id, String reference, String libelle, int exercice, long disponible) {
+    record LigneImputable(java.util.UUID id, String reference, String libelle, int exercice, long disponible,
+                          boolean transitoire) {
     }
 }

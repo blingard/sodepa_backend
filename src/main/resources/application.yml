@@ -110,6 +110,8 @@ server:
   tomcat:
     remoteip:
       internal-proxies: ${SODEPA_PROXIES_DE_CONFIANCE:}
+    # Tomcat coupe à 512 octets l'en-tête d'un fichier joint : un nom long et accentué les dépasse.
+    max-part-header-size: 4KB
 
 # Keycloak Admin
 keycloak:

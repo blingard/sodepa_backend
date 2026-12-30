@@ -11,8 +11,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.WorkbookUtil;
-import org.apache.poi.xssf.usermodel.XSSFFont;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.openpdf.text.Document;
 import org.openpdf.text.DocumentException;
 import org.openpdf.text.Element;
@@ -77,10 +76,11 @@ public class ExportTableaux {
     // ─── Excel ──────────────────────────────────────────────────────────────
 
     private byte[] excel(List<TableauExport> tableaux) {
-        try (XSSFWorkbook classeur = new XSSFWorkbook(); ByteArrayOutputStream sortie = new ByteArrayOutputStream()) {
-            XSSFFont gras = classeur.createFont();
+        // Les lignes s'écrivent au fil de l'eau : un classeur de 25 000 lignes ne tient pas en mémoire.
+        try (SXSSFWorkbook classeur = new SXSSFWorkbook(200); ByteArrayOutputStream sortie = new ByteArrayOutputStream()) {
+            org.apache.poi.ss.usermodel.Font gras = classeur.createFont();
             gras.setBold(true);
-            XSSFFont grand = classeur.createFont();
+            org.apache.poi.ss.usermodel.Font grand = classeur.createFont();
             grand.setBold(true);
             grand.setFontHeightInPoints((short) 14);
 

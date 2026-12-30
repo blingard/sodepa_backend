@@ -67,4 +67,9 @@ public class RegleCreationExercice implements RegleDeCreation<CreerExerciceInput
     public List<Ressemblance> existants(CleDoublon cle) {
         return RegleDeCreation.existants(TYPE, exercices.memeAnnee(cle.valeur()));
     }
+
+    @Override
+    public Optional<String> messageExistant(CleDoublon cle) {
+        return Optional.of("L'exercice " + cle.valeur() + " existe déjà.");
+    }
 }

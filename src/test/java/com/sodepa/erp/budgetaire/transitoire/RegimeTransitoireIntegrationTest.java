@@ -3,6 +3,8 @@ package com.sodepa.erp.budgetaire.transitoire;
 import com.sodepa.erp.budgetaire.BudgetaireIntegrationTest;
 import com.sodepa.erp.budgetaire.JeuBudgetaire;
 import com.sodepa.erp.budgetaire.commun.ChangerEtatInput;
+import com.sodepa.erp.budgetaire.depense.infrastructure.adapter.LignesDepense;
+import com.sodepa.erp.budgetaire.depense.infrastructure.entities.ImputationLigne;
 import com.sodepa.erp.budgetaire.execution.application.ExecutionBudgetaire;
 import com.sodepa.erp.budgetaire.execution.application.inputs.EngagementInput;
 import com.sodepa.erp.budgetaire.execution.application.inputs.Imputation;
@@ -14,6 +16,7 @@ import com.sodepa.erp.budgetaire.execution.infrastructure.adapter.MoteurExecutio
 import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.ligne.application.SituationLigne;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LignesImputablesAdapter;
 import com.sodepa.erp.budgetaire.transitoire.application.inputs.AutoriserRegimeTransitoireInput;
 import com.sodepa.erp.budgetaire.transitoire.application.outputs.RegimeTransitoireOutput;
 import com.sodepa.erp.budgetaire.transitoire.infrastructure.adapter.RegimeTransitoireAdapter;
@@ -41,6 +44,9 @@ class RegimeTransitoireIntegrationTest extends BudgetaireIntegrationTest {
     @Autowired private ExecutionBudgetaire execution;
     @Autowired private LigneBudgetaireAdapter lignes;
     @Autowired private TestEntityManager em;
+
+    @Autowired private LignesImputablesAdapter imputables;
+    @Autowired private LignesDepense depenses;
 
     private JeuBudgetaire jeu;
     private UUID salaires;
@@ -106,11 +112,34 @@ class RegimeTransitoireIntegrationTest extends BudgetaireIntegrationTest {
     }
 
     @Test
+    @DisplayName("La ligne à imputer affiche le reste de son plafond, celui que le contrôle applique, et zéro hors liste")
+    void resteAffiche() {
+        assertThat(imputables.imputable(ligneSalaires)).as("sans régime, l'exercice n'est pas proposé").isEmpty();
+        autoriser();
+        engager("P-1", ligneSalaires, 80_000_000L, LocalDate.of(2026, 11, 10), true).exigerAcceptee();
+
+        assertThat(imputables.imputable(ligneSalaires)).hasValueSatisfying(l -> {
+            assertThat(l.transitoire()).isTrue();
+            // Onze douzièmes de 960 M au 30/11, moins 80 M engagés.
+            assertThat(l.disponible()).isEqualTo(800_000_000L);
+        });
+        assertThat(engager("P-2", ligneSalaires, 800_000_001L, null, true).refus().disponible())
+                .isEqualTo(800_000_000L);
+        assertThat(imputables.rechercher("")).filteredOn(l -> l.id().equals(ligneVaccins)).singleElement()
+                .satisfies(l -> assertThat(l.disponible()).isZero());
+        assertThat(depenses.decrire(List.of(ligneSalaires)).de(List.of(new ImputationLigne(ligneSalaires, 1L))))
+                .singleElement().satisfies(i -> {
+                    assertThat(i.disponible()).isEqualTo(800_000_000L);
+                    assertThat(i.transitoire()).isTrue();
+                });
+    }
+
+    @Test
     @DisplayName("À l'ouverture des crédits, les engagements transitoires pèsent déjà sur leurs lignes ; elles ne se suppriment plus")
     void reprise() {
         autoriser();
         engager("P-1", ligneSalaires, 78_000_000L, LocalDate.of(2026, 1, 10), true).exigerAcceptee();
-        assertThatThrownBy(() -> lignes.initSupprimer(new ChangerEtatInput(ligneSalaires, null)))
+        assertThatThrownBy(() -> lignes.initSupprimer(new ChangerEtatInput(ligneSalaires, "Doublon")))
                 .isInstanceOf(ConflitMetierException.class).hasFieldOrPropertyWithValue("code", "LIGNE_DEJA_ENGAGEE");
 
         em.getEntityManager().createNativeQuery("UPDATE budget_exercice SET etat = 'EXECUTOIRE', "

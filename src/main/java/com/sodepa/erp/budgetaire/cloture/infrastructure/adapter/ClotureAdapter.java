@@ -1,6 +1,7 @@
 package com.sodepa.erp.budgetaire.cloture.infrastructure.adapter;
 
 import com.sodepa.erp.budgetaire.cloture.application.inputs.ExporterClotureInput;
+import com.sodepa.erp.budgetaire.cloture.application.inputs.ListerRestesInput;
 import com.sodepa.erp.budgetaire.cloture.application.inputs.RefuserClotureInput;
 import com.sodepa.erp.budgetaire.cloture.application.outputs.ClotureOutput;
 import com.sodepa.erp.budgetaire.cloture.application.outputs.ReportOutput;
@@ -23,15 +24,20 @@ import com.sodepa.erp.share.UtilsService;
 import com.sodepa.erp.share.erreurs.AccesRefuseException;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
 import com.sodepa.erp.share.erreurs.RessourceIntrouvableException;
+import com.sodepa.erp.utils.PageRecord;
 import com.sodepa.erp.utils.Permissions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -102,11 +108,32 @@ public class ClotureAdapter {
     public ClotureOutput etatCloture(Integer annee) {
         utilsService.hasPermission(Permissions.GET_BUDGET_RAPPORT_INFO);
 
+        return etat(aLire(annee));
+    }
+
+    /** À traiter d'abord : une fin d'année en compte des centaines, la page d'accueil n'en porte que le nombre (#278). */
+    @Transactional(readOnly = true)
+    public PageRecord<ResteOutput> listerRestes(ListerRestesInput input) {
+        utilsService.hasPermission(Permissions.GET_BUDGET_RAPPORT_INFO);
+
+        List<ResteOutput> restes = restes(aLire(input.annee()));
+        Pageable page = CircuitReferentielBudgetaire.page(input.pageable(), Sort.unsorted());
+        int debut = (int) Math.min(page.getOffset(), restes.size());
+        return CircuitReferentielBudgetaire.versPageRecord(new PageImpl<>(
+                restes.subList(debut, Math.min(debut + page.getPageSize(), restes.size())), page, restes.size()));
+    }
+
+    private ExerciceBudgetaireEntity aLire(Integer annee) {
         if (!perimetre.courant().toutes()) {
             throw new AccesRefuseException("La clôture porte sur toutes les structures : elle est réservée au Service"
                     + " du Budget et à la Direction Générale.");
         }
-        return etat(exerciceRepository.findByAnnee(annee).orElseThrow(() -> inconnu(annee)));
+        return exerciceRepository.findByAnnee(annee).orElseThrow(() -> inconnu(annee));
+    }
+
+    private List<ResteOutput> restes(ExerciceBudgetaireEntity e) {
+        return restesExercice.lire(e, reportRepository.findByExerciceIdOrderByProposeLe(e.getId())).stream()
+                .sorted(Comparator.comparing(ResteOutput::traite)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -118,7 +145,7 @@ public class ClotureAdapter {
                 e.nonTraites() + " reste(s) à traiter pour " + fcfa(e.montantNonTraite()) + " · Crédits non consommés : "
                         + fcfa(e.creditsNonConsommes()), export.edition());
         return export.exporter("restes-" + e.annee(), input.format(), List.of(
-                ExportListe.tableau("État des restes " + e.annee(), contexte, RESTES, e.restes()),
+                ExportListe.tableau("État des restes " + e.annee(), contexte, RESTES, restes(aLire(input.annee()))),
                 ExportListe.tableau("Reports", List.of(), REPORTS, e.reports())));
     }
 
@@ -227,7 +254,7 @@ public class ClotureAdapter {
         List<ResteOutput> restes = restesExercice.lire(e, reports);
         List<ResteOutput> aTraiter = restes.stream().filter(r -> !r.traite()).toList();
         NomsActeurs noms = circuit.noms(Stream.of(e.getClotureDemandeePar(), e.getClosPar()));
-        return new ClotureOutput(e.getAnnee(), e.getEtat(), e.getDateFin(), restes, aTraiter.size(),
+        return new ClotureOutput(e.getAnnee(), e.getEtat(), e.getDateFin(), restes.size(), aTraiter.size(),
                 aTraiter.stream().mapToLong(ResteOutput::montant).sum(), fiches.de(reports),
                 e.getEtat() == EtatExercice.CLOS ? e.getCreditsAnnules() : reportRepository.creditsNonConsommes(e.getId()),
                 exerciceRepository.findByAnnee(e.getAnnee() + 1).filter(s -> s.getEtat() == EtatExercice.EXECUTOIRE)

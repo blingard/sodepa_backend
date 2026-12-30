@@ -182,9 +182,23 @@ public class GestionnaireErreursApi {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> traiterFichierTropVolumineux(
             MaxUploadSizeExceededException ex, HttpServletRequest requete) {
+        if (nomTropLong(ex)) {
+            return reponse(HttpStatus.BAD_REQUEST, "NOM_FICHIER_TROP_LONG",
+                    "Le nom du fichier est trop long : renommez-le, puis joignez-le de nouveau.", null, requete);
+        }
         log.warn("Fichier trop volumineux sur {} : {}", requete.getRequestURI(), ex.getMessage());
         return reponse(HttpStatus.PAYLOAD_TOO_LARGE, "FICHIER_TROP_VOLUMINEUX",
                 "La taille du fichier dépasse la limite maximale autorisée.", null, requete);
+    }
+
+    /** Tomcat range aussi sous « trop volumineux » un en-tête de fichier trop long ; seul son nom peut l'allonger. */
+    private static boolean nomTropLong(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (String.valueOf(cause.getMessage()).toLowerCase(java.util.Locale.ROOT).contains("header")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

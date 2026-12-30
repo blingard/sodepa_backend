@@ -1,5 +1,6 @@
 package com.sodepa.erp.share.erreurs;
 
+import org.apache.tomcat.util.http.fileupload.impl.SizeLimitExceededException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -56,6 +58,21 @@ class GestionnaireErreursApiTest {
                 new ConflitMetierException("EXERCICE_EXISTANT", "L'exercice 2027 existe déjà."), requete);
 
         assertThat(reponse.getBody()).doesNotContainKey("details").doesNotContainKey("errors");
+    }
+
+    @Test
+    @DisplayName("Un nom de fichier trop long se dit, il ne passe pas pour un fichier trop lourd (#278)")
+    void nomDeFichierTropLong() {
+        MaxUploadSizeExceededException enTete = new MaxUploadSizeExceededException(-1, new IllegalStateException(
+                new SizeLimitExceededException("Header section has more than 4096 bytes (maybe it is not properly terminated)", 4096, 4096)));
+
+        ResponseEntity<Map<String, Object>> nom = gestionnaire.traiterFichierTropVolumineux(enTete, requete);
+        assertThat(nom.getStatusCode().value()).isEqualTo(400);
+        assertThat(nom.getBody()).containsEntry("code", "NOM_FICHIER_TROP_LONG");
+
+        ResponseEntity<Map<String, Object>> poids = gestionnaire.traiterFichierTropVolumineux(
+                new MaxUploadSizeExceededException(10_000_000L), requete);
+        assertThat(poids.getBody().get("code")).isNotEqualTo("NOM_FICHIER_TROP_LONG");
     }
 
     @Test

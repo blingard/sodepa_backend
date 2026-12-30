@@ -231,6 +231,10 @@ public class CampagneAdapter {
             throw new RequeteInvalideException("LIVRABLE_OBLIGATOIRE",
                     "Joignez le livrable, ou dites en observation ce qui a été fait.");
         }
+        if (!document && etape.etape().pieceObligatoire() && etape.getFaiteLe() == null) {
+            throw new RequeteInvalideException("PIECE_OBLIGATOIRE",
+                    "Joignez le rapport : cette étape n'est faite que sur pièce.");
+        }
         if (document) {
             pieces.deposer(campagne.getExerciceId(), ObjetPiece.ETAPE, etape.getId(), input.document(),
                     "Budget " + input.annee() + ", étape " + etape.getNumero() + " : " + etape.etape().livrable());
@@ -330,7 +334,8 @@ public class CampagneAdapter {
             sorties.add(new EtapeCampagneOutput(e.getNumero(), e.etape().libelle(), e.etape().responsables(),
                     e.etape().livrable(), e.getDelai(), e.getEcheance(),
                     ChronogrammeCampagne.etat(e, precedente, aujourdhui), e.getFaiteLe(), noms.de(e.getFaitePar()),
-                    e.getObservation(), e.getRelanceeLe(), deposees.getOrDefault(e.getId(), List.of())));
+                    e.getObservation(), e.getRelanceeLe(), deposees.getOrDefault(e.getId(), List.of()),
+                    e.etape().pieceObligatoire()));
             precedente = e;
         }
         boolean prepare = utilsService.detientUnePermission(Permissions.PREPARER_BUDGET_CAMPAGNE);

@@ -46,6 +46,10 @@ public class PropositionEntity {
     @Column(name = "structure_id", updatable = false)
     private UUID structureId;
 
+    /** Pourquoi le programme n'a rien à budgétiser ; nul pour une proposition chiffrée (#278). */
+    @Column(name = "sans_objet_motif", length = 1000)
+    private String sansObjetMotif;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version;

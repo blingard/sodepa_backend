@@ -1,6 +1,7 @@
 package com.sodepa.erp.budgetaire.projet.presentation.rest;
 
 import com.sodepa.erp.budgetaire.projet.application.TypeProposition;
+import com.sodepa.erp.budgetaire.projet.application.inputs.DeclarerSansObjetInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.JoindreMaturationInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.LigneProposeeInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.LignePropositionInput;
@@ -10,6 +11,7 @@ import com.sodepa.erp.budgetaire.projet.application.outputs.PropositionBudgetOut
 import com.sodepa.erp.budgetaire.projet.application.outputs.PropositionResumeOutput;
 import com.sodepa.erp.budgetaire.projet.application.outputs.RepriseExecutionOutput;
 import com.sodepa.erp.budgetaire.projet.application.usecase.ConsulterPropositionUseCase;
+import com.sodepa.erp.budgetaire.projet.application.usecase.DeclarerSansObjetUseCase;
 import com.sodepa.erp.budgetaire.projet.application.usecase.EnregistrerLigneProposeeUseCase;
 import com.sodepa.erp.budgetaire.projet.application.usecase.JoindreMaturationUseCase;
 import com.sodepa.erp.budgetaire.projet.application.usecase.ListerPropositionsBudgetUseCase;
@@ -53,6 +55,7 @@ public class PropositionRestController {
     private final ReprendreExecutionUseCase reprendreExecutionUseCase;
     private final JoindreMaturationUseCase joindreMaturationUseCase;
     private final TransmettrePropositionUseCase transmettrePropositionUseCase;
+    private final DeclarerSansObjetUseCase declarerSansObjetUseCase;
     private final RenvoyerPropositionUseCase renvoyerPropositionUseCase;
 
     @Operation(summary = "Lister les propositions attendues")
@@ -127,6 +130,16 @@ public class PropositionRestController {
     public PropositionBudgetOutput transmettreProposition(@PathVariable Integer annee, @PathVariable TypeProposition type,
                                                        @PathVariable UUID objetId) {
         return transmettrePropositionUseCase.execute(new PropositionInput(annee, type, objetId));
+    }
+
+    /** Ouvert au chef du programme, pour un PPA sans ligne ; l'adaptateur contrôle l'habilitation. */
+    @Operation(summary = "Déclarer un PPA sans objet, avec un motif")
+    @PreAuthorize("hasAuthority('GET_BUDGET_CAMPAGNE_INFO')")
+    @PostMapping("/{type}/{objetId}/sans-objet")
+    public PropositionBudgetOutput declarerSansObjet(@PathVariable Integer annee, @PathVariable TypeProposition type,
+                                                     @PathVariable UUID objetId,
+                                                     @Valid @RequestBody MotifProjetRequest request) {
+        return declarerSansObjetUseCase.execute(new DeclarerSansObjetInput(new PropositionInput(annee, type, objetId), request.motif()));
     }
 
     /** Réservé au bureau du groupe de travail et au Service du Budget ; l'adaptateur le contrôle. */

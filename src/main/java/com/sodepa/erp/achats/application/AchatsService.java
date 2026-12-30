@@ -254,7 +254,7 @@ public class AchatsService {
         if (demande != null && !demande.isBlank() && fournisseurRepository.findByCode(demande).isEmpty()) {
             return demande;
         }
-        int annee = LocalDate.now().getYear();
+        int annee = LocalDate.now(horloge).getYear();
         String code;
         do {
             long seq = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_fournisseur", fournisseurRepository::count);
@@ -367,7 +367,7 @@ public class AchatsService {
                 .banqueNom(asString(payload.get("banqueNom")))
                 .compteBancaireRib(asString(payload.get("compteBancaireRib")))
                 .agreeSodepa(asBoolean(payload.get("agreeSodepa"), true))
-                .dateAgrement(LocalDate.now())
+                .dateAgrement(LocalDate.now(horloge))
                 .actif(asBoolean(payload.get("actif"), true))
                 .build();
         FournisseurEntity saved = fournisseurRepository.save(entity);
@@ -701,13 +701,15 @@ public class AchatsService {
 
     /**
      * Demande le visa budgétaire d'un besoin approuvé qui n'en a pas : sans
-     * ligne à l'approbation, refusé, ou modifié depuis (US-BUD-241).
+     * ligne à l'approbation, refusé, ou modifié depuis (US-BUD-241). Ouvert à
+     * qui exprime un besoin : le besoin ne change pas, seule sa ligne peut
+     * changer, et le service du budget vise de nouveau (#278).
      *
      * @param ligneBudgetaireId autre ligne à viser ; la ligne de la demande à défaut
      */
     @Transactional
     public ExpressionBesoinResponse demanderVisa(UUID id, UUID ligneBudgetaireId) {
-        securityService.checkPermission(Permissions.UPDATE_EXPRESSION);
+        securityService.checkPermission(Permissions.CREATE_EXPRESSION);
         ExpressionBesoinEntity besoin = getEbOrThrow(id);
         securityService.validateAccessToUnite(besoin.getUniteOrganisationnelle(),
                 "Accès refusé à cette expression de besoin : hors de votre périmètre hiérarchique.");
@@ -797,7 +799,7 @@ public class AchatsService {
         // Numéro EB-AAAA-NNNN attribué ici ; une demande antérieure porte le sien, gardé s'il est libre.
         String numero = asString(payload.get("numero"));
         if (numero == null || numero.isBlank() || expressionBesoinRepository.findByNumero(numero).isPresent()) {
-            int annee = LocalDate.now().getYear();
+            int annee = LocalDate.now(horloge).getYear();
             long seq = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_expression_besoin", expressionBesoinRepository::count);
             numero = String.format("EB-%d-%04d", annee, seq);
             while (expressionBesoinRepository.findByNumero(numero).isPresent()) {
@@ -812,7 +814,7 @@ public class AchatsService {
                 .demandeurNom(nonBlankOrDefault(asString(payload.get("demandeurNom")), "SODEPA"))
                 .structureNom(asString(payload.get("structureNom")))
                 .motif(nonBlankOrDefault(asString(payload.get("motif")), "Expression de besoin validée par workflow"))
-                .dateExpression(LocalDate.now())
+                .dateExpression(LocalDate.now(horloge))
                 .stockDisponible(asBoolean(payload.get("stockDisponible"), false))
                 .attestationCarenceEtablie(asBoolean(payload.get("attestationCarenceEtablie"), true))
                 .ligneBudgetaireImputation(asString(payload.get("ligneBudgetaireImputation")))
@@ -1026,7 +1028,7 @@ public class AchatsService {
                 .uniteOrganisationnelleId(unite != null ? unite.getId() : parseUuidSafe(asString(data.get("uniteOrganisationnelleId"))))
                 .structureNom(structureNom)
                 .motif(asString(data.get("motif")))
-                .dateExpression(LocalDate.now())
+                .dateExpression(LocalDate.now(horloge))
                 .montantEstimeTotal(totalEstime)
                 .stockDisponible(asBoolean(data.get("stockDisponible"), false))
                 .attestationCarenceEtablie(asBoolean(data.get("attestationCarenceEtablie"), true))
@@ -1433,7 +1435,7 @@ public class AchatsService {
         if (demande != null && !demande.isBlank() && marcheDossierRepository.findByNumeroDossier(demande).isEmpty()) {
             return demande;
         }
-        int annee = LocalDate.now().getYear();
+        int annee = LocalDate.now(horloge).getYear();
         String numero;
         do {
             long rang = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_marche_dossier", marcheDossierRepository::count);
@@ -1578,7 +1580,7 @@ public class AchatsService {
         }
         suiviBudget.exigerEngage(dossier);
 
-        LocalDate dateNotif = dateNotification != null ? dateNotification : LocalDate.now();
+        LocalDate dateNotif = dateNotification != null ? dateNotification : LocalDate.now(horloge);
         int delai = delaiJours != null ? delaiJours : (dossier.getDelaiLivraisonJours() != null ? dossier.getDelaiLivraisonJours() : GlobalConstants.DELAIS_LIVRAISON_PAR_DEFAULT.intValue());
 
         Map<String, Object> payload = Map.of(
@@ -1884,7 +1886,7 @@ public class AchatsService {
         if (demande != null && !demande.isBlank() && marcheReceptionPvRepository.findByNumeroPv(demande).isEmpty()) {
             return demande;
         }
-        int annee = LocalDate.now().getYear();
+        int annee = LocalDate.now(horloge).getYear();
         String numero;
         do {
             long rang = CodeSequenceService.nextOrCount(codeSequenceService, "seq_code_reception_pv", marcheReceptionPvRepository::count);

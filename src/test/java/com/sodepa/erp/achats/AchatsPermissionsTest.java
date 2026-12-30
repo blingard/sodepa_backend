@@ -82,7 +82,7 @@ class AchatsPermissionsTest {
             cas.put("nouveau dossier", new Cas(() -> service.creerDossier(null), CREATE_FOLDER));
             cas.put("décision sur un dossier", new Cas(() -> service.validateOrRejectMarcheDossier(null), VALIDATE_FOLDER));
             cas.put("proformas", new Cas(() -> service.enregistrerProformas(id, 3, null), UPDATE_FOLDER));
-            cas.put("demande de visa budgétaire", new Cas(() -> service.demanderVisa(id, id), UPDATE_EXPRESSION));
+            cas.put("demande de visa budgétaire", new Cas(() -> service.demanderVisa(id, id), CREATE_EXPRESSION));
             cas.put("attribution de la commande", new Cas(() -> service.engagerBudget(id, id), ENGAGE_BUDGET));
             cas.put("notification", new Cas(() -> service.notifierFournisseur(id, null, null), NOTIFY_PROVIDER));
             cas.put("réceptions", new Cas(() -> service.listerReceptions(), LIST_RECEPTIONS));

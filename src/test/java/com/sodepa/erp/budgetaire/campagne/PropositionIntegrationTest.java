@@ -9,6 +9,7 @@ import com.sodepa.erp.budgetaire.programmation.application.EtatDossier;
 import com.sodepa.erp.budgetaire.programmation.application.inputs.DossierProgrammeInput;
 import com.sodepa.erp.budgetaire.projet.application.TypeProposition;
 import com.sodepa.erp.budgetaire.projet.application.VoletBudget;
+import com.sodepa.erp.budgetaire.projet.application.inputs.DeclarerSansObjetInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.JoindreMaturationInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.LigneProposeeInput;
 import com.sodepa.erp.budgetaire.projet.application.inputs.PropositionInput;
@@ -78,6 +79,44 @@ class PropositionIntegrationTest extends AvecPropositions {
         assertThat(propositions.consulterProposition(ppa).motifBlocage()).contains("projet de performance");
         assertThatThrownBy(() -> propositions.enregistrerLigne(depense(ppa, jeu.achatVaccins, 1L)))
                 .satisfies(refus("SAISIE_FERMEE"));
+    }
+
+    @Test
+    @DisplayName("Programme sans tâche : son chef déclare le PPA sans objet, l'étape n'attend plus ; un renvoi rouvre la saisie")
+    void sansObjet() {
+        connecte(president);
+        performances.consulterPerformance(new DossierProgrammeInput(N, jeu.programme));
+        em.getEntityManager().createQuery("delete from PerformanceEntity").executeUpdate();
+        assertThatThrownBy(() -> propositions.declarerSansObjet(new DeclarerSansObjetInput(ppa, "Rien")))
+                .as("réservé au chef").isInstanceOf(AccesRefuseException.class);
+
+        connecte(chefProgramme);
+        assertThat(propositions.consulterProposition(ppa).aDeclarerSansObjet()).isTrue();
+        assertThatThrownBy(() -> propositions.declarerSansObjet(new DeclarerSansObjetInput(ppa, " ")))
+                .satisfies(refus("MOTIF_OBLIGATOIRE"));
+        PropositionBudgetOutput p = propositions.declarerSansObjet(new DeclarerSansObjetInput(ppa, "Programme suspendu"));
+        assertThat(p.dossier().etat()).isEqualTo(EtatDossier.SOUMIS);
+        assertThat(p.sansObjetMotif()).isEqualTo("Programme suspendu");
+        assertThat(p.aDeclarerSansObjet()).isFalse();
+        assertThat(etape(EtapeCampagne.BUDGETISATION_TACHES).etat()).isEqualTo(EtatEtape.FAITE);
+        assertThat(messagesPour(president)).extracting(MessageBudget::titre).contains("PPA déclaré sans objet");
+
+        connecte(secretaire);
+        assertThat(propositions.renvoyerProposition(new RenvoyerPropositionInput(ppa, "À chiffrer")).sansObjetMotif())
+                .isNull();
+        assertThat(etape(EtapeCampagne.BUDGETISATION_TACHES).etat()).isNotEqualTo(EtatEtape.FAITE);
+    }
+
+    @Test
+    @DisplayName("Un PPA chiffré ne se déclare pas sans objet, un avant-projet jamais")
+    void sansObjetRefuse() {
+        connecte(chefProgramme);
+        propositions.enregistrerLigne(depense(ppa, jeu.achatVaccins, 1_000L));
+        assertThat(propositions.consulterProposition(ppa).aDeclarerSansObjet()).isFalse();
+        assertThatThrownBy(() -> propositions.declarerSansObjet(new DeclarerSansObjetInput(ppa, "Rien")))
+                .satisfies(refus("PROPOSITION_CHIFFREE"));
+        assertThatThrownBy(() -> propositions.declarerSansObjet(new DeclarerSansObjetInput(avantProjet, "Rien")))
+                .satisfies(refus("SANS_OBJET_RESERVE_AU_PPA"));
     }
 
     @Test

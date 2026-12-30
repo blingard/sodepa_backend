@@ -1,6 +1,7 @@
 package com.sodepa.erp.budgetaire;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.validation.autoconfigure.ValidationConfigurationCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -28,5 +29,11 @@ public class BudgetaireConfiguration {
     @ConditionalOnMissingBean(Clock.class)
     public Clock horlogeSodepa() {
         return Clock.system(FUSEAU_SODEPA);
+    }
+
+    /** « Aujourd'hui » d'une date saisie ({@code @PastOrPresent}…) : celui de l'horloge, pas du serveur (#278). */
+    @Bean
+    public ValidationConfigurationCustomizer validationALHeureDeLaSodepa(Clock horloge) {
+        return configuration -> configuration.clockProvider(() -> horloge);
     }
 }

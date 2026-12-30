@@ -111,6 +111,7 @@ import com.sodepa.erp.budgetaire.recette.infrastructure.adapter.EncaissementAdap
 import com.sodepa.erp.budgetaire.recette.infrastructure.adapter.FicheRecettesAdapter;
 import com.sodepa.erp.budgetaire.recette.infrastructure.adapter.RapprochementMensuelAdapter;
 import com.sodepa.erp.budgetaire.situation.infrastructure.adapter.SituationBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.transitoire.infrastructure.adapter.DisponibleTransitoire;
 import com.sodepa.erp.budgetaire.transitoire.infrastructure.adapter.RegimeTransitoireAdapter;
 import com.sodepa.erp.budgetaire.visa.infrastructure.adapter.VisaBudgetaireAdapter;
 import com.sodepa.erp.ged.application.GedService;
@@ -197,6 +198,7 @@ import static org.mockito.Mockito.when;
         ExecutionBudgetaireAdapter.class,
         MoteurExecution.class,
         RegimeTransitoireAdapter.class,
+        DisponibleTransitoire.class,
         LignesDepense.class,
         NumerosDepense.class,
         PiecesDepense.class,

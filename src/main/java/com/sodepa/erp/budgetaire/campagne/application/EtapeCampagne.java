@@ -97,6 +97,11 @@ public enum EtapeCampagne {
         return livrable;
     }
 
+    /** Un rapport se lit : dire qu'il est fait ne suffit pas (#278). */
+    public boolean pieceObligatoire() {
+        return this == EVALUATION;
+    }
+
     /** Jours ouvrés depuis l'échéance précédente. */
     public int delai() {
         return delai;

@@ -58,7 +58,7 @@ class ImputationParLigneChoisieTest {
     @Test
     @DisplayName("ligne choisie imputable : le texte envoyé est remplacé par sa référence, sans autre contrôle du texte")
     void ligneChoisieDonneLeTexte() {
-        when(lignes.imputable(choisie)).thenReturn(Optional.of(new LigneImputable(choisie, REFERENCE, "DAF — Tâche", 2026, 0)));
+        when(lignes.imputable(choisie)).thenReturn(Optional.of(new LigneImputable(choisie, REFERENCE, "DAF — Tâche", 2026, 0, false)));
 
         CreerExpressionBesoinRequest eb = CreerExpressionBesoinRequest.builder().ligneBudgetaireId(choisie)
                 .ligneBudgetaireImputation("n'importe quoi").build();

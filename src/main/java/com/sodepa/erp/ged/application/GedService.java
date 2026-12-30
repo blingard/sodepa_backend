@@ -117,6 +117,9 @@ public class GedService {
         return base + "." + extension.toLowerCase(java.util.Locale.ROOT);
     }
 
+    /** Le stockage refuse un nom de plus de 255 caractères, numéro de version compris. */
+    private static final int NOM_MAX = 240;
+
     private String sanitizeFilename(String rawName) {
         if (rawName == null || rawName.isBlank()) {
             return "document-" + UUID.randomUUID() + ".pdf";
@@ -238,6 +241,10 @@ public class GedService {
         try {
             String originalName = avecExtension(sanitizeFilename(file != null ? file.getOriginalFilename() : null),
                     extensionImposee);
+            if (originalName.length() > NOM_MAX) {
+                throw new RequeteInvalideException("NOM_FICHIER_TROP_LONG", "Le nom du fichier est trop long : "
+                        + NOM_MAX + " caractères au plus. Renommez-le, puis joignez-le de nouveau.");
+            }
             String actorName = resolveActorOrFallback(uploadPar);
             String contentType = "application/pdf";
             String sha256;

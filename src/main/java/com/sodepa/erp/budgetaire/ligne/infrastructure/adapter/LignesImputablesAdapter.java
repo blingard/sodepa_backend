@@ -6,12 +6,15 @@ import com.sodepa.erp.budgetaire.exercice.infrastructure.entities.EtatExercice;
 import com.sodepa.erp.budgetaire.ligne.application.LignesImputables;
 import com.sodepa.erp.budgetaire.ligne.application.LignesImputables.LigneImputable;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
+import com.sodepa.erp.budgetaire.transitoire.infrastructure.adapter.DisponibleTransitoire;
 import com.sodepa.erp.share.doublons.CleMetier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Lignes imputables : celles des exercices non clos. Un exercice clos ne
@@ -31,6 +34,7 @@ public class LignesImputablesAdapter implements LignesImputables {
 
     private final LigneBudgetaireRepository repository;
     private final PerimetreBudgetaire perimetre;
+    private final DisponibleTransitoire disponibleTransitoire;
 
     @Override
     public boolean existe(String reference) {
@@ -56,7 +60,7 @@ public class LignesImputablesAdapter implements LignesImputables {
         if (id == null) {
             return java.util.Optional.empty();
         }
-        return repository.ligneImputable(id.toString(), ETATS_IMPUTABLES).stream().findFirst().map(LignesImputablesAdapter::ligne);
+        return lignes(repository.ligneImputable(id.toString(), ETATS_IMPUTABLES)).stream().findFirst();
     }
 
     @Override
@@ -64,12 +68,18 @@ public class LignesImputablesAdapter implements LignesImputables {
         if (id == null) {
             return java.util.Optional.empty();
         }
-        return repository.ligneImputable(id.toString(), TOUS_ETATS).stream().findFirst().map(LignesImputablesAdapter::ligne);
+        return lignes(repository.ligneImputable(id.toString(), TOUS_ETATS)).stream().findFirst();
     }
 
-    private static LigneImputable ligne(Object[] l) {
-        return new LigneImputable(java.util.UUID.fromString((String) l[0]), (String) l[1], (String) l[2],
-                ((Number) l[3]).intValue(), ((Number) l[4]).longValue());
+    private List<LigneImputable> lignes(List<Object[]> rangs) {
+        Map<UUID, Long> restes = disponibleTransitoire.restes(rangs.stream().map(l -> UUID.fromString((String) l[0]))
+                .toList());
+        return rangs.stream().map(l -> {
+            UUID id = UUID.fromString((String) l[0]);
+            Long reste = restes.get(id);
+            return new LigneImputable(id, (String) l[1], (String) l[2], ((Number) l[3]).intValue(),
+                    reste == null ? ((Number) l[4]).longValue() : reste, reste != null);
+        }).toList();
     }
 
     @Override
@@ -77,11 +87,8 @@ public class LignesImputablesAdapter implements LignesImputables {
         String normalisee = CleMetier.normaliser(recherche);
         String compacte = compacter(recherche);
         Perimetre portee = perimetre.courant();
-        return repository.lignesImputables(compacte, normalisee.isEmpty() ? compacte : normalisee, ETATS_IMPUTABLES,
-                        portee.toutes(), portee.pourRequete(), LIMITE)
-                .stream()
-                .map(LignesImputablesAdapter::ligne)
-                .toList();
+        return lignes(repository.lignesImputables(compacte, normalisee.isEmpty() ? compacte : normalisee, ETATS_IMPUTABLES,
+                        portee.toutes(), portee.pourRequete(), LIMITE));
     }
 
     /** Référence normalisée comme {@link CleMetier}, réduite à ses lettres et chiffres (comme en SQL). */

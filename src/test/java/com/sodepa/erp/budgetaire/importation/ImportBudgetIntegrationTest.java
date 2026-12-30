@@ -177,9 +177,41 @@ class ImportBudgetIntegrationTest extends BudgetaireIntegrationTest {
     @DisplayName("Une ligne déjà budgétée est refusée ; le compte comptable vaut pour le code de la nature")
     void existante() {
         jeu.ligne(jeu.achatVaccins, jeu.produitsVeterinaires, 1L);
-        assertThat(messages(VACCINS)).singleElement().asString().contains("a déjà une ligne dans le budget 2027");
+        assertThat(messages(VACCINS)).singleElement().asString().contains("a déjà une ligne dans le budget 2027, avec un autre crédit");
         assertThat(imports.analyser(demande(classeur(
                 new Object[]{"it_yaounde", "IT-P01-A01-01-T01", "IT6043", "it-rp", 5, null}))).valide()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Fichier complété et réimporté : les lignes déjà au budget à l'identique sont passées, seules les nouvelles se créent")
+    void complete() {
+        jeu.ligne(jeu.achatVaccins, jeu.produitsVeterinaires, 10_000_000L);
+        assertThat(imports.analyser(demande(classeur(VACCINS))).erreurs()).extracting(ErreurBudget::code)
+                .as("rien de nouveau").containsExactly("BUDGET_DEJA_IMPORTE");
+
+        RapportBudgetOutput apercu = imports.analyser(demande(classeur(VACCINS, SUIVI)));
+        assertThat(apercu.valide()).isTrue();
+        assertThat(apercu.nbLignes()).as("lignes lues").isEqualTo(2);
+        assertThat(apercu.dejaAuBudget()).isEqualTo(1);
+        assertThat(apercu.totalCharges()).as("les nouvelles seulement").isEqualTo(3_000_000L);
+
+        SubmissionOutput demande = imports.initImporter(demande(classeur(VACCINS, SUIVI)));
+        connecte(VALIDATEUR);
+        imports.decider(new DeciderDemandeInput(demande.requestId(), MakerCheckerStatus.ACCEPTED, null));
+        assertThat(lignes.findByExerciceId(jeu.exercice2027)).hasSize(2);
+        assertThat(imports.lister(new ListerVersionsBudgetInput(jeu.exercice2027, PageRequest.of(0, 10))).content())
+                .singleElement().satisfies(v -> assertThat(v.etat()).isEqualTo(EtatVersionBudget.VALIDEE));
+    }
+
+    @Test
+    @DisplayName("Une ligne saisie à l'identique entre l'import et la décision fait aussi refuser la validation")
+    void perimeALIdentique() {
+        SubmissionOutput demande = imports.initImporter(demande(classeur(VACCINS, SUIVI)));
+        jeu.ligne(jeu.achatVaccins, jeu.produitsVeterinaires, 10_000_000L);
+        connecte(VALIDATEUR);
+        assertThatThrownBy(() -> imports.decider(new DeciderDemandeInput(demande.requestId(), MakerCheckerStatus.ACCEPTED, null)))
+                .isInstanceOf(ConflitMetierException.class).hasFieldOrPropertyWithValue("code", "IMPORT_PERIME");
+        assertThat(lignes.findByExerciceId(jeu.exercice2027)).hasSize(1);
     }
 
     @Test

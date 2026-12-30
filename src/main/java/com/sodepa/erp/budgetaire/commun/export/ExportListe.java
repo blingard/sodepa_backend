@@ -31,8 +31,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ExportListe {
 
-    /** Au-delà, le fichier ne se lit plus et sa mise en page occupe le serveur : un filtre est demandé. */
-    static final int LIGNES_MAX = 5_000;
+    /** Au-delà, un PDF ne se lit plus et sa mise en page occupe le serveur : un filtre, ou Excel, est demandé. */
+    static final int LIGNES_MAX_PDF = 5_000;
+    /** Un classeur se trie et se filtre : il porte le budget entier, même détaillé par tâche et par nature (#278). */
+    static final int LIGNES_MAX_EXCEL = 25_000;
     private static final int PAGE = 100;
     private static final DateTimeFormatter EDITION = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
@@ -48,7 +50,7 @@ public class ExportListe {
     public <T> FichierExport exporter(String nom, String titre, FormatExport format, List<Colonne<T>> colonnes,
                                       List<String> contexte, Function<Pageable, PageRecord<T>> lecture) {
         exigerFormat(format);
-        return exporter(nom, titre, format, colonnes, contexte, toutes(lecture));
+        return exporter(nom, titre, format, colonnes, contexte, toutes(lecture, format));
     }
 
     /** Même fichier pour un tableau déjà lu en entier. */
@@ -92,15 +94,18 @@ public class ExportListe {
         }
     }
 
-    private static <T> List<T> toutes(Function<Pageable, PageRecord<T>> lecture) {
+    private static <T> List<T> toutes(Function<Pageable, PageRecord<T>> lecture, FormatExport format) {
+        int maximum = format == FormatExport.XLSX ? LIGNES_MAX_EXCEL : LIGNES_MAX_PDF;
         List<T> resultat = new ArrayList<>();
         PageRecord<T> page;
         int numero = 0;
         do {
             page = lecture.apply(PageRequest.of(numero++, PAGE));
-            if (page.totalElements() > LIGNES_MAX) {
-                throw new RequeteInvalideException("EXPORT_TROP_GRAND", "Cette liste compte plus de 5 000 lignes : "
-                        + "ajoutez un filtre avant de l'exporter.");
+            if (page.totalElements() > maximum) {
+                throw new RequeteInvalideException("EXPORT_TROP_GRAND", format == FormatExport.XLSX
+                        ? "Cette liste compte plus de 25 000 lignes : ajoutez un filtre avant de l'exporter."
+                        : "Cette liste compte plus de 5 000 lignes, trop pour un PDF : exportez-la en Excel, ou ajoutez "
+                        + "un filtre.");
             }
             resultat.addAll(page.content());
         } while (!page.last());

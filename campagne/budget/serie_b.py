@@ -26,7 +26,7 @@ def _():
 
 
 @cas('TST-BUD-101-02', 'Exercice en double : refus, et le message nomme l\'année')
-def _(): refus(sb().post('/budget/exercices/init_create', {'annee': 2027}), 409, "année de l'exercice", code='DOUBLON_CERTAIN')  # texte commun à tous les référentiels
+def _(): refus(sb().post('/budget/exercices/init_create', {'annee': 2027}), 409, "L'exercice 2027 existe déjà.", code='DOUBLON_CERTAIN')
 
 
 @cas('TST-BUD-101-03', 'Deux demandes en attente pour la même année : la seconde est refusée ; rejetée, la première laisse la place')
@@ -294,7 +294,7 @@ def _():
 def _():
     i = soumis(sb().post('/budget/lignes/init_create', {**LIGNE, 'natureId': nature('MATERIEL'), 'creditInitial': 500}))
     soumis(sb().post(f'/budget/lignes/{i}/init_update', {'sourceId': source('BIP'), 'creditInitial': 900})); l = sb().get('/budget/lignes/' + i); attend((l['creditInitial'], l['sourceLibelle']), (900, SOURCES['BIP'][1]))
-    soumis(sb().post(f'/budget/lignes/{i}/init_delete', {'motif': 'Doublon de saisie'})); refus(sb().get('/budget/lignes/' + i), 404)
+    refus(sb().post(f'/budget/lignes/{i}/init_delete', {'motif': ' '}), 400, code='MOTIF_OBLIGATOIRE'); soumis(sb().post(f'/budget/lignes/{i}/init_delete', {'motif': 'Doublon de saisie'})); refus(sb().get('/budget/lignes/' + i), 404)
 
 
 @cas('TST-BUD-109-06', "Une seule demande en attente par ligne ; un rejet ne change rien")
@@ -384,7 +384,7 @@ depart('referentiels', '2026-12-29T10:00:00')
 
 @cas('TST-BUD-111-08', 'Second import du même budget : les lignes déjà créées sont signalées, rien n\'est créé en double')
 def _():
-    soumis(importer(2027, classeur_budget())); r = refus(importer(2027, classeur_budget()), 400); vrai('déjà une ligne' in json.dumps(r.json, ensure_ascii=False), str(r))
+    soumis(importer(2027, classeur_budget())); r = refus(importer(2027, classeur_budget()), 400); vrai('BUDGET_DEJA_IMPORTE' in json.dumps(r.json, ensure_ascii=False), str(r))
     attend(int(un(f"select count(*) from budget_ligne where exercice_id='{exercice(2027)}'")), len(LIGNES), 'lignes après le second import')
 
 

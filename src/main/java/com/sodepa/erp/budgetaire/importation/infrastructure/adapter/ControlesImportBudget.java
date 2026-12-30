@@ -7,6 +7,7 @@ import com.sodepa.erp.budgetaire.importation.application.controle.LigneBudget;
 import com.sodepa.erp.budgetaire.importation.application.controle.LigneBudgetBrute;
 import com.sodepa.erp.budgetaire.importation.application.controle.RapportBudget;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.adapter.LigneBudgetaireAdapter;
+import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEntity;
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.NatureBudgetaireEntity;
 import com.sodepa.erp.budgetaire.nature.infrastructure.entities.SensBudgetaire;
@@ -72,7 +73,7 @@ public class ControlesImportBudget {
         final Set<UUID> elementsDetailles = new HashSet<>();
         final Map<String, List<NatureBudgetaireEntity>> natures = new HashMap<>();
         final Map<String, SourceFinancementEntity> sources = new HashMap<>();
-        final Map<Combinaison, UUID> existantes = new HashMap<>();
+        final Map<Combinaison, LigneBudgetaireEntity> existantes = new HashMap<>();
         /** Par structure, les éléments déjà budgétés et leurs ascendants. */
         final Map<UUID, Set<UUID>> budgetes = new HashMap<>();
         final Map<UUID, Set<UUID>> auDessusDesBudgetes = new HashMap<>();
@@ -104,11 +105,17 @@ public class ControlesImportBudget {
             parCompte.forEach(natures::putIfAbsent);
             sourceRepository.findAll().forEach(s -> sources.put(cle(s.getCode()), s));
             ligneRepository.findByExerciceId(exerciceId).forEach(l -> {
-                existantes.put(new Combinaison(l.getStructureId(), l.getElementId(), l.getNatureId()), l.getId());
+                existantes.put(new Combinaison(l.getStructureId(), l.getElementId(), l.getNatureId()), l);
                 budgetes.computeIfAbsent(l.getStructureId(), k -> new HashSet<>()).add(l.getElementId());
                 auDessusDesBudgetes.computeIfAbsent(l.getStructureId(), k -> new HashSet<>())
                         .addAll(ascendants(l.getElementId()));
             });
+        }
+
+        /** Même combinaison, même crédit, même source. */
+        boolean porteDeja(LigneBudget l) {
+            LigneBudgetaireEntity e = existantes.get(new Combinaison(l.structureId(), l.elementId(), l.natureId()));
+            return e != null && e.getCreditInitial() == l.credit() && Objects.equals(e.getSourceId(), l.sourceId());
         }
 
         Set<UUID> ascendants(UUID elementId) {
@@ -133,9 +140,16 @@ public class ControlesImportBudget {
             }
         }
         signalerDoublons(lignes, erreurs);
-        lignes.forEach(l -> controlerExistant(l, exercice.getAnnee(), contexte, erreurs));
+        // Un fichier complété puis réimporté : ce qui est déjà au budget, à l'identique, n'est pas une erreur (#278).
+        List<LigneBudget> nouvelles = lignes.stream().filter(l -> !contexte.porteDeja(l)).toList();
+        nouvelles.forEach(l -> controlerExistant(l, exercice.getAnnee(), contexte, erreurs));
+        int deja = lignes.size() - nouvelles.size();
+        if (erreurs.isEmpty() && nouvelles.isEmpty() && deja > 0) {
+            erreurs.add(ErreurBudget.fichier("BUDGET_DEJA_IMPORTE", "Les " + deja + " ligne(s) du fichier sont déjà dans "
+                    + "le budget " + exercice.getAnnee() + " : il n'y a rien à importer."));
+        }
         erreurs.sort(Comparator.comparing(ErreurBudget::ligne, Comparator.nullsFirst(Comparator.naturalOrder())));
-        return new RapportBudget(lignes, erreurs);
+        return new RapportBudget(nouvelles, erreurs, deja);
     }
 
     private static LigneBudget controler(LigneBudgetBrute b, int annee, Contexte c, Perimetre perimetre,
@@ -260,7 +274,8 @@ public class ControlesImportBudget {
     private static void controlerExistant(LigneBudget l, int annee, Contexte c, List<ErreurBudget> erreurs) {
         if (c.existantes.containsKey(new Combinaison(l.structureId(), l.elementId(), l.natureId()))) {
             erreurs.add(ErreurBudget.ligne(l.ligne(), null, "LIGNE_EXISTANTE",
-                    "cette combinaison a déjà une ligne dans le budget " + annee));
+                    "cette combinaison a déjà une ligne dans le budget " + annee
+                            + ", avec un autre crédit ou une autre source : modifiez cette ligne"));
             return;
         }
         Set<UUID> budgetes = c.budgetes.getOrDefault(l.structureId(), Set.of());

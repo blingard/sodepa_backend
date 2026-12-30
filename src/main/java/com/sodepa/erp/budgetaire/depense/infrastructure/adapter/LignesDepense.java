@@ -10,6 +10,7 @@ import com.sodepa.erp.budgetaire.ligne.infrastructure.entities.LigneBudgetaireEn
 import com.sodepa.erp.budgetaire.ligne.infrastructure.repo.LigneBudgetaireRepository;
 import com.sodepa.erp.budgetaire.structure.infrastructure.entities.StructureBudgetaireEntity;
 import com.sodepa.erp.budgetaire.structure.infrastructure.repo.StructureBudgetaireRepository;
+import com.sodepa.erp.budgetaire.transitoire.infrastructure.adapter.DisponibleTransitoire;
 import com.sodepa.erp.share.erreurs.RequeteInvalideException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -41,6 +42,7 @@ public class LignesDepense {
     private final ExerciceBudgetaireRepository exerciceRepository;
     private final StructureBudgetaireRepository structureRepository;
     private final PerimetreBudgetaire perimetre;
+    private final DisponibleTransitoire disponibleTransitoire;
 
     /** Exercice et structure d'une dépense. */
     public record Dossier(ExerciceBudgetaireEntity exercice, StructureBudgetaireEntity structure) {
@@ -102,9 +104,11 @@ public class LignesDepense {
     public Descriptions decrire(Collection<UUID> ligneIds) {
         Map<UUID, Description> parId = new HashMap<>();
         if (!ligneIds.isEmpty()) {
+            Map<UUID, Long> restes = disponibleTransitoire.restes(ligneIds);
             for (Object[] r : ligneRepository.descriptions(ligneIds)) {
+                Long reste = restes.get((UUID) r[0]);
                 parId.put((UUID) r[0], new Description(r[1] + " × " + r[3], (String) r[2], (String) r[4],
-                        nombre(r[5]) - nombre(r[6]) - nombre(r[7])));
+                        reste == null ? nombre(r[5]) - nombre(r[6]) - nombre(r[7]) : reste, reste != null));
             }
         }
         return new Descriptions(parId);
@@ -125,7 +129,8 @@ public class LignesDepense {
         return valeur == null ? 0 : ((Number) valeur).longValue();
     }
 
-    private record Description(String reference, String element, String nature, long disponible) {
+    private record Description(String reference, String element, String nature, long disponible,
+                               boolean transitoire) {
     }
 
     /** Descriptions lues, prêtes à compléter les imputations de chaque pièce. */
@@ -138,9 +143,9 @@ public class LignesDepense {
 
         public List<ImputationOutput> de(Collection<ImputationLigne> imputations) {
             return imputations.stream().map(i -> {
-                Description d = parId.getOrDefault(i.ligneId(), new Description("?", "?", "?", 0));
+                Description d = parId.getOrDefault(i.ligneId(), new Description("?", "?", "?", 0, false));
                 return new ImputationOutput(i.ligneId(), d.reference(), d.element(), d.nature(), i.montant(),
-                        d.disponible());
+                        d.disponible(), d.transitoire());
             }).toList();
         }
     }

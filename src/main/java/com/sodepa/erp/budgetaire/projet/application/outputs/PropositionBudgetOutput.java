@@ -15,11 +15,14 @@ import java.util.UUID;
  * @param aPreparer        l'utilisateur peut saisir
  * @param aTransmettre     l'utilisateur peut la transmettre
  * @param aRenvoyer        l'utilisateur peut la rendre à son auteur
+ * @param aDeclarerSansObjet l'utilisateur peut déclarer que le programme n'a rien à budgétiser
+ * @param sansObjetMotif   motif de cette déclaration ; nul si la proposition est chiffrée
  */
 public record PropositionBudgetOutput(int annee, TypeProposition type, UUID objetId, String libelle, DossierOutput dossier,
                                 List<LigneProposeeOutput> lignes, long depenses, long recettes,
                                 List<ActiviteBudgetisee> activites, List<PieceCampagneOutput> pieces,
-                                String motifBlocage, boolean aPreparer, boolean aTransmettre, boolean aRenvoyer) {
+                                String motifBlocage, boolean aPreparer, boolean aTransmettre, boolean aRenvoyer,
+                                boolean aDeclarerSansObjet, String sansObjetMotif) {
 
     /** @param depassement ce que le budgétisé a de plus que le CDMT ; zéro sinon */
     public record ActiviteBudgetisee(UUID activiteId, String code, String libelle, long cdmt, long budgetise,
