@@ -1,8 +1,10 @@
 package com.sodepa.erp.workflow.application;
 
+import com.sodepa.erp.achats.application.AchatsService;
 import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.BankAdapter;
 import com.sodepa.erp.comptabilite.generale.infrastructure.adapter.EcritureAdapter;
 import com.sodepa.erp.formation.application.FormationService;
+import com.sodepa.erp.share.CurrentUserAuthenticationToken;
 import com.sodepa.erp.share.MakerCheckerRequestEntity;
 import com.sodepa.erp.share.MakerCheckerRequestJpaRepo;
 import com.sodepa.erp.share.erreurs.ConflitMetierException;
@@ -13,6 +15,7 @@ import com.sodepa.erp.utils.MakerCheckerStatus;
 import com.sodepa.erp.utils.Permissions;
 import com.sodepa.erp.utils.UserManagementEnginePort;
 import com.sodepa.erp.utils.UserOutput;
+import com.sodepa.erp.workflow.application.operations.CatalogueOperations;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,6 +46,8 @@ class WorkflowCompletionOrchestratorTest {
     private EcritureAdapter ecritures;
     private RegiesTresorerieService regies;
     private FormationService formation;
+    private AchatsService achats;
+    private CatalogueOperations operations;
 
     @BeforeEach
     void preparer() {
@@ -52,6 +57,10 @@ class WorkflowCompletionOrchestratorTest {
         ecritures = mock(EcritureAdapter.class);
         regies = mock(RegiesTresorerieService.class);
         formation = mock(FormationService.class);
+        achats = mock(AchatsService.class);
+        operations = mock(CatalogueOperations.class);
+        ReflectionTestUtils.setField(orchestrateur, "achatsService", achats);
+        ReflectionTestUtils.setField(orchestrateur, "catalogueOperations", operations);
         ReflectionTestUtils.setField(orchestrateur, "userManagementEnginePort", moteur);
         ReflectionTestUtils.setField(orchestrateur, "makerCheckerRepo", demandes);
         ReflectionTestUtils.setField(orchestrateur, "bankAdapter", banques);
@@ -158,6 +167,70 @@ class WorkflowCompletionOrchestratorTest {
         verify(formation, never()).viserSdrh(any());
         verify(formation, never()).viserDaf(any());
         verify(formation, never()).approuverDg(any());
+    }
+
+    /** Droits de la session au moment où l'adaptateur tranche. */
+    private static Set<Permissions> droitsDeLaSession() {
+        return ((CurrentUserAuthenticationToken) SecurityContextHolder.getContext().getAuthentication())
+                .getUserData().orElseThrow().permissions();
+    }
+
+    @Test
+    @DisplayName("#281 : un valideur intermédiaire rejette sans le droit de décision de l'objet ; il ne peut toujours pas l'accepter")
+    void rejetParUnValideurIntermediaire() {
+        java.util.List<Set<Permissions>> vus = new java.util.ArrayList<>();
+        doAnswer(i -> vus.add(droitsDeLaSession())).when(achats).validateOrRejectExpressionBesoin(any());
+
+        orchestrateur.executeMakerCheckerDecision(
+                demande(MakerCheckerEntityName.EXPRESSION_BESOIN), MakerCheckerStatus.REJECTED, "Non prioritaire", valideur);
+        orchestrateur.executeMakerCheckerDecision(
+                demande(MakerCheckerEntityName.EXPRESSION_BESOIN), MakerCheckerStatus.ACCEPTED, "ok", valideur);
+
+        assertEquals(Set.of(Permissions.VALIDATE_OR_REJECT_BANK_INFO, Permissions.VALIDATE_EXPRESSION,
+                Permissions.ACHATS_TOUTES_STRUCTURES), vus.get(0), "le rejet emprunte les droits de l'objet, rien d'autre");
+        assertEquals(Set.of(Permissions.VALIDATE_OR_REJECT_BANK_INFO), vus.get(1), "l'acceptation garde les droits propres");
+        assertNull(SecurityContextHolder.getContext().getAuthentication(), "aucun droit prêté ne survit au rejet");
+    }
+
+    @Test
+    @DisplayName("#281 : la personne connectée qui rejette retrouve sa session et ses seuls droits")
+    void rejetParLaPersonneConnectee() {
+        com.sodepa.erp.share.UserData session = new com.sodepa.erp.share.UserData("c.gestion", "Contrôle de gestion",
+                valideur.toString(), Set.of(), null, Set.of(Permissions.WORKFLOW_DECISION), "s", "jwt", "iam", Set.of());
+        CurrentUserAuthenticationToken jeton = new CurrentUserAuthenticationToken("c.gestion", "N/A", List.of(), session);
+        SecurityContextHolder.getContext().setAuthentication(jeton);
+        doThrow(new ConflitMetierException("DEMANDE_EXPIREE", "Expirée.")).when(achats).validateOrRejectExpressionBesoin(any());
+
+        assertThrows(ConflitMetierException.class, () -> orchestrateur.executeMakerCheckerDecision(
+                demande(MakerCheckerEntityName.EXPRESSION_BESOIN), MakerCheckerStatus.REJECTED, "Non", valideur));
+
+        assertSame(jeton, SecurityContextHolder.getContext().getAuthentication(), "la session est rendue même après un refus");
+        assertEquals(Set.of(Permissions.WORKFLOW_DECISION), droitsDeLaSession());
+    }
+
+    @Test
+    @DisplayName("l'auteur de la demande ne la rejette pas, même avec les droits prêtés par le moteur")
+    void auteurNeRejettePas() {
+        MakerCheckerRequestEntity req = demande(MakerCheckerEntityName.EXPRESSION_BESOIN);
+        req.setMakerId(valideur.toString());
+
+        assertThrows(com.sodepa.erp.share.erreurs.AccesRefuseException.class, () -> orchestrateur.executeMakerCheckerDecision(
+                req, MakerCheckerStatus.REJECTED, "Non", valideur));
+        verifyNoInteractions(achats);
+    }
+
+    @Test
+    @DisplayName("une opération disparue du catalogue ne s'accepte plus, mais se rejette")
+    void operationDisparueSeRejette() {
+        MakerCheckerRequestEntity req = demande(MakerCheckerEntityName.OPERATION);
+        when(operations.decisionPour(any())).thenReturn(Optional.empty());
+
+        assertEquals("OPERATION_INCONNUE", assertThrows(ConflitMetierException.class, () -> orchestrateur
+                .executeMakerCheckerDecision(req, MakerCheckerStatus.ACCEPTED, "ok", valideur)).getCode());
+        orchestrateur.executeMakerCheckerDecision(req, MakerCheckerStatus.REJECTED, "Sans objet", valideur);
+
+        assertEquals(MakerCheckerStatus.REJECTED, req.getStatus());
+        verify(operations, never()).executer(any());
     }
 
     @Test

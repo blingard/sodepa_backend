@@ -12,12 +12,9 @@ def circuit(decision='APPROUVED'):
     vrai(faits, 'aucune tâche de validation')
     for e, qui, r in faits: vrai(r is not None and r.ok, f'{e} : décision refusée {r}')
 def rejeter_au_circuit():
-    """Rejette à la première étape dont le valideur en a le droit : une étape intermédiaire ne le peut pas toujours (moteur, hors budget)."""
-    for _ in range(6):
-        t = [x for x in decider('%', 'REJETE', 'Non prioritaire', tours=1) if x[2] is not None]
-        if t and t[0][2].ok: return
-        vrai(decider('%', tours=1), 'aucune tâche de validation')
-    raise Ecart('personne n’a pu rejeter')
+    """Rejette dès la première étape : son valideur n'a pas le droit de décider la demande, le moteur le lui prête (#281)."""
+    t = [x for x in decider('%', 'REJETE', 'Non prioritaire', tours=1) if x[2] is not None]
+    vrai(t, 'aucune tâche de validation'); vrai(t[0][2].ok, f'rejet refusé : {t[0][2]}')
 def besoin(cle, montant, valide=True):
     b = reussi(c('DUO').post('/achats/expressions-besoin', corps_besoin(ligne(cle) if cle else None, montant)))['id']
     if valide: circuit()

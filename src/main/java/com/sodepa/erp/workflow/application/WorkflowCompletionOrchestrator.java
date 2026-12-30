@@ -195,6 +195,12 @@ public class WorkflowCompletionOrchestrator {
      * Exécute la décision finale sur une requête MakerChecker sous l'identité réelle
      * du valideur (avec ses permissions effectives en base) et en appliquant strictement
      * la règle Maker != Checker.
+     *
+     * <p>Un rejet clôt le circuit dès l'étape où il est prononcé. Or une étape intermédiaire
+     * se confie souvent à un poste qui n'a pas le droit de décider l'objet : la personne
+     * pouvait approuver, pas rejeter (#281). Le moteur a déjà vérifié que la tâche était la
+     * sienne ; il lui prête donc, le temps du rejet, les droits de décision de cet objet.
+     * L'acceptation, qui écrit l'objet, exige toujours les droits propres du valideur.</p>
      */
     @Transactional
     public void executeMakerCheckerDecision(
@@ -227,7 +233,9 @@ public class WorkflowCompletionOrchestrator {
                 ? catalogueOperations.decisionPour(req.getPayload())
                 : PermissionsDeDecision.pour(req.getEntityName()))
                 .map(java.util.Set::of).orElse(java.util.Set.of());
-        runAsValidator(decideParId, droitsSysteme, () -> {
+        java.util.Set<Permissions> droitsPretes = decision == MakerCheckerStatus.REJECTED
+                ? PermissionsDeDecision.pourRejeter(req.getEntityName()) : java.util.Set.of();
+        runAsValidator(decideParId, droitsSysteme, droitsPretes, () -> {
             switch (req.getEntityName()) {
                 case OPERATION -> deciderOperation(req, decision, notes, decideParId);
                 case BANQUE -> bankAdapter.validateOrReject(input);
@@ -305,13 +313,14 @@ public class WorkflowCompletionOrchestrator {
     /**
      * Opération sous circuit : le valideur final doit en avoir le droit de
      * décision ; acceptée, elle s'exécute au nom de son auteur, avec les droits
-     * qu'il avait pour la demander.
+     * qu'il avait pour la demander. Un rejet n'exécute rien : il reste possible
+     * même quand l'opération a disparu du catalogue.
      */
     private void deciderOperation(MakerCheckerRequestEntity req, MakerCheckerStatus decision, String notes, UUID decideParId) {
-        Permissions droit = catalogueOperations.decisionPour(req.getPayload())
-                .orElseThrow(() -> new com.sodepa.erp.share.erreurs.ConflitMetierException("OPERATION_INCONNUE",
-                        "Cette opération n'existe plus : la demande ne peut qu'être rejetée."));
         if (decision == MakerCheckerStatus.ACCEPTED) {
+            Permissions droit = catalogueOperations.decisionPour(req.getPayload())
+                    .orElseThrow(() -> new com.sodepa.erp.share.erreurs.ConflitMetierException("OPERATION_INCONNUE",
+                            "Cette opération n'existe plus : la demande ne peut qu'être rejetée."));
             boolean habilite = SecurityContextHolder.getContext().getAuthentication() instanceof CurrentUserAuthenticationToken t
                     && t.getUserData().map(UserData::permissions).filter(p -> p != null && p.contains(droit)).isPresent();
             if (!habilite) {
@@ -353,9 +362,10 @@ public class WorkflowCompletionOrchestrator {
                 yield true;
             }
             case "STAGE_RALLONGE" -> {
-                runAsValidator(decideParId, () ->
-                        formationService.validerRallonge(id, approved, null)
-                );
+                // Un refus peut venir d'une étape intermédiaire, tenue par une autre personne que le DG.
+                runAsValidator(decideParId, Set.of(),
+                        approved ? Set.of() : Set.of(Permissions.ACCORDER_RALLONGE_STAGE_DG),
+                        () -> formationService.validerRallonge(id, approved, null));
                 yield true;
             }
             case "FORMATION_RECLASSEMENT" -> {
@@ -383,14 +393,16 @@ public class WorkflowCompletionOrchestrator {
      * effectives en base (aucune élévation de privilèges, aucun ROLE_ADMIN).
      */
     private void runAsValidator(UUID validatorUserId, Runnable action) {
-        runAsValidator(validatorUserId, Set.of(), action);
+        runAsValidator(validatorUserId, Set.of(), Set.of(), action);
     }
 
     /**
      * @param droitsSysteme droits du système quand il est le valideur final
      *                      ({@link DecisionDuMoteur#SYSTEME}) : ceux de décider cet objet, rien d'autre
+     * @param droitsPretes  droits ajoutés à ceux de la personne le temps de l'action (rejet seulement)
      */
-    private void runAsValidator(UUID validatorUserId, Set<Permissions> droitsSysteme, Runnable action) {
+    private void runAsValidator(UUID validatorUserId, Set<Permissions> droitsSysteme, Set<Permissions> droitsPretes,
+                                Runnable action) {
         if (validatorUserId == null) {
             throw new AccesRefuseException(
                     "Aucun valideur identifié pour appliquer la décision de workflow.");
@@ -400,7 +412,7 @@ public class WorkflowCompletionOrchestrator {
             executerEnSysteme(droitsSysteme, decision);
             return;
         }
-        executerEnValideur(validatorUserId, decision);
+        executerEnValideur(validatorUserId, droitsPretes, decision);
     }
 
     private void executerEnSysteme(Set<Permissions> droits, Runnable action) {
@@ -429,6 +441,10 @@ public class WorkflowCompletionOrchestrator {
     }
 
     private void executerEnValideur(UUID validatorUserId, Runnable action) {
+        executerEnValideur(validatorUserId, Set.of(), action);
+    }
+
+    private void executerEnValideur(UUID validatorUserId, Set<Permissions> droitsPretes, Runnable action) {
 
         Authentication previousAuth = SecurityContextHolder.getContext().getAuthentication();
         if (previousAuth instanceof CurrentUserAuthenticationToken currentToken) {
@@ -437,7 +453,7 @@ public class WorkflowCompletionOrchestrator {
                     .filter(uid -> validatorUserId.toString().equals(uid))
                     .isPresent();
             if (sameUser) {
-                action.run();
+                executerAvec(currentToken, droitsPretes, action);
                 return;
             }
         }
@@ -496,9 +512,33 @@ public class WorkflowCompletionOrchestrator {
 
         try {
             SecurityContextHolder.getContext().setAuthentication(validatorToken);
-            action.run();
+            executerAvec(validatorToken, droitsPretes, action);
         } finally {
             SecurityContextHolder.getContext().setAuthentication(previousAuth);
+        }
+    }
+
+    /** Exécute l'action sous ce jeton, augmenté des droits prêtés ; la session d'origine est rendue ensuite. */
+    private void executerAvec(CurrentUserAuthenticationToken jeton, Set<Permissions> droitsPretes, Runnable action) {
+        UserData personne = jeton.getUserData().orElse(null);
+        Set<Permissions> propres = personne == null || personne.permissions() == null ? Set.of() : personne.permissions();
+        if (personne == null || propres.containsAll(droitsPretes)) {
+            action.run();
+            return;
+        }
+        Set<Permissions> permissions = java.util.EnumSet.copyOf(droitsPretes);
+        permissions.addAll(propres);
+        UserData augmentee = new UserData(personne.username(), personne.name(), personne.userId(), personne.phoneNumbers(),
+                personne.email(), permissions, personne.sessionId(), personne.jwtToken(), personne.iamId(),
+                personne.posteData(), personne.isAdmin());
+        Authentication origine = SecurityContextHolder.getContext().getAuthentication();
+        try {
+            SecurityContextHolder.getContext().setAuthentication(new CurrentUserAuthenticationToken(
+                    personne.username(), "N/A",
+                    permissions.stream().map(p -> new SimpleGrantedAuthority(p.name())).toList(), augmentee));
+            action.run();
+        } finally {
+            SecurityContextHolder.getContext().setAuthentication(origine);
         }
     }
 }
