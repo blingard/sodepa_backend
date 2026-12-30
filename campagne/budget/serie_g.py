@@ -163,6 +163,14 @@ def _():
     r = reussi(proposer('PROGRAMME', 'PPA', prog('P01'), T2, 'VETO', 8_500_000, structure_='RANCH_NDOKAYO')); attend({a['code']: (a['budgetise'], a['depassement']) for a in r['activites']}['P01.A01.01'], (18_500_000, 1_500_000)); reussi(c('PROGRAMME').post(P('PPA', prog('P01')) + '/transmettre')); vrai([m for m in messages('DPD') if 'CDMT' in m and '1 500 000' in m] or [m for m in messages('CSPP') if '1 500 000' in m], 'écart non signalé')
 
 
+@cas('TST-BUD-507-04', "Programme sans dépense : son chef le déclare sans objet, avec un motif ; un PPA chiffré ou un avant-projet ne le peut pas, un renvoi rouvre la saisie")
+def _():
+    so = lambda role, type_, objet, motif='Programme en sommeil en 2028': c(role).post(P(type_, objet) + '/sans-objet', {'motif': motif})
+    refus(so('PROGRAMME', 'PPA', prog('P02')), 403); refus(so('PROGRAMME2', 'PPA', prog('P02'), ' '), 400); refus(so('PROGRAMME', 'PPA', prog('P01')), 409); refus(so('PROGRAMME', 'AVANT_PROJET', structure('DG')), 400, code='SANS_OBJET_RESERVE_AU_PPA')
+    r = reussi(so('PROGRAMME2', 'PPA', prog('P02'))); attend((r['dossier']['etat'], r['sansObjetMotif'], r['aDeclarerSansObjet']), ('SOUMIS', 'Programme en sommeil en 2028', False)); attend([x['sansObjetMotif'] for x in reussi(c('CSPP').get(U + '/propositions')).json if x['objetId'] == prog('P02')], ['Programme en sommeil en 2028']); refus(so('PROGRAMME2', 'PPA', prog('P02')), 409)
+    r = reussi(c('CSPP').post(P('PPA', prog('P02')) + '/renvoyer', {'motif': 'Chiffrer le foncier'})); attend((r['dossier']['etat'], r['sansObjetMotif']), ('BROUILLON', None))
+
+
 # ─── US-BUD-508 et 509 — les avant-projets ───────────────────────────────────
 @cas('TST-BUD-508-01', "Avant-projet du ranch en quatre volets, chaque montant rattaché à un élément et une nature, avec ses TDR")
 def _():
