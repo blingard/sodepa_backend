@@ -2,7 +2,7 @@ package com.sodepa.erp.tresorerie.regies.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
 import com.sodepa.erp.workflow.application.WorkflowService;
@@ -53,7 +53,7 @@ public class RegiesTresorerieService {
     private final WorkflowService workflowService;
     private final UtilsService utilsService;
     private final ObjectMapper objectMapper;
-    private final ClickHouseManager clickHouseManager;
+    private final AuditEventPublisher auditEventPublisher;
     private final com.sodepa.erp.workflow.application.creation.ControleCreation controleCreation;
     private final com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationApprovisionnementRegie regleApprovisionnement;
     private final com.sodepa.erp.tresorerie.regies.infrastructure.adapter.regles.RegleCreationDepenseRegie regleDepense;
@@ -79,7 +79,7 @@ public class RegiesTresorerieService {
             }
 
             String payloadStr = objectMapper.writeValueAsString(payloadObj);
-            clickHouseManager.saveMakerChecker(
+            auditEventPublisher.publishMakerChecker(
                     MakerCheckerMessageInput.builder()
                             .id(UUID.randomUUID())
                             .entityName(entityName)

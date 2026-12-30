@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
 import com.sodepa.erp.audit.application.inputs.WorkflowEventMessageInput;
 import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
 import com.sodepa.erp.notification.application.NotificationService;
 import com.sodepa.erp.notification.application.SendNotificationInput;
 import com.sodepa.erp.notification.infrastructure.entities.CanalNotification;
@@ -190,7 +189,6 @@ public class WorkflowService {
     private final PosteRepository posteRepository;
 
     /** Gestionnaire d'audit analytique ClickHouse (OLAP). */
-    private final ClickHouseManager clickHouseManager;
 
     private final UtilsService utilsService;
 
@@ -254,15 +252,9 @@ public class WorkflowService {
         workflowInstanceRepository.save(instance);
     }
 
+    /** Trace d'un événement de circuit : déposée dans la file d'audit, elle attend ClickHouse s'il est arrêté. */
     private void auditClickHouseAsync(WorkflowEventMessageInput input) {
-        if (clickHouseManager == null) return;
-        java.util.concurrent.CompletableFuture.runAsync(() -> {
-            try {
-                clickHouseManager.saveWorkflowEvent(input);
-            } catch (Exception e) {
-                log.warn("Impossible d'enregistrer l'événement de workflow dans ClickHouse: {}", e.getMessage());
-            }
-        });
+        java.util.concurrent.CompletableFuture.runAsync(() -> auditEventPublisher.publishWorkflowEvent(input));
     }
 
     /**

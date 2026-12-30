@@ -1,6 +1,7 @@
 package com.sodepa.erp.audit.application.usecase;
 
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
+import com.sodepa.erp.audit.application.inputs.WorkflowEventMessageInput;
 import com.sodepa.erp.audit.infrastructure.repo.DuckDbAuditManager;
 import com.sodepa.erp.configuration.RabbitMqConfig;
 import com.sodepa.erp.configuration.RequestTrackingEvent;
@@ -121,6 +122,20 @@ public class AuditEventPublisher {
         } catch (AmqpException e) {
             log.warn("RabbitMQ indisponible — événement Maker-Checker ignoré pour {} ({}) : {}",
                     msg != null ? msg.entityName() : null, msg != null ? msg.entityPk() : null, e.getMessage());
+        }
+    }
+
+    /**
+     * Publie un événement de circuit de validation vers RabbitMQ.
+     *
+     * @param msg l'événement de workflow à publier
+     */
+    public void publishWorkflowEvent(WorkflowEventMessageInput msg) {
+        try {
+            rabbitTemplate.convertAndSend(RabbitMqConfig.AUDIT_EXCHANGE, RabbitMqConfig.ROUTING_WORKFLOW, msg);
+        } catch (AmqpException e) {
+            log.warn("RabbitMQ indisponible — événement de workflow ignoré pour l'instance {} : {}",
+                    msg != null ? msg.instanceId() : null, e.getMessage());
         }
     }
 }

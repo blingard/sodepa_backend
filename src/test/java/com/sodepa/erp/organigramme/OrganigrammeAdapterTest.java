@@ -84,7 +84,7 @@ class OrganigrammeAdapterTest {
     private com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     @Mock
-    private com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager clickHouseManager;
+    private com.sodepa.erp.audit.application.usecase.AuditEventPublisher auditEventPublisher;
 
     @Mock
     private MakerCheckerRequestJpaRepo demandes;
@@ -107,7 +107,7 @@ class OrganigrammeAdapterTest {
     void setUp() {
         adapter = new OrganigrammeAdapter(uniteRepository, posteRepository, affectationRepository, versionRepository,
                 delegationRepository, userRepository, typeStructureRepository, objectifRepository, employeRepository,
-                workflowService, utilsService, objectMapper, clickHouseManager, new ControleCreation(demandes, saisies),
+                workflowService, utilsService, objectMapper, auditEventPublisher, new ControleCreation(demandes, saisies),
                 new GenerateurDeCodes(null), new RegleCreationUnite(() -> adapter, uniteRepository),
                 new RegleCreationPoste(() -> adapter, posteRepository),
                 new RegleCreationAffectation(() -> adapter, affectationRepository),

@@ -1010,6 +1010,15 @@ clickhouse:
   username: ${CLICKHOUSE_USERNAME:default}
   password: ${CLICKHOUSE_PASSWORD:}
 
+# Journal d'audit (#284) : RabbitMQ garde les traces tant que ClickHouse ne peut pas les écrire.
+audit:
+  clickhouse:
+    lot: ${AUDIT_CLICKHOUSE_LOT:250}
+    pause: ${AUDIT_CLICKHOUSE_PAUSE:5s}
+  rejeu:
+    cron: ${AUDIT_REJEU_CRON:30 */5 * * * *}
+    maximum: ${AUDIT_REJEU_MAXIMUM:3}
+
 sodepa:
   seed:
     enabled: ${SODEPA_SEED_ENABLED:false}

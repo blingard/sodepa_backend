@@ -1,7 +1,7 @@
 package com.sodepa.erp.organigramme;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.organigramme.application.inputs.CreerObjectifInput;
 import com.sodepa.erp.organigramme.application.inputs.MettreAJourRealiseObjectifInput;
 import com.sodepa.erp.organigramme.infrastructure.adapter.OrganigrammeAdapter;
@@ -44,7 +44,7 @@ class ObjectifsUnitePermissionTest {
     @Mock private EmployeRepository employeRepository;
     @Mock private WorkflowService workflowService;
     @Mock private UtilsService utilsService;
-    @Mock private ClickHouseManager clickHouseManager;
+    @Mock private AuditEventPublisher auditEventPublisher;
 
     private OrganigrammeAdapter adapter;
 
@@ -52,7 +52,7 @@ class ObjectifsUnitePermissionTest {
     void preparer() {
         adapter = new OrganigrammeAdapter(uniteRepository, posteRepository, affectationRepository, versionRepository,
                 delegationRepository, userRepository, typeStructureRepository, objectifRepository, employeRepository,
-                workflowService, utilsService, new ObjectMapper(), clickHouseManager, null, null, null, null, null, null);
+                workflowService, utilsService, new ObjectMapper(), auditEventPublisher, null, null, null, null, null, null);
         doThrow(new AccesRefuseException("refus")).when(utilsService).hasPermission(Permissions.MANAGE_OBJECTIF_UNITE);
     }
 

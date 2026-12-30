@@ -2,6 +2,7 @@ package com.sodepa.erp.organigramme.infrastructure.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
+import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
 import com.sodepa.erp.authentication.application.ports.KeycloakProvisioningPort;
 import com.sodepa.erp.authentication.application.ports.MotDePasseInitial;
@@ -86,6 +87,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
     private final BanqueRepository banqueRepository;
     private final TiersRepository tiersRepository;
     private final ClickHouseManager clickHouseManager;
+    private final AuditEventPublisher auditEventPublisher;
     private final ObjectMapper objectMapper;
     private final Environment environment;
     private final ComptesRacines comptesRacines;
@@ -1623,7 +1625,7 @@ public class SodepaScrapedDataSeeder implements CommandLineRunner {
                     "timestamp", LocalDateTime.now().toString()
             );
 
-            clickHouseManager.saveMakerChecker(
+            auditEventPublisher.publishMakerChecker(
                     MakerCheckerMessageInput.builder()
                             .id(UUID.randomUUID())
                             .entityName(entityName)

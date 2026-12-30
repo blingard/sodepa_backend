@@ -2,7 +2,7 @@ package com.sodepa.erp.pastoral.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.comptabilite.generale.application.inputs.ValidateOrRejectSubmissionInput;
 import com.sodepa.erp.configuration.parametres.application.ParametreConfigurationService;
 import com.sodepa.erp.pastoral.infrastructure.entities.*;
@@ -51,7 +51,7 @@ public class CheptelService {
     private final WorkflowService workflowService;
     private final UtilsService utilsService;
     private final ObjectMapper objectMapper;
-    private final ClickHouseManager clickHouseManager;
+    private final AuditEventPublisher auditEventPublisher;
     private final com.sodepa.erp.workflow.application.creation.ControleCreation controleCreation;
     private final com.sodepa.erp.pastoral.infrastructure.adapter.regles.RegleCreationNaissance regleNaissance;
     private final com.sodepa.erp.pastoral.infrastructure.adapter.regles.RegleCreationHerdComposition regleInventaire;
@@ -77,7 +77,7 @@ public class CheptelService {
             }
 
             String payloadStr = objectMapper.writeValueAsString(payloadObj);
-            clickHouseManager.saveMakerChecker(
+            auditEventPublisher.publishMakerChecker(
                     MakerCheckerMessageInput.builder()
                             .id(UUID.randomUUID())
                             .entityName(entityName)

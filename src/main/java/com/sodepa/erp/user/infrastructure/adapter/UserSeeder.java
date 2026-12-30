@@ -2,7 +2,7 @@ package com.sodepa.erp.user.infrastructure.adapter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sodepa.erp.audit.application.inputs.MakerCheckerMessageInput;
-import com.sodepa.erp.audit.infrastructure.repo.ClickHouseManager;
+import com.sodepa.erp.audit.application.usecase.AuditEventPublisher;
 import com.sodepa.erp.user.infrastructure.entities.UtilisateurEntity;
 import com.sodepa.erp.user.infrastructure.repo.UserRepository;
 import com.sodepa.erp.utils.MakerCheckerEntityName;
@@ -45,7 +45,7 @@ public class UserSeeder implements CommandLineRunner {
 
     private final UserRepository userRepository;
     private final KeycloakProvisioningPort keycloakProvisioningPort;
-    private final ClickHouseManager clickHouseManager;
+    private final AuditEventPublisher auditEventPublisher;
     private final ObjectMapper objectMapper;
     private final Environment environment;
     private final ComptesRacines comptesRacines;
@@ -169,7 +169,7 @@ public class UserSeeder implements CommandLineRunner {
 
     private void auditClickHouse(UtilisateurEntity user, UUID userPk, UUID actorId) {
         try {
-            clickHouseManager.saveMakerChecker(
+            auditEventPublisher.publishMakerChecker(
                     MakerCheckerMessageInput.builder()
                             .id(UUID.randomUUID())
                             .entityName(MakerCheckerEntityName.USER.name())
